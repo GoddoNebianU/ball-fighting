@@ -74,6 +74,16 @@ export class HealthPackManager {
   getHealthPacks(): HealthPack[] {
     return this.healthPacks;
   }
+
+  /** 在指定位置生成血包（用于联机模式同步） */
+  spawnHealthPackAt(x: number, y: number): void {
+    const pack = new HealthPack();
+    pack.x = x;
+    pack.y = y;
+    this.healthPacks.push(pack);
+    this.game.addChild(pack);
+  }
+
   clear(): void {
     this.healthPacks.forEach((p) => this.game.removeChild(p));
     this.healthPacks = [];

@@ -9,6 +9,11 @@ export interface PlayerConfig {
   isAI: boolean;
   style?: StyleConfig; // 角色的风格配置
   messageLength?: number; // 对话长度（字符数），默认 50
+  // 联机模式字段
+  isOnline?: boolean;
+  onlinePlayerId?: string;
+  kills?: number;
+  deaths?: number;
 }
 
 export class PlayerManager {
@@ -115,5 +120,24 @@ export class PlayerManager {
     return index >= 0 && index < this.configs.length
       ? this.configs[index].messageLength || 50
       : 50;
+  }
+  /** 获取玩家配置 */
+  getPlayerConfig(index: number): PlayerConfig | undefined {
+    return index >= 0 && index < this.configs.length
+      ? this.configs[index]
+      : undefined;
+  }
+  /** 根据 onlinePlayerId 查找玩家索引 */
+  findPlayerIndexByOnlineId(onlinePlayerId: string): number {
+    return this.configs.findIndex(
+      (config) => config.onlinePlayerId === onlinePlayerId,
+    );
+  }
+  /** 更新玩家统计数据 */
+  updatePlayerStats(index: number, kills: number, deaths: number): void {
+    if (index >= 0 && index < this.configs.length) {
+      this.configs[index].kills = kills;
+      this.configs[index].deaths = deaths;
+    }
   }
 }

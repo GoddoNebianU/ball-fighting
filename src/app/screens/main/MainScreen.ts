@@ -17,7 +17,7 @@ export class MainScreen extends Container {
   public mainContainer: Container;
   private pauseButton: FancyButton;
   private settingsButton: FancyButton;
-  private fightingButton: Button;
+  private startGameButton: Button;
 
   constructor() {
     super();
@@ -59,13 +59,13 @@ export class MainScreen extends Container {
     );
     this.addChild(this.settingsButton);
 
-    this.fightingButton = new Button({
-      text: "FIGHT!",
+    this.startGameButton = new Button({
+      text: "开始游戏",
       width: 200,
       height: 80,
     });
-    this.fightingButton.onPress.connect(() => this.startFightingGame());
-    this.addChild(this.fightingButton);
+    this.startGameButton.onPress.connect(() => this.startGame());
+    this.addChild(this.startGameButton);
   }
 
   /** Prepare the screen just before showing */
@@ -101,14 +101,13 @@ export class MainScreen extends Container {
     this.pauseButton.y = 30;
     this.settingsButton.x = width - 30;
     this.settingsButton.y = 30;
-    this.fightingButton.x = width / 2 - 100;
-    this.fightingButton.y = height / 2;
+    this.startGameButton.x = width / 2 - 100;
+    this.startGameButton.y = height / 2 - 40;
   }
 
   /** Show screen with animations */
   public async show(): Promise<void> {
     engine().audio.bgm.play("main/sounds/bgm-main.mp3", { volume: 0.5 });
-    this.startFightingGame();
   }
 
   /** Hide screen with animations */
@@ -121,8 +120,8 @@ export class MainScreen extends Container {
     }
   }
 
-  /** Start the fighting game */
-  private startFightingGame() {
+  /** Start fighting game */
+  private startGame() {
     engine().navigation.showScreen(FightingScreen);
   }
 }

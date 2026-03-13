@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "pnpm run dev",
+    "start": "pnpm vite start --port 47153",
     "build": "pnpm run lint && tsc && vite build",
     "lint": "eslint .",
-    "dev": "vite"
+    "dev": "pnpm vite dev --host 0.0.0.0 --port 47153"
   },
   "dependencies": {
     "@esotericsoftware/spine-pixi-v8": "^4.2.74",
@@ -19,6 +19,7 @@
   "devDependencies": {
     "@assetpack/core": "^1.4.0",
     "@eslint/js": "^9.21.0",
+    "@playwright/test": "^1.57.0",
     "eslint": "^9.21.0",
     "eslint-config-prettier": "^10.1.2",
     "eslint-plugin-prettier": "^5.2.6",

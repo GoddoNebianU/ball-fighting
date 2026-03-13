@@ -25,7 +25,7 @@ export class FightingGame extends Container {
 
   private stage: FightingStage;
   ui: GameUI;
-  private input: GameInput;
+  input: GameInput;
   bullets: BulletManager;
   private effectManager: EffectManager;
   healthPacks: HealthPackManager;
@@ -66,7 +66,6 @@ export class FightingGame extends Container {
     this.addChildrenBase();
   }
 
-  /** 添加基础子对象（不包括玩家） */
   private addChildrenBase(): void {
     this.addChild(this.stage.container);
     this.addChild(this.nameTagsContainer);
@@ -74,7 +73,6 @@ export class FightingGame extends Container {
     this.addChild(this.ui.container);
   }
 
-  /** 添加玩家到场景 */
   private addPlayers(): void {
     if (!this.players) return;
     this.players.getAllPlayers().forEach((p) => {
@@ -88,9 +86,17 @@ export class FightingGame extends Container {
     });
   }
 
-  /** 从后端加载敌人配置并初始化游戏 */
   loadEnemies(): void {
     this.loadDefaultEnemies();
+  }
+
+  setPlayerConfigs(configs: PlayerConfig[]): void {
+    this.players = new PlayerManager(configs);
+    this.gameLoop.updatePlayersList(this.players.getAllPlayers());
+    this.setupPlayerCallbacks();
+    this.addPlayers();
+    this.ui.updatePlayerNames(this);
+    this.ai.reinitializeAIControllers();
   }
 
   private setupPlayerCallbacks(): void {
@@ -117,7 +123,7 @@ export class FightingGame extends Container {
       });
     });
   }
-  /** 加载默认敌人配置 */
+
   private loadDefaultEnemies(): void {
     const playerConfigs: PlayerConfig[] = [
       { name: "小樱", color: 0x4488ff, startX: 0, startY: 300, isAI: false },
@@ -147,7 +153,6 @@ export class FightingGame extends Container {
     const deltaTime = 16;
     this.killToasts.forEach((t) => t.update(deltaTime));
     this.killToasts = this.killToasts.filter((t) => t.isVisible());
-    // 处理 players 尚未初始化的情况
     if (this.players) {
       this.players.getAllPlayers().forEach((p) => {
         const nameTag = p.getNameTag().getText();

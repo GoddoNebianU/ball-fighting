@@ -82,4 +82,26 @@ export class GameInput {
     this.keys.clear();
     this.updatePlayerInputs();
   }
+
+  /** 获取指定玩家的输入状态（用于联机模式） */
+  getPlayerInput(playerIndex: number): {
+    up: boolean;
+    down: boolean;
+    left: boolean;
+    right: boolean;
+    attack: boolean;
+    block: boolean;
+  } | null {
+    const player = this.game.players.getPlayer(playerIndex);
+    if (!player) return null;
+
+    return {
+      up: player.input.up,
+      down: player.input.down,
+      left: player.input.left,
+      right: player.input.right,
+      attack: player.input.attackLight || player.input.attackHeavy,
+      block: player.input.block,
+    };
+  }
 }
