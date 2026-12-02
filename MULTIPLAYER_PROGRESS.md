@@ -6,7 +6,7 @@
 
 #### 1. 基础架构 ✅
 
-- ✅ Express + Socket.io 服务器搭建
+- ✅ Bun.serve + 原生 WebSocket 服务器搭建
 - ✅ TypeScript 配置
 - ✅ CORS 跨域支持
 - ✅ 端口 3000 运行
@@ -61,7 +61,7 @@
 
 #### 1. 网络层 ✅
 
-- ✅ Socket.io 客户端集成
+- ✅ 原生 WebSocket 客户端集成
 - ✅ 网络管理器实现
 - ✅ 事件系统（30 个网络事件）
 - ✅ 断线重连机制
@@ -230,7 +230,7 @@ src/app/screens/
 
 ```bash
 cd backend
-pnpm run dev
+bun run dev
 ```
 
 服务器将在 `http://localhost:3000` 运行。
@@ -239,7 +239,7 @@ pnpm run dev
 
 ```bash
 # 在项目根目录
-pnpm run dev
+bun run dev
 ```
 
 前端将在 `http://localhost:8080` 运行。
@@ -286,5 +286,6 @@ pnpm run dev
 
 ## 🔗 相关文档
 
-- [完整实现计划](/home/goddonebianu/.claude/plans/fancy-imagining-aurora.md)
-- [项目开发规范](CLAUDE.md)
+- [多人游戏总览](MULTIPLAYER_SUMMARY.md)
+- [多人游戏更新说明](MULTIPLAYER_UPDATE.md)
+- [多人游戏测试指南](MULTIPLAYER_TEST.md)

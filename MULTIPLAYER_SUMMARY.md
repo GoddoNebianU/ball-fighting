@@ -8,7 +8,7 @@
 
 ## ✅ 已完成的核心功能（60%）
 
-### 后端服务器 (Express + Socket.io)
+### 后端服务器 (Bun.serve + 原生 WebSocket)
 
 #### 1. 完整的房间管理系统
 
@@ -38,7 +38,7 @@
 
 #### 1. 完整的网络管理器
 
-- ✅ Socket.io 客户端集成
+- ✅ 原生 WebSocket 客户端集成
 - ✅ 30 个网络事件处理
 - ✅ 断线重连机制
 - ✅ 类型安全的事件系统
@@ -163,7 +163,7 @@
 
 ```bash
 cd backend
-pnpm run dev
+bun run dev
 ```
 
 服务器将在 `http://localhost:3000` 运行。
@@ -171,7 +171,7 @@ pnpm run dev
 ### 启动前端
 
 ```bash
-pnpm run dev
+bun run dev
 ```
 
 前端将在 `http://localhost:8080` 运行。
