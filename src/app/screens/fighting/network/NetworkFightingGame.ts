@@ -75,7 +75,6 @@ export class NetworkFightingGame extends Container {
   }
 
   public update(
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     _currentTime: number,
   ): void {
     if (this.networkManager && this.localPlayerId) {

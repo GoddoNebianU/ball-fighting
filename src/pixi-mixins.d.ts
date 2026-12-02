@@ -16,7 +16,6 @@ declare global {
       };
       navigation: Navigation;
     }
-    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
     interface ApplicationOptions extends CreationResizePluginOptions {}
   }
 }
