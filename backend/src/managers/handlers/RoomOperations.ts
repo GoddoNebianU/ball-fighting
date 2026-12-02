@@ -3,7 +3,7 @@
  * 处理房间创建、加入、离开等操作
  */
 
-import { Server, Socket } from "socket.io";
+import type { Server, Socket } from "../../network/BunSocket";
 import type {
   CreateRoomEvent,
   JoinRoomEvent,
@@ -42,7 +42,7 @@ export class RoomOperations {
       return;
     }
 
-    // 加入 Socket.io 房间
+    // 加入 WebSocket 房间
     socket.join(roomId);
 
     // 发送创建成功事件

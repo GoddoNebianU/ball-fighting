@@ -1,9 +1,9 @@
 /**
- * Socket.io 连接管理
+ * WebSocket 连接管理
  * 处理服务器连接、断开、错误
  */
 
-import { io, Socket } from "socket.io-client";
+import { GameClientSocket, type Socket } from "./WebSocketClient";
 
 export class NetworkConnection {
   private socket: Socket | null = null;
@@ -17,8 +17,7 @@ export class NetworkConnection {
   ): Socket | null {
     console.log("[NetworkManager] 正在连接到服务器...");
 
-    this.socket = io(this.serverUrl, {
-      transports: ["websocket", "polling"],
+    this.socket = new GameClientSocket(this.serverUrl, {
       reconnection: true,
       reconnectionAttempts: 3,
       reconnectionDelay: 2000,
@@ -30,13 +29,13 @@ export class NetworkConnection {
       onConnect();
     });
 
-    this.socket.on("disconnect", (reason) => {
+    this.socket.on<string>("disconnect", (reason) => {
       this.isConnected = false;
       console.log("[NetworkManager] 已断开连接:", reason);
       onDisconnect(reason);
     });
 
-    this.socket.on("connect_error", (error) => {
+    this.socket.on<Error>("connect_error", (error) => {
       console.error("[NetworkManager] 连接错误:", error);
       onError(error);
     });

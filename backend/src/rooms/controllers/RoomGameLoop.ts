@@ -3,8 +3,7 @@
  * 处理游戏更新、碰撞检测、子弹和血包更新
  */
 
-import { Server } from "socket.io";
-import { v4 as uuidv4 } from "uuid";
+import type { Server } from "../../network/BunSocket";
 import type { BulletState, PlayerDiedEvent } from "../../types";
 import { RoomPlayerManager } from "../managers/RoomPlayerManager";
 import { RoomGameLoop } from "../managers/RoomGameLoop";
@@ -64,7 +63,7 @@ export class RoomUpdateLoop {
       this.gameLoopManager.updatePlayerMovement(player, deltaTime);
       this.gameLoopManager.updatePlayerAttack(player, Date.now(), (bullet) => {
         const bulletState: BulletState = {
-          id: `bullet_${uuidv4()}`,
+          id: `bullet_${crypto.randomUUID()}`,
           ownerId: bullet.ownerId,
           position: { x: bullet.x, y: bullet.y },
           velocity: {

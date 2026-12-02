@@ -1,9 +1,9 @@
 /**
  * 网络事件监听器设置
- * 处理所有 Socket.io 事件的监听
+ * 处理所有 WebSocket 事件的监听
  */
 
-import { Socket } from "socket.io-client";
+import type { Socket } from "./WebSocketClient";
 import type {
   RoomCreatedEvent,
   RoomJoinedEvent,
@@ -34,12 +34,15 @@ export class NetworkEvents {
       emit("room:error", data);
     });
 
-    socket.on("room:player_joined", (data) => {
-      console.log("[NetworkManager] 玩家已加入:", data.playerInfo.name);
-      emit("room:player_joined", data);
-    });
+    socket.on<{ playerInfo: { name: string } }>(
+      "room:player_joined",
+      (data) => {
+        console.log("[NetworkManager] 玩家已加入:", data.playerInfo.name);
+        emit("room:player_joined", data);
+      },
+    );
 
-    socket.on("room:player_left", (data) => {
+    socket.on<{ playerId: string }>("room:player_left", (data) => {
       console.log("[NetworkManager] 玩家已离开:", data.playerId);
       emit("room:player_left", data);
     });

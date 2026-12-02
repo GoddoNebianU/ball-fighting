@@ -3,7 +3,7 @@
  * 处理游戏开始、重启、玩家输入和动作
  */
 
-import { Server, Socket } from "socket.io";
+import type { Server, Socket } from "../../network/BunSocket";
 import { GameRoom } from "../../rooms/GameRoom";
 import type {
   StartGameEvent,

@@ -3,8 +3,7 @@
  * 负责协调各个处理器，管理房间的创建、删除、查询
  */
 
-import { Server, Socket } from "socket.io";
-import { v4 as uuidv4 } from "uuid";
+import type { Server, Socket } from "../network/BunSocket";
 import { GameRoom } from "../rooms/GameRoom";
 import { RoomOperations } from "./handlers/RoomOperations";
 import { GameControls } from "./handlers/GameControls";
@@ -76,7 +75,6 @@ export class RoomManager {
 
   public leaveRoom(
     socket: Socket,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     _data: LeaveRoomEvent,
   ): void {
     const playerId = this.playerTracker.getPlayerId(socket.id);
@@ -178,10 +176,10 @@ export class RoomManager {
   }
 
   private generateRoomId(): string {
-    return `room_${uuidv4().substring(0, 8)}`;
+    return `room_${crypto.randomUUID().substring(0, 8)}`;
   }
 
   private generatePlayerId(): string {
-    return `player_${uuidv4().substring(0, 8)}`;
+    return `player_${crypto.randomUUID().substring(0, 8)}`;
   }
 }

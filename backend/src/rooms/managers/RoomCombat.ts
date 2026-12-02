@@ -79,7 +79,6 @@ export class RoomCombat {
     currentTime: number,
     deltaTime: number,
     onSpawn: (pack: HealthPackState) => void,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     _onConsume: (packId: string, playerId: string, healAmount: number) => void,
   ): void {
     // 每 10 秒生成一个血包

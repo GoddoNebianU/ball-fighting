@@ -3,8 +3,7 @@
  * 处理游戏开始、倒计时、结束、AI填充
  */
 
-import { Server } from "socket.io";
-import { v4 as uuidv4 } from "uuid";
+import type { Server } from "../../network/BunSocket";
 import type {
   GameStartingEvent,
   GameStartedEvent,
@@ -99,7 +98,7 @@ export class RoomGameController {
     console.log(`[RoomGameController] 已填充 ${aiNeeded} 个 AI`);
 
     for (let i = 0; i < aiNeeded; i++) {
-      const aiId = `ai_${uuidv4()}`;
+      const aiId = `ai_${crypto.randomUUID()}`;
       const angle = ((humanCount + i) * 2 * Math.PI) / this.maxPlayers;
       const radius = Math.min(this.STAGE_WIDTH, this.STAGE_HEIGHT) * 0.35;
       const startX = Math.cos(angle) * radius;

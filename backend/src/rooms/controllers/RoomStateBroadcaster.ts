@@ -3,7 +3,7 @@
  * 负责向客户端广播游戏状态
  */
 
-import { Server } from "socket.io";
+import type { Server } from "../../network/BunSocket";
 import { RoomCombat } from "../managers/RoomCombat";
 import { RoomPlayerManager } from "../managers/RoomPlayerManager";
 

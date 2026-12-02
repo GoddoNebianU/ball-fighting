@@ -3,7 +3,7 @@
  * 管理单个房间的玩家、游戏循环、状态同步
  */
 
-import { Server } from "socket.io";
+import type { Server } from "../network/BunSocket";
 import type { PlayerConfig } from "../types";
 import { RoomPlayerManager } from "./managers/RoomPlayerManager";
 import { RoomGameLoop as RoomGameLoopManager } from "./managers/RoomGameLoop";

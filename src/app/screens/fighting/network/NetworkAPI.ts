@@ -1,9 +1,9 @@
 /**
  * 网络 API 方法
- * 封装所有 Socket.io 发送请求
+ * 封装所有 WebSocket 发送请求
  */
 
-import { Socket } from "socket.io-client";
+import type { Socket } from "./WebSocketClient";
 import type { CreateRoomEvent, JoinRoomEvent } from "./types";
 
 export class NetworkAPI {

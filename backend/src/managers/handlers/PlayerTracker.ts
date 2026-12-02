@@ -3,7 +3,7 @@
  * 处理玩家与房间的映射关系、断开连接
  */
 
-import { Server, Socket } from "socket.io";
+import type { Server, Socket } from "../../network/BunSocket";
 import { GameRoom } from "../../rooms/GameRoom";
 
 export class PlayerTracker {
