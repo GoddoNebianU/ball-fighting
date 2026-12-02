@@ -4,6 +4,7 @@
 [![PixiJS](https://img.shields.io/badge/PixiJS-8-FF6F61)](https://pixijs.com/)
 [![Bun](https://img.shields.io/badge/Bun-1.4-000000?logo=bun&logoColor=white)](https://bun.sh/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 一个俯视角多人格斗游戏。前端基于 PixiJS 渲染，后端使用 Bun 原生的 `Bun.serve` + WebSocket，前后端共享部分战斗与物理逻辑。
 
