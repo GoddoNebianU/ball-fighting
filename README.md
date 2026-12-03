@@ -49,7 +49,7 @@
 │   └── net/protocol.ts          # WebSocket 事件与 payload 类型
 ├── backend/
 │   └── src/
-│       ├── server.ts            # Bun.serve、Origin、健康检查
+│       ├── server.ts            # Bun.serve、Origin、健康检查、静态托管
 │       ├── network/BunSocket.ts # 房间广播、心跳、限流
 │       ├── managers/RoomManager.ts
 │       └── rooms/GameRoom.ts    # 房间适配器：60Hz 步进 + 20Hz 快照
@@ -93,15 +93,39 @@ bun run dev
 # 4. 终端 B：启动前端
 bun run dev
 # 默认打开 http://localhost:8080 的联机大厅
+# Vite 会把 /ws 与 /health 代理到 3000，浏览器只需访问 8080
 ```
 
-如前后端不在同一主机，可通过 `VITE_SERVER_URL` 指定服务器地址：
+## 单端口运行（生产 / 公网）
+
+```bash
+# 构建前端到 dist/
+bun run build
+
+# 后端在同一端口托管前端、WebSocket 与健康检查
+cd backend
+bun run start
+# 打开 http://localhost:3000
+```
+
+此时 `/` 返回 `dist/` 的前端，`/ws` 是 WebSocket，`/health` 是健康检查。客户端默认走同源地址，不需要配置 `VITE_SERVER_URL`；挂 Cloudflare Tunnel 或反向代理时也只需要暴露 3000 这一个端口：
+
+```bash
+cloudflared tunnel --url http://localhost:3000
+```
+
+公网部署仍需把站点 Origin 加入服务器白名单（例如 `https://game.example.com`），否则 WebSocket 升级会被 403：
+
+```bash
+cd backend
+ALLOWED_ORIGINS=https://game.example.com bun run start
+```
+
+只有前后端分离部署（前端与后端不同源）时，才需要显式指定服务器地址：
 
 ```bash
 VITE_SERVER_URL=http://192.168.1.10:3000 bun run dev
 ```
-
-公网部署时请通过反向代理启用 `wss://`，并把站点 Origin 加入服务器 `ALLOWED_ORIGINS`。
 
 ## 操作说明
 

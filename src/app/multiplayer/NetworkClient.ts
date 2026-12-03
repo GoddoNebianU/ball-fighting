@@ -33,8 +33,8 @@ const SESSION_ROOM_KEY = "bf_session_room";
 function defaultServerUrl(): string {
   const configured = import.meta.env.VITE_SERVER_URL;
   if (configured) return configured;
-  const protocol = location.protocol === "https:" ? "https:" : "http:";
-  return `${protocol}//${location.hostname}:3000`;
+  // 默认同源：开发时 Vite 把 /ws 代理到后端，生产时后端同一端口托管前端与 WebSocket。
+  return location.origin;
 }
 
 function toWsUrl(base: string): string {

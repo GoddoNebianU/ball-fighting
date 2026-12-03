@@ -7,6 +7,8 @@
  * - 房间/身份/会话全部由服务端 tracker 决定。
  */
 
+import { resolve, sep } from "node:path";
+
 import { CLIENT_EVENTS } from "../../shared/net/protocol";
 import { GameServer, type Socket, type SocketData } from "./network/BunSocket";
 import { RoomManager } from "./managers/RoomManager";
@@ -87,6 +89,50 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
+// 生产构建产物：`bun run build` 后由同一端口托管前端，WebSocket 仍是 /ws。
+const STATIC_ROOT = resolve(import.meta.dir, "../../dist");
+
+function isInsideRoot(root: string, target: string): boolean {
+  return target === root || target.startsWith(`${root}${sep}`);
+}
+
+async function serveStatic(pathname: string): Promise<Response> {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return new Response("Bad Request", { status: 400, headers: CORS_HEADERS });
+  }
+
+  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
+  const filePath = resolve(STATIC_ROOT, relative);
+  if (!isInsideRoot(STATIC_ROOT, filePath)) {
+    return new Response("Forbidden", { status: 403, headers: CORS_HEADERS });
+  }
+
+  const file = Bun.file(filePath);
+  if (!(await file.exists())) {
+    return new Response("Not found", {
+      status: 404,
+      headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  const cacheControl = decoded.startsWith("/assets/")
+    ? "public, max-age=31536000, immutable"
+    : decoded === "/" || decoded.endsWith(".html")
+      ? "no-cache"
+      : "public, max-age=3600";
+
+  return new Response(file, {
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": file.type || "application/octet-stream",
+      "Cache-Control": cacheControl,
+    },
+  });
+}
+
 function healthPayload() {
   return {
     status: "ok",
@@ -99,7 +145,7 @@ function healthPayload() {
 
 const server: Bun.Server<SocketData> = Bun.serve({
   port: PORT,
-  fetch(req, bunServer) {
+  async fetch(req, bunServer) {
     const url = new URL(req.url);
 
     if (req.method === "OPTIONS") {
@@ -119,11 +165,18 @@ const server: Bun.Server<SocketData> = Bun.serve({
       return new Response("WebSocket upgrade failed", { status: 400 });
     }
 
-    if (url.pathname === "/health" || url.pathname === "/") {
+    if (url.pathname === "/health") {
       return Response.json(healthPayload(), { headers: CORS_HEADERS });
     }
 
-    return new Response("Not found", { status: 404, headers: CORS_HEADERS });
+    if (req.method === "GET" || req.method === "HEAD") {
+      return serveStatic(url.pathname);
+    }
+
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: CORS_HEADERS,
+    });
   },
   websocket: {
     data: {} as SocketData,
