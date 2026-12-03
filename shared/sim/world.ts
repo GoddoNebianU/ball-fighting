@@ -479,6 +479,7 @@ export class World {
 
   private tryAttack(player: SimPlayer, weapon: WeaponDef): void {
     const input = player.input;
+    if (!input.attack) return;
     if (input.block) return;
     if (this.serverTime < player.nextAttackAt) return;
     if (player.reloadEndAt > 0) return;

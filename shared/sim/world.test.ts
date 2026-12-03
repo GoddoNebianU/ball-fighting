@@ -82,6 +82,18 @@ describe("World input ordering", () => {
 });
 
 describe("World combat", () => {
+  test("does not attack without attack input", () => {
+    const { world, attacker, target } = makeFixture();
+    placeDuel(attacker, target);
+    world.setInput(attacker.id, 1, input({ weaponIndex: 3 }));
+
+    stepFor(world, 1);
+
+    expect(world.bullets.size).toBe(0);
+    expect(target.health).toBe(ARENA.maxHealth);
+    expect(attacker.ammo[3]).toBe(30);
+  });
+
   test("a projectile hit reduces health by the weapon damage", () => {
     const { world, attacker, target } = makeFixture();
     placeDuel(attacker, target);
