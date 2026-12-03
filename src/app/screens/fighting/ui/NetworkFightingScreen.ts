@@ -1,72 +1,86 @@
 /**
- * 网络对战游戏屏幕
- * 包装 NetworkFightingGame 以符合 AppScreen 接口
+ * 多人网络对战屏幕。
+ * 只负责生命周期：show 时懒加载游戏并订阅，hide/reset 时彻底销毁。
  */
 
 import { Container } from "pixi.js";
+import type { DestroyOptions } from "pixi.js";
+
+import { NetworkClient } from "../../../multiplayer/NetworkClient";
 import { NetworkFightingGame } from "../network/NetworkFightingGame";
 
 export class NetworkFightingScreen extends Container {
   public static assetBundles = ["main"];
 
-  private game: NetworkFightingGame;
+  private readonly client = NetworkClient.getInstance();
+  private game: NetworkFightingGame | null = null;
+  private viewportW = 1280;
+  private viewportH = 720;
 
   constructor() {
     super();
-
-    // 创建网络对战游戏（但不立即添加到场景）
-    // 游戏会在收到 game:started 事件后初始化并自动添加到场景
-    this.game = new NetworkFightingGame();
-
-    console.log("[NetworkFightingScreen] 网络对战屏幕已创建");
   }
 
-  /** 屏幕显示时调用 */
-  async show(): Promise<void> {
-    console.log("[NetworkFightingScreen] 屏幕已显示");
+  public prepare(): void {
+    // 屏幕在 show 之前由 Navigation 调用；游戏在 show 中创建。
+  }
 
-    // 将游戏容器添加到场景中
-    if (!this.children.includes(this.game)) {
-      this.addChild(this.game);
-      console.log("[NetworkFightingScreen] 游戏已添加到场景");
+  public async show(): Promise<void> {
+    if (this.game) return;
+
+    const game = new NetworkFightingGame(this.client);
+    this.game = game;
+    game.setViewport(this.viewportW, this.viewportH);
+    this.addChild(game);
+    game.activate();
+  }
+
+  public async hide(): Promise<void> {
+    this.disposeGame();
+  }
+
+  public reset(): void {
+    this.disposeGame();
+  }
+
+  public update(): void {
+    this.game?.update(performance.now());
+  }
+
+  public resize(width: number, height: number): void {
+    this.viewportW = Math.max(1, width);
+    this.viewportH = Math.max(1, height);
+    this.game?.setViewport(this.viewportW, this.viewportH);
+  }
+
+  public async pause(): Promise<void> {
+    this.game?.blur();
+  }
+
+  public async resume(): Promise<void> {
+    // 输入在下一帧自动恢复。
+  }
+
+  public blur(): void {
+    this.game?.blur();
+  }
+
+  public focus(): void {
+    // 无需额外处理。
+  }
+
+  public override destroy(options?: DestroyOptions): void {
+    this.disposeGame();
+    super.destroy(options);
+  }
+
+  private disposeGame(): void {
+    const game = this.game;
+    if (!game) return;
+    this.game = null;
+    if (game.parent === this) {
+      this.removeChild(game);
     }
-  }
-
-  /** 屏幕隐藏时调用 */
-  async hide(): Promise<void> {
-    console.log("[NetworkFightingScreen] 屏幕已隐藏");
-  }
-
-  /** 屏幕准备 */
-  public prepare() {}
-
-  /** 屏幕暂停 */
-  public async pause() {}
-
-  /** 屏幕恢复 */
-  public async resume() {}
-
-  /** 屏幕失焦 */
-  public blur() {}
-
-  /** 屏幕重置 */
-  reset(): void {
-    this.game.destroy();
-    this.removeChildren();
-    console.log("[NetworkFightingScreen] 屏幕已重置");
-  }
-
-  /** 更新游戏 */
-  update(): void {
-    this.game.update(performance.now());
-  }
-
-  /** 屏幕大小调整 */
-  resize(width: number, height: number): void {
-    // 将游戏居中显示
-    const centerX = width * 0.5;
-    const centerY = height * 0.5;
-    this.game.x = centerX;
-    this.game.y = centerY;
+    game.dispose();
   }
 }

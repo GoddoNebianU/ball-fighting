@@ -1,0 +1,65 @@
+/**
+ * 权威战斗模拟的共享常量。
+ * 服务器与客户端（预测/渲染）必须使用同一套数值，避免客户端看到的
+ * 场地、移动速度、武器射程与服务端不一致。
+ */
+
+export const ARENA = {
+  /** 世界坐标以 (0, 0) 为中心，x 向右，y 向下 */
+  width: 1280,
+  height: 720,
+  playerRadius: 25,
+  playerSpeed: 210,
+  maxHealth: 200,
+  maxPlayers: 10,
+  defaultPlayers: 6,
+
+  /** 服务器固定步长 */
+  tickRate: 60,
+  /** 状态快照频率 */
+  snapshotRate: 20,
+
+  /** 死亡后复活时间 */
+  respawnMs: 3_000,
+  /** 单局时长 */
+  matchDurationMs: 180_000,
+  /** 击杀数达到该值立即结束 */
+  scoreLimit: 15,
+
+  healthPackHeal: 50,
+  healthPackSpawnMs: 10_000,
+  healthPackLifetimeMs: 15_000,
+  maxHealthPacks: 3,
+  healthPackRadius: 18,
+
+  bulletRadius: 5,
+  /** 长按攻击时，半自动武器的实际射击间隔会使用武器冷却 */
+  inputHeartbeatMs: 250,
+} as const;
+
+export interface SpawnPoint {
+  x: number;
+  y: number;
+}
+
+/** 围绕场地中心均匀分布的出生点，最多支持 ARENA.maxPlayers 人 */
+export const SPAWN_POINTS: readonly SpawnPoint[] = Array.from(
+  { length: ARENA.maxPlayers },
+  (_, index) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / ARENA.maxPlayers;
+    const radius = Math.min(ARENA.width, ARENA.height) * 0.34;
+    return {
+      x: Math.cos(angle) * radius,
+      y: Math.sin(angle) * radius,
+    };
+  },
+);
+
+export function getSpawnPoint(index: number): SpawnPoint {
+  const point =
+    SPAWN_POINTS[
+      ((index % SPAWN_POINTS.length) + SPAWN_POINTS.length) %
+        SPAWN_POINTS.length
+    ];
+  return { x: point.x, y: point.y };
+}

@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Typecheck backend
+        working-directory: backend
+        run: bun run typecheck
+
+      - name: Unit tests
+        run: bun test
+
+      - name: Format check
+        run: bun run format:check
+
+      - name: Build
+        run: bun run build
+
+      - name: End-to-end smoke test
+        run: |
+          (cd backend && bun src/server.ts > /tmp/ball-fighting-server.log 2>&1 &)
+          for _ in $(seq 1 40); do
+            curl -sf http://localhost:3000/health > /dev/null && break
+            sleep 0.5
+          done
+          bun run smoke

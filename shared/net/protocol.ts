@@ -1,0 +1,216 @@
+/**
+ * 前后端共享的网络协议。
+ *
+ * 客户端 → 服务端只发送“意图”，不发送权威坐标。
+ * 服务端 → 客户端发送完整快照 + 一次性事件。
+ */
+
+import type {
+  GameSnapshot,
+  GameStatus,
+  MoveInput,
+  SimEvent,
+} from "../sim/types";
+
+export const CLIENT_EVENTS = {
+  roomCreate: "room:create",
+  roomJoin: "room:join",
+  roomLeave: "room:leave",
+  roomList: "room:list",
+  roomChat: "room:chat",
+  gameStart: "game:start",
+  gameRestart: "game:restart",
+  playerInput: "player:input",
+  sessionResume: "session:resume",
+  pong: "pong",
+} as const;
+
+export const SERVER_EVENTS = {
+  session: "session",
+  roomCreated: "room:created",
+  roomJoined: "room:joined",
+  roomResumed: "room:resumed",
+  roomList: "room:list",
+  roomError: "room:error",
+  roomClosed: "room:closed",
+  roomState: "room:state",
+  roomPlayerJoined: "room:player_joined",
+  roomPlayerLeft: "room:player_left",
+  chatMessage: "chat:message",
+  gameStarting: "game:starting",
+  gameStarted: "game:started",
+  gameSnapshot: "game:snapshot",
+  gameEvents: "game:events",
+  gameOver: "game:over",
+  ping: "ping",
+} as const;
+
+export type RoomErrorCode =
+  | "room_full"
+  | "wrong_password"
+  | "room_not_found"
+  | "already_in_room"
+  | "game_already_started"
+  | "not_in_room"
+  | "not_host"
+  | "invalid_request"
+  | "server_full";
+
+export interface SessionPayload {
+  id: string;
+}
+
+export interface CreateRoomPayload {
+  roomName: string;
+  password?: string;
+  maxPlayers: number;
+  playerName: string;
+  color: number;
+}
+
+export interface JoinRoomPayload {
+  roomId: string;
+  password?: string;
+  playerName: string;
+  color: number;
+}
+
+export interface RoomPlayerInfo {
+  id: string;
+  name: string;
+  color: number;
+  isAI: boolean;
+  isHost: boolean;
+  connected: boolean;
+  kills: number;
+  deaths: number;
+}
+
+export interface RoomListEntry {
+  id: string;
+  name: string;
+  hasPassword: boolean;
+  playerCount: number;
+  maxPlayers: number;
+  status: GameStatus;
+}
+
+export interface RoomCreatedPayload {
+  roomId: string;
+  roomName: string;
+  hasPassword: boolean;
+  maxPlayers: number;
+  players: RoomPlayerInfo[];
+  yourPlayerId: string;
+  isHost: boolean;
+  sessionToken: string;
+  status: GameStatus;
+}
+
+export interface RoomJoinedPayload {
+  roomId: string;
+  roomName: string;
+  hasPassword: boolean;
+  maxPlayers: number;
+  players: RoomPlayerInfo[];
+  yourPlayerId: string;
+  isHost: boolean;
+  sessionToken: string;
+  status: GameStatus;
+}
+
+export interface RoomResumedPayload {
+  roomId: string;
+  roomName: string;
+  maxPlayers: number;
+  players: RoomPlayerInfo[];
+  yourPlayerId: string;
+  isHost: boolean;
+  status: GameStatus;
+  snapshot?: GameSnapshot;
+}
+
+export interface RoomStatePayload {
+  roomId: string;
+  roomName: string;
+  maxPlayers: number;
+  hostId: string | null;
+  status: GameStatus;
+  players: RoomPlayerInfo[];
+}
+
+export interface RoomListPayload {
+  rooms: RoomListEntry[];
+}
+
+export interface RoomErrorPayload {
+  error: RoomErrorCode;
+}
+
+export interface RoomClosedPayload {
+  roomId: string;
+  reason: "host_left" | "server_shutdown" | "empty";
+}
+
+export interface RoomPlayerJoinedPayload {
+  playerId: string;
+  player: RoomPlayerInfo;
+}
+
+export interface RoomPlayerLeftPayload {
+  playerId: string;
+}
+
+export interface ChatMessagePayload {
+  roomId: string;
+  playerId: string;
+  playerName: string;
+  message: string;
+  timestamp: number;
+}
+
+export interface RoomChatPayload {
+  message: string;
+}
+
+export interface GameStartingPayload {
+  countdown: number;
+}
+
+export interface GameStartedPayload {
+  roomId: string;
+  status: GameStatus;
+  snapshot?: GameSnapshot;
+}
+
+export interface GameEventsPayload {
+  events: SimEvent[];
+}
+
+export interface GameOverPayload {
+  winnerId: string;
+  winnerName: string;
+  scores: Array<{
+    id: string;
+    name: string;
+    kills: number;
+    deaths: number;
+  }>;
+}
+
+export interface InputPayload {
+  seq: number;
+  input: MoveInput;
+}
+
+export interface SessionResumePayload {
+  token: string;
+}
+
+export interface PingPayload {
+  t: number;
+}
+
+export interface PongPayload {
+  t: number;
+}

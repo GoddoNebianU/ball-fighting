@@ -1,112 +1,64 @@
 /**
- * 多人格斗游戏服务器
- * Bun.serve + 原生 WebSocket
+ * 多人格斗游戏服务器入口。
+ *
+ * Bun.serve + 原生 WebSocket。服务器权威：
+ * - 客户端只发送输入意图；
+ * - 服务器固定 60Hz 步进 World，20Hz 广播快照；
+ * - 房间/身份/会话全部由服务端 tracker 决定。
  */
 
+import { CLIENT_EVENTS } from "../../shared/net/protocol";
 import { GameServer, type Socket, type SocketData } from "./network/BunSocket";
 import { RoomManager } from "./managers/RoomManager";
-import {
-  CreateRoomEvent,
-  JoinRoomEvent,
-  LeaveRoomEvent,
-  StartGameEvent,
-  RestartGameEvent,
-  PlayerInputEvent,
-  PlayerActionEvent,
-  ChatMessageEvent,
-} from "./types";
 
-// 创建房间管理器
 const gameServer = new GameServer();
 const roomManager = new RoomManager(gameServer);
 
-gameServer.allowInbound(
-  "room:create",
-  "room:join",
-  "room:leave",
-  "room:list",
-  "game:start",
-  "game:restart",
-  "player:input",
-  "player:action",
-  "chat:message",
-);
+// 只允许客户端发送协议中定义的上行事件。
+gameServer.allowInbound(...Object.values(CLIENT_EVENTS));
 
-// WebSocket 连接处理
 gameServer.on("connection", (socket: Socket) => {
   console.log(`[Server] 客户端已连接: ${socket.id}`);
 
-  // ============ 房间管理事件 ============
-
-  // 创建房间
-  socket.on("room:create", (data) => {
-    const event = data as CreateRoomEvent;
-    console.log(`[Server] 收到创建房间请求: ${event.roomName}`);
-    roomManager.createRoom(socket, event);
+  socket.on(CLIENT_EVENTS.roomCreate, (data) => {
+    roomManager.createRoom(socket, data);
   });
 
-  // 加入房间
-  socket.on("room:join", (data) => {
-    const event = data as JoinRoomEvent;
-    console.log(`[Server] 收到加入房间请求: ${event.roomId}`);
-    roomManager.joinRoom(socket, event);
+  socket.on(CLIENT_EVENTS.roomJoin, (data) => {
+    roomManager.joinRoom(socket, data);
   });
 
-  // 离开房间
-  socket.on("room:leave", (data) => {
-    const event = data as LeaveRoomEvent;
-    console.log(`[Server] 收到离开房间请求: ${event.roomId}`);
-    roomManager.leaveRoom(socket, event);
+  socket.on(CLIENT_EVENTS.roomLeave, () => {
+    roomManager.leaveRoom(socket);
   });
 
-  // 获取房间列表
-  socket.on("room:list", () => {
-    console.log("[Server] 收到获取房间列表请求");
+  socket.on(CLIENT_EVENTS.roomList, () => {
     roomManager.listRooms(socket);
   });
 
-  // ============ 游戏控制事件 ============
-
-  // 开始游戏
-  socket.on("game:start", (data) => {
-    const event = data as StartGameEvent;
-    console.log(`[Server] 收到开始游戏请求: ${event.roomId}`);
-    roomManager.startGame(socket, event);
+  socket.on(CLIENT_EVENTS.roomChat, (data) => {
+    roomManager.handleChat(socket, data);
   });
 
-  // 重新开始游戏
-  socket.on("game:restart", (data) => {
-    const event = data as RestartGameEvent;
-    console.log(`[Server] 收到重新开始游戏请求: ${event.roomId}`);
-    roomManager.restartGame(socket, event);
+  socket.on(CLIENT_EVENTS.gameStart, () => {
+    roomManager.startGame(socket);
   });
 
-  // ============ 玩家输入事件 ============
-
-  // 玩家输入（移动、攻击、格挡）
-  socket.on("player:input", (data) => {
-    // 不打印每帧的输入，避免日志过多
-    roomManager.handlePlayerInput(socket, data as PlayerInputEvent);
+  socket.on(CLIENT_EVENTS.gameRestart, () => {
+    roomManager.restartGame(socket);
   });
 
-  // 玩家动作（换武器等）
-  socket.on("player:action", (data) => {
-    roomManager.handlePlayerAction(socket, data as PlayerActionEvent);
+  socket.on(CLIENT_EVENTS.playerInput, (data) => {
+    roomManager.handleInput(socket, data);
   });
 
-  // ============ 聊天事件 ============
-
-  socket.on("chat:message", (data) => {
-    const event = data as ChatMessageEvent;
-    console.log(`[Server] 收到聊天消息: ${event.message}`);
-    roomManager.handleChatMessage(socket, event);
+  socket.on(CLIENT_EVENTS.sessionResume, (data) => {
+    roomManager.resumeSession(socket, data);
   });
 
-  // ============ 断开连接 ============
-
-  socket.on("disconnect", (reason) => {
-    console.log(`[Server] 客户端已断开: ${socket.id} (${String(reason)})`);
-    roomManager.handleDisconnect(socket);
+  socket.on(CLIENT_EVENTS.pong, () => {
+    // handleMessage 已更新 lastSeen；这里显式再次刷新，防止未来的调用路径绕过。
+    socket.lastSeen = Date.now();
   });
 
   socket.on("error", (error) => {
@@ -114,22 +66,48 @@ gameServer.on("connection", (socket: Socket) => {
   });
 });
 
-// 启动服务器
 const PORT = Number(process.env.PORT ?? 3000);
 
-const ALLOWED_ORIGINS = new Set([
+const DEV_ORIGINS = [
   "http://localhost:8080",
+  "http://localhost:5173",
   "http://localhost:3000",
-]);
+];
+
+const ENV_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+
+const ALLOWED_ORIGINS = new Set<string>([...DEV_ORIGINS, ...ENV_ORIGINS]);
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function healthPayload() {
+  return {
+    status: "ok",
+    service: "ball-fighting-server",
+    uptime: process.uptime(),
+    rooms: roomManager.getRoomCount(),
+    time: Date.now(),
+  };
+}
 
 const server: Bun.Server<SocketData> = Bun.serve({
   port: PORT,
   fetch(req, bunServer) {
     const url = new URL(req.url);
 
-    // WebSocket 升级
+    if (req.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    // WebSocket 升级：浏览器握手不受同源策略保护，必须先校验 Origin。
     if (url.pathname === "/ws") {
-      // WebSocket 握手不受同源策略保护，必须在升级前自行校验 Origin
       const origin = req.headers.get("origin");
       if (origin && !ALLOWED_ORIGINS.has(origin)) {
         return new Response("Forbidden", { status: 403 });
@@ -141,28 +119,17 @@ const server: Bun.Server<SocketData> = Bun.serve({
       return new Response("WebSocket upgrade failed", { status: 400 });
     }
 
-    // 简单健康检查
-    if (req.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type",
-        },
-      });
+    if (url.pathname === "/health" || url.pathname === "/") {
+      return Response.json(healthPayload(), { headers: CORS_HEADERS });
     }
 
-    return new Response("Ball Fighting server is running", {
-      headers: { "Access-Control-Allow-Origin": "*" },
-    });
+    return new Response("Not found", { status: 404, headers: CORS_HEADERS });
   },
   websocket: {
-    // 官方推荐的 ws.data 类型声明方式
     data: {} as SocketData,
-    // 游戏消息都是小包，关闭压缩以减少 CPU 开销
+    // 游戏消息都是小包，关闭压缩以减少 CPU 开销。
     perMessageDeflate: false,
-    // 客户端上行只有输入/动作/聊天，64KB 足够
+    // 客户端上行只有输入/聊天，64KB 足够。
     maxPayloadLength: 64 * 1024,
     idleTimeout: 120,
     open(ws) {
@@ -174,7 +141,15 @@ const server: Bun.Server<SocketData> = Bun.serve({
     close(ws, code, reason) {
       const socket = gameServer.detach(ws);
       if (!socket) return;
-      socket.dispatch("disconnect", reason || String(code));
+      console.log(
+        `[Server] 客户端已断开: ${socket.id} (${reason || String(code)})`,
+      );
+      roomManager.handleDisconnect(socket);
+    },
+    error(error, ws) {
+      const socket = gameServer.detach(ws);
+      const id = socket?.id ?? "unknown";
+      console.error(`[Server] WebSocket 错误: ${id}`, error);
     },
   },
 });
@@ -186,17 +161,21 @@ console.log("🎮 多人格斗游戏服务器");
 console.log("=================================");
 console.log(`✅ 服务器运行在端口 ${PORT}`);
 console.log(`📍 WebSocket: ws://localhost:${PORT}/ws`);
-console.log(`📍 HTTP API: http://localhost:${PORT}`);
+console.log(`📍 健康检查: http://localhost:${PORT}/health`);
 console.log("=================================");
 
-// 优雅关闭
 const shutdown = async (signal: string) => {
   console.log(`[Server] 收到 ${signal} 信号，正在关闭服务器...`);
-  // stop() 不会主动关闭 WebSocket，stop(true) 才会以 1001 关闭
+  roomManager.destroyAll();
+  // stop(true) 会主动以 1001 关闭所有 WebSocket。
   await server.stop(true);
   console.log("[Server] 服务器已关闭");
   process.exit(0);
 };
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});

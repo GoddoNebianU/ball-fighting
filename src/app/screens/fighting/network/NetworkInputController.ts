@@ -1,0 +1,336 @@
+/**
+ * 网络对战输入控制器。
+ * - WASD / Space / J / 鼠标左键 / 1-5 与 H U K L I / R
+ * - 鼠标屏幕坐标 -> 世界坐标，瞄准从本地预测位置指向指针
+ * - 30Hz 心跳 + 输入变化立即发送，seq 从 1 单调递增
+ */
+
+import type { GameStatus, MoveInput } from "@shared/sim/types";
+import { DEFAULT_WEAPON_INDEX } from "@shared/sim/weapons";
+
+const SEND_INTERVAL_SECONDS = 1 / 30;
+
+const WEAPON_KEYS: Readonly<Record<string, number>> = {
+  Digit1: 0,
+  Digit2: 1,
+  Digit3: 2,
+  Digit4: 3,
+  Digit5: 4,
+  KeyH: 0,
+  KeyU: 1,
+  KeyK: 2,
+  KeyL: 3,
+  KeyI: 4,
+};
+
+const PREVENT_DEFAULT_CODES = new Set([
+  "Space",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+]);
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) return true;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return false;
+}
+
+export class NetworkInputController {
+  private readonly keysDown = new Set<string>();
+
+  private attackKey = false;
+  private attackMouse = false;
+  private attackLatchUntil = 0;
+  private blockKey = false;
+  private reloadKey = false;
+  private weaponIndex = DEFAULT_WEAPON_INDEX;
+
+  private pointerX = 0;
+  private pointerY = 0;
+  private hasPointer = false;
+
+  private viewportW = 1;
+  private viewportH = 1;
+
+  private seq = 1;
+  private accumulator = 0;
+  private lastSentInput: MoveInput | null = null;
+  private pendingImmediate = true;
+
+  private attached = false;
+  private suspended = false;
+  private destroyed = false;
+  private canvas: HTMLCanvasElement | null = null;
+
+  constructor(
+    private readonly sendInput: (seq: number, input: MoveInput) => void,
+  ) {}
+
+  public attach(): void {
+    if (this.attached || this.destroyed) return;
+    this.attached = true;
+    this.canvas = document.querySelector("canvas");
+
+    window.addEventListener("keydown", this.handleKeyDown);
+    window.addEventListener("keyup", this.handleKeyUp);
+    window.addEventListener("pointermove", this.handlePointerMove);
+    window.addEventListener("pointerdown", this.handlePointerDown);
+    window.addEventListener("pointerup", this.handlePointerUp);
+    window.addEventListener("blur", this.handleBlur);
+    document.addEventListener("visibilitychange", this.handleVisibility);
+  }
+
+  public destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.detach();
+  }
+
+  public detach(): void {
+    if (!this.attached) return;
+    this.attached = false;
+
+    window.removeEventListener("keydown", this.handleKeyDown);
+    window.removeEventListener("keyup", this.handleKeyUp);
+    window.removeEventListener("pointermove", this.handlePointerMove);
+    window.removeEventListener("pointerdown", this.handlePointerDown);
+    window.removeEventListener("pointerup", this.handlePointerUp);
+    window.removeEventListener("blur", this.handleBlur);
+    document.removeEventListener("visibilitychange", this.handleVisibility);
+    this.clearKeys();
+  }
+
+  /** 聊天/弹窗打开时暂停输入。 */
+  public setSuspended(suspended: boolean): void {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    this.clearKeys();
+    this.pendingImmediate = true;
+  }
+
+  public setViewport(width: number, height: number): void {
+    this.viewportW = Math.max(1, width);
+    this.viewportH = Math.max(1, height);
+  }
+
+  public setDefaultPointer(x: number, y: number): void {
+    if (this.hasPointer) return;
+    this.pointerX = x;
+    this.pointerY = y;
+    this.hasPointer = true;
+  }
+
+  public getPointer(): { x: number; y: number } {
+    return { x: this.pointerX, y: this.pointerY };
+  }
+
+  public clearKeys(): void {
+    this.keysDown.clear();
+    this.attackKey = false;
+    this.attackMouse = false;
+    this.attackLatchUntil = 0;
+    this.blockKey = false;
+    this.reloadKey = false;
+    this.accumulator = 0;
+    this.pendingImmediate = true;
+  }
+
+  /**
+   * 每帧调用。返回本帧用于本地预测的输入。
+   */
+  public update(
+    dt: number,
+    origin: { x: number; y: number },
+    worldOffset: { x: number; y: number },
+    status: GameStatus,
+  ): MoveInput {
+    const input = this.buildInput(origin, worldOffset);
+
+    if (this.destroyed || this.suspended) return input;
+
+    if (status !== "playing" && status !== "finished") {
+      this.accumulator = 0;
+      this.lastSentInput = null;
+      return input;
+    }
+
+    this.accumulator += dt;
+    const changed =
+      this.lastSentInput === null || this.differs(this.lastSentInput, input);
+
+    if (
+      changed ||
+      this.pendingImmediate ||
+      this.accumulator >= SEND_INTERVAL_SECONDS
+    ) {
+      this.sendInput(this.seq, input);
+      this.seq += 1;
+      this.accumulator = 0;
+      this.pendingImmediate = false;
+      this.lastSentInput = input;
+    }
+
+    return input;
+  }
+
+  private buildInput(
+    origin: { x: number; y: number },
+    worldOffset: { x: number; y: number },
+  ): MoveInput {
+    let moveX = 0;
+    let moveY = 0;
+    if (this.keysDown.has("KeyD")) moveX += 1;
+    if (this.keysDown.has("KeyA")) moveX -= 1;
+    if (this.keysDown.has("KeyS")) moveY += 1;
+    if (this.keysDown.has("KeyW")) moveY -= 1;
+
+    let aim = 0;
+    if (this.hasPointer) {
+      const worldX = this.pointerX - worldOffset.x;
+      const worldY = this.pointerY - worldOffset.y;
+      aim = Math.atan2(worldY - origin.y, worldX - origin.x);
+    }
+
+    return {
+      moveX,
+      moveY,
+      aim,
+      attack:
+        this.attackKey ||
+        this.attackMouse ||
+        performance.now() < this.attackLatchUntil,
+      block: this.blockKey,
+      weaponIndex: this.weaponIndex,
+      reload: this.reloadKey,
+    };
+  }
+
+  private differs(a: MoveInput, b: MoveInput): boolean {
+    return (
+      a.moveX !== b.moveX ||
+      a.moveY !== b.moveY ||
+      a.attack !== b.attack ||
+      a.block !== b.block ||
+      a.weaponIndex !== b.weaponIndex ||
+      a.reload !== b.reload
+    );
+  }
+
+  private markChanged(): void {
+    this.pendingImmediate = true;
+  }
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    if (this.destroyed || this.suspended) return;
+    if (isTypingTarget(event.target)) return;
+
+    if (PREVENT_DEFAULT_CODES.has(event.code)) {
+      event.preventDefault();
+    }
+
+    const weapon = WEAPON_KEYS[event.code];
+    if (weapon !== undefined && this.weaponIndex !== weapon) {
+      this.weaponIndex = weapon;
+      this.markChanged();
+    }
+
+    if (event.code === "KeyJ" && !this.attackKey) {
+      this.attackKey = true;
+      this.attackLatchUntil = performance.now() + 120;
+      this.markChanged();
+    } else if (event.code === "Space" && !this.blockKey) {
+      this.blockKey = true;
+      this.markChanged();
+    } else if (event.code === "KeyR" && !this.reloadKey) {
+      this.reloadKey = true;
+      this.markChanged();
+    }
+
+    if (
+      event.code === "KeyW" ||
+      event.code === "KeyA" ||
+      event.code === "KeyS" ||
+      event.code === "KeyD"
+    ) {
+      if (!this.keysDown.has(event.code)) {
+        this.keysDown.add(event.code);
+        this.markChanged();
+      }
+    }
+  };
+
+  private handleKeyUp = (event: KeyboardEvent): void => {
+    if (this.destroyed) return;
+
+    if (event.code === "KeyJ" && this.attackKey) {
+      this.attackKey = false;
+      this.markChanged();
+    } else if (event.code === "Space" && this.blockKey) {
+      this.blockKey = false;
+      this.markChanged();
+    } else if (event.code === "KeyR" && this.reloadKey) {
+      this.reloadKey = false;
+      this.markChanged();
+    }
+
+    if (this.keysDown.delete(event.code)) {
+      this.markChanged();
+    }
+  };
+
+  private handlePointerMove = (event: PointerEvent): void => {
+    if (this.destroyed) return;
+    this.updatePointer(event);
+  };
+
+  private handlePointerDown = (event: PointerEvent): void => {
+    if (this.destroyed || this.suspended) return;
+    if (event.button !== 0) return;
+    if (!(event.target instanceof HTMLCanvasElement)) return;
+
+    this.updatePointer(event);
+    this.attackLatchUntil = performance.now() + 120;
+    if (!this.attackMouse) {
+      this.attackMouse = true;
+      this.markChanged();
+    }
+  };
+
+  private handlePointerUp = (event: PointerEvent): void => {
+    if (this.destroyed) return;
+    if (event.button !== 0) return;
+    if (this.attackMouse) {
+      this.attackMouse = false;
+      this.markChanged();
+    }
+  };
+
+  private handleBlur = (): void => {
+    this.clearKeys();
+    this.markChanged();
+  };
+
+  private handleVisibility = (): void => {
+    if (document.hidden) {
+      this.clearKeys();
+      this.markChanged();
+    }
+  };
+
+  private updatePointer(event: PointerEvent): void {
+    const rect = this.canvas?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      const scaleX = this.viewportW / rect.width;
+      const scaleY = this.viewportH / rect.height;
+      this.pointerX = (event.clientX - rect.left) * scaleX;
+      this.pointerY = (event.clientY - rect.top) * scaleY;
+    } else {
+      this.pointerX = event.clientX;
+      this.pointerY = event.clientY;
+    }
+    this.hasPointer = true;
+  }
+}

@@ -8,6 +8,8 @@
     "start": "bun run dev",
     "build": "tsc && vite build",
     "typecheck": "tsc",
+    "test": "bun test",
+    "smoke": "bun scripts/smoke-multiplayer.ts",
     "dev": "vite",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@assetpack/core": "^1.7.0",
+    "@types/bun": "^1.4.5",
     "prettier": "^3.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.1"

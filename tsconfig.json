@@ -4,6 +4,7 @@
     "useDefineForClassFields": true,
     "module": "Preserve",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["bun", "node"],
     "skipLibCheck": true,
 
     /* Bundler mode */

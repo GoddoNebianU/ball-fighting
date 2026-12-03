@@ -1,4 +1,4 @@
-# Ball Fighting
+# Ball Fighting · 球球乱斗
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PixiJS](https://img.shields.io/badge/PixiJS-8-FF6F61)](https://pixijs.com/)
@@ -6,67 +6,71 @@
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-一个俯视角多人格斗游戏。前端基于 PixiJS 渲染，后端使用 Bun 原生的 `Bun.serve` + WebSocket，前后端共享部分战斗与物理逻辑。
+一个俯视角多人竞技场游戏。**默认进入联机大厅**，玩家与服务器端 AI 同场竞技；服务端以固定 60Hz 运行权威模拟，客户端只发送输入意图并渲染服务器快照。
 
 ## 功能特性
 
-- 单人对战 CPU：1 名人类玩家 + 5 名规则式 AI 对手
-- 5 种武器：轻拳、重拳、手枪、机枪、狙击枪
-- 血包、子弹、碰撞、伤害、死亡与回合胜负判定
-- AI 决策：状态机、目标选择、武器策略、子弹躲避、血包行为
-- 多人房间：创建/加入/房间列表/密码校验/人数上限/房主开始
-- 房间开局时自动用 AI 补足人数
-- 服务器 60 FPS 逻辑循环，20 Hz 状态广播
-- 远程玩家插值平滑、血条与名称显示
-- 原生 WebSocket 通信，JSON 事件协议
-- 声音、暂停、设置与加载界面
+- **服务器端权威**：位置、瞄准、移动、武器冷却、弹药、换弹、伤害、格挡、血包、击杀与胜负全部由服务器计算，客户端无法伪造坐标/伤害/分数
+- **默认联机大厅**：启动后直接进入大厅，可快速开始、创建房间、浏览房间列表、密码加入
+- **玩家 + AI**：房间开局时自动用服务器 AI 补足空位，AI 会选目标、选武器、走位、预判瞄准、躲子弹、找血包
+- **5 种武器**：轻拳、重拳、手枪、机枪、狙击枪；含近战判定、投射物、弹药与换弹
+- **死斗规则**：击杀数先到 15 或 3 分钟结束时结算；死亡 3 秒后复活，击杀/死亡计入计分板
+- **完整对局 HUD**：计时、击杀上限、比分板、击杀信息、生命、武器、弹药、换弹条、准星、复活倒计时
+- **联机体验**：20Hz 快照、远程实体插值、本地移动/瞄准预测与柔性校正、摄像机、受击/开火/死亡特效
+- **房间系统**：创建/加入/离开、房间名、密码、2–10 人、房主开始、房主迁移、等待房间聊天
+- **断线重连**：30 秒重连宽限期，使用 session token 恢复同一玩家身份
+- **单机模式保留**：大厅返回主菜单后仍可进入原有的 `FIGHT!` 单人对 AI 模式
 
 ## 技术栈
 
-| 层 | 技术 |
-| --- | --- |
-| 前端渲染 | PixiJS 8、@pixi/ui、@pixi/sound、Spine |
-| 前端动画 | Motion |
-| 构建工具 | Vite 8、AssetPack |
-| 语言 | TypeScript 7 |
-| 后端 | Bun 1.4、`Bun.serve`、原生 WebSocket |
-| 包管理与运行时 | Bun |
-| 代码格式 | Prettier |
+| 层       | 技术                                     |
+| -------- | ---------------------------------------- |
+| 前端渲染 | PixiJS 8、@pixi/ui、@pixi/sound          |
+| 前端构建 | Vite 8、AssetPack                        |
+| 语言     | TypeScript 7                             |
+| 后端     | Bun 1.4、`Bun.serve`、原生 WebSocket     |
+| 共享逻辑 | `shared/sim` 权威模拟、`shared/net` 协议 |
+| 包管理   | Bun                                      |
+| 代码格式 | Prettier                                 |
 
 ## 项目结构
 
 ```text
 .
-├── src/                         # 前端源码
-│   ├── app/
-│   │   ├── screens/
-│   │   │   ├── main/            # 主菜单
-│   │   │   ├── fighting/        # 单人对战、AI、武器、战斗系统
-│   │   │   ├── lobby/           # 多人房间大厅
-│   │   │   └── ...
-│   │   ├── popups/              # 暂停、设置弹窗
-│   │   └── getEngine.ts
-│   └── engine/                  # PixiJS 应用封装（音频、导航、缩放）
-├── shared/                      # 前后端共享逻辑
-│   ├── ai/                      # AI 决策
-│   ├── game/                    # 子弹、战斗、血包
-│   ├── physics/                 # 碰撞与物理
-│   └── rendering/               # 动画与渲染配置
-├── backend/                     # 多人游戏服务器
+├── shared/
+│   ├── sim/                     # 前后端共享、无 DOM/Bun 依赖
+│   │   ├── config.ts            # 场地、速度、复活、比赛规则
+│   │   ├── weapons.ts           # 武器目录
+│   │   ├── types.ts             # 玩家/子弹/血包/快照/事件
+│   │   ├── movement.ts          # 服务端移动 + 客户端预测复用
+│   │   ├── geometry.ts          # 角度、扫掠碰撞
+│   │   ├── world.ts             # 权威 World：移动、战斗、AI、计分
+│   │   └── ai.ts                # 服务器 AI 输入生成
+│   └── net/protocol.ts          # WebSocket 事件与 payload 类型
+├── backend/
 │   └── src/
-│       ├── server.ts            # Bun.serve 入口
-│       ├── network/             # Bun 原生 WebSocket 适配层
-│       ├── managers/            # 房间管理与事件处理
-│       └── rooms/               # 房间逻辑、游戏循环、状态广播
-├── scripts/                     # AssetPack 的 Vite 插件
-├── raw-assets/                  # 原始美术与音频资源
-└── public/                      # 静态资源
+│       ├── server.ts            # Bun.serve、Origin、健康检查
+│       ├── network/BunSocket.ts # 房间广播、心跳、限流
+│       ├── managers/RoomManager.ts
+│       └── rooms/GameRoom.ts    # 房间适配器：60Hz 步进 + 20Hz 快照
+├── src/
+│   ├── app/
+│   │   ├── multiplayer/NetworkClient.ts   # 客户端连接/重连/状态
+│   │   ├── screens/lobby/                 # 默认联机大厅
+│   │   ├── screens/fighting/network/      # 快照渲染、HUD、输入、预测
+│   │   └── screens/fighting/              # 单机模式
+│   ├── engine/                  # PixiJS 应用封装
+│   └── main.ts                  # 启动后进入 LobbyScreen
+├── scripts/
+│   ├── smoke-multiplayer.ts     # 无头 WebSocket 端到端冒烟测试
+│   └── assetpack-vite-plugin.ts
+└── public/                      # 静态资源与样式
 ```
 
 ## 环境要求
 
 - Bun >= 1.4.5
-- 现代浏览器（支持原生 WebSocket、WebGL/WebGPU）
+- 现代浏览器（WebGL/WebGPU、原生 WebSocket）
 
 ## 快速开始
 
@@ -79,103 +83,124 @@ cd backend
 bun install
 cd ..
 
-# 3. 终端 A：启动后端
+# 3. 终端 A：启动权威服务器
 cd backend
 bun run dev
-# 服务器：http://localhost:3000
-# WebSocket：ws://localhost:3000/ws
+# HTTP:      http://localhost:3000
+# WebSocket: ws://localhost:3000/ws
+# 健康检查:  http://localhost:3000/health
 
 # 4. 终端 B：启动前端
 bun run dev
-# 打开 http://localhost:8080
+# 默认打开 http://localhost:8080 的联机大厅
 ```
 
-Vite 开发服务器默认监听 `8080` 并自动打开浏览器。
+如前后端不在同一主机，可通过 `VITE_SERVER_URL` 指定服务器地址：
+
+```bash
+VITE_SERVER_URL=http://192.168.1.10:3000 bun run dev
+```
+
+公网部署时请通过反向代理启用 `wss://`，并把站点 Origin 加入服务器 `ALLOWED_ORIGINS`。
 
 ## 操作说明
 
-### 玩家 1
+| 按键                        | 功能                                   |
+| --------------------------- | -------------------------------------- |
+| `W` / `A` / `S` / `D`       | 移动                                   |
+| 鼠标移动                    | 瞄准（世界坐标）                       |
+| 鼠标左键 / `J`              | 攻击（按住可按武器冷却连续攻击）       |
+| `Space`                     | 格挡（减伤并降低移动速度）             |
+| `1`–`5`                     | 切换轻拳 / 重拳 / 手枪 / 机枪 / 狙击枪 |
+| `H` / `U` / `K` / `L` / `I` | 武器切换别名                           |
+| `R`                         | 换弹（机枪等有弹药的武器）             |
+| `Esc`                       | 打开对局菜单（继续游戏 / 离开房间）    |
 
-| 按键 | 功能 |
-| --- | --- |
-| `W` / `A` / `S` / `D` | 上 / 左 / 下 / 右移动 |
-| `J` | 攻击 |
-| `Space` | 格挡 |
-| `H` | 切换到轻拳 |
-| `U` | 切换到重拳 |
-| `K` | 切换到手枪 |
-| `L` | 切换到机枪 |
-| `I` | 切换到狙击枪 |
+大厅内：点击玩家名可修改昵称；等待房间底部输入框发送聊天（Enter 发送）。
 
-### 玩家 2（本地双人时）
+## 联机流程
 
-| 按键 | 功能 |
-| --- | --- |
-| `5` / `1` / `2` / `3` | 上 / 左 / 下 / 右移动 |
-| `0` | 攻击 |
-| `.` | 格挡 |
-| `7` | 切换到轻拳 |
-| `8` | 切换到重拳 |
-| `9` | 切换到手枪 |
-| `4` | 切换到机枪 |
-| `6` | 切换到狙击枪 |
+1. 打开 `http://localhost:8080`，默认进入联机大厅
+2. 点击「快速开始」：加入第一个可加入的房间；没有则自动创建
+3. 或「创建房间」：设置房间名、最大人数（2–10）、可选密码
+4. 或「房间列表」：刷新并加入房间；密码房会弹出密码输入
+5. 房主在等待房间点击「开始游戏」，3 秒倒计时后开局
+6. 空位由服务器 AI 自动补足；击杀先到 15 或 3 分钟结束
+7. 对局结束后房主可「再来一局」，所有人也可「离开房间」
+8. 断线后 30 秒内会自动恢复原房间与玩家身份
 
-## 多人联机
+## 网络架构
 
-- WebSocket 地址：`ws://localhost:3000/ws`
-- 通信格式：`{ "event": string, "data"?: unknown }`
-- 客户端上行事件：`room:create`、`room:join`、`room:leave`、`room:list`、`game:start`、`game:restart`、`player:input`、`player:action`、`chat:message`
-- 服务端下行事件：`session`、`room:created`、`room:joined`、`room:error`、`room:player_joined`、`room:player_left`、`room:list`、`room:closed`、`game:starting`、`game:started`、`game:state_update`、`game:over` 等
-- 房间广播使用 Bun 的 topic：服务端对每个房间执行 `ws.subscribe(roomId)`，通过 `server.publish(roomId, payload, false)` 推送
-- 服务器只接受白名单内的客户端事件，并在握手阶段校验 `Origin`
+```text
+客户端                        服务器
+  |  input{seq, move, aim, ...}  |
+  | ---------------------------> |  60Hz 固定步长 World.step()
+  |                              |  武器/子弹/格挡/血包/AI/计分
+  |  game:snapshot (20Hz)        |
+  | <--------------------------- |
+  |  game:events (一次性特效)     |
+  | <--------------------------- |
+```
 
-多人测试流程：
-
-1. 打开 `http://localhost:8080`
-2. 点击主菜单的“多人对战”
-3. 创建房间或从房间列表加入
-4. 房主点击开始游戏，空位由 AI 补齐
-
-更多说明见：
-
-- [多人联机总览](MULTIPLAYER_SUMMARY.md)
-- [多人联机进度](MULTIPLAYER_PROGRESS.md)
-- [多人联机测试](MULTIPLAYER_TEST.md)
-- [自定义输入更新](CUSTOM_INPUT_UPDATE.md)
+- 客户端输入不包含权威坐标/伤害/分数；服务器根据 socket + session token 确定玩家身份
+- 客户端对本地移动/瞄准做预测，收到快照后柔性校正；远程玩家/子弹做时间插值
+- 快照包含每名玩家的 `lastProcessedSeq`，便于客户端对齐输入
+- 房间广播使用 Bun 的 `server.publish(topic, payload, false)`；服务器每 10 秒心跳、30 秒无响应断开
+- 模拟步长上限与每帧补步上限用于避免长卡顿后的“死亡螺旋”
 
 ## 常用脚本
 
 ### 根目录
 
-| 命令 | 说明 |
-| --- | --- |
-| `bun run dev` | 启动 Vite 开发服务器 |
-| `bun run build` | 类型检查并构建到 `dist/` |
-| `bun run typecheck` | 仅执行 TypeScript 类型检查 |
-| `bun run format` | 使用 Prettier 格式化 |
-| `bun run format:check` | 检查格式 |
+| 命令                   | 说明                                    |
+| ---------------------- | --------------------------------------- |
+| `bun run dev`          | 启动 Vite 开发服务器（默认 8080）       |
+| `bun run build`        | 类型检查并构建到 `dist/`                |
+| `bun run typecheck`    | 前端 + 共享代码类型检查                 |
+| `bun run test`         | 运行 `shared/sim` 单元测试              |
+| `bun run smoke`        | 运行 WebSocket 冒烟测试（需先启动后端） |
+| `bun run format`       | Prettier 格式化                         |
+| `bun run format:check` | Prettier 检查                           |
 
 ### `backend/`
 
-| 命令 | 说明 |
-| --- | --- |
-| `bun run dev` | 监听文件变化并启动服务器 |
-| `bun run start` | 直接启动服务器 |
-| `bun run typecheck` | TypeScript 类型检查 |
-| `bun run build` | 类型检查（Bun 直接运行 TS，无需产物） |
+| 命令                | 说明                     |
+| ------------------- | ------------------------ |
+| `bun run dev`       | 监听文件变化并启动服务器 |
+| `bun run start`     | 直接启动服务器           |
+| `bun run typecheck` | 后端类型检查             |
 
-## 构建
+### 单元测试
 
 ```bash
-bun run build
+bun run test
 ```
 
-构建产物输出到 `dist/`。后端由 Bun 直接运行 TypeScript，无需单独的编译产物。
+覆盖移动与边界约束、扫掠碰撞几何、输入序号、伤害/格挡/击杀/复活、比分上限、健康包、重开重置与弹药消耗。
+
+### 冒烟测试
+
+```bash
+# 终端 A
+cd backend && bun run dev
+
+# 终端 B
+bun run smoke
+# 或指定地址
+WS_URL=ws://localhost:3000/ws bun run smoke
+```
+
+测试覆盖：创建房间 → 第二名玩家加入 → 房主开局 → AI 补位 → 输入/移动 → 子弹生成 → 重开 → 断线重连 → 离开。
 
 ## 已知限制
 
-- 网络模式采用“客户端输入 + 服务器广播”，不是严格服务器权威，反作弊能力有限
-- 断线重连会建立新连接，当前不会自动恢复原房间会话
-- 聊天网络事件与服务端广播已存在（`chat:message`），但客户端事件名尚未统一，完整聊天界面未实现
-- 多人战斗逻辑仍是简化版本，完整的武器与子弹同步仍在完善中
-- 部署到公网时需修改 `backend/src/server.ts` 中的 `Origin` 白名单，并建议通过反向代理启用 `wss`
+- 快照使用 JSON 全量广播；玩家人数/子弹数很大时可进一步改为二进制或增量协议
+- 对局内暂无聊天输入框，聊天位于等待房间
+- 狙击枪每局 3 发且不能换弹，复活后恢复
+- AI 为规则式 AI，不包含寻路/掩体系统
+- 断线宽限期内角色会冻结且不可被伤害；宽限期后移除
+- 公网部署需要自行处理 TLS/`wss`、反向代理与 Origin 白名单
+
+## License
+
+[MIT](LICENSE)
