@@ -113,10 +113,18 @@ export class MainScreen extends Container {
     this.pauseButton.y = 30;
     this.settingsButton.x = width - 30;
     this.settingsButton.y = 30;
-    this.fightingButton.x = width / 2 - 100;
-    this.fightingButton.y = height / 2;
-    this.multiplayerButton.x = width / 2 + 100;
-    this.multiplayerButton.y = height / 2;
+
+    if (width < 560) {
+      this.fightingButton.x = centerX;
+      this.fightingButton.y = centerY - 52;
+      this.multiplayerButton.x = centerX;
+      this.multiplayerButton.y = centerY + 52;
+    } else {
+      this.fightingButton.x = width / 2 - 100;
+      this.fightingButton.y = height / 2;
+      this.multiplayerButton.x = width / 2 + 100;
+      this.multiplayerButton.y = height / 2;
+    }
   }
 
   /** Show screen with animations */

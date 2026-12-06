@@ -63,6 +63,9 @@ const STATUS_COLOR: Record<GameStatus, number> = {
 export class NetworkHud extends Container {
   private viewW = 1280;
   private viewH = 720;
+  private touchMode = false;
+  private compact = false;
+  private crosshairVisible = true;
 
   private readonly timerText: Text;
   private readonly scoreLimitText: Text;
@@ -253,12 +256,25 @@ export class NetworkHud extends Container {
     this.countdownLayer.visible = false;
     this.respawnLayer.visible = false;
     this.bannerLayer.visible = false;
+    this.crosshair.visible = this.crosshairVisible;
   }
 
   public setViewport(width: number, height: number): void {
     this.viewW = Math.max(1, width);
     this.viewH = Math.max(1, height);
     this.layout();
+  }
+
+  /** 触摸设备使用紧凑 HUD，并让出底部摇杆区域。 */
+  public setTouchMode(active: boolean): void {
+    if (this.touchMode === active) return;
+    this.touchMode = active;
+    this.layout();
+  }
+
+  public setCrosshairVisible(visible: boolean): void {
+    this.crosshairVisible = visible;
+    this.crosshair.visible = visible;
   }
 
   public update(dt: number, frame: HudFrame): void {
@@ -289,7 +305,14 @@ export class NetworkHud extends Container {
     this.updateVitals(frame.snapshot, frame);
     this.updateRespawn(frame);
 
-    this.setScoreLimitText(`击杀上限 ${frame.snapshot.scoreLimit}`);
+    const local =
+      frame.snapshot.players.find((player) => player.id === frame.localId) ??
+      null;
+    this.setScoreLimitText(
+      this.compact && local
+        ? `击杀上限 ${frame.snapshot.scoreLimit} · 你 ${local.kills} / ${local.deaths}`
+        : `击杀上限 ${frame.snapshot.scoreLimit}`,
+    );
   }
 
   public showCountdown(value: number): void {
@@ -543,13 +566,26 @@ export class NetworkHud extends Container {
   private layout(): void {
     const w = this.viewW;
     const h = this.viewH;
+    const compact = this.touchMode || w < 720;
+    this.compact = compact;
 
-    this.timerText.position.set(w / 2, 24);
-    this.scoreLimitText.position.set(w / 2, 54);
-    this.roomText.position.set(18, 16);
-    this.statusText.position.set(18, 38);
+    this.timerText.style.fontSize = compact ? 24 : 30;
+    this.scoreLimitText.style.fontSize = compact ? 11 : 12;
+    this.roomText.style.fontSize = compact ? 12 : 14;
+    this.statusText.style.fontSize = compact ? 10 : 12;
+
+    this.timerText.position.set(w / 2, compact ? 18 : 24);
+    this.scoreLimitText.position.set(w / 2, compact ? 44 : 54);
+    this.roomText.position.set(compact ? 12 : 18, compact ? 10 : 16);
+    this.statusText.position.set(compact ? 12 : 18, compact ? 28 : 38);
     this.scoreTitle.position.set(w - 18, 16);
-    this.vitals.position.set(18, h - 148);
+    this.vitals.position.set(compact ? 12 : 18, compact ? 96 : h - 148);
+    this.hintText.visible = !compact;
+    this.scoreTitle.visible = !compact;
+    if (compact) {
+      for (const row of this.scoreRows) row.root.visible = false;
+      this.clearFeed();
+    }
     if (w < 1100) {
       this.hintText.anchor.set(1, 1);
       this.hintText.style.align = "right";
@@ -571,23 +607,33 @@ export class NetworkHud extends Container {
       );
     }
 
+    const scrimHeight = compact ? 60 : 96;
     this.topScrim.clear();
-    this.topScrim.rect(0, 0, w, 96).fill({
+    this.topScrim.rect(0, 0, w, scrimHeight).fill({
       color: NETWORK_THEME.colors.hudPanel,
-      alpha: 0.55,
+      alpha: compact ? 0.5 : 0.55,
     });
-    this.topScrim.rect(0, 96, w, 18).fill({
+    this.topScrim.rect(0, scrimHeight, w, 18).fill({
       color: NETWORK_THEME.colors.hudPanel,
       alpha: 0.22,
     });
+    const timerPanelWidth = compact ? 132 : 184;
     this.topScrim
-      .roundRect(w / 2 - 92, 8, 184, 62, 10)
+      .roundRect(
+        w / 2 - timerPanelWidth / 2,
+        compact ? 4 : 8,
+        timerPanelWidth,
+        compact ? 52 : 62,
+        10,
+      )
       .fill({ color: NETWORK_THEME.colors.hudPanel, alpha: 0.82 });
     this.bottomScrim.clear();
-    this.bottomScrim.rect(0, h - 76, w, 76).fill({
-      color: NETWORK_THEME.colors.hudPanel,
-      alpha: 0.4,
-    });
+    if (!compact) {
+      this.bottomScrim.rect(0, h - 76, w, 76).fill({
+        color: NETWORK_THEME.colors.hudPanel,
+        alpha: 0.4,
+      });
+    }
 
     this.damageFlash.clear();
     this.damageFlash
@@ -627,10 +673,10 @@ export class NetworkHud extends Container {
 
   private drawBanner(): void {
     const w = this.viewW;
-    const width = 520;
-    const height = 44;
+    const width = Math.min(520, w - 24);
+    const height = this.compact ? 34 : 44;
     const x = w / 2 - width / 2;
-    const y = 84;
+    const y = this.compact ? 56 : 84;
     const color =
       this.bannerTone === "danger"
         ? NETWORK_THEME.colors.danger
@@ -652,12 +698,18 @@ export class NetworkHud extends Container {
         color,
         alpha: 0.9,
       });
+    this.bannerText.style.fontSize = this.compact ? 12 : 14;
     this.bannerText.position.set(w / 2, y + height / 2);
   }
 
   private updateRoom(frame: HudFrame): void {
     const roomName = frame.roomName || "未命名";
-    const roomLabel = `房间 · ${roomName.length > 14 ? `${roomName.slice(0, 13)}…` : roomName}`;
+    const nameLimit = this.compact ? 6 : 14;
+    const displayName =
+      roomName.length > nameLimit
+        ? `${roomName.slice(0, nameLimit - 1)}…`
+        : roomName;
+    const roomLabel = `房间 · ${displayName}`;
     if (roomLabel !== this.lastRoomLabel) {
       this.lastRoomLabel = roomLabel;
       this.roomText.text = roomLabel;
@@ -701,6 +753,11 @@ export class NetworkHud extends Container {
     snapshot: GameSnapshot,
     localId: string | null,
   ): void {
+    if (this.compact) {
+      for (const row of this.scoreRows) row.root.visible = false;
+      return;
+    }
+
     const sorted = [...snapshot.players].sort((a, b) => {
       if (b.kills !== a.kills) return b.kills - a.kills;
       if (a.deaths !== b.deaths) return a.deaths - b.deaths;
@@ -762,6 +819,11 @@ export class NetworkHud extends Container {
     snapshot: GameSnapshot,
     estimatedServerTime: number,
   ): void {
+    if (this.compact) {
+      this.clearFeed();
+      return;
+    }
+
     const recent = [...snapshot.killFeed]
       .filter((entry) => estimatedServerTime - entry.at <= 8000)
       .sort((a, b) => b.at - a.at)

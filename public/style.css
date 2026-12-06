@@ -1,17 +1,42 @@
+html,
 body {
+  height: 100%;
   margin: 0;
   padding: 0;
+}
+
+body {
   color: rgba(255, 255, 255, 0.87);
   background-color: #000000;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #app {
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+}
+
+input,
+textarea,
+select {
+  touch-action: auto;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* ------------------------------------------------------------------ */
@@ -348,5 +373,225 @@ body {
   .bf-chat-bar input,
   .bf-chat-bar button {
     transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile touch controls                                               */
+/* ------------------------------------------------------------------ */
+
+.bf-touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  pointer-events: none;
+  touch-action: none;
+  font-family: var(--bf-font);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.bf-touch-controls.is-hidden {
+  display: none;
+}
+
+.bf-touch-stick {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(20, 36, 58, 0.62),
+    rgba(6, 12, 22, 0.5) 70%
+  );
+  border: 1.5px solid rgba(84, 214, 255, 0.42);
+  box-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.4),
+    inset 0 0 24px rgba(84, 214, 255, 0.08);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.bf-touch-stick--move {
+  left: max(18px, env(safe-area-inset-left));
+}
+
+.bf-touch-stick--aim {
+  right: max(18px, env(safe-area-inset-right));
+}
+
+.bf-touch-stick.is-active {
+  border-color: rgba(84, 214, 255, 0.9);
+  box-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.45),
+    inset 0 0 28px rgba(84, 214, 255, 0.16);
+}
+
+.bf-touch-stick-ring {
+  position: absolute;
+  inset: 20px;
+  border-radius: 50%;
+  border: 1px dashed rgba(157, 180, 208, 0.28);
+  pointer-events: none;
+}
+
+.bf-touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #a8ecff,
+    #3aa9cd 62%,
+    #0f5d78 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(84, 214, 255, 0.35);
+}
+
+.bf-touch-stick-label {
+  position: absolute;
+  left: 50%;
+  bottom: -18px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(157, 180, 208, 0.85);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.bf-touch-button {
+  position: absolute;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 148px);
+  width: 62px;
+  height: 44px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  color: var(--bf-text);
+  background: rgba(10, 18, 32, 0.72);
+  border: 1px solid rgba(84, 214, 255, 0.5);
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.bf-touch-button--block {
+  right: max(18px, env(safe-area-inset-right));
+}
+
+.bf-touch-button--reload {
+  right: calc(max(18px, env(safe-area-inset-right)) + 72px);
+}
+
+.bf-touch-button.is-held,
+.bf-touch-button:active {
+  color: #04121c;
+  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.bf-touch-weapons {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 210px);
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  pointer-events: auto;
+  touch-action: none;
+  background: rgba(6, 12, 22, 0.66);
+  border: 1px solid rgba(84, 150, 205, 0.3);
+  border-radius: 12px;
+  transform: translateX(-50%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.bf-touch-weapon {
+  width: 52px;
+  height: 34px;
+  padding: 0;
+  color: var(--bf-text-dim);
+  background: rgba(13, 23, 40, 0.85);
+  border: 1px solid rgba(84, 150, 205, 0.35);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  touch-action: none;
+}
+
+.bf-touch-weapon.is-active {
+  color: #04121c;
+  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 0 14px rgba(84, 214, 255, 0.35);
+}
+
+.bf-touch-menu {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: 46px;
+  height: 38px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  color: var(--bf-text);
+  background: rgba(10, 18, 32, 0.72);
+  border: 1px solid rgba(84, 150, 205, 0.4);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.bf-touch-menu:active {
+  color: #04121c;
+  background: var(--bf-accent);
+}
+
+@media (max-height: 460px) {
+  .bf-touch-stick {
+    width: 112px;
+    height: 112px;
+  }
+
+  .bf-touch-stick-knob {
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+  }
+
+  .bf-touch-button {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 122px);
+  }
+
+  .bf-touch-weapons {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 176px);
   }
 }

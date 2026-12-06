@@ -670,13 +670,21 @@ export class LobbyScreen extends Container {
     const root = new Container();
     this.viewLayer.addChild(root);
 
+    const narrow = width < 560;
     const compact = height < 680;
-    const titleY = compact
-      ? Math.max(96, height * 0.16)
-      : Math.max(132, height * 0.185);
-    const buttonHeight = compact ? 54 : 60;
-    const buttonGap = compact ? 10 : 14;
-    const backHeight = compact ? 46 : 52;
+    const short = height < 520;
+    const buttonWidth = Math.min(
+      440,
+      Math.max(220, width - (narrow ? 32 : 48)),
+    );
+    const titleY = short
+      ? 44
+      : compact
+        ? Math.max(96, height * 0.16)
+        : Math.max(132, height * 0.185);
+    const buttonHeight = short ? 40 : compact ? 54 : 60;
+    const buttonGap = short ? 8 : compact ? 10 : 14;
+    const backHeight = short ? 36 : compact ? 46 : 52;
 
     const kicker = lobbyText("MULTIPLAYER ARENA", {
       fontSize: 12,
@@ -685,10 +693,10 @@ export class LobbyScreen extends Container {
       letterSpacing: 4,
     });
     kicker.anchor.set(0.5);
-    kicker.position.set(centerX, titleY - (compact ? 42 : 60));
+    kicker.position.set(centerX, titleY - (short ? 32 : compact ? 42 : 60));
 
     const title = lobbyText("球球乱斗", {
-      fontSize: compact ? 50 : 64,
+      fontSize: short ? 32 : narrow ? 42 : compact ? 50 : 64,
       fontWeight: "800",
       fill: PALETTE.text,
       letterSpacing: 2,
@@ -697,21 +705,23 @@ export class LobbyScreen extends Container {
     title.position.set(centerX, titleY);
 
     const subtitle = lobbyText("多人竞技大厅 · 创建房间，召集好友开战", {
-      fontSize: 16,
+      fontSize: short ? 12 : narrow ? 14 : 16,
       fill: PALETTE.textDim,
+      align: "center",
+      wordWrap: true,
+      wordWrapWidth: buttonWidth,
     });
     subtitle.anchor.set(0.5);
-    subtitle.position.set(centerX, titleY + (compact ? 38 : 54));
+    subtitle.position.set(centerX, titleY + (short ? 26 : compact ? 38 : 54));
 
     const nameRow = this.buildNameRow(
       centerX,
-      titleY + (compact ? 88 : 116),
-      440,
+      titleY + (short ? 42 : compact ? 88 : 116),
+      buttonWidth,
     );
 
-    const buttonWidth = 440;
     const buttonX = centerX - buttonWidth / 2;
-    const quickY = titleY + (compact ? 174 : 208);
+    const quickY = titleY + (short ? 122 : compact ? 174 : 208);
     const listY = quickY + buttonHeight + buttonGap;
     const createY = listY + buttonHeight + buttonGap;
     const backY = createY + buttonHeight + buttonGap;
@@ -757,12 +767,15 @@ export class LobbyScreen extends Container {
     const hint = lobbyText(
       "快速开始会加入第一个空闲房间，没有可加入房间时自动创建",
       {
-        fontSize: 12,
+        fontSize: short ? 11 : 12,
         fill: PALETTE.textMuted,
+        align: "center",
+        wordWrap: true,
+        wordWrapWidth: buttonWidth,
       },
     );
     hint.anchor.set(0.5);
-    const hintY = backY + backHeight + (compact ? 12 : 16);
+    const hintY = backY + backHeight + (short ? 6 : compact ? 12 : 16);
     hint.position.set(centerX, hintY);
 
     root.addChild(
@@ -1047,21 +1060,28 @@ export class LobbyScreen extends Container {
     const root = new Container();
     this.viewLayer.addChild(root);
 
-    const roomName = truncateText(this.net.roomName || "未命名房间", 26);
+    const narrow = width < 720;
+    const short = height < 560;
+    const compactHeader = narrow || short;
+    const margin = compactHeader ? 16 : 40;
+    const roomName = truncateText(
+      this.net.roomName || "未命名房间",
+      compactHeader ? 16 : 26,
+    );
     const kicker = lobbyText("WAITING ROOM", {
       fontSize: 11,
       fontWeight: "700",
       fill: PALETTE.accent,
       letterSpacing: 4,
     });
-    kicker.position.set(40, 26);
+    kicker.position.set(margin, short ? 8 : narrow ? 18 : 26);
 
     const title = lobbyText(roomName, {
-      fontSize: 32,
+      fontSize: short ? 22 : narrow ? 26 : 32,
       fontWeight: "800",
       fill: PALETTE.text,
     });
-    title.position.set(40, 46);
+    title.position.set(margin, short ? 24 : narrow ? 38 : 46);
 
     const statusColor = formatStatusColor(this.net.status);
     const pill = new Container();
@@ -1075,7 +1095,8 @@ export class LobbyScreen extends Container {
     pillLabel.anchor.set(0.5);
     pillLabel.position.set(46, 14);
     pill.addChild(pillBg, pillLabel);
-    pill.position.set(40, 94);
+    const pillY = short ? 54 : narrow ? 78 : 94;
+    pill.position.set(margin, pillY);
 
     const humans = this.waitingPlayers.filter((player) => !player.isAI).length;
     const meta = lobbyText(
@@ -1086,24 +1107,58 @@ export class LobbyScreen extends Container {
       },
     );
     meta.anchor.set(0, 0.5);
-    meta.position.set(146, 108);
+    meta.position.set(margin + 106, pillY + 14);
 
     root.addChild(kicker, title, pill, meta);
 
-    const contentTop = 148;
+    const contentTop = short ? 88 : narrow ? 136 : 148;
     const contentBottom = height - Math.max(104, this.chatReserve() + 20);
-    const contentHeight = Math.max(320, contentBottom - contentTop);
-    const leftWidth = Math.max(300, (width - 120) * 0.46);
-    const leftX = 40;
-    const rightX = leftX + leftWidth + 20;
-    const rightWidth = Math.max(260, width - 40 - rightX);
-    this.chatPanelLeft = rightX;
-    this.chatPanelWidth = rightWidth;
+    const contentHeight = Math.max(
+      short ? 140 : narrow ? 240 : 320,
+      contentBottom - contentTop,
+    );
+
+    let leftX = margin;
+    let leftTop = contentTop;
+    let leftWidth: number;
+    let leftHeight: number;
+    let rightX = 0;
+    let rightTop = 0;
+    let rightWidth = 0;
+    let rightHeight = 0;
+    const showChatPanel = !narrow || !short;
+
+    if (!narrow) {
+      leftWidth = Math.max(300, (width - 120) * 0.46);
+      leftHeight = contentHeight;
+      rightX = leftX + leftWidth + 20;
+      rightWidth = Math.max(260, width - 40 - rightX);
+      rightTop = contentTop;
+      rightHeight = contentHeight;
+    } else {
+      leftWidth = width - margin * 2;
+      leftHeight = contentHeight;
+      leftX = margin;
+      if (showChatPanel) {
+        const gap = 12;
+        const chatHeight = Math.max(150, Math.min(220, contentHeight * 0.34));
+        leftHeight = Math.max(210, contentHeight - chatHeight - gap);
+        rightX = margin;
+        rightTop = contentTop + leftHeight + gap;
+        rightWidth = leftWidth;
+        rightHeight = Math.max(120, contentBottom - rightTop);
+      }
+    }
+
+    this.chatPanelLeft = showChatPanel ? rightX : leftX;
+    this.chatPanelWidth = showChatPanel ? rightWidth : leftWidth;
+
+    const sideBySide = short && leftWidth >= 300;
 
     const leftPanel = new Container();
-    leftPanel.position.set(leftX, contentTop);
+    leftPanel.position.set(leftX, leftTop);
     const leftBg = new Graphics();
-    drawPanel(leftBg, leftWidth, contentHeight);
+    drawPanel(leftBg, leftWidth, leftHeight);
     leftPanel.addChild(leftBg);
 
     const playersTitle = lobbyText(
@@ -1126,12 +1181,15 @@ export class LobbyScreen extends Container {
 
     const rowHeight = 48;
     const rowGap = 6;
-    const controlsReserve = 148;
+    const actionWidth = sideBySide
+      ? Math.min(200, (leftWidth - 60) / 2)
+      : leftWidth - 40;
+    const controlsReserve = sideBySide ? 64 : 148;
     const rowsTop = 64;
     const availableRows = Math.max(
       1,
       Math.floor(
-        (contentHeight - rowsTop - controlsReserve + rowGap) /
+        (leftHeight - rowsTop - controlsReserve + rowGap) /
           (rowHeight + rowGap),
       ),
     );
@@ -1158,20 +1216,23 @@ export class LobbyScreen extends Container {
     const leaveHeight = 44;
     const leaveButton = new LobbyButton({
       text: "离开房间",
-      width: leftWidth - 40,
+      width: actionWidth,
       height: leaveHeight,
       variant: "danger",
       fontSize: 15,
       onClick: () => void this.requestLeaveRoom(),
     });
-    leaveButton.position.set(20, contentHeight - 20 - leaveHeight);
+    leaveButton.position.set(
+      sideBySide ? leftWidth - 20 - actionWidth : 20,
+      leftHeight - 20 - leaveHeight,
+    );
     leftPanel.addChild(leaveButton);
 
     if (this.net.isHost) {
       const startHeight = 50;
       const startButton = new LobbyButton({
         text: "开始游戏",
-        width: leftWidth - 40,
+        width: actionWidth,
         height: startHeight,
         variant: "primary",
         fontSize: 17,
@@ -1179,8 +1240,10 @@ export class LobbyScreen extends Container {
         onClick: () => this.startGame(),
       });
       startButton.position.set(
-        20,
-        contentHeight - 20 - leaveHeight - 12 - startHeight,
+        sideBySide ? leftWidth - 20 - actionWidth * 2 - 10 : 20,
+        sideBySide
+          ? leftHeight - 20 - startHeight
+          : leftHeight - 20 - leaveHeight - 12 - startHeight,
       );
       leftPanel.addChild(startButton);
     } else {
@@ -1194,16 +1257,18 @@ export class LobbyScreen extends Container {
         },
       );
       waitHint.anchor.set(0.5);
-      waitHint.position.set(leftWidth / 2, contentHeight - 96);
+      waitHint.position.set(leftWidth / 2, leftHeight - 96);
       leftPanel.addChild(waitHint);
     }
 
     root.addChild(leftPanel);
 
+    if (!showChatPanel) return;
+
     const chatPanel = new Container();
-    chatPanel.position.set(rightX, contentTop);
+    chatPanel.position.set(rightX, rightTop);
     const chatBg = new Graphics();
-    drawPanel(chatBg, rightWidth, contentHeight);
+    drawPanel(chatBg, rightWidth, rightHeight);
     chatPanel.addChild(chatBg);
 
     const chatTitle = lobbyText("房间聊天", {
@@ -1221,10 +1286,11 @@ export class LobbyScreen extends Container {
     chatHint.position.set(rightWidth - 20, 29);
     chatPanel.addChild(chatTitle, chatHint);
 
-    const messages = this.chatMessages.slice(-CHAT_LINES);
     const logTop = 64;
-    const logBottom = contentHeight - 26;
+    const logBottom = rightHeight - 26;
     const lineHeight = 24;
+    const maxLines = Math.max(1, Math.floor((logBottom - logTop) / lineHeight));
+    const messages = this.chatMessages.slice(-Math.min(CHAT_LINES, maxLines));
 
     if (messages.length === 0) {
       const placeholder = lobbyText("还没有消息，打个招呼吧", {

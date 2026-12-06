@@ -6,7 +6,7 @@
  */
 
 import type { GameStatus, MoveInput } from "@shared/sim/types";
-import { DEFAULT_WEAPON_INDEX } from "@shared/sim/weapons";
+import { DEFAULT_WEAPON_INDEX, WEAPON_COUNT } from "@shared/sim/weapons";
 
 const SEND_INTERVAL_SECONDS = 1 / 30;
 
@@ -51,6 +51,13 @@ export class NetworkInputController {
   private pointerX = 0;
   private pointerY = 0;
   private hasPointer = false;
+
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private touchAim: number | null = null;
+  private touchAttack = false;
+  private touchBlock = false;
+  private touchReload = false;
 
   private viewportW = 1;
   private viewportH = 1;
@@ -127,6 +134,45 @@ export class NetworkInputController {
     return { x: this.pointerX, y: this.pointerY };
   }
 
+  public setTouchMove(x: number, y: number): void {
+    const nextX = Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
+    const nextY = Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;
+    if (nextX === this.touchMoveX && nextY === this.touchMoveY) return;
+    this.touchMoveX = nextX;
+    this.touchMoveY = nextY;
+    this.markChanged();
+  }
+
+  public setTouchAim(angle: number | null): void {
+    this.touchAim = angle === null || !Number.isFinite(angle) ? null : angle;
+  }
+
+  public setTouchAttack(active: boolean): void {
+    if (this.touchAttack === active) return;
+    this.touchAttack = active;
+    if (active) this.attackLatchUntil = performance.now() + 120;
+    this.markChanged();
+  }
+
+  public setTouchBlock(active: boolean): void {
+    if (this.touchBlock === active) return;
+    this.touchBlock = active;
+    this.markChanged();
+  }
+
+  public setTouchReload(active: boolean): void {
+    if (this.touchReload === active) return;
+    this.touchReload = active;
+    this.markChanged();
+  }
+
+  public setWeaponIndex(index: number): void {
+    const next = Math.max(0, Math.min(WEAPON_COUNT - 1, Math.trunc(index)));
+    if (next === this.weaponIndex) return;
+    this.weaponIndex = next;
+    this.markChanged();
+  }
+
   public clearKeys(): void {
     this.keysDown.clear();
     this.attackKey = false;
@@ -134,6 +180,11 @@ export class NetworkInputController {
     this.attackLatchUntil = 0;
     this.blockKey = false;
     this.reloadKey = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.touchAttack = false;
+    this.touchBlock = false;
+    this.touchReload = false;
     this.accumulator = 0;
     this.pendingImmediate = true;
   }
@@ -180,15 +231,19 @@ export class NetworkInputController {
     origin: { x: number; y: number },
     worldOffset: { x: number; y: number },
   ): MoveInput {
-    let moveX = 0;
-    let moveY = 0;
+    let moveX = this.touchMoveX;
+    let moveY = this.touchMoveY;
     if (this.keysDown.has("KeyD")) moveX += 1;
     if (this.keysDown.has("KeyA")) moveX -= 1;
     if (this.keysDown.has("KeyS")) moveY += 1;
     if (this.keysDown.has("KeyW")) moveY -= 1;
+    moveX = Math.max(-1, Math.min(1, moveX));
+    moveY = Math.max(-1, Math.min(1, moveY));
 
     let aim = 0;
-    if (this.hasPointer) {
+    if (this.touchAim !== null) {
+      aim = this.touchAim;
+    } else if (this.hasPointer) {
       const worldX = this.pointerX - worldOffset.x;
       const worldY = this.pointerY - worldOffset.y;
       aim = Math.atan2(worldY - origin.y, worldX - origin.x);
@@ -201,10 +256,11 @@ export class NetworkInputController {
       attack:
         this.attackKey ||
         this.attackMouse ||
+        this.touchAttack ||
         performance.now() < this.attackLatchUntil,
-      block: this.blockKey,
+      block: this.blockKey || this.touchBlock,
       weaponIndex: this.weaponIndex,
-      reload: this.reloadKey,
+      reload: this.reloadKey || this.touchReload,
     };
   }
 
@@ -232,9 +288,8 @@ export class NetworkInputController {
     }
 
     const weapon = WEAPON_KEYS[event.code];
-    if (weapon !== undefined && this.weaponIndex !== weapon) {
-      this.weaponIndex = weapon;
-      this.markChanged();
+    if (weapon !== undefined) {
+      this.setWeaponIndex(weapon);
     }
 
     if (event.code === "KeyJ" && !this.attackKey) {
@@ -282,12 +337,13 @@ export class NetworkInputController {
   };
 
   private handlePointerMove = (event: PointerEvent): void => {
-    if (this.destroyed) return;
+    if (this.destroyed || event.pointerType === "touch") return;
     this.updatePointer(event);
   };
 
   private handlePointerDown = (event: PointerEvent): void => {
     if (this.destroyed || this.suspended) return;
+    if (event.pointerType === "touch") return;
     if (event.button !== 0) return;
     if (!(event.target instanceof HTMLCanvasElement)) return;
 
@@ -300,7 +356,7 @@ export class NetworkInputController {
   };
 
   private handlePointerUp = (event: PointerEvent): void => {
-    if (this.destroyed) return;
+    if (this.destroyed || event.pointerType === "touch") return;
     if (event.button !== 0) return;
     if (this.attackMouse) {
       this.attackMouse = false;

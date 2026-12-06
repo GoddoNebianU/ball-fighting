@@ -28,6 +28,7 @@ import { getWeapon } from "@shared/sim/weapons";
 
 import { engine } from "../../../getEngine";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
+import { isTouchDevice } from "../../../utils/device";
 import { BulletView } from "./BulletView";
 import { HealthPackView } from "./HealthPackView";
 import { LocalPredictor } from "./LocalPredictor";
@@ -42,6 +43,7 @@ import {
 } from "./NetworkOverlays";
 import { NETWORK_THEME } from "./NetworkTheme";
 import { PlayerView } from "./PlayerView";
+import { TouchControls } from "./TouchControls";
 
 const MAX_FRAME_DT = 0.05;
 
@@ -63,6 +65,7 @@ export class NetworkFightingGame extends Container {
 
   private readonly predictor = new LocalPredictor();
   private readonly input: NetworkInputController;
+  private touchControls: TouchControls | null = null;
 
   private readonly unsubscribers: Array<() => void> = [];
 
@@ -115,6 +118,7 @@ export class NetworkFightingGame extends Container {
     this.input.attach();
     this.subscribe();
     window.addEventListener("keydown", this.handleMenuKeyDown);
+    this.setupTouchControls();
 
     this.localPlayerId = this.client.playerId;
 
@@ -127,6 +131,24 @@ export class NetworkFightingGame extends Container {
 
     this.hud.setViewport(this.viewportW, this.viewportH);
     this.applyCameraNow();
+  }
+
+  private setupTouchControls(): void {
+    if (!isTouchDevice() || this.touchControls) return;
+
+    this.input.setTouchAim(0);
+    this.touchControls = new TouchControls({
+      onMove: (x, y) => this.input.setTouchMove(x, y),
+      onAim: (angle) => this.input.setTouchAim(angle),
+      onAttack: (active) => this.input.setTouchAttack(active),
+      onBlock: (active) => this.input.setTouchBlock(active),
+      onReload: (active) => this.input.setTouchReload(active),
+      onWeaponSelect: (index) => this.input.setWeaponIndex(index),
+      onMenu: () => this.toggleGameMenu(),
+    });
+    this.touchControls.mount();
+    this.hud.setTouchMode(true);
+    this.hud.setCrosshairVisible(false);
   }
 
   public setViewport(width: number, height: number): void {
@@ -184,6 +206,12 @@ export class NetworkFightingGame extends Container {
 
     this.updateViews(dt, now);
 
+    const localPlayer = this.getLocalPlayer(snapshot);
+    this.touchControls?.setWeaponIndex(localPlayer?.weaponIndex ?? -1);
+    this.touchControls?.setPlayable(
+      status === "playing" && !!localPlayer && !localPlayer.isDead,
+    );
+
     this.updateBanner();
 
     this.hud.update(dt, {
@@ -216,6 +244,8 @@ export class NetworkFightingGame extends Container {
     window.removeEventListener("keydown", this.handleMenuKeyDown);
     this.closeGameMenu();
     this.input.destroy();
+    this.touchControls?.destroy();
+    this.touchControls = null;
     this.removeGameOverOverlay();
     this.clearEntities();
     this.effectLayer.clear();
@@ -331,6 +361,7 @@ export class NetworkFightingGame extends Container {
     this.gameOverPayload = payload;
     this.lastSnapshotStatus = "finished";
     this.hud.hideCountdown();
+    this.touchControls?.setSuspended(true);
     this.showGameOver(payload);
   }
 
@@ -532,6 +563,7 @@ export class NetworkFightingGame extends Container {
     this.overlayLayer.addChild(overlay);
     this.gameMenuOverlay = overlay;
     this.input.setSuspended(true);
+    this.touchControls?.setSuspended(true);
   }
 
   private closeGameMenu(): void {
@@ -539,7 +571,10 @@ export class NetworkFightingGame extends Container {
     this.gameMenuOverlay.removeFromParent();
     this.gameMenuOverlay.destroy({ children: true });
     this.gameMenuOverlay = null;
-    if (!this.disposed) this.input.setSuspended(false);
+    if (!this.disposed) {
+      this.input.setSuspended(false);
+      this.touchControls?.setSuspended(false);
+    }
   }
 
   private showGameOver(payload: GameOverPayload): void {
@@ -588,6 +623,7 @@ export class NetworkFightingGame extends Container {
       })),
     };
     this.gameOverPayload = payload;
+    this.touchControls?.setSuspended(true);
     this.showGameOver(payload);
   }
 
@@ -607,6 +643,7 @@ export class NetworkFightingGame extends Container {
     this.gameOverOverlay.removeFromParent();
     this.gameOverOverlay.destroy({ children: true });
     this.gameOverOverlay = null;
+    if (!this.disposed) this.touchControls?.setSuspended(false);
   }
 
   private resetDynamic(): void {
@@ -619,6 +656,7 @@ export class NetworkFightingGame extends Container {
     this.removeGameOverOverlay();
     this.shakeRemaining = 0;
     this.input.clearKeys();
+    this.touchControls?.reset();
     this.hud.reset();
   }
 

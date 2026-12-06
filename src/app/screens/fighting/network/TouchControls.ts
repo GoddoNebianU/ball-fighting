@@ -1,0 +1,347 @@
+/**
+ * 移动端触屏操作层。
+ *
+ * - 左摇杆：移动（模拟量）
+ * - 右摇杆：瞄准，拖动时自动开火（双摇杆）
+ * - 右侧按钮：格挡、换弹
+ * - 底部武器栏：直接切换 1-5 号武器
+ * - 右上角菜单：打开对局菜单（代替 ESC）
+ *
+ * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
+ */
+
+import { WEAPONS } from "@shared/sim/weapons";
+
+export interface TouchControlHandlers {
+  onMove(x: number, y: number): void;
+  onAim(angle: number): void;
+  onAttack(active: boolean): void;
+  onBlock(active: boolean): void;
+  onReload(active: boolean): void;
+  onWeaponSelect(index: number): void;
+  onMenu(): void;
+}
+
+interface StickCallbacks {
+  /** nx/ny 为单位方向，strength 为 0-1 的偏移比例。 */
+  onChange(nx: number, ny: number, strength: number): void;
+}
+
+interface StickHandle {
+  reset(): void;
+}
+
+const MOVE_DEADZONE = 0.18;
+const AIM_DEADZONE = 0.12;
+const FIRE_THRESHOLD = 0.35;
+
+function createElement<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function suppress(event: Event): void {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function createStick(
+  parent: HTMLElement,
+  variant: "move" | "aim",
+  callbacks: StickCallbacks,
+): StickHandle {
+  const base = createElement(
+    "div",
+    `bf-touch-stick bf-touch-stick--${variant}`,
+  );
+  base.setAttribute("role", "presentation");
+  const ring = createElement("div", "bf-touch-stick-ring");
+  const knob = createElement("div", "bf-touch-stick-knob");
+  const label = createElement(
+    "span",
+    "bf-touch-stick-label",
+    variant === "move" ? "移动" : "瞄准",
+  );
+  base.append(ring, knob, label);
+  parent.appendChild(base);
+
+  let pointerId: number | null = null;
+  let centerX = 0;
+  let centerY = 0;
+  let travel = 48;
+
+  const reset = (): void => {
+    pointerId = null;
+    knob.style.transform = "translate(0px, 0px)";
+    base.classList.remove("is-active");
+    callbacks.onChange(0, 0, 0);
+  };
+
+  const update = (event: PointerEvent): void => {
+    const dx = event.clientX - centerX;
+    const dy = event.clientY - centerY;
+    const distance = Math.hypot(dx, dy);
+    const strength = Math.min(1, distance / travel);
+    const nx = distance > 0 ? dx / distance : 0;
+    const ny = distance > 0 ? dy / distance : 0;
+    const offset = Math.min(distance, travel);
+
+    knob.style.transform = `translate(${nx * offset}px, ${ny * offset}px)`;
+    callbacks.onChange(nx, ny, strength);
+  };
+
+  base.addEventListener("pointerdown", (event) => {
+    if (pointerId !== null) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    suppress(event);
+    const rect = base.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    pointerId = event.pointerId;
+    centerX = rect.left + rect.width / 2;
+    centerY = rect.top + rect.height / 2;
+    travel = rect.width * 0.34;
+    base.classList.add("is-active");
+    try {
+      base.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些旧浏览器不支持捕获，pointerup 依然会送达。
+    }
+    update(event);
+  });
+
+  base.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pointerId) return;
+    suppress(event);
+    update(event);
+  });
+
+  const finish = (event: PointerEvent): void => {
+    if (event.pointerId !== pointerId) return;
+    suppress(event);
+    try {
+      base.releasePointerCapture(event.pointerId);
+    } catch {
+      // 已释放时忽略。
+    }
+    reset();
+  };
+
+  base.addEventListener("pointerup", finish);
+  base.addEventListener("pointercancel", finish);
+
+  return { reset };
+}
+
+interface HoldHandle {
+  release(): void;
+  cleanup(): void;
+}
+
+/** 按住生效的按钮。 */
+function createHoldButton(
+  parent: HTMLElement,
+  className: string,
+  label: string,
+  onHold: (active: boolean) => void,
+): HoldHandle {
+  const button = createElement("button", `bf-touch-button ${className}`, label);
+  button.type = "button";
+  parent.appendChild(button);
+
+  let pointerId: number | null = null;
+  const abort = new AbortController();
+
+  const release = (): void => {
+    if (pointerId === null) return;
+    const id = pointerId;
+    pointerId = null;
+    button.classList.remove("is-held");
+    try {
+      button.releasePointerCapture(id);
+    } catch {
+      // 已释放时忽略。
+    }
+    onHold(false);
+  };
+
+  button.addEventListener("pointerdown", (event) => {
+    if (pointerId !== null) return;
+    suppress(event);
+    pointerId = event.pointerId;
+    button.classList.add("is-held");
+    try {
+      button.setPointerCapture(event.pointerId);
+    } catch {
+      // 忽略不支持捕获的浏览器。
+    }
+    onHold(true);
+  });
+
+  button.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== pointerId) return;
+    suppress(event);
+    release();
+  });
+  button.addEventListener("pointercancel", release);
+  window.addEventListener("blur", release, { signal: abort.signal });
+
+  return {
+    release,
+    cleanup: () => {
+      release();
+      abort.abort();
+    },
+  };
+}
+
+export class TouchControls {
+  private readonly root: HTMLDivElement;
+  private readonly moveStick: StickHandle;
+  private readonly aimStick: StickHandle;
+  private readonly weaponButtons: HTMLButtonElement[] = [];
+  private readonly cleanups: Array<() => void> = [];
+  private readonly holdHandles: HoldHandle[] = [];
+  private readonly windowAbort = new AbortController();
+
+  private mounted = false;
+  private activeWeapon = -1;
+  private overlaySuspended = false;
+  private playable = true;
+
+  constructor(private readonly handlers: TouchControlHandlers) {
+    const root = createElement("div", "bf-touch-controls");
+    root.setAttribute("aria-hidden", "true");
+    this.root = root;
+
+    this.moveStick = createStick(root, "move", {
+      onChange: (nx, ny, strength) => {
+        if (strength <= MOVE_DEADZONE) {
+          this.handlers.onMove(0, 0);
+          return;
+        }
+        const scale = Math.min(
+          1,
+          (strength - MOVE_DEADZONE) / (1 - MOVE_DEADZONE),
+        );
+        this.handlers.onMove(nx * scale, ny * scale);
+      },
+    });
+
+    this.aimStick = createStick(root, "aim", {
+      onChange: (nx, ny, strength) => {
+        if (strength <= AIM_DEADZONE) {
+          this.handlers.onAttack(false);
+          return;
+        }
+        this.handlers.onAim(Math.atan2(ny, nx));
+        this.handlers.onAttack(strength >= FIRE_THRESHOLD);
+      },
+    });
+
+    const block = createHoldButton(
+      root,
+      "bf-touch-button--block",
+      "格挡",
+      (active) => {
+        this.handlers.onBlock(active);
+      },
+    );
+    const reload = createHoldButton(
+      root,
+      "bf-touch-button--reload",
+      "换弹",
+      (active) => {
+        this.handlers.onReload(active);
+      },
+    );
+    this.holdHandles.push(block, reload);
+    this.cleanups.push(block.cleanup, reload.cleanup);
+
+    const weapons = createElement("div", "bf-touch-weapons");
+    for (let index = 0; index < WEAPONS.length; index += 1) {
+      const button = createElement(
+        "button",
+        "bf-touch-weapon",
+        WEAPONS[index].shortName,
+      );
+      button.type = "button";
+      button.dataset.weapon = String(index);
+      button.addEventListener("pointerdown", (event) => {
+        suppress(event);
+        this.handlers.onWeaponSelect(index);
+      });
+      weapons.appendChild(button);
+      this.weaponButtons.push(button);
+    }
+    root.appendChild(weapons);
+
+    const menu = createElement("button", "bf-touch-menu", "菜单");
+    menu.type = "button";
+    menu.addEventListener("pointerdown", (event) => {
+      suppress(event);
+      this.handlers.onMenu();
+    });
+    root.appendChild(menu);
+
+    window.addEventListener("blur", () => this.reset(), {
+      signal: this.windowAbort.signal,
+    });
+  }
+
+  public mount(): void {
+    if (this.mounted) return;
+    this.mounted = true;
+    document.body.appendChild(this.root);
+    this.setSuspended(false);
+  }
+
+  public destroy(): void {
+    for (const cleanup of this.cleanups) cleanup();
+    this.cleanups.length = 0;
+    this.windowAbort.abort();
+    this.root.remove();
+    this.mounted = false;
+  }
+
+  /** 菜单/结算界面打开时停用并隐藏，关闭后恢复。 */
+  public setSuspended(suspended: boolean): void {
+    if (this.overlaySuspended === suspended) return;
+    this.overlaySuspended = suspended;
+    this.syncVisibility();
+  }
+
+  /** 等待、倒计时、阵亡时让出屏幕；复活/开局后恢复。 */
+  public setPlayable(playable: boolean): void {
+    if (this.playable === playable) return;
+    this.playable = playable;
+    this.syncVisibility();
+  }
+
+  private syncVisibility(): void {
+    const hidden = this.overlaySuspended || !this.playable;
+    this.root.classList.toggle("is-hidden", hidden);
+    if (hidden) this.reset();
+  }
+
+  /** 清空摇杆和按钮状态，不动武器选择。 */
+  public reset(): void {
+    this.moveStick.reset();
+    this.aimStick.reset();
+    for (const handle of this.holdHandles) handle.release();
+  }
+
+  /** 根据服务器快照高亮当前武器。 */
+  public setWeaponIndex(index: number): void {
+    if (index === this.activeWeapon) return;
+    this.activeWeapon = index;
+    for (let i = 0; i < this.weaponButtons.length; i += 1) {
+      this.weaponButtons[i].classList.toggle("is-active", i === index);
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { setEngine } from "./app/getEngine";
+import { isTouchDevice } from "./app/utils/device";
 import { LoadScreen } from "./app/screens/LoadScreen";
 import { LobbyScreen } from "./app/screens/lobby/LobbyScreen";
 import { userSettings } from "./app/utils/userSettings";
@@ -16,10 +17,17 @@ const engine = new CreationEngine();
 setEngine(engine);
 
 (async () => {
-  // Initialize the creation engine instance
+  // 移动端直接以 CSS 像素作为逻辑分辨率，避免把 1024x576 放大到高 DPR 屏幕上；
+  // 桌面端保持原有的最小分辨率，保证视野一致。
+  const touchDevice = isTouchDevice();
   await engine.init({
     background: "#1E1E1E",
-    resizeOptions: { minWidth: 1024, minHeight: 576, letterbox: false },
+    resolution: touchDevice
+      ? Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+      : undefined,
+    resizeOptions: touchDevice
+      ? { minWidth: 320, minHeight: 320, letterbox: false }
+      : { minWidth: 1024, minHeight: 576, letterbox: false },
   });
 
   // Initialize the user settings
