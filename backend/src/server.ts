@@ -120,7 +120,7 @@ async function serveStatic(pathname: string): Promise<Response> {
 
   const cacheControl = decoded.startsWith("/assets/")
     ? "public, max-age=31536000, immutable"
-    : decoded === "/" || decoded.endsWith(".html")
+    : decoded === "/" || decoded.endsWith(".html") || decoded.endsWith(".css")
       ? "no-cache"
       : "public, max-age=3600";
 
