@@ -830,8 +830,7 @@ impl World {
             // Closest wounded player wins a contested pickup, independent of
             // join order.
             let mut best_player: Option<(usize, f64)> = None;
-            for player_index in 0..self.players.len() {
-                let player = &self.players[player_index];
+            for (player_index, player) in self.players.iter().enumerate() {
                 if player.is_dead || !player.connected || player.health >= player.max_health {
                     continue;
                 }
