@@ -1,0 +1,4 @@
+ws.goddonebianu.me:43224 {
+	tls /etc/caddy/certs/ws.goddonebianu.me.crt /etc/caddy/certs/ws.goddonebianu.me.key
+	reverse_proxy 127.0.0.1:43225
+}

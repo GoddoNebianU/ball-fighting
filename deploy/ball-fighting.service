@@ -8,7 +8,7 @@ Type=simple
 User=ball-fighting
 Group=ball-fighting
 WorkingDirectory=/opt/ball-fighting
-Environment=PORT=43223
+Environment=PORT=43225
 Environment=STATIC_ROOT=/opt/ball-fighting/dist
 Environment=ALLOWED_ORIGINS=https://play.goddonebianu.me
 ExecStart=/opt/ball-fighting/bin/ball-fighting-server

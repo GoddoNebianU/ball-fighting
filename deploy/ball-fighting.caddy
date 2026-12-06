@@ -1,4 +1,6 @@
-play.goddonebianu.me {
+:43223 {
+	root * /opt/ball-fighting/dist
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:43223
+	try_files {path} /index.html
+	file_server
 }

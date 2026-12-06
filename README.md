@@ -96,42 +96,68 @@ bun run dev
 # Vite 会把 /ws 与 /health 代理到 3000
 ```
 
-## 单端口运行（生产 / 公网）
+## 生产运行（前端 Tunnel + 后端直连）
 
-前后端在同一个 Rust 端口上提供：`/` 是前端，`/ws` 是 WebSocket，`/health` 是健康检查。
+本地开发仍是单端口（Rust 3000，Vite 8080）。生产拆成三个本地端口：
+
+|    端口 | 角色                                    | 暴露方式                                                    |
+| ------: | --------------------------------------- | ----------------------------------------------------------- |
+| `43223` | Caddy 静态 `dist/`                      | Cloudflare Tunnel `play.goddonebianu.me -> localhost:43223` |
+| `43224` | Caddy TLS 终止 + 反代 `127.0.0.1:43225` | 公网直连 `wss://ws.goddonebianu.me:43224`                   |
+| `43225` | Rust HTTP/WS                            | 仅回环，不直接暴露                                          |
 
 ```bash
+# 本地或单机
 bun run build
 bun run server:build
-PORT=3000 STATIC_ROOT="$PWD/dist" ALLOWED_ORIGINS=https://play.goddonebianu.me \
+PORT=43225 STATIC_ROOT="$PWD/dist" ALLOWED_ORIGINS=https://play.goddonebianu.me \
   ./backend/target/release/ball-fighting-server
 ```
 
-生产环境用 Caddy 终止 TLS 并反代到该端口：
+生产 Caddy：
 
 ```caddyfile
-play.goddonebianu.me {
-    encode zstd gzip
-    reverse_proxy 127.0.0.1:43223
+:43223 {
+    root * /opt/ball-fighting/dist
+    try_files {path} /index.html
+    file_server
+}
+
+ws.goddonebianu.me:43224 {
+    tls /etc/caddy/certs/ws.goddonebianu.me.crt /etc/caddy/certs/ws.goddonebianu.me.key
+    reverse_proxy 127.0.0.1:43225
 }
 ```
 
-- `deploy/Caddyfile` 开启 `h1 h2 h3`，因此静态资源/HTTP 请求可走 UDP 443 的 HTTP/3。
-- **WebSocket 仍然走 TCP**：浏览器 WebSocket 不支持 QUIC/HTTP/3。游戏实时流量要完全走 UDP 需要 WebTransport，属于另一套前后端协议，当前不采用。
-- `ALLOWED_ORIGINS` 必须包含公网 HTTPS Origin，否则 WebSocket 升级会 403。
-- 公网部署需要把域名 A 记录指向 VPS，并放行 80/443（Caddy 会自动申请证书）。
+- 前端构建时写入 `VITE_SERVER_URL=https://ws.goddonebianu.me:43224`，浏览器实际连接 `wss://ws.goddonebianu.me:43224/ws`。
+- `ws.goddonebianu.me` 的 A 记录必须是 **DNS only（灰云）** 指向 VPS；Cloudflare 代理不支持 43224。
+- 证书用 Let's Encrypt **DNS-01**（`deploy/setup-tls.sh`，需要 Cloudflare API Token），不依赖 80/443 入站。
+- 安全组只需放行 **TCP 43224**；WebSocket 走 TCP，**UDP 43224 不需要**。HTTP/3/QUIC 不能承载浏览器 WebSocket。
+- `ALLOWED_ORIGINS` 必须包含前端 Origin `https://play.goddonebianu.me`，否则 WebSocket 升级会 403。
+- 公网页面仍经过 Cloudflare Tunnel；只有游戏 WebSocket 直连 VPS，避免 Tunnel 这一跳。
 
 ## 自动部署
 
 `.github/workflows/deploy.yml` 在 push 到 `master` 后：
 
-1. GitHub Runner 构建前端 `dist/`；
-2. rsync 只同步 `backend/`、`deploy/`、`dist/` 到 VPS `/opt/ball-fighting`；
-3. VPS 上 `cargo build --release --locked`，安装二进制到 `/opt/ball-fighting/bin`；
-4. 安装 systemd unit 与 Caddy 配置，重启 `ball-fighting.service`；
-5. 先验证 `127.0.0.1:43223/health`，再验证 `https://play.goddonebianu.me/health`。
+1. GitHub Runner 构建前端（注入 `VITE_SERVER_URL`）和 Rust release 二进制；
+2. rsync 上传 `bin/`、`dist/`、`deploy/` 到 VPS `/opt/ball-fighting`；
+3. VPS 上启动 Rust（`43225`），验证 `/health`；
+4. 安装 Caddy 静态站点（`43223`）并验证前端；
+5. 用 Cloudflare Token 创建 `ws.goddonebianu.me` A 记录、签发 DNS-01 证书；
+6. 安装 `ws.goddonebianu.me:43224` TLS 反代，验证 `wss://`；
+7. 从 Runner 跑 `bun run smoke` 连接 `wss://ws.goddonebianu.me:43224/ws`；
+8. 清理旧 Bun 后端、前端源码、`node_modules`。
 
-VPS 运行时只需要 `bin/`、`dist/`、`backend/`、`deploy/`；旧 Bun 后端、前端源码、`node_modules` 由部署脚本清理。`cloudflared` 仍服务于其他 `lernu.cc` 域名，本项目的 `play.goddonebianu.me` 已改为 DNS 直连 Caddy，不再依赖 Tunnel。
+部署前置条件：
+
+- GitHub Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`。
+- Cloudflare Token 权限：`Zone:Zone:Read`、`Zone:DNS:Edit`。
+- 安全组入站：`TCP 43224`。
+- Cloudflare Tunnel 路由：`play.goddonebianu.me -> http://localhost:43223`。
+- `cloudflared` 继续服务 `lang.lernu.cc` / `music.lernu.cc`；不要停掉它。
+
+VPS 运行时只需要 `bin/`、`dist/`、`deploy/`；旧 Bun 后端、前端源码、`node_modules` 由部署脚本清理。
 
 ## 操作说明
 
