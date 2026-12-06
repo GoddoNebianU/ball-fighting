@@ -1031,3 +1031,252 @@ fn reset_player(player: &mut SimPlayer) {
     player.last_processed_seq = -1;
     player.ai = create_ai_state();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STEP: f64 = 1.0 / 60.0;
+
+    fn make_fixture() -> World {
+        let mut world = World::new(4);
+        world.add_player(AddPlayerOptions {
+            id: "attacker".to_string(),
+            name: "Attacker".to_string(),
+            color: 0xff0000,
+            is_ai: false,
+            is_host: Some(true),
+            connected: Some(true),
+            spawn_index: None,
+        });
+        world.add_player(AddPlayerOptions {
+            id: "target".to_string(),
+            name: "Target".to_string(),
+            color: 0x00ff00,
+            is_ai: false,
+            is_host: None,
+            connected: Some(true),
+            spawn_index: None,
+        });
+        world.start_match();
+        world.packs.clear();
+        world
+    }
+
+    fn place_duel(world: &mut World) {
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[1].x = 200.0;
+        world.players[1].y = 0.0;
+    }
+
+    fn step_for(world: &mut World, seconds: f64) {
+        let mut elapsed = 0.0;
+        while elapsed < seconds {
+            world.step(STEP);
+            elapsed += STEP;
+        }
+    }
+
+    fn fire_pistol(world: &mut World) {
+        world.set_input(
+            "attacker",
+            1,
+            &MoveInput {
+                weapon_index: 2,
+                aim: 0.0,
+                attack: true,
+                ..Default::default()
+            },
+        );
+    }
+
+    #[test]
+    fn ignores_stale_input_packets() {
+        let mut world = make_fixture();
+        assert!(world.set_input(
+            "attacker",
+            2,
+            &MoveInput {
+                move_x: 1.0,
+                ..Default::default()
+            }
+        ));
+        assert!(!world.set_input(
+            "attacker",
+            2,
+            &MoveInput {
+                move_x: -1.0,
+                ..Default::default()
+            }
+        ));
+        assert!(!world.set_input(
+            "attacker",
+            1,
+            &MoveInput {
+                move_x: -1.0,
+                ..Default::default()
+            }
+        ));
+        assert_eq!(world.players[0].input.move_x, 1.0);
+        assert_eq!(world.players[0].last_processed_seq, 2);
+    }
+
+    #[test]
+    fn does_not_fire_without_attack_input() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.set_input(
+            "attacker",
+            1,
+            &MoveInput {
+                weapon_index: 3,
+                ..Default::default()
+            },
+        );
+        step_for(&mut world, 1.0);
+        assert!(world.bullets.is_empty());
+        assert_eq!(world.players[1].health, ARENA.max_health);
+        assert_eq!(world.players[0].ammo[3], 30.0);
+    }
+
+    #[test]
+    fn projectile_hit_applies_weapon_damage() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        fire_pistol(&mut world);
+        step_for(&mut world, 0.3);
+        assert_eq!(world.players[1].health, ARENA.max_health - 15.0);
+        assert!(world.bullets.is_empty());
+    }
+
+    #[test]
+    fn blocking_halves_projectile_damage() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.set_input(
+            "target",
+            1,
+            &MoveInput {
+                block: true,
+                ..Default::default()
+            },
+        );
+        fire_pistol(&mut world);
+        step_for(&mut world, 0.3);
+        assert_eq!(world.players[1].health, ARENA.max_health - 8.0);
+    }
+
+    #[test]
+    fn kill_credits_attacker_and_respawns_target() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.players[1].health = 10.0;
+        fire_pistol(&mut world);
+        step_for(&mut world, 0.3);
+
+        assert!(world.players[1].is_dead);
+        assert_eq!(world.players[0].kills, 1);
+        assert_eq!(world.players[1].deaths, 1);
+        assert_eq!(world.kill_feed.len(), 1);
+        let events = world.drain_events();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SimEvent::Death { player_id, .. } if player_id == "target"
+        )));
+
+        world.set_input(
+            "attacker",
+            2,
+            &MoveInput {
+                weapon_index: 2,
+                ..Default::default()
+            },
+        );
+        step_for(&mut world, ARENA.respawn_ms / 1000.0 + 0.2);
+        let events = world.drain_events();
+        assert!(!world.players[1].is_dead);
+        assert_eq!(world.players[1].health, ARENA.max_health);
+        assert!(events.iter().any(|event| matches!(
+            event,
+            SimEvent::Respawn { player_id, .. } if player_id == "target"
+        )));
+    }
+
+    #[test]
+    fn score_limit_finishes_match_immediately() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.players[0].kills = ARENA.score_limit - 1;
+        world.players[1].health = 1.0;
+        fire_pistol(&mut world);
+        step_for(&mut world, 0.3);
+        assert_eq!(world.status, GameStatus::Finished);
+        assert_eq!(world.winner_id.as_deref(), Some("attacker"));
+    }
+
+    #[test]
+    fn duration_finishes_match() {
+        let mut world = make_fixture();
+        world.server_time = ARENA.match_duration_ms - 1.0;
+        world.step(0.05);
+        assert_eq!(world.status, GameStatus::Finished);
+    }
+
+    #[test]
+    fn health_packs_heal_wounded_players_only() {
+        let mut world = make_fixture();
+        world.packs.clear();
+        world.packs.push(SimPack {
+            id: "wounded".to_string(),
+            x: world.players[0].x,
+            y: world.players[0].y,
+            heal_amount: ARENA.health_pack_heal,
+            expires_at: ARENA.match_duration_ms,
+        });
+        world.packs.push(SimPack {
+            id: "full".to_string(),
+            x: world.players[1].x,
+            y: world.players[1].y,
+            heal_amount: ARENA.health_pack_heal,
+            expires_at: ARENA.match_duration_ms,
+        });
+        world.players[0].health = 100.0;
+        world.step(STEP);
+        assert_eq!(world.players[0].health, 100.0 + ARENA.health_pack_heal);
+        assert!(world.packs.iter().all(|pack| pack.id != "wounded"));
+        assert!(world.packs.iter().any(|pack| pack.id == "full"));
+    }
+
+    #[test]
+    fn start_match_resets_scores_health_and_ammo() {
+        let mut world = make_fixture();
+        world.players[0].kills = 5;
+        world.players[1].deaths = 3;
+        world.players[0].health = 1.0;
+        world.players[0].ammo[3] = 0.0;
+        world.start_match();
+        assert_eq!(world.players[0].kills, 0);
+        assert_eq!(world.players[1].deaths, 0);
+        assert_eq!(world.players[0].health, ARENA.max_health);
+        assert_eq!(world.players[0].ammo[3], 30.0);
+    }
+
+    #[test]
+    fn machine_gun_consumes_one_round_per_shot() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.set_input(
+            "attacker",
+            1,
+            &MoveInput {
+                weapon_index: 3,
+                aim: 0.0,
+                attack: true,
+                ..Default::default()
+            },
+        );
+        step_for(&mut world, 0.2);
+        assert_eq!(world.players[0].ammo[3], 29.0);
+    }
+}
