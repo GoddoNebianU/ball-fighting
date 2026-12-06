@@ -1,14 +1,17 @@
 /**
  * 共享移动逻辑：服务器执行权威移动，客户端用同一函数做本地预测。
+ * 障碍物使用轴对齐矩形 + 分轴回退，保证贴墙滑动手感一致。
  */
 
 import { ARENA } from "./config";
-import type { MoveInput, Vec2 } from "./types";
+import { circleRectOverlap } from "./geometry";
+import type { MoveInput, Obstacle, Vec2 } from "./types";
 
 export interface MovementOptions {
   speed?: number;
   blocking?: boolean;
   radius?: number;
+  obstacles?: readonly Obstacle[];
 }
 
 export function normalizeMoveInput(moveX: number, moveY: number): Vec2 {
@@ -38,6 +41,34 @@ export function clampToArena(
   };
 }
 
+export function collidesObstacles(
+  x: number,
+  y: number,
+  radius: number,
+  obstacles: readonly Obstacle[],
+): boolean {
+  for (const obstacle of obstacles) {
+    if (circleRectOverlap(x, y, radius, obstacle)) return true;
+  }
+  return false;
+}
+
+/** 位移后分轴回退：撞墙时沿另一轴滑行，和服务器实现保持一致。 */
+export function resolveObstacles(
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  radius: number,
+  obstacles: readonly Obstacle[] = [],
+): Vec2 {
+  let nextX = x + dx;
+  if (collidesObstacles(nextX, y, radius, obstacles)) nextX = x;
+  let nextY = y + dy;
+  if (collidesObstacles(nextX, nextY, radius, obstacles)) nextY = y;
+  return clampToArena(nextX, nextY, radius);
+}
+
 export function stepMovement(
   x: number,
   y: number,
@@ -51,9 +82,12 @@ export function stepMovement(
   const direction = normalizeMoveInput(input.moveX, input.moveY);
 
   const dt = Math.max(0, Math.min(0.1, deltaSeconds));
-  return clampToArena(
-    x + direction.x * speed * dt,
-    y + direction.y * speed * dt,
+  return resolveObstacles(
+    x,
+    y,
+    direction.x * speed * dt,
+    direction.y * speed * dt,
     radius,
+    options.obstacles,
   );
 }

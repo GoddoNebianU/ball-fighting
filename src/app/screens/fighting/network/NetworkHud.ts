@@ -27,6 +27,16 @@ const CHAT_ROWS = 5;
 const SHOW_SCORE_MIN_WIDTH = 880;
 const SCORE_WIDTH = 284;
 
+export interface AimGuide {
+  /** Screen-space start (local player centre). */
+  x0: number;
+  y0: number;
+  /** Screen-space end (weapon range, clipped to the arena). */
+  x1: number;
+  y1: number;
+  color: number;
+}
+
 export interface HudFrame {
   snapshot: GameSnapshot | null;
   status: GameStatus;
@@ -37,6 +47,7 @@ export interface HudFrame {
   estimatedServerTime: number;
   latencyMs: number | null;
   now: number;
+  aimGuide?: AimGuide | null;
 }
 
 interface ScoreRow {
@@ -125,6 +136,8 @@ export class NetworkHud extends Container {
   private reloadStartedAt = 0;
 
   private readonly crosshair = new Container();
+  private readonly aimLine = new Graphics();
+  private aimLineKey = "";
   private readonly hitmarker = new Graphics();
   private hitUntil = 0;
   private readonly killConfirm: Text;
@@ -263,6 +276,7 @@ export class NetworkHud extends Container {
       this.lowHealth,
       this.topScrim,
       this.bottomScrim,
+      this.aimLine,
       this.timerPanel,
       this.timerText,
       this.timerSub,
@@ -327,6 +341,7 @@ export class NetworkHud extends Container {
     this.crosshair.position.set(frame.pointer.x, frame.pointer.y);
     this.hitmarker.position.set(frame.pointer.x, frame.pointer.y);
     this.updateFeedback(frame.now);
+    this.updateAimGuide(frame.aimGuide ?? null);
     this.updateRoom(frame);
     this.updateCountdown(frame.now);
     this.updateChat(frame.now);
@@ -674,6 +689,7 @@ export class NetworkHud extends Container {
     for (let i = 0; i < this.scoreRows.length; i += 1) {
       this.scoreRows[i].root.position.set(w - 16 - SCORE_WIDTH, 40 + i * 20);
     }
+    this.layoutFeed();
 
     this.vitals.position.set(compact ? 12 : 16, this.touchMode ? 76 : h - 124);
     this.vitals.scale.set(compact ? 0.86 : 1);
@@ -772,6 +788,51 @@ export class NetworkHud extends Container {
     this.bannerText.position.set(w / 2, y + height / 2);
   }
 
+  private updateAimGuide(guide: AimGuide | null): void {
+    const g = this.aimLine;
+    const dx = guide ? guide.x1 - guide.x0 : 0;
+    const dy = guide ? guide.y1 - guide.y0 : 0;
+    const length = Math.hypot(dx, dy);
+
+    if (!guide || length < 12) {
+      if (this.aimLineKey !== "") {
+        this.aimLineKey = "";
+        g.clear();
+      }
+      return;
+    }
+
+    const key = `${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)},${guide.color}`;
+    if (key === this.aimLineKey) return;
+    this.aimLineKey = key;
+
+    g.clear();
+    const ux = dx / length;
+    const uy = dy / length;
+    const start = Math.min(24, length * 0.4);
+    const dashes = Math.min(30, Math.max(5, Math.floor((length - start) / 15)));
+    const step = (length - start) / dashes;
+    const dash = Math.min(7, step * 0.5);
+
+    for (let i = 0; i < dashes; i += 1) {
+      const from = start + i * step;
+      const to = from + dash;
+      g.moveTo(guide.x0 + ux * from, guide.y0 + uy * from)
+        .lineTo(guide.x0 + ux * to, guide.y0 + uy * to)
+        .stroke({
+          width: 1.5,
+          color: guide.color,
+          alpha: 0.42 - (i / dashes) * 0.24,
+        });
+    }
+
+    g.circle(guide.x1, guide.y1, 3).stroke({
+      width: 1.2,
+      color: guide.color,
+      alpha: 0.4,
+    });
+  }
+
   private updateFeedback(now: number): void {
     if (this.hitUntil > now) {
       const remaining = (this.hitUntil - now) / 170;
@@ -799,7 +860,7 @@ export class NetworkHud extends Container {
       frame.roomName || "竞技场",
       this.compact ? 8 : 14,
     );
-    const key = `${roomName}|${statusLabel}|${statusColor}`;
+    const key = `${roomName}|${statusLabel}|${statusColor}|${this.compact}`;
     if (key === this.roomKey.value) return;
     this.roomKey.value = key;
     this.roomKey.color = statusColor;

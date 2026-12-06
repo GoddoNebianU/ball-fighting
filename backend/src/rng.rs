@@ -9,8 +9,13 @@ fn next_u64() -> u64 {
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9e37_79b9_7f4a_7c15);
-        current = seed | 1;
+            .unwrap_or(0x9e37_79b9_7f4a_7c15)
+            | 1;
+        // Store the seed before advancing; otherwise the CAS below compares a
+        // non-zero expected value with the zero state and the generator locks
+        // at zero forever.
+        let _ = STATE.compare_exchange(0, seed, Ordering::Relaxed, Ordering::Relaxed);
+        current = STATE.load(Ordering::Relaxed);
     }
     loop {
         let mut x = current;

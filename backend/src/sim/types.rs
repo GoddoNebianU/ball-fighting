@@ -45,6 +45,24 @@ impl Default for MoveInput {
     }
 }
 
+/// 轴对齐矩形障碍物；x/y 为矩形中心。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Obstacle {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameMap {
+    pub width: f64,
+    pub height: f64,
+    pub obstacles: Vec<Obstacle>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct AiState {
     pub target_id: Option<String>,
@@ -236,6 +254,8 @@ pub enum SimEvent {
         y: f64,
         aim: f64,
     },
+    #[serde(rename_all = "camelCase")]
+    Impact { weapon_index: i32, x: f64, y: f64 },
     #[serde(rename_all = "camelCase")]
     PackSpawn { pack_id: String, x: f64, y: f64 },
     #[serde(rename_all = "camelCase")]

@@ -7,7 +7,7 @@
  */
 
 import { stepMovement } from "@shared/sim/movement";
-import type { MoveInput, PlayerSnapshot } from "@shared/sim/types";
+import type { MoveInput, Obstacle, PlayerSnapshot } from "@shared/sim/types";
 
 const SNAP_DISTANCE = 140;
 const MAX_HISTORY = 180;
@@ -23,7 +23,12 @@ export class LocalPredictor {
   private y = 0;
   private aim = 0;
   private ready = false;
+  private obstacles: readonly Obstacle[] = [];
   private history: PredictionStep[] = [];
+
+  public setObstacles(obstacles: readonly Obstacle[]): void {
+    this.obstacles = obstacles;
+  }
 
   public reset(): void {
     this.x = 0;
@@ -61,6 +66,7 @@ export class LocalPredictor {
       }
       const next = stepMovement(this.x, this.y, step.input, step.dt, {
         blocking: step.input.block,
+        obstacles: this.obstacles,
       });
       this.x = next.x;
       this.y = next.y;
@@ -72,6 +78,7 @@ export class LocalPredictor {
     if (!this.ready) return;
     const next = stepMovement(this.x, this.y, input, dt, {
       blocking: input.block,
+      obstacles: this.obstacles,
     });
     this.x = next.x;
     this.y = next.y;

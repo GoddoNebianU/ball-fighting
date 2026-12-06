@@ -45,6 +45,7 @@ export class CreationResizePlugin {
   private static _resizeId: number | null;
   private static _resizeTo: Window | HTMLElement | null;
   private static _cancelResize: (() => void) | null;
+  private static _onViewportChange: (() => void) | null;
 
   /**
    * Initialize the plugin with scope of application instance
@@ -142,6 +143,16 @@ export class CreationResizePlugin {
     };
     this._resizeId = null;
     this._resizeTo = null;
+
+    // Fullscreen and orientation changes do not reliably emit `resize` on
+    // mobile browsers, which leaves the canvas at its old pixel size.
+    this._onViewportChange = (): void => app.queueResize!();
+    globalThis.addEventListener("fullscreenchange", this._onViewportChange);
+    globalThis.addEventListener(
+      "webkitfullscreenchange",
+      this._onViewportChange,
+    );
+    globalThis.addEventListener("orientationchange", this._onViewportChange);
     app.resizeOptions = {
       minWidth: 768,
       minHeight: 1024,
@@ -159,6 +170,21 @@ export class CreationResizePlugin {
     const app = this as unknown as Application;
 
     globalThis.removeEventListener("resize", app.queueResize);
+    if (this._onViewportChange) {
+      globalThis.removeEventListener(
+        "fullscreenchange",
+        this._onViewportChange,
+      );
+      globalThis.removeEventListener(
+        "webkitfullscreenchange",
+        this._onViewportChange,
+      );
+      globalThis.removeEventListener(
+        "orientationchange",
+        this._onViewportChange,
+      );
+      this._onViewportChange = null;
+    }
     this._cancelResize!();
     this._cancelResize = null;
     app.queueResize = null as unknown as () => void;

@@ -515,6 +515,7 @@ impl AppState {
             } else {
                 None
             },
+            map: room.map(),
         };
         let room_id = session.room_id.clone();
         st.send_event(socket_id, SERVER_ROOM_RESUMED, &payload);
@@ -541,12 +542,14 @@ impl AppState {
             return;
         };
         let room_id = binding.room_id.clone();
+        let map = room.map();
         st.broadcast_room_list();
         st.broadcast_room(
             &room_id,
             SERVER_GAME_STARTING,
             &GameStartingPayload {
                 countdown: COUNTDOWN_SECONDS,
+                map,
             },
         );
         st.broadcast_room_state(&room_id);
@@ -573,12 +576,14 @@ impl AppState {
             return;
         };
         let room_id = binding.room_id.clone();
+        let map = room.map();
         st.broadcast_room_list();
         st.broadcast_room(
             &room_id,
             SERVER_GAME_STARTING,
             &GameStartingPayload {
                 countdown: COUNTDOWN_SECONDS,
+                map,
             },
         );
         st.broadcast_room_state(&room_id);
@@ -955,6 +960,7 @@ pub fn spawn_countdown(state: Arc<AppState>, room_id: String, generation: u64) {
                 SERVER_GAME_STARTING,
                 &GameStartingPayload {
                     countdown: remaining,
+                    map: room.map(),
                 },
             );
         }

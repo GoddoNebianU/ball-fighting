@@ -4,7 +4,7 @@ use crate::protocol::{
     GameEventsPayload, GameOverPayload, GameOverScore, GameStartedPayload, RoomPlayerInfo,
 };
 use crate::sim::config::ARENA;
-use crate::sim::types::{GameSnapshot, GameStatus, MoveInput};
+use crate::sim::types::{GameMap, GameSnapshot, GameStatus, MoveInput};
 use crate::sim::world::{AddPlayerOptions, World};
 
 const FIXED_STEP_SECONDS: f64 = 1.0 / 60.0;
@@ -111,6 +111,10 @@ impl GameRoom {
 
     pub fn get_snapshot(&self) -> GameSnapshot {
         self.world.get_snapshot()
+    }
+
+    pub fn map(&self) -> GameMap {
+        self.world.map()
     }
 
     pub fn add_player(
@@ -255,6 +259,7 @@ impl GameRoom {
 
         self.fill_with_ai();
         self.world.reset_to_waiting();
+        self.world.regenerate_map();
         self.world.status = GameStatus::Countdown;
         self.countdown_generation
     }
@@ -310,6 +315,7 @@ impl GameRoom {
             room_id: self.id.clone(),
             status: self.world.status,
             snapshot,
+            map: self.world.map(),
         })
     }
 

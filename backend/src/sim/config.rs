@@ -17,13 +17,14 @@ pub struct ArenaConfig {
     pub health_pack_spawn_ms: f64,
     pub health_pack_lifetime_ms: f64,
     pub max_health_packs: usize,
+    pub initial_health_packs: usize,
     pub health_pack_radius: f64,
     pub bullet_radius: f64,
 }
 
 pub const ARENA: ArenaConfig = ArenaConfig {
-    width: 1280.0,
-    height: 720.0,
+    width: 1920.0,
+    height: 1080.0,
     player_radius: 25.0,
     player_speed: 210.0,
     max_health: 200.0,
@@ -37,10 +38,11 @@ pub const ARENA: ArenaConfig = ArenaConfig {
     match_duration_ms: 180_000.0,
     score_limit: 15,
     health_pack_heal: 50.0,
-    health_pack_spawn_ms: 10_000.0,
+    health_pack_spawn_ms: 6_000.0,
     health_pack_lifetime_ms: 15_000.0,
-    max_health_packs: 3,
-    health_pack_radius: 18.0,
+    max_health_packs: 8,
+    initial_health_packs: 4,
+    health_pack_radius: 20.0,
     bullet_radius: 5.0,
 };
 

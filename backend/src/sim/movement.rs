@@ -1,5 +1,6 @@
 use super::config::ARENA;
-use super::types::MoveInput;
+use super::geometry::circle_rect_overlap;
+use super::types::{MoveInput, Obstacle};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MovementOptions {
@@ -28,17 +29,59 @@ pub fn clamp_to_arena(x: f64, y: f64, radius: f64) -> (f64, f64) {
     (x.clamp(-half_w, half_w), y.clamp(-half_h, half_h))
 }
 
+pub fn collides_obstacles(x: f64, y: f64, radius: f64, obstacles: &[Obstacle]) -> bool {
+    obstacles.iter().any(|obstacle| {
+        circle_rect_overlap(
+            x,
+            y,
+            radius,
+            obstacle.x,
+            obstacle.y,
+            obstacle.width / 2.0,
+            obstacle.height / 2.0,
+        )
+    })
+}
+
+/// 位移后分轴回退：撞墙时沿另一轴滑行。
+pub fn resolve_obstacles(
+    x: f64,
+    y: f64,
+    dx: f64,
+    dy: f64,
+    radius: f64,
+    obstacles: &[Obstacle],
+) -> (f64, f64) {
+    let mut next_x = x + dx;
+    if collides_obstacles(next_x, y, radius, obstacles) {
+        next_x = x;
+    }
+    let mut next_y = y + dy;
+    if collides_obstacles(next_x, next_y, radius, obstacles) {
+        next_y = y;
+    }
+    clamp_to_arena(next_x, next_y, radius)
+}
+
 pub fn step_movement(
     x: f64,
     y: f64,
     input: &MoveInput,
     delta_seconds: f64,
     options: MovementOptions,
+    obstacles: &[Obstacle],
 ) -> (f64, f64) {
     let speed =
         options.speed.unwrap_or(ARENA.player_speed) * if options.blocking { 0.5 } else { 1.0 };
     let radius = options.radius.unwrap_or(ARENA.player_radius);
     let (dir_x, dir_y) = normalize_move_input(input.move_x, input.move_y);
     let dt = delta_seconds.clamp(0.0, 0.1);
-    clamp_to_arena(x + dir_x * speed * dt, y + dir_y * speed * dt, radius)
+    resolve_obstacles(
+        x,
+        y,
+        dir_x * speed * dt,
+        dir_y * speed * dt,
+        radius,
+        obstacles,
+    )
 }

@@ -64,3 +64,42 @@ describe("stepMovement", () => {
     expect(clamped.y).toBeCloseTo(-ARENA.height / 2 + ARENA.playerRadius, 6);
   });
 });
+
+describe("obstacle collision", () => {
+  const wall = { x: 100, y: 0, width: 40, height: 300 };
+
+  test("stops before a wall", () => {
+    let x = 0;
+    let y = 0;
+    for (let step = 0; step < 40; step += 1) {
+      const next = stepMovement(x, y, input({ moveX: 1 }), 0.1, {
+        obstacles: [wall],
+      });
+      x = next.x;
+      y = next.y;
+    }
+
+    expect(x).toBeLessThanOrEqual(
+      wall.x - wall.width / 2 - ARENA.playerRadius + 1e-6,
+    );
+    expect(x).toBeGreaterThan(40);
+    expect(y).toBe(0);
+  });
+
+  test("slides along a wall when moving diagonally", () => {
+    let x = 0;
+    let y = 0;
+    for (let step = 0; step < 10; step += 1) {
+      const next = stepMovement(x, y, input({ moveX: 1, moveY: 1 }), 0.1, {
+        obstacles: [wall],
+      });
+      x = next.x;
+      y = next.y;
+    }
+
+    expect(x).toBeLessThanOrEqual(
+      wall.x - wall.width / 2 - ARENA.playerRadius + 1e-6,
+    );
+    expect(y).toBeGreaterThan(100);
+  });
+});

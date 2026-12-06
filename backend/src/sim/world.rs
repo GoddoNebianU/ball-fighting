@@ -1,19 +1,20 @@
 use super::config::{get_spawn_point, ARENA};
-use super::geometry::{angle_difference, distance, normalize_angle, segment_circle_hit};
-use super::movement::{clamp_to_arena, step_movement, MovementOptions};
+use super::geometry::{
+    angle_difference, distance, normalize_angle, segment_circle_hit, segment_rect_t,
+};
+use super::map::{generate_map, random_pack_position};
+use super::movement::{resolve_obstacles, step_movement, MovementOptions};
 use super::types::{
-    AiState, BulletSnapshot, GameSnapshot, GameStatus, KillFeedEntry, MoveInput, PackSnapshot,
-    PlayerAnimState, PlayerSnapshot, SimBullet, SimEvent, SimPack, SimPlayer,
+    AiState, BulletSnapshot, GameMap, GameSnapshot, GameStatus, KillFeedEntry, MoveInput, Obstacle,
+    PackSnapshot, PlayerAnimState, PlayerSnapshot, SimBullet, SimEvent, SimPack, SimPlayer,
 };
 use super::weapons::{get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, WEAPONS};
-use crate::rng;
 
 pub const AI_STEP_SECONDS: f64 = 0.1;
 const SWITCH_LOCK_MS: f64 = 120.0;
 const HIT_FLASH_MS: f64 = 150.0;
 const KILL_FEED_LIMIT: usize = 8;
 const MAX_STEP_SECONDS: f64 = 0.1;
-const SPAWN_MARGIN: f64 = 80.0;
 
 pub struct AddPlayerOptions {
     pub id: String,
@@ -65,6 +66,7 @@ pub struct World {
     pub players: Vec<SimPlayer>,
     pub bullets: Vec<SimBullet>,
     pub packs: Vec<SimPack>,
+    pub obstacles: Vec<Obstacle>,
     pub status: GameStatus,
     pub tick: u64,
     pub server_time: f64,
@@ -87,6 +89,7 @@ impl World {
             players: Vec::new(),
             bullets: Vec::new(),
             packs: Vec::new(),
+            obstacles: Vec::new(),
             status: GameStatus::Waiting,
             tick: 0,
             server_time: 0.0,
@@ -168,6 +171,28 @@ impl World {
         Some(self.players.len() - 1)
     }
 
+    /// 每局开始时重新生成随机障碍物（倒计时阶段即广播给客户端）。
+    pub fn regenerate_map(&mut self) {
+        let map = generate_map();
+        self.obstacles = map.obstacles;
+    }
+
+    pub fn map(&self) -> GameMap {
+        GameMap {
+            width: ARENA.width,
+            height: ARENA.height,
+            obstacles: self.obstacles.clone(),
+        }
+    }
+
+    /// 两点之间是否没有障碍物阻挡（AI 视线/寻路使用）。
+    pub fn path_clear(&self, x1: f64, y1: f64, x2: f64, y2: f64, padding: f64) -> bool {
+        !self
+            .obstacles
+            .iter()
+            .any(|obstacle| segment_rect_t(x1, y1, x2, y2, obstacle, padding).is_some())
+    }
+
     pub fn remove_player(&mut self, player_id: &str) {
         let before = self.players.len();
         self.players.retain(|p| p.id != player_id);
@@ -247,7 +272,9 @@ impl World {
             player.protected_until = ARENA.spawn_protection_ms;
             player.last_input_at = 0.0;
         }
-        self.spawn_pack();
+        for _ in 0..ARENA.initial_health_packs {
+            self.spawn_pack();
+        }
     }
 
     pub fn reset_to_waiting(&mut self) {
@@ -443,6 +470,7 @@ impl World {
 
     fn update_player(&mut self, index: usize, dt: f64) {
         let now = self.server_time;
+        let obstacles = &self.obstacles;
         let weapon = {
             let player = &mut self.players[index];
             player.aim = normalize_angle(player.input.aim);
@@ -484,14 +512,18 @@ impl World {
                     blocking: player.input.block,
                     radius: Some(ARENA.player_radius),
                 },
+                obstacles,
             );
-            let clamped = clamp_to_arena(
-                moved.0 + player.push_vx * dt,
-                moved.1 + player.push_vy * dt,
+            let resolved = resolve_obstacles(
+                old_x,
+                old_y,
+                moved.0 - old_x + player.push_vx * dt,
+                moved.1 - old_y + player.push_vy * dt,
                 ARENA.player_radius,
+                obstacles,
             );
-            player.x = clamped.0;
-            player.y = clamped.1;
+            player.x = resolved.0;
+            player.y = resolved.1;
             if dt > 0.0 {
                 player.vx = (player.x - old_x) / dt;
                 player.vy = (player.y - old_y) / dt;
@@ -599,6 +631,9 @@ impl World {
             if angle_difference(shooter_aim, angle_to_target) > 0.9 {
                 continue;
             }
+            if !self.path_clear(shooter_x, shooter_y, target.x, target.y, 0.0) {
+                continue;
+            }
             self.apply_damage(
                 &shooter_id,
                 &shooter_name,
@@ -665,9 +700,29 @@ impl World {
             };
             let new_x = old_x + vx * dt;
             let new_y = old_y + vy * dt;
+            let bullet_radius = self.bullets[index].radius;
             let hit = self.find_bullet_hit(index, old_x, old_y, new_x, new_y);
+            let player_t = hit.map_or(f64::INFINITY, |(_, t)| t);
+            let obstacle_t = self
+                .obstacles
+                .iter()
+                .filter_map(|obstacle| {
+                    segment_rect_t(old_x, old_y, new_x, new_y, obstacle, bullet_radius)
+                })
+                .fold(f64::INFINITY, f64::min);
 
-            if let Some(target_index) = hit {
+            if obstacle_t.is_finite() && obstacle_t <= player_t {
+                let weapon_index = self.bullets[index].weapon_index;
+                self.events.push(SimEvent::Impact {
+                    weapon_index,
+                    x: old_x + (new_x - old_x) * obstacle_t,
+                    y: old_y + (new_y - old_y) * obstacle_t,
+                });
+                self.bullets.remove(index);
+                continue;
+            }
+
+            if let Some((target_index, _)) = hit {
                 let (weapon_index, damage) = {
                     let bullet = &self.bullets[index];
                     (bullet.weapon_index, bullet.damage)
@@ -717,12 +772,12 @@ impl World {
         y1: f64,
         x2: f64,
         y2: f64,
-    ) -> Option<usize> {
+    ) -> Option<(usize, f64)> {
         let bullet = &self.bullets[bullet_index];
         let dx = x2 - x1;
         let dy = y2 - y1;
         let length_sq = dx * dx + dy * dy;
-        let mut best: Option<usize> = None;
+        let mut best: Option<(usize, f64)> = None;
         let mut best_t = f64::INFINITY;
 
         for (player_index, player) in self.players.iter().enumerate() {
@@ -747,7 +802,7 @@ impl World {
             t = t.clamp(0.0, 1.0);
             if t < best_t {
                 best_t = t;
-                best = Some(player_index);
+                best = Some((player_index, t));
             }
         }
         best
@@ -817,10 +872,16 @@ impl World {
         if self.packs.len() >= ARENA.max_health_packs {
             return;
         }
-        let rx = rng::random().clamp(0.0, 0.999999);
-        let ry = rng::random().clamp(0.0, 0.999999);
-        let x = (rx * 2.0 - 1.0) * (ARENA.width / 2.0 - SPAWN_MARGIN);
-        let y = (ry * 2.0 - 1.0) * (ARENA.height / 2.0 - SPAWN_MARGIN);
+        let players: Vec<(f64, f64)> = self
+            .players
+            .iter()
+            .filter(|player| !player.is_dead && player.connected)
+            .map(|player| (player.x, player.y))
+            .collect();
+        let packs: Vec<(f64, f64)> = self.packs.iter().map(|pack| (pack.x, pack.y)).collect();
+        let Some((x, y)) = random_pack_position(&self.obstacles, &players, &packs) else {
+            return;
+        };
         let pack = SimPack {
             id: format!("p{}", self.pack_serial),
             x,
@@ -1429,6 +1490,101 @@ mod tests {
         assert_eq!(world.players[1].deaths, 0);
         assert_eq!(world.players[0].health, ARENA.max_health);
         assert_eq!(world.players[0].ammo[3], 30.0);
+    }
+
+    #[test]
+    fn obstacles_stop_player_movement() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.players[1].x = 600.0;
+        world.obstacles = vec![Obstacle {
+            x: 100.0,
+            y: 0.0,
+            width: 40.0,
+            height: 300.0,
+        }];
+        world.set_input(
+            "attacker",
+            1,
+            &MoveInput {
+                move_x: 1.0,
+                ..Default::default()
+            },
+        );
+        step_for(&mut world, 1.0);
+        assert!(world.players[0].x <= 55.0 + 0.01);
+        assert!(world.players[0].x > 50.0);
+    }
+
+    #[test]
+    fn obstacles_block_bullets() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.players[1].x = 300.0;
+        world.obstacles = vec![Obstacle {
+            x: 150.0,
+            y: 0.0,
+            width: 40.0,
+            height: 200.0,
+        }];
+        fire_pistol(&mut world);
+        step_for(&mut world, 0.5);
+        assert_eq!(world.players[1].health, ARENA.max_health);
+        assert!(world.bullets.is_empty());
+    }
+
+    #[test]
+    fn generated_map_avoids_spawn_points() {
+        let map = crate::sim::map::generate_map();
+        assert!(!map.obstacles.is_empty());
+        for pad in crate::sim::config::spawn_points() {
+            for obstacle in &map.obstacles {
+                let distance = crate::sim::geometry::point_rect_distance(
+                    pad.x,
+                    pad.y,
+                    obstacle.x,
+                    obstacle.y,
+                    obstacle.width / 2.0,
+                    obstacle.height / 2.0,
+                );
+                assert!(distance >= 135.0, "spawn pad blocked by obstacle");
+            }
+        }
+        for (index, obstacle) in map.obstacles.iter().enumerate() {
+            for other in map.obstacles.iter().skip(index + 1) {
+                let overlap = (obstacle.x - other.x).abs() < (obstacle.width + other.width) / 2.0
+                    && (obstacle.y - other.y).abs() < (obstacle.height + other.height) / 2.0;
+                assert!(!overlap, "obstacles overlap");
+            }
+        }
+    }
+
+    #[test]
+    fn start_match_keeps_the_generated_map() {
+        let mut world = make_fixture();
+        world.regenerate_map();
+        let count = world.obstacles.len();
+        world.start_match();
+        assert_eq!(world.obstacles.len(), count);
+        assert!(
+            world.packs.len() >= ARENA.initial_health_packs.min(ARENA.max_health_packs),
+            "packs: {}, obstacles: {}",
+            world.packs.len(),
+            world.obstacles.len()
+        );
+        for pack in &world.packs {
+            assert!(world.obstacles.iter().all(|obstacle| {
+                !crate::sim::geometry::circle_rect_overlap(
+                    pack.x,
+                    pack.y,
+                    ARENA.health_pack_radius,
+                    obstacle.x,
+                    obstacle.y,
+                    obstacle.width / 2.0,
+                    obstacle.height / 2.0,
+                )
+            }));
+        }
     }
 
     #[test]

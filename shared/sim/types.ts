@@ -12,6 +12,20 @@ export interface Vec2 {
   y: number;
 }
 
+/** 轴对齐矩形障碍物；x/y 为矩形中心。 */
+export interface Obstacle {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface GameMap {
+  width: number;
+  height: number;
+  obstacles: Obstacle[];
+}
+
 export interface MoveInput {
   /** -1 / 0 / 1，允许模拟量 */
   moveX: number;
@@ -142,6 +156,12 @@ export type SimEvent =
       x: number;
       y: number;
       aim: number;
+    }
+  | {
+      type: "impact";
+      weaponIndex: number;
+      x: number;
+      y: number;
     }
   | {
       type: "pack_spawn";

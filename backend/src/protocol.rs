@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::sim::types::{GameSnapshot, GameStatus, SimEvent};
+use super::sim::types::{GameMap, GameSnapshot, GameStatus, SimEvent};
 
 pub const CLIENT_ROOM_CREATE: &str = "room:create";
 pub const CLIENT_ROOM_JOIN: &str = "room:join";
@@ -134,6 +134,7 @@ pub struct RoomResumedPayload {
     pub status: GameStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<GameSnapshot>,
+    pub map: GameMap,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -174,6 +175,7 @@ pub struct ChatMessagePayload {
 #[derive(Clone, Debug, Serialize)]
 pub struct GameStartingPayload {
     pub countdown: u32,
+    pub map: GameMap,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -182,6 +184,7 @@ pub struct GameStartedPayload {
     pub room_id: String,
     pub status: GameStatus,
     pub snapshot: GameSnapshot,
+    pub map: GameMap,
 }
 
 #[derive(Clone, Debug, Serialize)]

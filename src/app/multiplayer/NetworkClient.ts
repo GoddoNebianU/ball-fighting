@@ -21,7 +21,12 @@ import {
   type RoomStatePayload,
   type SessionResumePayload,
 } from "@shared/net/protocol";
-import type { GameSnapshot, GameStatus, MoveInput } from "@shared/sim/types";
+import type {
+  GameMap,
+  GameSnapshot,
+  GameStatus,
+  MoveInput,
+} from "@shared/sim/types";
 
 type EventHandler = (data: unknown) => void;
 type ConnectionState = "connecting" | "connected" | "disconnected";
@@ -69,6 +74,7 @@ export class NetworkClient {
   public players: RoomPlayerInfo[] = [];
   public rooms: RoomListEntry[] = [];
   public snapshot: GameSnapshot | null = null;
+  public map: GameMap | null = null;
   public gameOver: GameOverPayload | null = null;
   public chatHistory: ChatMessagePayload[] = [];
   public latencyMs: number | null = null;
@@ -277,6 +283,7 @@ export class NetworkClient {
           payload.status,
         );
         if (payload.snapshot) this.snapshot = payload.snapshot;
+        if (payload.map) this.map = payload.map;
         this.dispatch(event, payload);
         break;
       }
@@ -329,14 +336,17 @@ export class NetworkClient {
         break;
       }
       case SERVER_EVENTS.gameStarting: {
+        const payload = data as GameStartingPayload;
         this.status = "countdown";
-        this.dispatch(event, data as GameStartingPayload);
+        if (payload.map) this.map = payload.map;
+        this.dispatch(event, payload);
         break;
       }
       case SERVER_EVENTS.gameStarted: {
         const payload = data as GameStartedPayload;
         this.status = payload.status;
         if (payload.snapshot) this.snapshot = payload.snapshot;
+        if (payload.map) this.map = payload.map;
         this.gameOver = null;
         this.dispatch(event, payload);
         break;
@@ -381,7 +391,10 @@ export class NetworkClient {
     isHost: boolean,
     status: GameStatus,
   ): void {
-    if (this.roomId !== roomId) this.chatHistory = [];
+    if (this.roomId !== roomId) {
+      this.chatHistory = [];
+      this.map = null;
+    }
     this.roomId = roomId;
     this.roomName = roomName;
     this.maxPlayers = maxPlayers;
@@ -408,6 +421,7 @@ export class NetworkClient {
     this.players = [];
     this.status = "waiting";
     this.snapshot = null;
+    this.map = null;
     this.gameOver = null;
     this.chatHistory = [];
   }

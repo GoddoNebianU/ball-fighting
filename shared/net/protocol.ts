@@ -6,6 +6,7 @@
  */
 
 import type {
+  GameMap,
   GameSnapshot,
   GameStatus,
   MoveInput,
@@ -123,6 +124,7 @@ export interface RoomResumedPayload {
   isHost: boolean;
   status: GameStatus;
   snapshot?: GameSnapshot;
+  map?: GameMap;
 }
 
 export interface RoomStatePayload {
@@ -170,12 +172,14 @@ export interface RoomChatPayload {
 
 export interface GameStartingPayload {
   countdown: number;
+  map?: GameMap;
 }
 
 export interface GameStartedPayload {
   roomId: string;
   status: GameStatus;
   snapshot?: GameSnapshot;
+  map?: GameMap;
 }
 
 export interface GameEventsPayload {

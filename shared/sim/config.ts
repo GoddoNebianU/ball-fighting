@@ -6,8 +6,8 @@
 
 export const ARENA = {
   /** 世界坐标以 (0, 0) 为中心，x 向右，y 向下 */
-  width: 1280,
-  height: 720,
+  width: 1920,
+  height: 1080,
   playerRadius: 25,
   playerSpeed: 210,
   maxHealth: 200,
@@ -31,10 +31,11 @@ export const ARENA = {
   scoreLimit: 15,
 
   healthPackHeal: 50,
-  healthPackSpawnMs: 10_000,
+  healthPackSpawnMs: 6_000,
   healthPackLifetimeMs: 15_000,
-  maxHealthPacks: 3,
-  healthPackRadius: 18,
+  maxHealthPacks: 8,
+  initialHealthPacks: 4,
+  healthPackRadius: 20,
 
   bulletRadius: 5,
 } as const;

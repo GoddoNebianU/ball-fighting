@@ -5,6 +5,7 @@
 
 import { Container, Graphics } from "pixi.js";
 import { ARENA, SPAWN_POINTS } from "@shared/sim/config";
+import type { Obstacle } from "@shared/sim/types";
 
 import { mixColor } from "../../../ui/theme";
 import { NETWORK_THEME } from "./NetworkTheme";
@@ -12,15 +13,20 @@ import { NETWORK_THEME } from "./NetworkTheme";
 export class NetworkArena extends Container {
   private readonly ambient = new Container();
   private readonly centerGlow = new Graphics();
+  private readonly obstacleLayer = new Container();
+  private readonly obstacleShadow = new Graphics();
+  private readonly obstacleBody = new Graphics();
 
   constructor() {
     super();
 
+    this.obstacleLayer.addChild(this.obstacleShadow, this.obstacleBody);
     this.addChild(this.buildBase());
     this.addChild(this.buildGlow());
     this.addChild(this.buildGrid());
     this.addChild(this.buildEmblem());
     this.addChild(this.buildSpawnPads());
+    this.addChild(this.obstacleLayer);
     this.addChild(this.buildBorder());
 
     this.ambient.addChild(this.buildOrbit());
@@ -30,6 +36,54 @@ export class NetworkArena extends Container {
   public update(now: number): void {
     this.ambient.rotation = now * 0.00004;
     this.centerGlow.alpha = 0.75 + Math.sin(now * 0.0008) * 0.12;
+  }
+
+  /** 重绘服务器广播的随机障碍物。 */
+  public setObstacles(obstacles: readonly Obstacle[]): void {
+    this.obstacleShadow.clear();
+    this.obstacleBody.clear();
+
+    for (const obstacle of obstacles) {
+      const x = obstacle.x - obstacle.width / 2;
+      const y = obstacle.y - obstacle.height / 2;
+      const { width, height } = obstacle;
+      const radius = Math.min(12, width / 2, height / 2);
+
+      this.obstacleShadow
+        .roundRect(x + 7, y + 9, width, height, radius)
+        .fill({ color: 0x000000, alpha: 0.42 });
+      this.obstacleBody
+        .roundRect(x, y, width, height, radius)
+        .fill({ color: NETWORK_THEME.colors.arenaBorder, alpha: 0.9 })
+        .roundRect(x + 3, y + 3, width - 6, height - 6, Math.max(2, radius - 3))
+        .fill({ color: 0x182c46, alpha: 0.96 })
+        .moveTo(x + 8, y + 6)
+        .lineTo(x + width - 8, y + 6)
+        .stroke({
+          width: 2,
+          color: NETWORK_THEME.colors.accent,
+          alpha: 0.2,
+        })
+        .moveTo(x + 8, y + height - 6)
+        .lineTo(x + width - 8, y + height - 6)
+        .stroke({
+          width: 1,
+          color: NETWORK_THEME.colors.arenaBorder,
+          alpha: 0.8,
+        });
+
+      const bolts = [
+        [x + 9, y + 9],
+        [x + width - 9, y + 9],
+        [x + 9, y + height - 9],
+        [x + width - 9, y + height - 9],
+      ];
+      for (const [bx, by] of bolts) {
+        this.obstacleBody
+          .circle(bx, by, 2.2)
+          .fill({ color: NETWORK_THEME.colors.accent, alpha: 0.28 });
+      }
+    }
   }
 
   private buildBase(): Graphics {

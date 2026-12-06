@@ -21,7 +21,9 @@ import type {
   RoomStatePayload,
 } from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
+import { rayRectDistance } from "@shared/sim/geometry";
 import type {
+  GameMap,
   GameSnapshot,
   GameStatus,
   PlayerSnapshot,
@@ -43,7 +45,7 @@ import { HealthPackView } from "./HealthPackView";
 import { LocalPredictor } from "./LocalPredictor";
 import { NetworkArena } from "./NetworkArena";
 import { NetworkEffects } from "./NetworkEffects";
-import { NetworkHud } from "./NetworkHud";
+import { NetworkHud, type AimGuide } from "./NetworkHud";
 import { NetworkInputController } from "./NetworkInputController";
 import {
   GameMenuOverlay,
@@ -82,6 +84,7 @@ export class NetworkFightingGame extends Container {
   private viewportH = 720;
   private lastFrameAt = 0;
   private latestSnapshot: GameSnapshot | null = null;
+  private map: GameMap | null = null;
   private snapshotReceivedAt = 0;
   private lastSnapshotStatus: GameStatus | null = null;
   private lastLocalShotPreviewAt = 0;
@@ -143,6 +146,9 @@ export class NetworkFightingGame extends Container {
       this.hud.pushChat(message, this.localPlayerId);
     }
 
+    if (this.client.map) {
+      this.applyMap(this.client.map);
+    }
     if (this.client.snapshot) {
       this.handleSnapshot(this.client.snapshot);
     }
@@ -248,6 +254,12 @@ export class NetworkFightingGame extends Container {
       camera.x + this.shakeX(),
       camera.y + this.shakeY(),
     );
+    const aimGuide = this.buildAimGuide(
+      focus,
+      input.aim,
+      localSnapshot,
+      status,
+    );
 
     this.updateViews(dt, now);
 
@@ -269,6 +281,7 @@ export class NetworkFightingGame extends Container {
       estimatedServerTime: this.estimatedServerTime(now),
       latencyMs: this.client.latencyMs,
       now,
+      aimGuide,
     });
   }
 
@@ -403,6 +416,7 @@ export class NetworkFightingGame extends Container {
       this.gameOverPayload = null;
     }
     this.lastSnapshotStatus = "countdown";
+    if (payload.map) this.applyMap(payload.map);
     this.hud.showCountdown(payload.countdown);
     gameAudio.play("countdown");
   }
@@ -416,6 +430,7 @@ export class NetworkFightingGame extends Container {
     this.navigating = false;
     this.hud.hideCountdown();
     gameAudio.play("fight");
+    if (payload.map) this.applyMap(payload.map);
     if (payload.snapshot) {
       this.handleSnapshot(payload.snapshot);
     }
@@ -523,6 +538,11 @@ export class NetworkFightingGame extends Container {
           y: event.y,
           volume: 0.7,
         });
+        break;
+      }
+      case "impact": {
+        const color = getWeapon(event.weaponIndex).projectileColor;
+        this.effectLayer.spawnHitSpark(event.x, event.y, color);
         break;
       }
       case "pack_pickup":
@@ -971,6 +991,12 @@ export class NetworkFightingGame extends Container {
     if (!this.disposed) this.touchControls?.setSuspended(false);
   }
 
+  private applyMap(map: GameMap): void {
+    this.map = map;
+    this.arena.setObstacles(map.obstacles);
+    this.predictor.setObstacles(map.obstacles);
+  }
+
   private resetDynamic(): void {
     this.clearEntities();
     this.effectLayer.clear();
@@ -1033,6 +1059,61 @@ export class NetworkFightingGame extends Container {
       this.viewportH / ARENA.height,
     );
     return Math.min(3, Math.max(0.82, fit));
+  }
+
+  /**
+   * Screen-space aim guide: local player centre to weapon range, clipped by
+   * the arena edge, following the world container transform (incl. shake).
+   */
+  private buildAimGuide(
+    focus: { x: number; y: number },
+    aim: number,
+    localSnapshot: PlayerSnapshot | null | undefined,
+    status: GameStatus,
+  ): AimGuide | null {
+    if (
+      status !== "playing" ||
+      !localSnapshot ||
+      localSnapshot.isDead ||
+      this.chatOpen ||
+      this.gameMenuOverlay ||
+      this.gameOverOverlay ||
+      this.roomClosed
+    ) {
+      return null;
+    }
+
+    const weapon = getWeapon(localSnapshot.weaponIndex);
+    const dirX = Math.cos(aim);
+    const dirY = Math.sin(aim);
+    const halfW = ARENA.width / 2;
+    const halfH = ARENA.height / 2;
+    let distance = weapon.range;
+
+    if (dirX > 1e-4) distance = Math.min(distance, (halfW - focus.x) / dirX);
+    else if (dirX < -1e-4)
+      distance = Math.min(distance, (-halfW - focus.x) / dirX);
+    if (dirY > 1e-4) distance = Math.min(distance, (halfH - focus.y) / dirY);
+    else if (dirY < -1e-4)
+      distance = Math.min(distance, (-halfH - focus.y) / dirY);
+
+    for (const obstacle of this.map?.obstacles ?? []) {
+      const hit = rayRectDistance(focus.x, focus.y, dirX, dirY, obstacle);
+      if (hit !== null) distance = Math.min(distance, hit);
+    }
+    distance = Math.max(0, distance);
+
+    const scale = this.worldContainer.scale.x;
+    const offsetX = this.worldContainer.position.x;
+    const offsetY = this.worldContainer.position.y;
+
+    return {
+      x0: focus.x * scale + offsetX,
+      y0: focus.y * scale + offsetY,
+      x1: (focus.x + dirX * distance) * scale + offsetX,
+      y1: (focus.y + dirY * distance) * scale + offsetY,
+      color: weapon.projectileColor,
+    };
   }
 
   private computeCameraOffset(focus: { x: number; y: number }): {

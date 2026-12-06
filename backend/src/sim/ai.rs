@@ -15,6 +15,7 @@ const STRAFE_MIN_MS: f64 = 550.0;
 const STRAFE_MAX_MS: f64 = 1100.0;
 const WEAPON_SWITCH_MIN_MS: f64 = 1600.0;
 const WEAPON_SWITCH_MAX_MS: f64 = 2800.0;
+const STEER_DISTANCE: f64 = 130.0;
 
 #[derive(Clone, Debug)]
 struct TargetInfo {
@@ -83,6 +84,37 @@ fn choose_weapon(ammo: &[f64], target_distance: f64) -> i32 {
 }
 
 impl World {
+    /// 直线路径被墙挡住时，尝试左右偏转；简单但足够避免 AI 卡墙。
+    fn steer_around_obstacles(&self, x: f64, y: f64, dx: f64, dy: f64) -> (f64, f64) {
+        let length = (dx * dx + dy * dy).sqrt();
+        if length < 1.0 {
+            return (0.0, 0.0);
+        }
+        let nx = dx / length;
+        let ny = dy / length;
+        for angle in [0.0_f64, 0.65, -0.65, 1.3, -1.3, 1.95, -1.95] {
+            let cos = angle.cos();
+            let sin = angle.sin();
+            let rx = nx * cos - ny * sin;
+            let ry = nx * sin + ny * cos;
+            if self.path_clear(
+                x,
+                y,
+                x + rx * STEER_DISTANCE,
+                y + ry * STEER_DISTANCE,
+                ARENA.player_radius + 6.0,
+            ) {
+                return (rx, ry);
+            }
+        }
+        (nx, ny)
+    }
+
+    fn steer_move(&self, x: f64, y: f64, input: &mut MoveInput, dx: f64, dy: f64) {
+        let (sx, sy) = self.steer_around_obstacles(x, y, dx, dy);
+        set_move(input, sx, sy);
+    }
+
     fn find_nearest_target(&self, ai_index: usize) -> Option<TargetInfo> {
         let ai = &self.players[ai_index];
         let mut best: Option<TargetInfo> = None;
@@ -253,15 +285,17 @@ impl World {
             if let Some(pack) = pack {
                 let pack_distance = distance(ai_x, ai_y, pack.x, pack.y);
                 if pack_distance > 30.0 {
-                    set_move(&mut input, pack.x - ai_x, pack.y - ai_y);
+                    self.steer_move(ai_x, ai_y, &mut input, pack.x - ai_x, pack.y - ai_y);
                 }
             } else if target_distance > weapon.preferred_range + 70.0 {
-                set_move(&mut input, dx, dy);
+                self.steer_move(ai_x, ai_y, &mut input, dx, dy);
             } else if target_distance < weapon.preferred_range - 60.0 {
-                set_move(&mut input, -dx, -dy);
+                self.steer_move(ai_x, ai_y, &mut input, -dx, -dy);
             } else {
                 let length = (dx * dx + dy * dy).sqrt().max(f64::EPSILON);
-                set_move(
+                self.steer_move(
+                    ai_x,
+                    ai_y,
                     &mut input,
                     (-dy / length) * ai_state.strafe_dir as f64,
                     (dx / length) * ai_state.strafe_dir as f64,
@@ -293,7 +327,9 @@ impl World {
             let angle_to_target = dy.atan2(dx);
             let aim_error = angle_difference(input.aim, angle_to_target);
             let in_range = target_distance <= weapon.range + ARENA.player_radius;
+            let has_sight = self.path_clear(ai_x, ai_y, target.x, target.y, ARENA.bullet_radius);
             if in_range
+                && has_sight
                 && aim_error < 0.35
                 && now >= ai_state.reaction_until
                 && !input.block
