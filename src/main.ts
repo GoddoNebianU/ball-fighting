@@ -3,6 +3,7 @@ import { isTouchDevice } from "./app/utils/device";
 import { LoadScreen } from "./app/screens/LoadScreen";
 import { LobbyScreen } from "./app/screens/lobby/LobbyScreen";
 import { userSettings } from "./app/utils/userSettings";
+import { mountFullscreenButton } from "./app/ui/FullscreenButton";
 import { CreationEngine } from "./engine/engine";
 
 /**
@@ -32,6 +33,11 @@ setEngine(engine);
 
   // Initialize the user settings
   userSettings.init();
+
+  // 手机/平板提供全屏开关
+  if (touchDevice) {
+    mountFullscreenButton();
+  }
 
   // Show the load screen
   await engine.navigation.showScreen(LoadScreen);

@@ -380,6 +380,42 @@ select {
 /* Mobile touch controls                                               */
 /* ------------------------------------------------------------------ */
 
+:root {
+  --bf-fs-offset: 0px;
+}
+
+html.bf-has-fullscreen {
+  --bf-fs-offset: 54px;
+}
+
+.bf-fullscreen {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 1600;
+  width: 46px;
+  height: 38px;
+  padding: 0;
+  color: var(--bf-text);
+  background: rgba(10, 18, 32, 0.72);
+  border: 1px solid rgba(84, 150, 205, 0.4);
+  border-radius: 10px;
+  font-family: var(--bf-font);
+  font-size: 12px;
+  font-weight: 700;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.bf-fullscreen.is-active {
+  color: #04121c;
+  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
 .bf-touch-controls {
   position: fixed;
   inset: 0;
@@ -553,7 +589,7 @@ select {
 .bf-touch-menu {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
+  right: calc(max(12px, env(safe-area-inset-right)) + var(--bf-fs-offset, 0px));
   width: 46px;
   height: 38px;
   padding: 0;
