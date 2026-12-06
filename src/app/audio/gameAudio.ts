@@ -1,0 +1,446 @@
+/**
+ * Procedural sound effects.
+ *
+ * The game ships no audio files: every sound is synthesised with WebAudio.
+ * That keeps loading instant, keeps the bundle small and makes weapon audio
+ * consistent with the drawn art style.
+ */
+
+export type SfxName =
+  | "hover"
+  | "click"
+  | "shot"
+  | "melee"
+  | "hit"
+  | "hurt"
+  | "kill"
+  | "death"
+  | "respawn"
+  | "pickup"
+  | "reload"
+  | "reloadDone"
+  | "countdown"
+  | "fight"
+  | "win"
+  | "lose";
+
+interface PlayOptions {
+  weaponIndex?: number;
+  x?: number;
+  y?: number;
+  volume?: number;
+}
+interface ToneOptions {
+  type?: OscillatorType;
+  gain?: number;
+  attack?: number;
+  decay?: number;
+  slideTo?: number;
+  pan?: number;
+}
+interface NoiseOptions {
+  gain?: number;
+  attack?: number;
+  decay?: number;
+  frequency?: number;
+  q?: number;
+  type?: BiquadFilterType;
+  pan?: number;
+  slideTo?: number;
+}
+
+const MAX_AUDIBLE_DISTANCE = 920;
+
+class GameAudio {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private volume = 0.7;
+  private listener = { x: 0, y: 0 };
+  private unlockInstalled = false;
+
+  public installUnlockHandlers(): void {
+    if (this.unlockInstalled) return;
+    this.unlockInstalled = true;
+    const unlock = (): void => {
+      void this.resume();
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock);
+    window.addEventListener("touchstart", unlock, { passive: true });
+  }
+
+  public async resume(): Promise<void> {
+    const ctx = this.ensure();
+    if (ctx && ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        // Browser refused to resume; the next gesture retries.
+      }
+    }
+  }
+
+  public setVolume(value: number): void {
+    this.volume = Math.max(0, Math.min(1, value));
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(
+        this.volume * this.volume,
+        this.ctx.currentTime,
+        0.02,
+      );
+    }
+  }
+
+  public setListener(x: number, y: number): void {
+    this.listener.x = x;
+    this.listener.y = y;
+  }
+
+  public play(name: SfxName, options: PlayOptions = {}): void {
+    const ctx = this.ensure();
+    if (!ctx || !this.master) return;
+
+    let spatialGain = 1;
+    let pan = 0;
+    if (options.x !== undefined && options.y !== undefined) {
+      const dx = options.x - this.listener.x;
+      const dy = options.y - this.listener.y;
+      const distance = Math.hypot(dx, dy);
+      spatialGain = Math.max(0, 1 - distance / MAX_AUDIBLE_DISTANCE) ** 1.5;
+      if (spatialGain <= 0.01) return;
+      pan = Math.max(-0.75, Math.min(0.75, dx / 460));
+    }
+    const gain = spatialGain * (options.volume ?? 1);
+    const weapon = options.weaponIndex ?? 0;
+
+    switch (name) {
+      case "hover":
+        this.tone(ctx, 520, 0.035, { type: "sine", gain: 0.035, decay: 0.035 });
+        break;
+      case "click":
+        this.tone(ctx, 260, 0.06, {
+          type: "triangle",
+          gain: 0.09,
+          decay: 0.06,
+        });
+        break;
+      case "shot":
+        this.weaponShot(ctx, weapon, gain, pan);
+        break;
+      case "melee":
+        this.melee(ctx, weapon, gain, pan);
+        break;
+      case "hit":
+        this.tone(ctx, 1500, 0.035, {
+          type: "square",
+          gain: 0.05 * gain,
+          decay: 0.035,
+          pan,
+        });
+        break;
+      case "hurt":
+        this.tone(ctx, 130, 0.16, {
+          type: "sine",
+          gain: 0.12 * gain,
+          slideTo: 70,
+          decay: 0.16,
+          pan,
+        });
+        break;
+      case "kill":
+        this.sequence(ctx, [784, 1175], 0.065, {
+          type: "triangle",
+          gain: 0.09 * gain,
+          pan,
+        });
+        break;
+      case "death":
+        this.tone(ctx, 240, 0.38, {
+          type: "sawtooth",
+          gain: 0.09 * gain,
+          slideTo: 70,
+          decay: 0.38,
+          pan,
+        });
+        break;
+      case "respawn":
+        this.tone(ctx, 440, 0.28, {
+          type: "sine",
+          gain: 0.08 * gain,
+          slideTo: 940,
+          attack: 0.03,
+          pan,
+        });
+        break;
+      case "pickup":
+        this.sequence(ctx, [740, 988, 1318], 0.055, {
+          type: "sine",
+          gain: 0.075 * gain,
+          pan,
+        });
+        break;
+      case "reload":
+        this.noise(ctx, 0.09, {
+          gain: 0.05 * gain,
+          frequency: 2400,
+          q: 1.4,
+          pan,
+        });
+        this.tone(ctx, 190, 0.06, {
+          type: "square",
+          gain: 0.04 * gain,
+          pan,
+        });
+        break;
+      case "reloadDone":
+        this.tone(ctx, 880, 0.06, {
+          type: "triangle",
+          gain: 0.06 * gain,
+          pan,
+        });
+        break;
+      case "countdown":
+        this.tone(ctx, 660, 0.12, {
+          type: "sine",
+          gain: 0.1,
+          decay: 0.12,
+        });
+        break;
+      case "fight":
+        this.sequence(ctx, [392, 523, 784], 0.11, {
+          type: "triangle",
+          gain: 0.11,
+        });
+        break;
+      case "win":
+        this.sequence(ctx, [523, 659, 784, 1046], 0.12, {
+          type: "triangle",
+          gain: 0.12,
+        });
+        break;
+      case "lose":
+        this.sequence(ctx, [392, 330, 262], 0.16, {
+          type: "sine",
+          gain: 0.1,
+        });
+        break;
+    }
+  }
+
+  private ensure(): AudioContext | null {
+    if (this.ctx) return this.ctx;
+    const Ctor =
+      window.AudioContext ??
+      (
+        window as Window & {
+          webkitAudioContext?: typeof AudioContext;
+        }
+      ).webkitAudioContext;
+    if (!Ctor) return null;
+
+    const ctx = new Ctor();
+    const master = ctx.createGain();
+    master.gain.value = this.volume * this.volume;
+    master.connect(ctx.destination);
+
+    this.ctx = ctx;
+    this.master = master;
+    this.noiseBuffer = this.buildNoise(ctx);
+    return ctx;
+  }
+
+  private buildNoise(ctx: AudioContext): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * 0.5);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  private weaponShot(
+    ctx: AudioContext,
+    weapon: number,
+    gain: number,
+    pan: number,
+  ): void {
+    if (weapon === 4) {
+      this.noise(ctx, 0.34, {
+        gain: 0.2 * gain,
+        frequency: 900,
+        q: 0.6,
+        pan,
+        slideTo: 180,
+      });
+      this.tone(ctx, 120, 0.3, {
+        type: "sine",
+        gain: 0.16 * gain,
+        slideTo: 48,
+        pan,
+      });
+      return;
+    }
+    if (weapon === 3) {
+      this.noise(ctx, 0.045, {
+        gain: 0.07 * gain,
+        frequency: 2600,
+        q: 1.2,
+        pan,
+      });
+      this.tone(ctx, 170, 0.05, {
+        type: "square",
+        gain: 0.035 * gain,
+        slideTo: 90,
+        pan,
+      });
+      return;
+    }
+    this.noise(ctx, 0.085, {
+      gain: 0.11 * gain,
+      frequency: 2200,
+      q: 0.9,
+      pan,
+      slideTo: 700,
+    });
+    this.tone(ctx, 210, 0.08, {
+      type: "triangle",
+      gain: 0.07 * gain,
+      slideTo: 80,
+      pan,
+    });
+  }
+
+  private melee(
+    ctx: AudioContext,
+    weapon: number,
+    gain: number,
+    pan: number,
+  ): void {
+    const heavy = weapon === 1;
+    this.noise(ctx, heavy ? 0.16 : 0.1, {
+      gain: (heavy ? 0.12 : 0.07) * gain,
+      frequency: heavy ? 520 : 900,
+      q: 1.4,
+      type: "bandpass",
+      pan,
+      slideTo: heavy ? 180 : 420,
+    });
+    if (heavy) {
+      this.tone(ctx, 95, 0.14, {
+        type: "sine",
+        gain: 0.1 * gain,
+        slideTo: 52,
+        pan,
+      });
+    }
+  }
+
+  private tone(
+    ctx: AudioContext,
+    frequency: number,
+    duration: number,
+    options: ToneOptions = {},
+  ): void {
+    const now = ctx.currentTime;
+    const attack = options.attack ?? 0.004;
+    const decay = options.decay ?? duration;
+    const oscillator = ctx.createOscillator();
+    const amp = ctx.createGain();
+    const panner = ctx.createStereoPanner();
+
+    oscillator.type = options.type ?? "sine";
+    oscillator.frequency.setValueAtTime(frequency, now);
+    if (options.slideTo !== undefined) {
+      oscillator.frequency.exponentialRampToValueAtTime(
+        Math.max(20, options.slideTo),
+        now + duration,
+      );
+    }
+
+    const peak = Math.max(0.0001, options.gain ?? 0.08);
+    amp.gain.setValueAtTime(0.0001, now);
+    amp.gain.exponentialRampToValueAtTime(peak, now + attack);
+    amp.gain.exponentialRampToValueAtTime(
+      0.0001,
+      now + Math.max(attack, decay),
+    );
+
+    panner.pan.value = options.pan ?? 0;
+    oscillator.connect(amp).connect(panner).connect(this.master!);
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.02);
+  }
+
+  private noise(
+    ctx: AudioContext,
+    duration: number,
+    options: NoiseOptions = {},
+  ): void {
+    if (!this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    source.playbackRate.value = 1;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = options.type ?? "lowpass";
+    filter.frequency.setValueAtTime(options.frequency ?? 1800, now);
+    filter.Q.value = options.q ?? 0.8;
+    if (options.slideTo !== undefined) {
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(40, options.slideTo),
+        now + duration,
+      );
+    }
+
+    const amp = ctx.createGain();
+    const attack = options.attack ?? 0.002;
+    const peak = Math.max(0.0001, options.gain ?? 0.08);
+    amp.gain.setValueAtTime(0.0001, now);
+    amp.gain.exponentialRampToValueAtTime(peak, now + attack);
+    amp.gain.exponentialRampToValueAtTime(
+      0.0001,
+      now + Math.max(attack, options.decay ?? duration),
+    );
+
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = options.pan ?? 0;
+
+    source.connect(filter).connect(amp).connect(panner).connect(this.master!);
+    source.start(now);
+    source.stop(now + duration + 0.02);
+  }
+
+  private sequence(
+    ctx: AudioContext,
+    notes: number[],
+    step: number,
+    options: ToneOptions = {},
+  ): void {
+    notes.forEach((note, index) => {
+      const start = ctx.currentTime + index * step;
+      const oscillator = ctx.createOscillator();
+      const amp = ctx.createGain();
+      const panner = ctx.createStereoPanner();
+      const duration = step * 2.2;
+
+      oscillator.type = options.type ?? "triangle";
+      oscillator.frequency.setValueAtTime(note, start);
+      amp.gain.setValueAtTime(0.0001, start);
+      amp.gain.exponentialRampToValueAtTime(
+        Math.max(0.0001, options.gain ?? 0.08),
+        start + 0.008,
+      );
+      amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      panner.pan.value = options.pan ?? 0;
+
+      oscillator.connect(amp).connect(panner).connect(this.master!);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.02);
+    });
+  }
+}
+
+export const gameAudio = new GameAudio();

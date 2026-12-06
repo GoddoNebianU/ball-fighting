@@ -34,6 +34,10 @@ class TestClient {
     };
   }
 
+  public clearBuffer(): void {
+    this.buffer.length = 0;
+  }
+
   public async send(event: string, data?: unknown): Promise<void> {
     await this.opened;
     this.ws.send(JSON.stringify({ event, data }));
@@ -208,19 +212,17 @@ try {
   );
   assert.ok(withBullets.bullets.length > 0, "no bullets after firing");
 
+  // Drop countdown pings buffered before the match started.
+  clientA.clearBuffer();
+  let restartedLiveMatch = false;
   await clientA.send("game:restart", {});
-  await clientA.waitFor("game:starting", undefined, 6000);
-  const restarted = await clientA.waitFor<{ snapshot: Snapshot }>(
-    "game:started",
-    undefined,
-    6000,
-  );
-  assert.equal(restarted.snapshot.status, "playing");
-  assert.equal(
-    restarted.snapshot.players.every((p) => p.kills === 0),
-    true,
-    "scores were not reset on restart",
-  );
+  try {
+    await clientA.waitFor("game:starting", undefined, 700);
+    restartedLiveMatch = true;
+  } catch {
+    // Expected: a host must not reset a live match.
+  }
+  assert.equal(restartedLiveMatch, false, "host restarted a live match");
 
   clientB.close();
   await sleep(350);
@@ -242,7 +244,7 @@ try {
   clientA.close();
 
   console.log(
-    "SMOKE PASS: create/join/start/AI/input/move/bullets/restart/reconnect/leave",
+    "SMOKE PASS: create/join/start/AI/input/move/bullets/restart-guard/reconnect/leave",
   );
   process.exit(0);
 } catch (error) {

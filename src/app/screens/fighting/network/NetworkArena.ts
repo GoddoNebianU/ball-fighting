@@ -1,22 +1,35 @@
 /**
- * 网络对战的独立竞技场背景。
- * 使用共享 ARENA 尺寸（1280x720，世界中心为 0,0），不依赖单机 FightingStage。
+ * Arena floor. Everything is drawn, no textures: layered bands, a quiet grid,
+ * a slowly rotating centre emblem and spawn pads.
  */
 
 import { Container, Graphics } from "pixi.js";
 import { ARENA, SPAWN_POINTS } from "@shared/sim/config";
 
+import { mixColor } from "../../../ui/theme";
 import { NETWORK_THEME } from "./NetworkTheme";
 
 export class NetworkArena extends Container {
+  private readonly ambient = new Container();
+  private readonly centerGlow = new Graphics();
+
   constructor() {
     super();
 
     this.addChild(this.buildBase());
+    this.addChild(this.buildGlow());
     this.addChild(this.buildGrid());
-    this.addChild(this.buildCenterMark());
+    this.addChild(this.buildEmblem());
     this.addChild(this.buildSpawnPads());
     this.addChild(this.buildBorder());
+
+    this.ambient.addChild(this.buildOrbit());
+    this.addChildAt(this.ambient, 4);
+  }
+
+  public update(now: number): void {
+    this.ambient.rotation = now * 0.00004;
+    this.centerGlow.alpha = 0.75 + Math.sin(now * 0.0008) * 0.12;
   }
 
   private buildBase(): Graphics {
@@ -24,34 +37,46 @@ export class NetworkArena extends Container {
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
 
-    g.rect(-halfW, -halfH, ARENA.width, ARENA.height).fill({
-      color: NETWORK_THEME.colors.arenaBase,
-    });
+    const bands = 24;
+    for (let i = 0; i < bands; i += 1) {
+      g.rect(
+        -halfW,
+        -halfH + (ARENA.height * i) / bands,
+        ARENA.width,
+        ARENA.height / bands + 1,
+      ).fill({
+        color: mixColor(
+          NETWORK_THEME.colors.arenaBase,
+          NETWORK_THEME.colors.arenaInner,
+          i / (bands - 1),
+        ),
+      });
+    }
 
-    // 内圈底色，做出轻微层次
     g.roundRect(
       -halfW + 18,
       -halfH + 18,
       ARENA.width - 36,
       ARENA.height - 36,
       18,
-    ).fill({ color: NETWORK_THEME.colors.arenaInner, alpha: 0.72 });
+    ).fill({ color: NETWORK_THEME.colors.arenaCenter, alpha: 0.32 });
 
-    g.circle(0, 0, 190).fill({
-      color: NETWORK_THEME.colors.arenaCenter,
-      alpha: 0.72,
-    });
+    return g;
+  }
 
-    // 上下两条低透明装饰带
-    g.rect(-halfW, -halfH, ARENA.width, 46).fill({
-      color: NETWORK_THEME.colors.arenaAccent,
-      alpha: 0.035,
+  private buildGlow(): Graphics {
+    const g = this.centerGlow;
+    for (let layer = 6; layer >= 1; layer -= 1) {
+      g.circle(0, 0, (210 * layer) / 6).fill({
+        color: NETWORK_THEME.colors.accent,
+        alpha: 0.006,
+      });
+    }
+    g.circle(0, 0, 210).stroke({
+      width: 1,
+      color: NETWORK_THEME.colors.accent,
+      alpha: 0.06,
     });
-    g.rect(-halfW, halfH - 46, ARENA.width, 46).fill({
-      color: NETWORK_THEME.colors.arenaAccent,
-      alpha: 0.035,
-    });
-
     return g;
   }
 
@@ -66,9 +91,9 @@ export class NetworkArena extends Container {
       g.moveTo(x, -halfH)
         .lineTo(x, halfH)
         .stroke({
-          width: major ? 1.5 : 1,
+          width: 1,
           color: NETWORK_THEME.colors.arenaGrid,
-          alpha: major ? 0.1 : 0.05,
+          alpha: major ? 0.07 : 0.028,
         });
     }
 
@@ -77,43 +102,66 @@ export class NetworkArena extends Container {
       g.moveTo(-halfW, y)
         .lineTo(halfW, y)
         .stroke({
-          width: major ? 1.5 : 1,
+          width: 1,
           color: NETWORK_THEME.colors.arenaGrid,
-          alpha: major ? 0.1 : 0.05,
+          alpha: major ? 0.07 : 0.028,
         });
     }
 
     return g;
   }
 
-  private buildCenterMark(): Graphics {
+  private buildEmblem(): Graphics {
     const g = new Graphics();
 
-    g.circle(0, 0, 152).stroke({
+    g.circle(0, 0, 148).stroke({
       width: 2,
-      color: NETWORK_THEME.colors.arenaAccent,
-      alpha: 0.25,
+      color: NETWORK_THEME.colors.accent,
+      alpha: 0.14,
     });
-    g.circle(0, 0, 64).stroke({
-      width: 2,
-      color: NETWORK_THEME.colors.arenaAccent,
-      alpha: 0.18,
+    g.circle(0, 0, 68).stroke({
+      width: 1.5,
+      color: NETWORK_THEME.colors.accent,
+      alpha: 0.1,
+    });
+    g.circle(0, 0, 5).fill({
+      color: NETWORK_THEME.colors.accent,
+      alpha: 0.35,
     });
 
-    // 四角方向指示
     for (let i = 0; i < 4; i += 1) {
       const angle = (Math.PI / 2) * i + Math.PI / 4;
-      const x = Math.cos(angle) * 196;
-      const y = Math.sin(angle) * 196;
-      g.moveTo(x * 0.92, y * 0.92)
-        .lineTo(x, y)
+      const inner = 156;
+      const outer = 172;
+      g.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner)
+        .lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer)
         .stroke({
           width: 3,
-          color: NETWORK_THEME.colors.arenaAccent,
-          alpha: 0.14,
+          color: NETWORK_THEME.colors.accent,
+          alpha: 0.12,
         });
     }
 
+    return g;
+  }
+
+  private buildOrbit(): Graphics {
+    const g = new Graphics();
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (Math.PI / 4) * i;
+      const radius = 214;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      g.circle(x, y, i % 2 === 0 ? 2.2 : 1.4).fill({
+        color: NETWORK_THEME.colors.accent,
+        alpha: 0.16,
+      });
+    }
+    g.circle(0, 0, 214).stroke({
+      width: 1,
+      color: NETWORK_THEME.colors.accent,
+      alpha: 0.05,
+    });
     return g;
   }
 
@@ -122,13 +170,13 @@ export class NetworkArena extends Container {
 
     for (const point of SPAWN_POINTS) {
       g.circle(point.x, point.y, 30).fill({
-        color: NETWORK_THEME.colors.arenaAccent,
-        alpha: 0.035,
+        color: NETWORK_THEME.colors.accent,
+        alpha: 0.025,
       });
       g.circle(point.x, point.y, 30).stroke({
         width: 1.5,
-        color: NETWORK_THEME.colors.arenaAccent,
-        alpha: 0.14,
+        color: NETWORK_THEME.colors.accent,
+        alpha: 0.16,
       });
     }
 
@@ -149,7 +197,7 @@ export class NetworkArena extends Container {
     ).stroke({
       width: 6,
       color: NETWORK_THEME.colors.arenaBorder,
-      alpha: 0.95,
+      alpha: 0.9,
     });
 
     g.roundRect(
@@ -160,11 +208,10 @@ export class NetworkArena extends Container {
       8,
     ).stroke({
       width: 1,
-      color: NETWORK_THEME.colors.arenaAccent,
-      alpha: 0.28,
+      color: NETWORK_THEME.colors.accent,
+      alpha: 0.18,
     });
 
-    // 边框四角高亮
     const corner = 54;
     const corners: Array<[number, number, number, number]> = [
       [-halfW + 12, -halfH + 12, 1, 1],
@@ -177,9 +224,9 @@ export class NetworkArena extends Container {
         .lineTo(x, y)
         .lineTo(x + sx * corner, y)
         .stroke({
-          width: 3,
-          color: NETWORK_THEME.colors.arenaAccent,
-          alpha: 0.55,
+          width: 2,
+          color: NETWORK_THEME.colors.accent,
+          alpha: 0.4,
         });
     }
 

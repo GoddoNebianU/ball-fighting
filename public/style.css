@@ -6,14 +6,23 @@ body {
 }
 
 body {
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #000000;
+  color: #ecf6ff;
+  background: #060a12;
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  font-family:
+    "Noto Sans SC",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
 }
 
 #app {
@@ -39,32 +48,27 @@ select {
   user-select: text;
 }
 
-/* ------------------------------------------------------------------ */
-/* Multiplayer lobby design tokens                                     */
-/* ------------------------------------------------------------------ */
-
 :root {
-  --bf-bg-0: #05080f;
-  --bf-bg-1: #0a1120;
-  --bf-panel: #0d1728;
-  --bf-panel-raised: #14233a;
-  --bf-line: rgba(84, 150, 205, 0.32);
-  --bf-line-strong: rgba(84, 214, 255, 0.6);
-  --bf-accent: #54d6ff;
-  --bf-accent-soft: rgba(84, 214, 255, 0.14);
-  --bf-text: #eaf4ff;
-  --bf-text-dim: #93a9c4;
-  --bf-danger: #ff6b7a;
-  --bf-success: #63e6a8;
+  --bf-bg: #060a12;
+  --bf-panel: #0c1728;
+  --bf-panel-raised: #132238;
+  --bf-line: rgba(84, 130, 176, 0.34);
+  --bf-line-strong: rgba(94, 231, 255, 0.65);
+  --bf-accent: #5ee7ff;
+  --bf-accent-soft: rgba(94, 231, 255, 0.14);
+  --bf-text: #ecf6ff;
+  --bf-text-dim: #9db2cc;
+  --bf-text-muted: #607792;
+  --bf-danger: #ff6b81;
+  --bf-success: #5be3a3;
+  --bf-gold: #ffca6b;
   --bf-radius: 14px;
-  --bf-font:
-    "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
-    "Segoe UI", sans-serif;
+  --bf-fs-offset: 0px;
 }
 
-/* ------------------------------------------------------------------ */
-/* DOM modals                                                          */
-/* ------------------------------------------------------------------ */
+/* ---------------------------------------------------------------- */
+/* Dialogs                                                          */
+/* ---------------------------------------------------------------- */
 
 .bf-modal-backdrop {
   position: fixed;
@@ -73,12 +77,11 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(3, 7, 15, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  animation: bf-modal-fade 160ms ease-out;
-  font-family: var(--bf-font);
+  padding: 20px;
+  background: rgba(3, 7, 14, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: bf-fade 150ms ease-out;
 }
 
 .bf-modal-card {
@@ -86,34 +89,41 @@ select {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: min(420px, 100%);
-  max-height: calc(100vh - 48px);
+  width: min(430px, 100%);
+  max-height: calc(100vh - 40px);
   overflow-y: auto;
-  margin: 0;
   padding: 24px;
   color: var(--bf-text);
-  background:
-    linear-gradient(180deg, rgba(84, 214, 255, 0.06), transparent 120px),
-    linear-gradient(180deg, #101a2c 0%, #0a1120 100%);
+  background: var(--bf-panel);
   border: 1px solid var(--bf-line);
-  border-radius: 18px;
+  border-radius: 16px;
   box-shadow:
-    0 28px 90px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  animation: bf-modal-rise 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    0 30px 90px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  animation: bf-rise 170ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.bf-modal-card::before {
+  content: "";
+  display: block;
+  width: 52px;
+  height: 2px;
+  margin: -6px 0 2px;
+  background: var(--bf-accent);
+  border-radius: 2px;
+  opacity: 0.9;
 }
 
 .bf-modal-title {
-  margin: 0 0 4px;
-  font-size: 21px;
+  margin: 0;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--bf-text);
 }
 
 .bf-modal-label {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--bf-text-dim);
 }
@@ -125,7 +135,7 @@ select {
   min-height: 44px;
   padding: 10px 13px;
   color: var(--bf-text);
-  background: rgba(5, 10, 20, 0.78);
+  background: rgba(4, 9, 17, 0.8);
   border: 1px solid var(--bf-line);
   border-radius: 10px;
   outline: none;
@@ -133,8 +143,7 @@ select {
   font-size: 15px;
   transition:
     border-color 120ms ease,
-    box-shadow 120ms ease,
-    background-color 120ms ease;
+    box-shadow 120ms ease;
 }
 
 .bf-modal-select {
@@ -151,12 +160,11 @@ select {
 }
 
 .bf-modal-input::placeholder {
-  color: rgba(147, 169, 196, 0.55);
+  color: rgba(96, 119, 146, 0.7);
 }
 
 .bf-modal-input:focus,
 .bf-modal-select:focus {
-  background-color: rgba(8, 16, 30, 0.95);
   border-color: var(--bf-line-strong);
   box-shadow: 0 0 0 3px var(--bf-accent-soft);
 }
@@ -177,13 +185,11 @@ select {
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.02em;
   cursor: pointer;
   transition:
     transform 100ms ease,
     filter 120ms ease,
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color 120ms ease;
 }
 
 .bf-modal-btn:hover {
@@ -201,31 +207,36 @@ select {
 
 .bf-modal-btn--primary {
   color: #04121c;
-  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
-  border-color: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 8px 24px rgba(84, 214, 255, 0.24);
+  background: var(--bf-accent);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 8px 24px rgba(94, 231, 255, 0.18);
 }
 
 .bf-modal-btn--ghost {
   color: var(--bf-text-dim);
-  background: rgba(20, 35, 58, 0.6);
+  background: var(--bf-panel-raised);
   border-color: var(--bf-line);
 }
 
 .bf-modal-btn--ghost:hover {
   color: var(--bf-text);
-  background: rgba(20, 35, 58, 0.9);
+}
+
+.bf-modal-btn--danger {
+  color: #ffd7dc;
+  background: rgba(255, 107, 129, 0.14);
+  border-color: rgba(255, 107, 129, 0.55);
 }
 
 .bf-modal-hint {
   margin: 0;
   font-size: 12px;
-  line-height: 1.5;
-  color: var(--bf-text-dim);
+  line-height: 1.6;
+  color: var(--bf-text-muted);
 }
 
 .bf-modal-message {
-  margin: 4px 0 8px;
+  margin: 2px 0 4px;
   font-size: 14px;
   line-height: 1.7;
   color: var(--bf-text-dim);
@@ -236,8 +247,8 @@ select {
   padding: 9px 12px;
   font-size: 13px;
   color: #ffd7dc;
-  background: rgba(255, 107, 122, 0.12);
-  border: 1px solid rgba(255, 107, 122, 0.4);
+  background: rgba(255, 107, 129, 0.12);
+  border: 1px solid rgba(255, 107, 129, 0.4);
   border-radius: 9px;
 }
 
@@ -245,9 +256,50 @@ select {
   display: none;
 }
 
-/* ------------------------------------------------------------------ */
-/* In-room chat bar                                                    */
-/* ------------------------------------------------------------------ */
+.bf-help-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--bf-text-dim);
+}
+
+.bf-help-list dt {
+  color: var(--bf-text);
+  font-weight: 700;
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+}
+
+.bf-help-list dd {
+  margin: 0;
+}
+
+.bf-settings-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 13px;
+  color: var(--bf-text-dim);
+}
+
+.bf-settings-row input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--bf-accent);
+  cursor: pointer;
+}
+
+.bf-settings-row output {
+  color: var(--bf-text);
+  font-weight: 700;
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+}
+
+/* ---------------------------------------------------------------- */
+/* Chat                                                             */
+/* ---------------------------------------------------------------- */
 
 .bf-chat-bar {
   position: fixed;
@@ -256,41 +308,37 @@ select {
   z-index: 900;
   box-sizing: border-box;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   width: min(480px, calc(100vw - 32px));
-  padding: 8px;
-  background: rgba(10, 18, 32, 0.88);
+  padding: 6px;
+  background: rgba(8, 17, 31, 0.92);
   border: 1px solid var(--bf-line);
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow:
-    0 18px 48px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    0 14px 40px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   transform: translateX(-50%);
-  font-family: var(--bf-font);
 }
 
 .bf-chat-bar input {
   box-sizing: border-box;
   flex: 1;
   min-width: 0;
-  height: 40px;
+  height: 38px;
   padding: 0 12px;
   color: var(--bf-text);
-  background: rgba(5, 10, 20, 0.72);
+  background: rgba(4, 9, 17, 0.75);
   border: 1px solid var(--bf-line);
-  border-radius: 9px;
+  border-radius: 8px;
   outline: none;
   font-family: inherit;
   font-size: 14px;
-  transition:
-    border-color 120ms ease,
-    box-shadow 120ms ease;
 }
 
 .bf-chat-bar input::placeholder {
-  color: rgba(147, 169, 196, 0.55);
+  color: rgba(96, 119, 146, 0.75);
 }
 
 .bf-chat-bar input:focus {
@@ -305,84 +353,29 @@ select {
 
 .bf-chat-bar button {
   box-sizing: border-box;
-  height: 40px;
-  padding: 0 18px;
+  height: 38px;
+  padding: 0 16px;
   color: #04121c;
-  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 9px;
+  background: var(--bf-accent);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition:
-    filter 120ms ease,
-    transform 100ms ease;
 }
 
 .bf-chat-bar button:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.06);
 }
 
 .bf-chat-bar button:active {
   transform: translateY(1px);
 }
 
-.bf-chat-bar button:focus-visible {
-  outline: 2px solid var(--bf-accent);
-  outline-offset: 2px;
-}
-
-@keyframes bf-modal-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes bf-modal-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@media (max-width: 520px) {
-  .bf-modal-backdrop {
-    padding: 14px;
-  }
-
-  .bf-modal-card {
-    padding: 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bf-modal-backdrop,
-  .bf-modal-card {
-    animation: none;
-  }
-
-  .bf-modal-btn,
-  .bf-chat-bar input,
-  .bf-chat-bar button {
-    transition: none;
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Mobile touch controls                                               */
-/* ------------------------------------------------------------------ */
-
-:root {
-  --bf-fs-offset: 0px;
-}
+/* ---------------------------------------------------------------- */
+/* Fullscreen + touch                                               */
+/* ---------------------------------------------------------------- */
 
 html.bf-has-fullscreen {
   --bf-fs-offset: 54px;
@@ -393,27 +386,25 @@ html.bf-has-fullscreen {
   top: max(10px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
   z-index: 1600;
-  width: 46px;
-  height: 38px;
+  width: 44px;
+  height: 36px;
   padding: 0;
-  color: var(--bf-text);
-  background: rgba(10, 18, 32, 0.72);
-  border: 1px solid rgba(84, 150, 205, 0.4);
-  border-radius: 10px;
-  font-family: var(--bf-font);
-  font-size: 12px;
+  color: var(--bf-text-dim);
+  background: rgba(10, 19, 34, 0.78);
+  border: 1px solid var(--bf-line);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 11px;
   font-weight: 700;
   touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
 
 .bf-fullscreen.is-active {
   color: #04121c;
-  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--bf-accent);
+  border-color: rgba(255, 255, 255, 0.35);
 }
 
 .bf-touch-controls {
@@ -422,7 +413,6 @@ html.bf-has-fullscreen {
   z-index: 1500;
   pointer-events: none;
   touch-action: none;
-  font-family: var(--bf-font);
   -webkit-user-select: none;
   user-select: none;
 }
@@ -434,20 +424,18 @@ html.bf-has-fullscreen {
 .bf-touch-stick {
   position: absolute;
   bottom: max(18px, env(safe-area-inset-bottom));
-  width: 132px;
-  height: 132px;
+  width: 130px;
+  height: 130px;
   border-radius: 50%;
   pointer-events: auto;
   touch-action: none;
   background: radial-gradient(
     circle at 50% 45%,
-    rgba(20, 36, 58, 0.62),
-    rgba(6, 12, 22, 0.5) 70%
+    rgba(19, 34, 56, 0.55),
+    rgba(6, 12, 22, 0.42) 72%
   );
-  border: 1.5px solid rgba(84, 214, 255, 0.42);
-  box-shadow:
-    0 10px 32px rgba(0, 0, 0, 0.4),
-    inset 0 0 24px rgba(84, 214, 255, 0.08);
+  border: 1px solid rgba(94, 231, 255, 0.38);
+  box-shadow: inset 0 0 26px rgba(94, 231, 255, 0.06);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
@@ -461,17 +449,15 @@ html.bf-has-fullscreen {
 }
 
 .bf-touch-stick.is-active {
-  border-color: rgba(84, 214, 255, 0.9);
-  box-shadow:
-    0 10px 32px rgba(0, 0, 0, 0.45),
-    inset 0 0 28px rgba(84, 214, 255, 0.16);
+  border-color: rgba(94, 231, 255, 0.9);
+  box-shadow: inset 0 0 30px rgba(94, 231, 255, 0.16);
 }
 
 .bf-touch-stick-ring {
   position: absolute;
   inset: 20px;
   border-radius: 50%;
-  border: 1px dashed rgba(157, 180, 208, 0.28);
+  border: 1px dashed rgba(157, 178, 204, 0.24);
   pointer-events: none;
 }
 
@@ -479,55 +465,45 @@ html.bf-has-fullscreen {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 54px;
-  height: 54px;
-  margin: -27px 0 0 -27px;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
   border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(
-    circle at 35% 30%,
-    #a8ecff,
-    #3aa9cd 62%,
-    #0f5d78 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.45),
-    0 0 18px rgba(84, 214, 255, 0.35);
+  background: radial-gradient(circle at 35% 30%, #a8f3ff, #3aa9cd 62%, #0f5d78);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.4);
 }
 
 .bf-touch-stick-label {
   position: absolute;
   left: 50%;
-  bottom: -18px;
+  bottom: -17px;
   transform: translateX(-50%);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: rgba(157, 180, 208, 0.85);
+  color: rgba(157, 178, 204, 0.8);
   pointer-events: none;
   white-space: nowrap;
 }
 
 .bf-touch-button {
   position: absolute;
-  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 148px);
-  width: 62px;
-  height: 44px;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 146px);
+  width: 60px;
+  height: 42px;
   padding: 0;
   pointer-events: auto;
   touch-action: none;
-  color: var(--bf-text);
-  background: rgba(10, 18, 32, 0.72);
-  border: 1px solid rgba(84, 214, 255, 0.5);
-  border-radius: 12px;
+  color: var(--bf-text-dim);
+  background: rgba(10, 19, 34, 0.76);
+  border: 1px solid rgba(94, 231, 255, 0.4);
+  border-radius: 11px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
@@ -537,97 +513,142 @@ html.bf-has-fullscreen {
 }
 
 .bf-touch-button--reload {
-  right: calc(max(18px, env(safe-area-inset-right)) + 72px);
+  right: calc(max(18px, env(safe-area-inset-right)) + 68px);
 }
 
 .bf-touch-button.is-held,
 .bf-touch-button:active {
   color: #04121c;
-  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
+  background: var(--bf-accent);
   border-color: rgba(255, 255, 255, 0.4);
 }
 
 .bf-touch-weapons {
   position: absolute;
   left: 50%;
-  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 210px);
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 204px);
   display: flex;
-  gap: 6px;
+  gap: 5px;
   padding: 5px;
   pointer-events: auto;
   touch-action: none;
-  background: rgba(6, 12, 22, 0.66);
-  border: 1px solid rgba(84, 150, 205, 0.3);
-  border-radius: 12px;
+  background: rgba(6, 12, 22, 0.7);
+  border: 1px solid var(--bf-line);
+  border-radius: 11px;
   transform: translateX(-50%);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
 
 .bf-touch-weapon {
-  width: 52px;
-  height: 34px;
+  width: 50px;
+  height: 32px;
   padding: 0;
   color: var(--bf-text-dim);
-  background: rgba(13, 23, 40, 0.85);
-  border: 1px solid rgba(84, 150, 205, 0.35);
-  border-radius: 8px;
+  background: rgba(12, 23, 40, 0.9);
+  border: 1px solid var(--bf-line);
+  border-radius: 7px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.02em;
   touch-action: none;
 }
 
 .bf-touch-weapon.is-active {
   color: #04121c;
-  background: linear-gradient(180deg, #6ee2ff 0%, var(--bf-accent) 100%);
+  background: var(--bf-accent);
   border-color: rgba(255, 255, 255, 0.4);
-  box-shadow: 0 0 14px rgba(84, 214, 255, 0.35);
 }
 
-.bf-touch-menu {
+.bf-touch-menu,
+.bf-touch-chat {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
-  right: calc(max(12px, env(safe-area-inset-right)) + var(--bf-fs-offset, 0px));
-  width: 46px;
-  height: 38px;
+  width: 44px;
+  height: 36px;
   padding: 0;
   pointer-events: auto;
   touch-action: none;
-  color: var(--bf-text);
-  background: rgba(10, 18, 32, 0.72);
-  border: 1px solid rgba(84, 150, 205, 0.4);
-  border-radius: 10px;
+  color: var(--bf-text-dim);
+  background: rgba(10, 19, 34, 0.78);
+  border: 1px solid var(--bf-line);
+  border-radius: 9px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
 
-.bf-touch-menu:active {
+.bf-touch-menu {
+  right: calc(max(12px, env(safe-area-inset-right)) + var(--bf-fs-offset, 0px));
+}
+
+.bf-touch-chat {
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+}
+
+.bf-touch-menu:active,
+.bf-touch-chat:active {
   color: #04121c;
   background: var(--bf-accent);
 }
 
+@keyframes bf-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 520px) {
+  .bf-modal-backdrop {
+    padding: 12px;
+  }
+
+  .bf-modal-card {
+    padding: 20px;
+  }
+}
+
 @media (max-height: 460px) {
   .bf-touch-stick {
-    width: 112px;
-    height: 112px;
+    width: 110px;
+    height: 110px;
   }
 
   .bf-touch-stick-knob {
-    width: 46px;
-    height: 46px;
-    margin: -23px 0 0 -23px;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
   }
 
   .bf-touch-button {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 122px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 120px);
   }
 
   .bf-touch-weapons {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 176px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 170px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bf-modal-backdrop,
+  .bf-modal-card {
+    animation: none;
   }
 }

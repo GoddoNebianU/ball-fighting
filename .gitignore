@@ -22,9 +22,6 @@ dist-ssr
 *.sln
 *.sw?
 
-public/assets
-.assetpack
-src/manifest.json
 
 # Agent workspace state
 .omo/

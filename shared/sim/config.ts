@@ -21,6 +21,10 @@ export const ARENA = {
 
   /** 死亡后复活时间 */
   respawnMs: 3_000,
+  /** 复活/进场的伤害免疫时间 */
+  spawnProtectionMs: 1_500,
+  /** 无输入后服务器将玩家视为静止 */
+  inputTimeoutMs: 500,
   /** 单局时长 */
   matchDurationMs: 180_000,
   /** 击杀数达到该值立即结束 */
@@ -33,8 +37,6 @@ export const ARENA = {
   healthPackRadius: 18,
 
   bulletRadius: 5,
-  /** 长按攻击时，半自动武器的实际射击间隔会使用武器冷却 */
-  inputHeartbeatMs: 250,
 } as const;
 
 export interface SpawnPoint {

@@ -1,6 +1,6 @@
 {
   "name": "ball-fighting",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.5",
@@ -19,14 +19,9 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@esotericsoftware/spine-pixi-v8": "^4.3.13",
-    "@pixi/sound": "^6.0.3",
-    "@pixi/ui": "^2.4.1",
-    "motion": "^14.14.0",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {
-    "@assetpack/core": "^1.7.0",
     "@types/bun": "^1.4.5",
     "prettier": "^3.10.1",
     "typescript": "~7.0.2",

@@ -7,6 +7,9 @@
  * restores the previously focused element and never leaves listeners behind.
  */
 
+import { gameAudio } from "../audio/gameAudio";
+import { userSettings } from "../utils/userSettings";
+
 export interface PromptTextOptions {
   title: string;
   label?: string;
@@ -188,6 +191,81 @@ export function confirmDialog(
   }).then((value) => value === true);
 }
 
+/** Sound settings. Changes apply immediately and persist. */
+export function openSettingsDialog(): Promise<void> {
+  return openDialog<void>("设置", (card, api) => {
+    const row = document.createElement("label");
+    row.className = "bf-settings-row";
+
+    const name = document.createElement("span");
+    name.textContent = "音效音量";
+
+    const output = document.createElement("output");
+    const initial = Math.round(userSettings.getSfxVolume() * 100);
+    output.textContent = `${initial}%`;
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "1";
+    slider.value = String(initial);
+    slider.setAttribute("aria-label", "音效音量");
+
+    slider.addEventListener("input", () => {
+      const value = Number(slider.value) / 100;
+      userSettings.setSfxVolume(value);
+      output.textContent = `${slider.value}%`;
+    });
+    slider.addEventListener("change", () => gameAudio.play("click"));
+
+    row.append(name, output, slider);
+    card.appendChild(row);
+    card.appendChild(buildHint("设置会保存在本机浏览器中。"));
+    card.appendChild(buildSingleAction("完成", api));
+
+    return {
+      initialFocus: slider,
+      submit: () => undefined,
+    };
+  }).then(() => undefined);
+}
+
+/** Keyboard and touch reference. */
+export function openHelpDialog(): Promise<void> {
+  return openDialog<void>("操作说明", (card, api) => {
+    const list = document.createElement("dl");
+    list.className = "bf-help-list";
+    const rows: Array<[string, string]> = [
+      ["WASD", "移动"],
+      ["鼠标 / 右摇杆", "瞄准"],
+      ["左键 / J", "攻击"],
+      ["Space / 格挡键", "格挡（减伤 50%）"],
+      ["1–5", "切换武器"],
+      ["R", "换弹"],
+      ["Enter / T", "对局内聊天"],
+      ["Esc", "对局菜单"],
+    ];
+    for (const [key, value] of rows) {
+      const term = document.createElement("dt");
+      term.textContent = key;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      list.append(term, description);
+    }
+    card.appendChild(list);
+    card.appendChild(
+      buildHint("手机与平板使用双摇杆：左移动，右瞄准并自动开火。"),
+    );
+    card.appendChild(buildSingleAction("知道了", api));
+
+    return {
+      initialFocus: card.querySelector<HTMLElement>(".bf-modal-btn--primary"),
+      submit: () => undefined,
+    };
+  }).then(() => undefined);
+}
+
 function openDialog<T>(
   title: string,
   build: (card: HTMLFormElement, api: DialogApi) => DialogBuild<T>,
@@ -330,6 +408,20 @@ function buildHint(text: string): HTMLParagraphElement {
   hint.className = "bf-modal-hint";
   hint.textContent = text;
   return hint;
+}
+
+function buildSingleAction(text: string, api: DialogApi): HTMLDivElement {
+  const actions = document.createElement("div");
+  actions.className = "bf-modal-actions";
+
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.className = "bf-modal-btn bf-modal-btn--primary";
+  confirm.textContent = text;
+  confirm.addEventListener("click", () => api.close());
+
+  actions.appendChild(confirm);
+  return actions;
 }
 
 function buildActions(

@@ -67,7 +67,7 @@ fn set_move(input: &mut MoveInput, dx: f64, dy: f64) {
 fn choose_weapon(ammo: &[f64], target_distance: f64) -> i32 {
     let has_ammo = |index: usize| ammo.get(index).copied().unwrap_or(0.0) > 0.0;
 
-    if target_distance < 120.0 {
+    if target_distance < 103.0 {
         return if target_distance < 82.0 { 1 } else { 0 };
     }
     if target_distance < 520.0 {

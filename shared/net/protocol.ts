@@ -53,12 +53,7 @@ export type RoomErrorCode =
   | "game_already_started"
   | "not_in_room"
   | "not_host"
-  | "invalid_request"
-  | "server_full";
-
-export interface SessionPayload {
-  id: string;
-}
+  | "invalid_request";
 
 export interface CreateRoomPayload {
   roomName: string;
@@ -149,7 +144,7 @@ export interface RoomErrorPayload {
 
 export interface RoomClosedPayload {
   roomId: string;
-  reason: "host_left" | "server_shutdown" | "empty";
+  reason: "server_shutdown" | "empty";
 }
 
 export interface RoomPlayerJoinedPayload {
@@ -209,6 +204,8 @@ export interface SessionResumePayload {
 
 export interface PingPayload {
   t: number;
+  /** Round-trip measured by the server from the previous pong. */
+  rttMs?: number;
 }
 
 export interface PongPayload {

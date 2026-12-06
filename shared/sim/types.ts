@@ -3,8 +3,6 @@
  * 不依赖 PixiJS / DOM / Node / Bun，前后端均可安全导入。
  */
 
-import type { WeaponDef } from "./weapons";
-
 export type GameStatus = "waiting" | "countdown" | "playing" | "finished";
 
 export type PlayerAnimState = "idle" | "walk" | "attack" | "block" | "hit";
@@ -26,11 +24,6 @@ export interface MoveInput {
   reload: boolean;
 }
 
-export interface InputPacket {
-  seq: number;
-  input: MoveInput;
-}
-
 export function createEmptyInput(): MoveInput {
   return {
     moveX: 0,
@@ -41,93 +34,6 @@ export function createEmptyInput(): MoveInput {
     weaponIndex: 0,
     reload: false,
   };
-}
-
-export interface AIState {
-  targetId: string | null;
-  /** 下次重新决策的时间（模拟毫秒） */
-  decisionAt: number;
-  /** 侧移方向 -1 / 1 */
-  strafeDir: number;
-  strafeUntil: number;
-  /** 下次考虑换武器的时间 */
-  weaponSwitchAt: number;
-  /** 反应延迟结束时间 */
-  reactionUntil: number;
-  /** 瞄准抖动（弧度） */
-  aimJitter: number;
-}
-
-export interface SimPlayer {
-  id: string;
-  name: string;
-  color: number;
-  isAI: boolean;
-  connected: boolean;
-  isHost: boolean;
-
-  x: number;
-  y: number;
-  /** 服务端记录速度，供 AI 预判使用 */
-  vx: number;
-  vy: number;
-  /** 击退速度，独立于输入移动 */
-  pushVx: number;
-  pushVy: number;
-  aim: number;
-  /** 出生点索引，用于复活/开局定位 */
-  spawnIndex: number;
-
-  health: number;
-  maxHealth: number;
-  weaponIndex: number;
-  /** 每把武器独立弹药 */
-  ammo: number[];
-  /** 全局攻击冷却（模拟毫秒） */
-  nextAttackAt: number;
-  /** 攻击动作结束时间，用于动画 */
-  attackUntil: number;
-  /** 换弹结束时间，0 表示未换弹 */
-  reloadEndAt: number;
-  /** 受击闪烁结束时间 */
-  hitUntil: number;
-
-  state: PlayerAnimState;
-  isDead: boolean;
-  /** 复活时间（模拟毫秒） */
-  respawnAt: number;
-  kills: number;
-  deaths: number;
-
-  input: MoveInput;
-  /** 服务端已经处理到的输入序号 */
-  lastProcessedSeq: number;
-
-  ai: AIState;
-}
-
-export interface SimBullet {
-  id: string;
-  ownerId: string;
-  weapon: WeaponDef;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  damage: number;
-  radius: number;
-  /** 模拟时间 */
-  bornAt: number;
-  diesAt: number;
-}
-
-export interface SimPack {
-  id: string;
-  x: number;
-  y: number;
-  healAmount: number;
-  spawnAt: number;
-  expiresAt: number;
 }
 
 export interface PlayerSnapshot {
@@ -145,6 +51,7 @@ export interface PlayerSnapshot {
   weaponIndex: number;
   ammo: number;
   reloading: boolean;
+  protectedUntil: number;
   isDead: boolean;
   respawnAt: number;
   kills: number;

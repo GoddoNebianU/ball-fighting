@@ -119,7 +119,6 @@ impl GameRoom {
         config: RoomPlayerConfig,
         is_host: bool,
     ) -> bool {
-        let spawn_index = self.world.players.len();
         let Some(_) = self.world.add_player(AddPlayerOptions {
             id: player_id.clone(),
             name: config.name,
@@ -127,7 +126,7 @@ impl GameRoom {
             is_ai: false,
             is_host: Some(true),
             connected: Some(true),
-            spawn_index: Some(spawn_index),
+            spawn_index: None,
         }) else {
             return false;
         };
@@ -235,8 +234,14 @@ impl GameRoom {
         Some(self.reset_for_match())
     }
 
-    pub fn restart_game(&mut self) -> u64 {
-        self.reset_for_match()
+    pub fn restart_game(&mut self) -> Option<u64> {
+        if matches!(
+            self.world.status,
+            GameStatus::Playing | GameStatus::Countdown
+        ) {
+            return None;
+        }
+        Some(self.reset_for_match())
     }
 
     fn reset_for_match(&mut self) -> u64 {
@@ -273,8 +278,6 @@ impl GameRoom {
         self.world.players.retain(|player| !player.is_ai);
         let human_count = self.world.get_human_count();
         let ai_needed = self.max_players.saturating_sub(human_count);
-        let base_spawn = self.world.players.len();
-
         for i in 0..ai_needed {
             self.world.add_player(AddPlayerOptions {
                 id: format!("ai_{}_{}", self.id, i),
@@ -283,7 +286,7 @@ impl GameRoom {
                 is_ai: true,
                 is_host: Some(false),
                 connected: Some(true),
-                spawn_index: Some(base_spawn + i),
+                spawn_index: None,
             });
         }
     }

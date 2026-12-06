@@ -10,8 +10,6 @@ import { NetworkClient } from "../../../multiplayer/NetworkClient";
 import { NetworkFightingGame } from "../network/NetworkFightingGame";
 
 export class NetworkFightingScreen extends Container {
-  public static assetBundles = ["main"];
-
   private readonly client = NetworkClient.getInstance();
   private game: NetworkFightingGame | null = null;
   private viewportW = 1280;

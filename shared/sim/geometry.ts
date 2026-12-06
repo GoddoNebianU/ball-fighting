@@ -2,8 +2,6 @@
  * 共享几何工具。服务器用于扫掠碰撞，客户端用于准星/朝向辅助。
  */
 
-import type { Vec2 } from "./types";
-
 export function distanceSq(
   ax: number,
   ay: number,
@@ -15,15 +13,6 @@ export function distanceSq(
   return dx * dx + dy * dy;
 }
 
-export function distance(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
-  return Math.sqrt(distanceSq(ax, ay, bx, by));
-}
-
 export function normalizeAngle(angle: number): number {
   let a = angle;
   while (a > Math.PI) a -= Math.PI * 2;
@@ -33,10 +22,6 @@ export function normalizeAngle(angle: number): number {
 
 export function angleDifference(a: number, b: number): number {
   return Math.abs(normalizeAngle(a - b));
-}
-
-export function angleTo(from: Vec2, to: Vec2): number {
-  return Math.atan2(to.y - from.y, to.x - from.x);
 }
 
 /**

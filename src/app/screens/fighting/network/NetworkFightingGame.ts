@@ -11,11 +11,14 @@
 import { Container } from "pixi.js";
 import type { DestroyOptions } from "pixi.js";
 import type {
+  ChatMessagePayload,
   GameEventsPayload,
   GameOverPayload,
   GameStartedPayload,
   GameStartingPayload,
   RoomClosedPayload,
+  RoomErrorPayload,
+  RoomStatePayload,
 } from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
 import type {
@@ -26,8 +29,14 @@ import type {
 } from "@shared/sim/types";
 import { getWeapon } from "@shared/sim/weapons";
 
+import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
+import {
+  confirmDialog,
+  openHelpDialog,
+  openSettingsDialog,
+} from "../../../ui/DomModal";
 import { isTouchDevice } from "../../../utils/device";
 import { BulletView } from "./BulletView";
 import { HealthPackView } from "./HealthPackView";
@@ -78,6 +87,10 @@ export class NetworkFightingGame extends Container {
   private lastLocalShotPreviewAt = 0;
   private lastAttackInput = false;
   private localPlayerId: string | null = null;
+  private lastPredictedSeq = 0;
+  private predictionAt = 0;
+  private wasReloading = false;
+  private lastIsHost = false;
 
   private gameOverPayload: GameOverPayload | null = null;
   private gameOverOverlay: GameOverOverlay | null = null;
@@ -85,6 +98,8 @@ export class NetworkFightingGame extends Container {
   private roomClosed = false;
   private navigating = false;
   private navigationTimer: number | null = null;
+  private chatInput: HTMLDivElement | null = null;
+  private chatOpen = false;
 
   private shakeRemaining = 0;
   private shakeDuration = 0;
@@ -123,6 +138,10 @@ export class NetworkFightingGame extends Container {
     this.setupTouchControls();
 
     this.localPlayerId = this.client.playerId;
+    this.lastIsHost = this.client.isHost;
+    for (const message of this.client.chatHistory.slice(-5)) {
+      this.hud.pushChat(message, this.localPlayerId);
+    }
 
     if (this.client.snapshot) {
       this.handleSnapshot(this.client.snapshot);
@@ -147,6 +166,7 @@ export class NetworkFightingGame extends Container {
       onReload: (active) => this.input.setTouchReload(active),
       onWeaponSelect: (index) => this.input.setWeaponIndex(index),
       onMenu: () => this.toggleGameMenu(),
+      onChat: () => this.openChat(),
     });
     this.touchControls.mount();
     this.hud.setTouchMode(true);
@@ -184,6 +204,13 @@ export class NetworkFightingGame extends Container {
         ? { x: localSnapshot.x, y: localSnapshot.y }
         : { x: 0, y: 0 };
 
+    if (localSnapshot) {
+      const reloading = localSnapshot.reloading && !localSnapshot.isDead;
+      if (reloading && !this.wasReloading) gameAudio.play("reload");
+      if (!reloading && this.wasReloading) gameAudio.play("reloadDone");
+      this.wasReloading = reloading;
+    }
+
     const inputOffset = this.computeCameraOffset(origin);
     const input = this.input.update(dt, origin, inputOffset, status);
 
@@ -194,16 +221,29 @@ export class NetworkFightingGame extends Container {
       this.predictor.isReady()
     ) {
       this.previewLocalFire(input, localSnapshot, now);
-      this.predictor.step(input, dt, this.input.getLastSentSeq());
+      const sentSeq = this.input.getLastSentSeq();
+      if (sentSeq > this.lastPredictedSeq) {
+        const stepDt =
+          this.predictionAt > 0
+            ? Math.min(MAX_FRAME_DT, (now - this.predictionAt) / 1000)
+            : dt;
+        this.predictor.step(input, stepDt, sentSeq);
+        this.lastPredictedSeq = sentSeq;
+        this.predictionAt = now;
+      }
     } else {
       this.lastAttackInput = input.attack;
+      this.predictionAt = 0;
+      this.lastPredictedSeq = this.input.getLastSentSeq();
     }
 
     const focus = this.predictor.isReady()
       ? this.predictor.getPosition()
       : origin;
+    gameAudio.setListener(focus.x, focus.y);
     const camera = this.computeCameraOffset(focus);
     this.updateShake(dt);
+    this.worldContainer.scale.set(camera.scale);
     this.worldContainer.position.set(
       camera.x + this.shakeX(),
       camera.y + this.shakeY(),
@@ -227,6 +267,7 @@ export class NetworkFightingGame extends Container {
       localId: this.localPlayerId,
       pointer: this.input.getPointer(),
       estimatedServerTime: this.estimatedServerTime(now),
+      latencyMs: this.client.latencyMs,
       now,
     });
   }
@@ -247,6 +288,7 @@ export class NetworkFightingGame extends Container {
     }
 
     window.removeEventListener("keydown", this.handleMenuKeyDown);
+    this.closeChat();
     this.closeGameMenu();
     this.input.destroy();
     this.touchControls?.destroy();
@@ -304,6 +346,21 @@ export class NetworkFightingGame extends Container {
         this.handleRoomClosed(data as RoomClosedPayload);
       }),
     );
+    this.unsubscribers.push(
+      this.client.on("room:state", (data) => {
+        this.handleRoomState(data as RoomStatePayload);
+      }),
+    );
+    this.unsubscribers.push(
+      this.client.on("room:error", (data) => {
+        this.handleRoomError(data as RoomErrorPayload);
+      }),
+    );
+    this.unsubscribers.push(
+      this.client.on("chat:message", (data) => {
+        this.handleChatMessage(data as ChatMessagePayload);
+      }),
+    );
   }
 
   private handleSnapshot(snapshot: GameSnapshot): void {
@@ -340,11 +397,14 @@ export class NetworkFightingGame extends Container {
   }
 
   private handleStarting(payload: GameStartingPayload): void {
-    this.closeGameMenu();
-    this.resetDynamic();
+    if (this.lastSnapshotStatus !== "countdown") {
+      this.closeGameMenu();
+      this.resetDynamic();
+      this.gameOverPayload = null;
+    }
     this.lastSnapshotStatus = "countdown";
-    this.gameOverPayload = null;
     this.hud.showCountdown(payload.countdown);
+    gameAudio.play("countdown");
   }
 
   private handleStarted(payload: GameStartedPayload): void {
@@ -355,6 +415,7 @@ export class NetworkFightingGame extends Container {
     this.roomClosed = false;
     this.navigating = false;
     this.hud.hideCountdown();
+    gameAudio.play("fight");
     if (payload.snapshot) {
       this.handleSnapshot(payload.snapshot);
     }
@@ -367,6 +428,11 @@ export class NetworkFightingGame extends Container {
     this.lastSnapshotStatus = "finished";
     this.hud.hideCountdown();
     this.touchControls?.setSuspended(true);
+    gameAudio.play(
+      payload.winnerId && payload.winnerId === this.localPlayerId
+        ? "win"
+        : "lose",
+    );
     this.showGameOver(payload);
   }
 
@@ -382,10 +448,24 @@ export class NetworkFightingGame extends Container {
     switch (event.type) {
       case "damage": {
         const color = getWeapon(event.weaponIndex).projectileColor;
+        const hitLocal = event.targetId === this.localPlayerId;
+        const hitByLocal = event.attackerId === this.localPlayerId;
         this.effectLayer.spawnHitSpark(event.x, event.y, color);
-        if (event.targetId === this.localPlayerId) {
+
+        if (hitLocal) {
           this.hud.flashDamage();
           this.applyShake(7, 0.22);
+          gameAudio.play("hurt", { volume: 0.8 });
+        }
+        if (hitByLocal) {
+          this.hud.showHitmarker();
+          gameAudio.play("hit", {
+            x: event.x,
+            y: event.y,
+            volume: 0.75,
+          });
+        } else if (!hitLocal) {
+          gameAudio.play("hit", { x: event.x, y: event.y, volume: 0.35 });
         }
         break;
       }
@@ -398,30 +478,60 @@ export class NetworkFightingGame extends Container {
           event.y,
           victim?.color ?? NETWORK_THEME.colors.danger,
         );
+        if (event.playerId === this.localPlayerId) {
+          gameAudio.play("death", { volume: 0.9 });
+        } else {
+          gameAudio.play("death", { x: event.x, y: event.y, volume: 0.6 });
+        }
+
+        if (event.killerId === this.localPlayerId) {
+          this.hud.showHitmarker(true);
+          this.hud.showKillConfirm(event.victimName);
+          gameAudio.play("kill", { volume: 0.9 });
+          this.applyShake(5, 0.18);
+        }
+        if (event.playerId === this.localPlayerId) {
+          this.applyShake(10, 0.34);
+        }
         break;
       }
       case "respawn":
         this.effectLayer.spawnPickup(event.x, event.y);
+        gameAudio.play(
+          event.playerId === this.localPlayerId ? "respawn" : "pickup",
+          { x: event.x, y: event.y, volume: 0.6 },
+        );
         break;
       case "shot":
-      case "melee":
-        // 本地开火已经在输入帧即时预览；服务器确认事件只用于远程玩家，
-        // 避免同一发子弹在 100ms 后重复闪一次。
-        if (
+      case "melee": {
+        // Local fire is previewed on the input frame; server confirmation only
+        // fills in remote players so a shot never flashes twice.
+        const localPreviewed =
           event.playerId === this.localPlayerId &&
-          performance.now() - this.lastLocalShotPreviewAt < 220
-        ) {
-          break;
-        }
+          performance.now() - this.lastLocalShotPreviewAt < 220;
+        if (localPreviewed) break;
+
         this.effectLayer.spawnMuzzleFlash(
           event.x,
           event.y,
           event.aim,
           event.weaponIndex,
         );
+        gameAudio.play(event.type === "shot" ? "shot" : "melee", {
+          weaponIndex: event.weaponIndex,
+          x: event.x,
+          y: event.y,
+          volume: 0.7,
+        });
         break;
+      }
       case "pack_pickup":
         this.effectLayer.spawnPickup(event.x, event.y);
+        gameAudio.play("pickup", {
+          x: event.x,
+          y: event.y,
+          volume: event.playerId === this.localPlayerId ? 0.9 : 0.5,
+        });
         break;
       default:
         break;
@@ -435,13 +545,40 @@ export class NetworkFightingGame extends Container {
 
     this.hud.hideCountdown();
     const reason =
-      payload.reason === "host_left"
-        ? "房主已离开"
-        : payload.reason === "server_shutdown"
-          ? "服务器已关闭"
-          : "房间已结束";
+      payload.reason === "server_shutdown" ? "服务器已关闭" : "房间已结束";
     this.hud.setBanner(`房间已关闭（${reason}），即将返回大厅…`, "warning");
     this.scheduleLobbyNavigation(false, 1600);
+  }
+
+  private handleRoomState(payload: RoomStatePayload): void {
+    if (this.disposed) return;
+    const isHost =
+      payload.hostId !== null && payload.hostId === this.client.playerId;
+    if (isHost === this.lastIsHost) return;
+    this.lastIsHost = isHost;
+    if (this.gameOverPayload && this.gameOverOverlay) {
+      this.showGameOver(this.gameOverPayload);
+    }
+  }
+
+  private handleRoomError(payload: RoomErrorPayload): void {
+    if (this.disposed || this.navigating || this.roomClosed) return;
+    const fatal =
+      payload.error === "room_not_found" ||
+      payload.error === "not_in_room" ||
+      payload.error === "game_already_started";
+    if (!fatal) return;
+
+    this.roomClosed = true;
+    this.hud.hideCountdown();
+    this.hud.setBanner("房间已失效，即将返回大厅…", "warning");
+    this.scheduleLobbyNavigation(true, 1500);
+  }
+
+  private handleChatMessage(message: ChatMessagePayload): void {
+    if (this.disposed) return;
+    if (message.roomId !== this.client.roomId) return;
+    this.hud.pushChat(message, this.localPlayerId);
   }
 
   private syncEntities(snapshot: GameSnapshot, now: number): void {
@@ -509,10 +646,12 @@ export class NetworkFightingGame extends Container {
       this.predictor.reset();
       return;
     }
+    this.input.syncSeq(local.lastProcessedSeq);
     this.predictor.sync(local);
   }
 
   private updateViews(dt: number, now: number): void {
+    const serverTime = this.estimatedServerTime(now);
     for (const [id, view] of this.players) {
       const usePrediction =
         id === this.localPlayerId && this.predictor.isReady();
@@ -520,16 +659,17 @@ export class NetworkFightingGame extends Container {
         const position = this.predictor.getPosition();
         view.syncLocal(position.x, position.y, this.predictor.getAim());
       }
-      view.update(dt, now, usePrediction);
+      view.update(dt, now, usePrediction, serverTime);
     }
 
     for (const view of this.bullets.values()) {
       view.update(now, dt);
     }
     for (const view of this.packs.values()) {
-      view.update(now);
+      view.update(now, serverTime);
     }
     this.effectLayer.update(dt);
+    this.arena.update(now);
   }
 
   /**
@@ -561,6 +701,12 @@ export class NetworkFightingGame extends Container {
         input.aim,
         localSnapshot.weaponIndex,
       );
+      gameAudio.play(weapon.kind === "melee" ? "melee" : "shot", {
+        weaponIndex: weapon.index,
+        volume: 0.7,
+      });
+      if (weapon.index === 4) this.applyShake(4, 0.2);
+      else if (weapon.index === 1) this.applyShake(2, 0.12);
       this.lastLocalShotPreviewAt = now;
     }
     this.lastAttackInput = input.attack;
@@ -581,18 +727,122 @@ export class NetworkFightingGame extends Container {
   }
 
   private handleMenuKeyDown = (event: KeyboardEvent): void => {
-    if (this.disposed || event.code !== "Escape") return;
+    if (this.disposed) return;
+
+    if (this.chatOpen) {
+      if (event.code === "Escape") {
+        event.preventDefault();
+        this.closeChat();
+      }
+      return;
+    }
+
     if (
       event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLTextAreaElement
     ) {
       return;
     }
+
+    if (
+      (event.code === "Enter" || event.code === "KeyT") &&
+      this.canOpenChat()
+    ) {
+      event.preventDefault();
+      this.openChat();
+      return;
+    }
+
+    if (event.code !== "Escape") return;
     event.preventDefault();
     this.toggleGameMenu();
   };
 
+  private canOpenChat(): boolean {
+    return (
+      !this.gameOverOverlay &&
+      !this.gameMenuOverlay &&
+      !this.roomClosed &&
+      !this.navigating &&
+      this.client.connected
+    );
+  }
+
+  private openChat(): void {
+    if (this.chatInput || !this.canOpenChat()) return;
+    this.chatOpen = true;
+    this.input.setSuspended(true);
+    this.touchControls?.setSuspended(true);
+
+    const bar = document.createElement("div");
+    bar.className = "bf-chat-bar";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 120;
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = "说点什么… Enter 发送 · Esc 取消";
+    input.setAttribute("aria-label", "对局聊天");
+
+    const send = (): void => {
+      const value = input.value.trim();
+      if (value.length === 0) {
+        this.closeChat();
+        return;
+      }
+      this.client.sendChat(value);
+      input.value = "";
+      this.closeChat();
+    };
+
+    let composing = false;
+    input.addEventListener("compositionstart", () => {
+      composing = true;
+    });
+    input.addEventListener("compositionend", () => {
+      composing = false;
+    });
+    input.addEventListener("keydown", (event) => {
+      if (
+        event.key !== "Enter" ||
+        event.isComposing ||
+        composing ||
+        event.keyCode === 229
+      ) {
+        return;
+      }
+      event.preventDefault();
+      send();
+    });
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "发送";
+    button.addEventListener("click", send);
+
+    bar.append(input, button);
+    document.body.appendChild(bar);
+    this.chatInput = bar;
+    input.focus();
+  }
+
+  private closeChat(): void {
+    if (!this.chatInput) return;
+    this.chatInput.remove();
+    this.chatInput = null;
+    this.chatOpen = false;
+    if (!this.disposed) {
+      this.input.setSuspended(!!this.gameMenuOverlay);
+      this.touchControls?.setSuspended(!!this.gameMenuOverlay);
+    }
+  }
+
   private toggleGameMenu(): void {
+    if (this.chatOpen) {
+      this.closeChat();
+      return;
+    }
     if (this.gameMenuOverlay) {
       this.closeGameMenu();
       return;
@@ -603,14 +853,37 @@ export class NetworkFightingGame extends Container {
       onResume: () => this.closeGameMenu(),
       onLeave: () => {
         this.closeGameMenu();
-        this.navigateToLobby(true);
+        this.suspendForDialog(
+          confirmDialog(
+            "离开房间",
+            "离开后本局将不再保留你的位置，确定要离开吗？",
+            "离开",
+            "继续游戏",
+          ).then((confirmed) => {
+            if (confirmed && !this.disposed) this.navigateToLobby(true);
+          }),
+        );
       },
+      onHelp: () => this.suspendForDialog(openHelpDialog()),
+      onSettings: () => this.suspendForDialog(openSettingsDialog()),
     });
     overlay.setViewport(this.viewportW, this.viewportH);
     this.overlayLayer.addChild(overlay);
     this.gameMenuOverlay = overlay;
     this.input.setSuspended(true);
     this.touchControls?.setSuspended(true);
+  }
+
+  /** Keep the game input neutral while a native DOM dialog owns the screen. */
+  private suspendForDialog(promise: Promise<unknown>): void {
+    this.input.setSuspended(true);
+    this.touchControls?.setSuspended(true);
+    void promise.finally(() => {
+      if (this.disposed) return;
+      const suspended = !!this.gameMenuOverlay;
+      this.input.setSuspended(suspended);
+      this.touchControls?.setSuspended(suspended);
+    });
   }
 
   private closeGameMenu(): void {
@@ -671,6 +944,11 @@ export class NetworkFightingGame extends Container {
     };
     this.gameOverPayload = payload;
     this.touchControls?.setSuspended(true);
+    gameAudio.play(
+      payload.winnerId && payload.winnerId === this.localPlayerId
+        ? "win"
+        : "lose",
+    );
     this.showGameOver(payload);
   }
 
@@ -701,6 +979,9 @@ export class NetworkFightingGame extends Container {
     this.snapshotReceivedAt = 0;
     this.lastLocalShotPreviewAt = 0;
     this.lastAttackInput = false;
+    this.lastPredictedSeq = 0;
+    this.predictionAt = 0;
+    this.wasReloading = false;
     this.gameOverPayload = null;
     this.removeGameOverOverlay();
     this.shakeRemaining = 0;
@@ -741,14 +1022,29 @@ export class NetworkFightingGame extends Container {
     return this.latestSnapshot.serverTime + (now - this.snapshotReceivedAt);
   }
 
+  /**
+   * Fit the arena to the viewport, then follow the local player when the
+   * viewport is smaller than the scaled arena. Scale is clamped so phones do
+   * not shrink the balls into pixels.
+   */
+  private worldScale(): number {
+    const fit = Math.min(
+      this.viewportW / ARENA.width,
+      this.viewportH / ARENA.height,
+    );
+    return Math.min(3, Math.max(0.82, fit));
+  }
+
   private computeCameraOffset(focus: { x: number; y: number }): {
     x: number;
     y: number;
+    scale: number;
   } {
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
-    const viewW = this.viewportW;
-    const viewH = this.viewportH;
+    const scale = this.worldScale();
+    const viewW = this.viewportW / scale;
+    const viewH = this.viewportH / scale;
 
     let camX = 0;
     let camY = 0;
@@ -765,8 +1061,9 @@ export class NetworkFightingGame extends Container {
     }
 
     return {
-      x: viewW / 2 - camX,
-      y: viewH / 2 - camY,
+      x: this.viewportW / 2 - camX * scale,
+      y: this.viewportH / 2 - camY * scale,
+      scale,
     };
   }
 
@@ -778,6 +1075,7 @@ export class NetworkFightingGame extends Container {
         ? { x: local.x, y: local.y }
         : { x: 0, y: 0 };
     const camera = this.computeCameraOffset(focus);
+    this.worldContainer.scale.set(camera.scale);
     this.worldContainer.position.set(camera.x, camera.y);
   }
 

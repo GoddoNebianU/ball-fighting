@@ -23,7 +23,6 @@ export interface WeaponDef {
   readonly maxAmmo: number;
   /** 0 表示不能换弹（打空后只能等复活/新回合） */
   readonly reloadMs: number;
-  readonly autoFire: boolean;
   /** AI 偏好的交战距离 */
   readonly preferredRange: number;
 }
@@ -43,7 +42,6 @@ export const WEAPONS: readonly WeaponDef[] = [
     projectileColor: 0xffe066,
     maxAmmo: Number.POSITIVE_INFINITY,
     reloadMs: 0,
-    autoFire: false,
     preferredRange: 55,
   },
   {
@@ -60,7 +58,6 @@ export const WEAPONS: readonly WeaponDef[] = [
     projectileColor: 0xff9955,
     maxAmmo: Number.POSITIVE_INFINITY,
     reloadMs: 0,
-    autoFire: false,
     preferredRange: 65,
   },
   {
@@ -75,9 +72,8 @@ export const WEAPONS: readonly WeaponDef[] = [
     knockback: 70,
     projectileSpeed: 900,
     projectileColor: 0xfff2a8,
-    maxAmmo: Number.POSITIVE_INFINITY,
-    reloadMs: 0,
-    autoFire: false,
+    maxAmmo: 12,
+    reloadMs: 1300,
     preferredRange: 280,
   },
   {
@@ -94,7 +90,6 @@ export const WEAPONS: readonly WeaponDef[] = [
     projectileColor: 0xffd166,
     maxAmmo: 30,
     reloadMs: 2000,
-    autoFire: true,
     preferredRange: 330,
   },
   {
@@ -110,8 +105,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     projectileSpeed: 2000,
     projectileColor: 0x9fe8ff,
     maxAmmo: 3,
-    reloadMs: 0,
-    autoFire: false,
+    reloadMs: 4200,
     preferredRange: 620,
   },
 ];
@@ -127,8 +121,4 @@ export function getWeapon(index: number): WeaponDef {
     Math.min(WEAPON_COUNT - 1, Math.trunc(index) || 0),
   );
   return WEAPONS[normalized];
-}
-
-export function weaponName(index: number): string {
-  return getWeapon(index).name;
 }

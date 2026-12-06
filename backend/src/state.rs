@@ -18,6 +18,7 @@ const MAX_ROOM_NAME: usize = 24;
 const MAX_PASSWORD: usize = 32;
 const MAX_PLAYER_NAME: usize = 16;
 const MAX_CHAT_MESSAGE: usize = 120;
+const CHAT_INTERVAL_MS: u64 = 600;
 const INBOUND_RATE_LIMIT: u32 = 200;
 const INBOUND_RATE_WINDOW_MS: u64 = 1000;
 const HEARTBEAT_INTERVAL_MS: u64 = 10_000;
@@ -73,6 +74,7 @@ pub struct ServerState {
     pub room_members: HashMap<String, HashSet<String>>,
     pub sockets: HashMap<String, SocketHandle>,
     pub bindings: HashMap<String, SocketBinding>,
+    chat_last: HashMap<String, Instant>,
     pub sessions: HashMap<String, SessionRecord>,
     grace: HashMap<String, GraceEntry>,
     grace_generation: u64,
@@ -150,10 +152,21 @@ impl AppState {
             return;
         }
 
+        // Waiting/countdown rooms also keep the player for the grace window:
+        // a one-second blip must not erase a session or a held host slot.
+        room.mark_connected(&binding.player_id, false);
         let room_id = binding.room_id.clone();
         let player_id = binding.player_id.clone();
         let token = binding.token.clone();
-        st.detach_player(&player_id, &room_id, &token, true);
+        st.broadcast_room_state(&room_id);
+        st.broadcast_room_list();
+        st.clear_grace(&player_id);
+        st.grace_generation = st.grace_generation.wrapping_add(1);
+        let generation = st.grace_generation;
+        st.grace
+            .insert(player_id.clone(), GraceEntry { generation });
+        drop(st);
+        spawn_grace_expiry(Arc::clone(self), player_id, room_id, token, generation);
     }
 
     pub fn handle_message(self: &Arc<Self>, socket_id: &str, raw: &str) {
@@ -213,7 +226,7 @@ impl AppState {
             socket.last_ping_at = Some(now);
             let _ = socket.tx.send(SocketMessage::Text(wire(
                 SERVER_PING,
-                &json!({ "t": now_ms }),
+                &json!({ "t": now_ms, "rttMs": socket.rtt_ms.round() }),
             )));
         }
         for socket_id in stale {
@@ -555,7 +568,10 @@ impl AppState {
             st.emit_error(socket_id, "not_host");
             return;
         }
-        let generation = room.restart_game();
+        let Some(generation) = room.restart_game() else {
+            st.emit_error(socket_id, "invalid_request");
+            return;
+        };
         let room_id = binding.room_id.clone();
         st.broadcast_room_list();
         st.broadcast_room(
@@ -591,7 +607,7 @@ impl AppState {
     }
 
     fn handle_chat(&self, socket_id: &str, data: &Value) {
-        let st = self.inner.lock().unwrap();
+        let mut st = self.inner.lock().unwrap();
         let Some(binding) = st.bindings.get(socket_id).cloned() else {
             return;
         };
@@ -602,6 +618,13 @@ impl AppState {
         if message.is_empty() {
             return;
         }
+        let now = Instant::now();
+        if let Some(last) = st.chat_last.get(socket_id) {
+            if (now.duration_since(*last).as_millis() as u64) < CHAT_INTERVAL_MS {
+                return;
+            }
+        }
+        st.chat_last.insert(socket_id.to_string(), now);
         let Some(room) = st.rooms.get(&binding.room_id) else {
             return;
         };
@@ -647,6 +670,7 @@ impl AppState {
         st.room_members.clear();
         st.sessions.clear();
         st.bindings.clear();
+        st.chat_last.clear();
         st.grace.clear();
         for socket in st.sockets.values() {
             let _ = socket.tx.send(SocketMessage::Close);

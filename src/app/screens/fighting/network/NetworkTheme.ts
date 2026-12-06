@@ -1,58 +1,55 @@
 /**
- * 网络对战模式的视觉常量。
- * 所有新增的网络渲染代码只从这里取颜色/字体/圆角，避免散落的魔法值。
+ * Network-mode visual constants. Everything resolves to the shared design
+ * tokens so lobby and HUD can never drift apart.
  */
+
+import {
+  FONT_FAMILY,
+  FONT_MONO,
+  PALETTE,
+  RADIUS,
+  darkenColor,
+  healthColor,
+} from "../../../ui/theme";
+
+export { darkenColor, healthColor };
 
 export const NETWORK_THEME = {
   colors: {
-    arenaBase: 0x0a1020,
-    arenaInner: 0x101a31,
-    arenaCenter: 0x152442,
+    arenaBase: PALETTE.bg0,
+    arenaInner: PALETTE.bg1,
+    arenaCenter: 0x13223a,
     arenaGrid: 0x8fb8ff,
-    arenaBorder: 0x2c4f7c,
-    arenaAccent: 0x53d8ff,
+    arenaBorder: 0x2a4a70,
+    arenaAccent: PALETTE.accent,
 
-    hudPanel: 0x0b1526,
-    hudPanelSoft: 0x122138,
-    hudBorder: 0x2b466b,
-    hudOverlay: 0x050a14,
+    hudPanel: PALETTE.panel,
+    hudPanelSoft: PALETTE.panelRaised,
+    hudBorder: PALETTE.line,
+    hudOverlay: 0x030710,
 
-    text: 0xe8f1ff,
-    textDim: 0x9db4d0,
-    accent: 0x53d8ff,
-    accentSoft: 0x1d6f8c,
-    danger: 0xff5d73,
-    success: 0x54e39a,
-    warning: 0xffc857,
-    gold: 0xffd166,
+    text: PALETTE.text,
+    textDim: PALETTE.textDim,
+    textMuted: PALETTE.textMuted,
+    accent: PALETTE.accent,
+    accentSoft: PALETTE.accentDim,
+    danger: PALETTE.danger,
+    success: PALETTE.success,
+    warning: PALETTE.gold,
+    gold: PALETTE.gold,
 
-    localRing: 0x53d8ff,
+    localRing: PALETTE.accent,
     shadow: 0x000000,
-    white: 0xffffff,
+    white: PALETTE.white,
+    darkText: PALETTE.darkText,
   },
   font: {
-    family:
-      '"Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
-    mono: '"JetBrains Mono", "Cascadia Code", ui-monospace, monospace',
+    family: FONT_FAMILY,
+    mono: FONT_MONO,
   },
   radius: {
-    panel: 10,
-    bar: 4,
-    pill: 8,
+    panel: RADIUS.panel,
+    bar: RADIUS.small,
+    pill: RADIUS.control,
   },
 } as const;
-
-/** 血条颜色（按比例）。 */
-export function healthColor(ratio: number): number {
-  if (ratio > 0.5) return NETWORK_THEME.colors.success;
-  if (ratio > 0.25) return NETWORK_THEME.colors.warning;
-  return NETWORK_THEME.colors.danger;
-}
-
-/** 把颜色整体压暗，用于身体描边/手臂。 */
-export function darkenColor(color: number, amount = 0x2a2a2a): number {
-  const r = Math.max(0, ((color >> 16) & 0xff) - ((amount >> 16) & 0xff));
-  const g = Math.max(0, ((color >> 8) & 0xff) - ((amount >> 8) & 0xff));
-  const b = Math.max(0, (color & 0xff) - (amount & 0xff));
-  return (r << 16) | (g << 8) | b;
-}

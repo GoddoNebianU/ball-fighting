@@ -10,6 +10,7 @@ import { ARENA } from "@shared/sim/config";
 import type { PlayerSnapshot } from "@shared/sim/types";
 import { getWeapon } from "@shared/sim/weapons";
 
+import { mixColor } from "../../../ui/theme";
 import { NETWORK_THEME, darkenColor, healthColor } from "./NetworkTheme";
 
 const REMOTE_LERP_K = 20;
@@ -34,6 +35,7 @@ export class PlayerView extends Container {
   private readonly attackArc = new Graphics();
   private readonly shadow = new Graphics();
   private readonly localRing = new Container();
+  private readonly shield = new Graphics();
   private readonly nameText: Text;
   private readonly hpBar = new Graphics();
   private readonly deadMarker = new Graphics();
@@ -62,6 +64,8 @@ export class PlayerView extends Container {
   private lastHealthDrawn = -1;
   private lastMaxHealthDrawn = -1;
   private walkPhase = 0;
+  private protectedUntil = 0;
+  private shieldPhase = 0;
 
   constructor(snapshot: PlayerSnapshot, isLocal: boolean) {
     super();
@@ -93,6 +97,7 @@ export class PlayerView extends Container {
     this.addChild(
       this.shadow,
       this.localRing,
+      this.shield,
       this.visual,
       this.flash,
       this.nameText,
@@ -101,6 +106,7 @@ export class PlayerView extends Container {
     );
 
     this.drawLocalRing();
+    this.drawShield();
     this.drawDeadMarker();
     this.localRing.visible = isLocal;
     this.deadMarker.visible = false;
@@ -123,6 +129,7 @@ export class PlayerView extends Container {
         : NETWORK_THEME.colors.text;
     }
     this.isDead = snapshot.isDead;
+    this.protectedUntil = snapshot.protectedUntil ?? 0;
     const deltaSeconds =
       this.lastTargetAt > 0 ? (now - this.lastTargetAt) / 1000 : 0;
     if (
@@ -199,7 +206,12 @@ export class PlayerView extends Container {
     this.hasSnapshot = true;
   }
 
-  public update(dt: number, now: number, usePrediction: boolean): void {
+  public update(
+    dt: number,
+    now: number,
+    usePrediction: boolean,
+    estimatedServerTime = 0,
+  ): void {
     if (!usePrediction && !this.isDead) {
       // 在最后一个快照上做有上限的航位推算，再平滑逼近。这样远程玩家
       // 不会永远落在服务器时间 80ms 之后；网络抖动时最多外推 80ms。
@@ -219,7 +231,18 @@ export class PlayerView extends Container {
       this.x = usePrediction ? this.x : this.targetX;
       this.y = usePrediction ? this.y : this.targetY;
       this.deadMarker.y = -10 + Math.sin(now * 0.006 + this.walkPhase) * 2;
+      this.shield.visible = false;
       return;
+    }
+
+    const shielded = this.protectedUntil > estimatedServerTime;
+    this.shield.visible = shielded;
+    if (shielded) {
+      this.shieldPhase = now * 0.002;
+      this.shield.rotation = this.shieldPhase;
+      const pulse = 1 + Math.sin(now * 0.008) * 0.05;
+      this.shield.scale.set(pulse);
+      this.shield.alpha = 0.55 + Math.sin(now * 0.008) * 0.2;
     }
 
     this.visual.rotation = this.currentAim;
@@ -268,12 +291,21 @@ export class PlayerView extends Container {
     this.shadow
       .clear()
       .ellipse(0, 6, r * 0.95, r * 0.6)
-      .fill({ color: NETWORK_THEME.colors.shadow, alpha: 0.3 });
+      .fill({ color: NETWORK_THEME.colors.shadow, alpha: 0.32 });
 
     this.body.clear();
 
-    // 外圈描边 + 主体
+    // Layered shading keeps the ball readable on the dark arena without a
+    // bitmap texture.
     this.body.circle(0, 0, r).fill({ color: this.bodyColor });
+    this.body.circle(0, 0, r * 0.9).fill({
+      color: mixColor(this.bodyColor, NETWORK_THEME.colors.white, 0.12),
+      alpha: 0.7,
+    });
+    this.body.circle(-r * 0.2, -r * 0.26, r * 0.46).fill({
+      color: NETWORK_THEME.colors.white,
+      alpha: 0.08,
+    });
     this.body.circle(0, 0, r).stroke({
       width: 3,
       color: NETWORK_THEME.colors.arenaBase,
@@ -282,25 +314,24 @@ export class PlayerView extends Container {
     this.body.circle(0, 0, r - 4).stroke({
       width: 1.5,
       color: NETWORK_THEME.colors.white,
-      alpha: 0.18,
+      alpha: 0.16,
     });
 
-    // 眼睛朝 +x（容器整体按 aim 旋转）
-    this.body.circle(r * 0.42, -r * 0.2, 4.6).fill({
+    // Eyes face +x; the whole visual rotates toward the aim angle.
+    this.body.circle(r * 0.42, -r * 0.2, 4.8).fill({
       color: NETWORK_THEME.colors.white,
     });
-    this.body.circle(r * 0.42, r * 0.2, 4.6).fill({
+    this.body.circle(r * 0.42, r * 0.2, 4.8).fill({
       color: NETWORK_THEME.colors.white,
     });
-    this.body.circle(r * 0.54, -r * 0.2, 2.1).fill({
+    this.body.circle(r * 0.54, -r * 0.2, 2.2).fill({
       color: NETWORK_THEME.colors.arenaBase,
     });
-    this.body.circle(r * 0.54, r * 0.2, 2.1).fill({
+    this.body.circle(r * 0.54, r * 0.2, 2.2).fill({
       color: NETWORK_THEME.colors.arenaBase,
     });
 
-    // 手臂
-    const armColor = darkenColor(this.bodyColor);
+    const armColor = darkenColor(this.bodyColor, 0x1c1c1c);
     this.body.circle(-r * 0.72, -r * 0.62, 6.5).fill({ color: armColor });
     this.body.circle(-r * 0.72, r * 0.62, 6.5).fill({ color: armColor });
   }
@@ -310,41 +341,60 @@ export class PlayerView extends Container {
     const color = def.projectileColor;
     const r = BODY_RADIUS;
     const g = this.weapon;
+    const armColor = darkenColor(this.bodyColor, 0x1c1c1c);
 
     g.clear();
 
+    // A short forearm connects the body to the held object so weapons do not
+    // look like detached dots floating next to the ball.
+    g.circle(r * 0.62, 5, 6).fill({ color: armColor });
+
     if (def.kind === "melee") {
-      const fistRadius = this.weaponIndex === 0 ? 8 : 11;
-      const fistX = r + fistRadius - 3;
+      const fistRadius = this.weaponIndex === 0 ? 8 : 10;
+      const fistX = r + fistRadius - 5;
       g.circle(fistX, 0, fistRadius).fill({ color });
       g.circle(fistX, 0, fistRadius).stroke({
         width: 2,
         color: NETWORK_THEME.colors.arenaBase,
         alpha: 0.9,
       });
+      g.moveTo(fistX - fistRadius * 0.6, -fistRadius * 0.35)
+        .lineTo(fistX + fistRadius * 0.2, -fistRadius * 0.35)
+        .stroke({ width: 1.5, color: NETWORK_THEME.colors.white, alpha: 0.25 });
     } else if (this.weaponIndex === 2) {
-      g.roundRect(r - 2, -3, 18, 6, 2).fill({ color });
-      g.roundRect(r - 2, -3, 18, 6, 2).stroke({
+      g.roundRect(r + 2, 2, 6, 10, 2).fill({ color: armColor });
+      g.roundRect(r - 3, -3, 24, 6, 2).fill({ color });
+      g.roundRect(r - 3, -3, 24, 6, 2).stroke({
         width: 1,
         color: NETWORK_THEME.colors.arenaBase,
         alpha: 0.8,
       });
+      g.circle(r + 21, 0, 1.8).fill({
+        color: NETWORK_THEME.colors.white,
+        alpha: 0.85,
+      });
     } else if (this.weaponIndex === 3) {
-      g.roundRect(r - 4, -4, 28, 8, 2).fill({ color });
-      g.roundRect(r + 18, -2, 8, 4, 1).fill({
+      g.roundRect(r - 4, -4, 31, 8, 2).fill({ color });
+      g.roundRect(r + 2, 4, 8, 10, 2).fill({ color: armColor });
+      g.roundRect(r + 23, -2, 9, 4, 1).fill({
         color: NETWORK_THEME.colors.arenaBase,
       });
-      g.roundRect(r - 4, -4, 28, 8, 2).stroke({
+      g.roundRect(r - 4, -4, 31, 8, 2).stroke({
         width: 1,
         color: NETWORK_THEME.colors.arenaBase,
         alpha: 0.8,
       });
     } else if (this.weaponIndex === 4) {
-      g.roundRect(r - 6, -2, 38, 4, 2).fill({ color });
-      g.roundRect(r + 8, -7, 10, 3, 1).fill({
+      g.roundRect(r - 6, -2, 42, 4, 2).fill({ color });
+      g.roundRect(r + 10, -8, 12, 3, 1).fill({
         color: NETWORK_THEME.colors.accent,
       });
-      g.roundRect(r - 6, -2, 38, 4, 2).stroke({
+      g.roundRect(r + 2, 2, 7, 9, 2).fill({ color: armColor });
+      g.roundRect(r + 32, -1, 6, 2, 1).fill({
+        color: NETWORK_THEME.colors.white,
+        alpha: 0.9,
+      });
+      g.roundRect(r - 6, -2, 42, 4, 2).stroke({
         width: 1,
         color: NETWORK_THEME.colors.arenaBase,
         alpha: 0.8,
@@ -437,6 +487,23 @@ export class PlayerView extends Container {
     }
 
     this.localRing.addChild(ring);
+  }
+
+  private drawShield(): void {
+    const r = BODY_RADIUS + 7;
+    this.shield.clear();
+    this.shield.circle(0, 0, r).stroke({
+      width: 2,
+      color: NETWORK_THEME.colors.accent,
+      alpha: 0.85,
+    });
+    for (let i = 0; i < 6; i += 1) {
+      const start = (Math.PI / 3) * i;
+      this.shield
+        .arc(0, 0, r + 3, start, start + 0.32)
+        .stroke({ width: 3, color: NETWORK_THEME.colors.white, alpha: 0.55 });
+    }
+    this.shield.visible = false;
   }
 
   private drawDeadMarker(): void {

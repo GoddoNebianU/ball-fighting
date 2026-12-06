@@ -108,10 +108,22 @@ impl World {
             return None;
         }
         if self.players.len() >= self.max_players {
-            return None;
+            if options.is_ai {
+                return None;
+            }
+            // A finished room keeps its AI roster until the host restarts.
+            // Replace one AI so humans can still join the next match.
+            let ai_index = self.players.iter().position(|p| p.is_ai)?;
+            self.players.remove(ai_index);
         }
 
-        let spawn_index = options.spawn_index.unwrap_or(self.spawn_counter);
+        let spawn_index = options.spawn_index.unwrap_or_else(|| {
+            let mut candidate = 0usize;
+            while self.players.iter().any(|p| p.spawn_index == candidate) {
+                candidate += 1;
+            }
+            candidate
+        });
         self.spawn_counter = self.spawn_counter.max(spawn_index + 1);
         let spawn = get_spawn_point(spawn_index);
         let wants_host = options.is_host.unwrap_or(false);
@@ -140,6 +152,8 @@ impl World {
             attack_until: 0.0,
             reload_end_at: 0.0,
             hit_until: 0.0,
+            protected_until: self.server_time + ARENA.spawn_protection_ms,
+            last_input_at: self.server_time,
             state: PlayerAnimState::Idle,
             is_dead: false,
             respawn_at: 0.0,
@@ -209,6 +223,7 @@ impl World {
         }
         player.input = sanitize_input(input);
         player.last_processed_seq = seq;
+        player.last_input_at = self.server_time;
         true
     }
 
@@ -229,6 +244,8 @@ impl World {
 
         for player in &mut self.players {
             reset_player(player);
+            player.protected_until = ARENA.spawn_protection_ms;
+            player.last_input_at = 0.0;
         }
         self.spawn_pack();
     }
@@ -297,6 +314,16 @@ impl World {
                 continue;
             }
 
+            if !self.players[index].is_ai
+                && self.server_time - self.players[index].last_input_at > ARENA.input_timeout_ms
+            {
+                let weapon_index = self.players[index].weapon_index;
+                self.players[index].input = MoveInput {
+                    weapon_index,
+                    ..MoveInput::default()
+                };
+            }
+
             self.update_player(index, dt);
             if self.status != GameStatus::Playing {
                 return;
@@ -342,6 +369,7 @@ impl World {
                     weapon_index: player.weapon_index,
                     ammo,
                     reloading: player.reload_end_at > self.server_time,
+                    protected_until: player.protected_until,
                     is_dead: player.is_dead,
                     respawn_at: player.respawn_at,
                     kills: player.kills,
@@ -508,6 +536,7 @@ impl World {
 
         let ammo_before = {
             let player = &mut self.players[index];
+            player.protected_until = 0.0;
             player.next_attack_at = now + weapon.cooldown_ms;
             player.attack_until = now + weapon.duration_ms;
             player.state = PlayerAnimState::Attack;
@@ -743,22 +772,30 @@ impl World {
                 let pack = &self.packs[index];
                 (pack.id.clone(), pack.x, pack.y, pack.heal_amount)
             };
-            let mut picked_up = false;
-
+            // Closest wounded player wins a contested pickup, independent of
+            // join order.
+            let mut best_player: Option<(usize, f64)> = None;
             for player_index in 0..self.players.len() {
                 let player = &self.players[player_index];
                 if player.is_dead || !player.connected || player.health >= player.max_health {
                     continue;
                 }
-                if distance(player.x, player.y, pack_x, pack_y)
-                    > ARENA.player_radius + ARENA.health_pack_radius
-                {
+                let d = distance(player.x, player.y, pack_x, pack_y);
+                if d > ARENA.player_radius + ARENA.health_pack_radius {
                     continue;
                 }
+                if best_player.is_none_or(|(_, best)| d < best) {
+                    best_player = Some((player_index, d));
+                }
+            }
+
+            let mut picked_up = false;
+            if let Some((player_index, _)) = best_player {
+                let player = &mut self.players[player_index];
                 let healed =
                     (player.max_health.min(player.health + heal_amount) - player.health).max(0.0);
                 let player_id = player.id.clone();
-                self.players[player_index].health += healed;
+                player.health += healed;
                 self.packs.remove(index);
                 self.events.push(SimEvent::PackPickup {
                     pack_id,
@@ -768,7 +805,6 @@ impl World {
                     y: pack_y,
                 });
                 picked_up = true;
-                break;
             }
 
             if !picked_up {
@@ -821,6 +857,9 @@ impl World {
             if target.is_dead || !target.connected {
                 return;
             }
+            if target.protected_until > self.server_time {
+                return;
+            }
             if !attacker_id.is_empty() && attacker_id == target.id {
                 return;
             }
@@ -865,7 +904,10 @@ impl World {
             target.is_dead = true;
             target.deaths += 1;
             target.respawn_at = self.server_time + ARENA.respawn_ms;
-            target.input = MoveInput::default();
+            target.input = MoveInput {
+                weapon_index: target.weapon_index,
+                ..MoveInput::default()
+            };
             target.attack_until = 0.0;
             target.reload_end_at = 0.0;
             target.next_attack_at = 0.0;
@@ -982,23 +1024,40 @@ impl World {
         self.status = GameStatus::Finished;
 
         let mut winner_index: Option<usize> = None;
+        let mut tied = false;
         for (index, player) in self.players.iter().enumerate() {
-            let replace = match winner_index {
-                None => true,
-                Some(current) => {
-                    let current = &self.players[current];
-                    player.kills > current.kills
-                        || (player.kills == current.kills && player.deaths < current.deaths)
+            match winner_index {
+                None => {
+                    winner_index = Some(index);
+                    tied = false;
                 }
-            };
-            if replace {
-                winner_index = Some(index);
+                Some(current_index) => {
+                    let current = &self.players[current_index];
+                    if player.kills > current.kills
+                        || (player.kills == current.kills && player.deaths < current.deaths)
+                    {
+                        winner_index = Some(index);
+                        tied = false;
+                    } else if player.kills == current.kills && player.deaths == current.deaths {
+                        tied = true;
+                    }
+                }
             }
         }
 
-        let winner = winner_index.map(|index| &self.players[index]);
+        let winner = if tied {
+            None
+        } else {
+            winner_index.map(|index| &self.players[index])
+        };
         self.winner_id = winner.map(|p| p.id.clone());
-        self.winner_name = winner.map(|p| p.name.clone());
+        self.winner_name = winner.map(|p| p.name.clone()).or_else(|| {
+            if tied {
+                Some("平局".to_string())
+            } else {
+                None
+            }
+        });
         self.events.push(SimEvent::MatchOver {
             winner_id: self.winner_id.clone().unwrap_or_default(),
             winner_name: self.winner_name.clone().unwrap_or_default(),
@@ -1022,12 +1081,17 @@ fn reset_player(player: &mut SimPlayer) {
     player.attack_until = 0.0;
     player.reload_end_at = 0.0;
     player.hit_until = 0.0;
+    player.protected_until = 0.0;
+    player.last_input_at = 0.0;
     player.state = PlayerAnimState::Idle;
     player.is_dead = false;
     player.respawn_at = 0.0;
     player.kills = 0;
     player.deaths = 0;
-    player.input = MoveInput::default();
+    player.input = MoveInput {
+        weapon_index: DEFAULT_WEAPON_INDEX,
+        ..MoveInput::default()
+    };
     player.last_processed_seq = -1;
     player.ai = create_ai_state();
 }
@@ -1060,6 +1124,9 @@ mod tests {
         });
         world.start_match();
         world.packs.clear();
+        for player in &mut world.players {
+            player.protected_until = 0.0;
+        }
         world
     }
 
@@ -1138,6 +1205,94 @@ mod tests {
         assert!(world.bullets.is_empty());
         assert_eq!(world.players[1].health, ARENA.max_health);
         assert_eq!(world.players[0].ammo[3], 30.0);
+    }
+
+    #[test]
+    fn reset_keeps_the_default_weapon() {
+        let mut world = World::new(2);
+        world.add_player(AddPlayerOptions {
+            id: "p".to_string(),
+            name: "P".to_string(),
+            color: 0xffffff,
+            is_ai: false,
+            is_host: Some(true),
+            connected: Some(true),
+            spawn_index: None,
+        });
+        world.start_match();
+        step_for(&mut world, 0.2);
+        assert_eq!(world.players[0].weapon_index, DEFAULT_WEAPON_INDEX);
+    }
+
+    #[test]
+    fn ai_input_survives_the_human_input_timeout() {
+        let mut world = World::new(2);
+        world.add_player(AddPlayerOptions {
+            id: "human".to_string(),
+            name: "Human".to_string(),
+            color: 0xffffff,
+            is_ai: false,
+            is_host: Some(true),
+            connected: Some(true),
+            spawn_index: None,
+        });
+        world.add_player(AddPlayerOptions {
+            id: "bot".to_string(),
+            name: "Bot".to_string(),
+            color: 0xff0000,
+            is_ai: true,
+            is_host: None,
+            connected: Some(true),
+            spawn_index: None,
+        });
+        world.start_match();
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[1].x = 200.0;
+        world.players[1].y = 0.0;
+        step_for(&mut world, 1.0);
+        assert!(world.players[1].input.aim.abs() > 0.1);
+    }
+
+    #[test]
+    fn input_timeout_keeps_the_selected_weapon() {
+        let mut world = make_fixture();
+        world.set_input(
+            "attacker",
+            1,
+            &MoveInput {
+                weapon_index: 3,
+                ..Default::default()
+            },
+        );
+        step_for(&mut world, 0.7);
+        assert_eq!(world.players[0].weapon_index, 3);
+        assert_eq!(world.players[0].input.weapon_index, 3);
+    }
+
+    #[test]
+    fn spawn_protection_blocks_damage() {
+        let mut world = make_fixture();
+        place_duel(&mut world);
+        world.players[1].protected_until = world.server_time + ARENA.spawn_protection_ms;
+        fire_pistol(&mut world);
+        step_for(&mut world, 0.3);
+        assert_eq!(world.players[1].health, ARENA.max_health);
+
+        world.players[1].protected_until = 0.0;
+        world.set_input(
+            "attacker",
+            2,
+            &MoveInput {
+                weapon_index: 2,
+                aim: 0.0,
+                attack: true,
+                ..Default::default()
+            },
+        );
+        world.players[0].next_attack_at = 0.0;
+        step_for(&mut world, 0.35);
+        assert_eq!(world.players[1].health, ARENA.max_health - 15.0);
     }
 
     #[test]
@@ -1221,6 +1376,20 @@ mod tests {
         world.server_time = ARENA.match_duration_ms - 1.0;
         world.step(0.05);
         assert_eq!(world.status, GameStatus::Finished);
+    }
+
+    #[test]
+    fn equal_scores_are_a_draw() {
+        let mut world = make_fixture();
+        world.players[0].kills = 4;
+        world.players[0].deaths = 2;
+        world.players[1].kills = 4;
+        world.players[1].deaths = 2;
+        world.server_time = ARENA.match_duration_ms - 1.0;
+        world.step(0.05);
+        assert_eq!(world.status, GameStatus::Finished);
+        assert!(world.winner_id.is_none());
+        assert_eq!(world.winner_name.as_deref(), Some("平局"));
     }
 
     #[test]

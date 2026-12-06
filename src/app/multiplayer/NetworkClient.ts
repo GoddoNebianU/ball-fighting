@@ -19,7 +19,6 @@ import {
   type RoomPlayerInfo,
   type RoomResumedPayload,
   type RoomStatePayload,
-  type SessionPayload,
   type SessionResumePayload,
 } from "@shared/net/protocol";
 import type { GameSnapshot, GameStatus, MoveInput } from "@shared/sim/types";
@@ -28,7 +27,6 @@ type EventHandler = (data: unknown) => void;
 type ConnectionState = "connecting" | "connected" | "disconnected";
 
 const SESSION_TOKEN_KEY = "bf_session_token";
-const SESSION_ROOM_KEY = "bf_session_room";
 
 function defaultServerUrl(): string {
   const configured = import.meta.env.VITE_SERVER_URL;
@@ -59,10 +57,8 @@ export class NetworkClient {
   private queue: string[] = [];
   private reconnectTimer: number | null = null;
   private reconnectAttempts = 0;
-  private intentionalClose = false;
 
   public connectionState: ConnectionState = "disconnected";
-  public socketId = "";
   public roomId: string | null = null;
   public roomName = "";
   public maxPlayers = 6;
@@ -74,18 +70,17 @@ export class NetworkClient {
   public rooms: RoomListEntry[] = [];
   public snapshot: GameSnapshot | null = null;
   public gameOver: GameOverPayload | null = null;
-  public lastError: string | null = null;
+  public chatHistory: ChatMessagePayload[] = [];
+  public latencyMs: number | null = null;
 
   private constructor() {
-    const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (token) this.pendingResumeToken = token;
+    this.resumeToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
   }
 
-  private pendingResumeToken: string | null = null;
+  private resumeToken: string | null = null;
   private readonly serverUrl = toWsUrl(defaultServerUrl());
 
   public connect(): void {
-    this.intentionalClose = false;
     if (
       this.ws &&
       (this.ws.readyState === WebSocket.OPEN ||
@@ -101,25 +96,27 @@ export class NetworkClient {
     this.ws = ws;
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.connectionState = "connected";
       this.reconnectAttempts = 0;
       this.dispatch("connected", undefined);
       this.dispatch("connectionState", this.connectionState);
-      this.flushQueue();
 
-      if (this.pendingResumeToken) {
-        this.sendRaw(
+      // Re-authenticate before replaying anything else: the server keeps the
+      // player identity (and the input ack) for a 30s grace window.
+      if (this.resumeToken) {
+        ws.send(
           JSON.stringify({
             event: CLIENT_EVENTS.sessionResume,
-            data: {
-              token: this.pendingResumeToken,
-            } satisfies SessionResumePayload,
+            data: { token: this.resumeToken } satisfies SessionResumePayload,
           }),
         );
       }
+      this.flushQueue();
     };
 
     ws.onmessage = (event: MessageEvent) => {
+      if (this.ws !== ws) return;
       try {
         const message = JSON.parse(String(event.data)) as {
           event?: string;
@@ -133,25 +130,18 @@ export class NetworkClient {
     };
 
     ws.onerror = () => {
+      if (this.ws !== ws) return;
       this.dispatch("connectionError", undefined);
     };
 
     ws.onclose = () => {
+      if (this.ws !== ws) return;
       this.ws = null;
       this.connectionState = "disconnected";
-      this.socketId = "";
       this.dispatch("disconnected", undefined);
       this.dispatch("connectionState", this.connectionState);
-      if (!this.intentionalClose) this.scheduleReconnect();
+      this.scheduleReconnect();
     };
-  }
-
-  public disconnect(): void {
-    this.intentionalClose = true;
-    this.clearReconnectTimer();
-    this.ws?.close();
-    this.ws = null;
-    this.connectionState = "disconnected";
   }
 
   public on(event: string, handler: EventHandler): () => void {
@@ -200,7 +190,16 @@ export class NetworkClient {
   }
 
   public sendInput(seq: number, input: MoveInput): void {
-    this.send(CLIENT_EVENTS.playerInput, { seq, input } satisfies InputPayload);
+    // Inputs are ephemeral: queueing them while offline would replay stale
+    // movement later. The next frame sends the latest intent instead.
+    if (!this.connected) return;
+    this.sendRaw(
+      JSON.stringify({
+        event: CLIENT_EVENTS.playerInput,
+        data: { seq, input } satisfies InputPayload,
+      }),
+      false,
+    );
   }
 
   public get connected(): boolean {
@@ -211,11 +210,12 @@ export class NetworkClient {
     this.sendRaw(JSON.stringify({ event, data }));
   }
 
-  private sendRaw(payload: string): void {
+  private sendRaw(payload: string, allowQueue = true): void {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(payload);
       return;
     }
+    if (!allowQueue) return;
     this.queue.push(payload);
     if (this.queue.length > 50) this.queue.shift();
     this.connect();
@@ -232,8 +232,7 @@ export class NetworkClient {
   private handleMessage(event: string, data: unknown): void {
     switch (event) {
       case SERVER_EVENTS.session: {
-        const payload = data as SessionPayload;
-        this.socketId = payload.id;
+        // The session id is not used by the client; identity is the token.
         break;
       }
       case SERVER_EVENTS.roomCreated: {
@@ -247,7 +246,7 @@ export class NetworkClient {
           payload.isHost,
           payload.status,
         );
-        this.saveSession(payload.sessionToken, payload.roomId);
+        this.saveSession(payload.sessionToken);
         this.dispatch(event, payload);
         break;
       }
@@ -262,7 +261,7 @@ export class NetworkClient {
           payload.isHost,
           payload.status,
         );
-        this.saveSession(payload.sessionToken, payload.roomId);
+        this.saveSession(payload.sessionToken);
         this.dispatch(event, payload);
         break;
       }
@@ -278,7 +277,6 @@ export class NetworkClient {
           payload.status,
         );
         if (payload.snapshot) this.snapshot = payload.snapshot;
-        this.pendingResumeToken = null;
         this.dispatch(event, payload);
         break;
       }
@@ -303,7 +301,12 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.roomError: {
         const payload = data as RoomErrorPayload;
-        this.lastError = payload.error;
+        if (
+          payload.error === "room_not_found" ||
+          payload.error === "not_in_room"
+        ) {
+          this.clearSession();
+        }
         this.dispatch(event, payload);
         break;
       }
@@ -314,9 +317,15 @@ export class NetworkClient {
         break;
       }
       case SERVER_EVENTS.roomPlayerJoined:
-      case SERVER_EVENTS.roomPlayerLeft:
+      case SERVER_EVENTS.roomPlayerLeft: {
+        this.dispatch(event, data);
+        break;
+      }
       case SERVER_EVENTS.chatMessage: {
-        this.dispatch(event, data as ChatMessagePayload);
+        const payload = data as ChatMessagePayload;
+        this.chatHistory.push(payload);
+        if (this.chatHistory.length > 50) this.chatHistory.shift();
+        this.dispatch(event, payload);
         break;
       }
       case SERVER_EVENTS.gameStarting: {
@@ -352,6 +361,9 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.ping: {
         const payload = data as PingPayload;
+        if (typeof payload.rttMs === "number" && payload.rttMs > 0) {
+          this.latencyMs = Math.round(payload.rttMs);
+        }
         this.send(CLIENT_EVENTS.pong, payload);
         break;
       }
@@ -369,6 +381,7 @@ export class NetworkClient {
     isHost: boolean,
     status: GameStatus,
   ): void {
+    if (this.roomId !== roomId) this.chatHistory = [];
     this.roomId = roomId;
     this.roomName = roomName;
     this.maxPlayers = maxPlayers;
@@ -377,18 +390,16 @@ export class NetworkClient {
     this.isHost = isHost;
     this.hostId = players.find((p) => p.isHost)?.id ?? null;
     this.status = status;
-    this.lastError = null;
   }
 
-  private saveSession(token: string, roomId: string): void {
+  private saveSession(token: string): void {
+    this.resumeToken = token;
     sessionStorage.setItem(SESSION_TOKEN_KEY, token);
-    sessionStorage.setItem(SESSION_ROOM_KEY, roomId);
   }
 
   private clearSession(): void {
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
-    sessionStorage.removeItem(SESSION_ROOM_KEY);
-    this.pendingResumeToken = null;
+    this.resumeToken = null;
     this.roomId = null;
     this.roomName = "";
     this.playerId = null;
@@ -398,6 +409,7 @@ export class NetworkClient {
     this.status = "waiting";
     this.snapshot = null;
     this.gameOver = null;
+    this.chatHistory = [];
   }
 
   private scheduleReconnect(): void {
@@ -411,13 +423,6 @@ export class NetworkClient {
       this.reconnectTimer = null;
       this.connect();
     }, delay);
-  }
-
-  private clearReconnectTimer(): void {
-    if (this.reconnectTimer !== null) {
-      window.clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
   }
 
   private dispatch(event: string, data: unknown): void {

@@ -57,7 +57,3 @@ export function stepMovement(
     radius,
   );
 }
-
-export function moveDirection(input: MoveInput): Vec2 {
-  return normalizeMoveInput(input.moveX, input.moveY);
-}

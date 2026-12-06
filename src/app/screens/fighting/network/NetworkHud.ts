@@ -1,19 +1,31 @@
 /**
- * 网络对战 HUD：
- * 计时/比分上限、房间状态、记分板、击杀信息、生命/武器/弹药/换弹、
- * 准星、复活倒计时、开局倒计时、连接/房间提示、受击红屏。
+ * In-match HUD.
+ *
+ * One visual language, no decoration without information:
+ * room + status, timer, scoreboard, vitals, respawn/countdown overlays,
+ * transient hit/kill feedback and a small chat feed.
  */
 
 import { Container, Graphics, Text } from "pixi.js";
+import type { ChatMessagePayload } from "@shared/net/protocol";
 import type { GameSnapshot, GameStatus } from "@shared/sim/types";
 import { getWeapon } from "@shared/sim/weapons";
 
-import { NETWORK_THEME, healthColor } from "./NetworkTheme";
+import {
+  FONT_MONO,
+  PALETTE,
+  drawSurface,
+  healthColor,
+  mixColor,
+} from "../../../ui/theme";
+
+import { NETWORK_THEME } from "./NetworkTheme";
 
 const SCORE_ROWS = 10;
 const FEED_ROWS = 5;
-const PANEL_WIDTH = 250;
-const ROW_HEIGHT = 20;
+const CHAT_ROWS = 5;
+const SHOW_SCORE_MIN_WIDTH = 880;
+const SCORE_WIDTH = 284;
 
 export interface HudFrame {
   snapshot: GameSnapshot | null;
@@ -23,6 +35,7 @@ export interface HudFrame {
   localId: string | null;
   pointer: { x: number; y: number };
   estimatedServerTime: number;
+  latencyMs: number | null;
   now: number;
 }
 
@@ -33,6 +46,11 @@ interface ScoreRow {
   kills: Text;
   deaths: Text;
   highlighted: boolean;
+}
+
+interface ChatLine {
+  node: Text;
+  at: number;
 }
 
 function formatTime(ms: number): string {
@@ -48,16 +66,16 @@ function truncate(text: string, max: number): string {
 
 const STATUS_LABEL: Record<GameStatus, string> = {
   waiting: "等待开始",
-  countdown: "倒计时",
+  countdown: "准备中",
   playing: "对战中",
-  finished: "本局结束",
+  finished: "已结束",
 };
 
 const STATUS_COLOR: Record<GameStatus, number> = {
-  waiting: NETWORK_THEME.colors.textDim,
-  countdown: NETWORK_THEME.colors.warning,
-  playing: NETWORK_THEME.colors.success,
-  finished: NETWORK_THEME.colors.danger,
+  waiting: PALETTE.textMuted,
+  countdown: PALETTE.gold,
+  playing: PALETTE.success,
+  finished: PALETTE.danger,
 };
 
 export class NetworkHud extends Container {
@@ -68,34 +86,61 @@ export class NetworkHud extends Container {
   private crosshairVisible = true;
 
   private readonly timerText: Text;
-  private readonly scoreLimitText: Text;
-  private readonly roomText: Text;
-  private readonly statusText: Text;
-  private readonly hintText: Text;
+  private readonly timerSub: Text;
+  private readonly timerPanel = new Graphics();
 
-  private readonly scoreTitle: Text;
+  private readonly roomPill = new Graphics();
+  private readonly roomDot = new Graphics();
+  private readonly roomText: Text;
+  private readonly roomKey: { value: string; color: number } = {
+    value: "",
+    color: 0,
+  };
+
+  private readonly scorePanel = new Graphics();
+  private readonly scoreHeader: Text;
+  private readonly scoreHeaderK: Text;
+  private readonly scoreHeaderD: Text;
   private readonly scoreRows: ScoreRow[] = [];
   private readonly feedTitle: Text;
   private readonly feedRows: Text[] = [];
+  private lastScoreCount = -1;
 
   private readonly vitals = new Container();
+  private readonly vitalsBg = new Graphics();
   private readonly hpFill = new Graphics();
-  private hpLabel!: Text;
   private hpValue!: Text;
   private weaponText!: Text;
   private ammoText!: Text;
   private readonly reloadFill = new Graphics();
-  private reloadLabel!: Text;
   private readonly slotBoxes = new Graphics();
   private readonly slotLabels: Text[] = [];
+  private lastWeaponIndex = -1;
+  private lastHpRatio = -1;
+  private lastHpText = "";
+  private lastAmmoText = "";
+  private lastWeaponLabel = "";
+  private lastReloading = false;
+  private reloadVisible = false;
+  private reloadStartedAt = 0;
 
   private readonly crosshair = new Container();
+  private readonly hitmarker = new Graphics();
+  private hitUntil = 0;
+  private readonly killConfirm: Text;
+  private killUntil = 0;
+
   private readonly damageFlash = new Graphics();
+  private readonly lowHealth = new Graphics();
+  private damageAlpha = 0;
+  private lowHealthAlpha = 0;
+
   private readonly topScrim = new Graphics();
   private readonly bottomScrim = new Graphics();
 
   private readonly countdownLayer = new Container();
   private readonly countdownDim = new Graphics();
+  private readonly countdownRing = new Graphics();
   private countdownText!: Text;
   private countdownHint!: Text;
   private countdownShownAt = 0;
@@ -109,90 +154,78 @@ export class NetworkHud extends Container {
   private readonly bannerLayer = new Container();
   private readonly bannerBg = new Graphics();
   private bannerText!: Text;
-
   private bannerKey: string | null = null;
   private bannerTone: "danger" | "warning" | "info" = "danger";
-  private damageAlpha = 0;
-  private lastWeaponIndex = -1;
-  private lastHpRatio = -1;
-  private reloadBarVisible = false;
-  private lastReloading = false;
-  private reloadStartedAt = 0;
-  private lastHpText = "";
-  private lastAmmoText = "";
-  private lastWeaponLabel = "";
-  private lastTimerText = "";
-  private lastTimerColor = -1;
-  private lastScoreLimitText = "";
-  private lastStatusLabel = "";
-  private lastRoomLabel = "";
+
+  private readonly chatFeed = new Container();
+  private readonly chatLines: ChatLine[] = [];
+  private lastScoreHeight = 0;
 
   constructor() {
     super();
 
-    this.timerText = this.makeText(
-      "--:--",
-      30,
-      NETWORK_THEME.colors.text,
-      "700",
-      NETWORK_THEME.font.mono,
-    );
-    this.timerText.anchor.set(0.5);
-    this.scoreLimitText = this.makeText(
-      "等待开始",
-      12,
-      NETWORK_THEME.colors.textDim,
-    );
-    this.scoreLimitText.anchor.set(0.5);
+    this.timerText = new Text({
+      text: "--:--",
+      style: {
+        fontFamily: FONT_MONO,
+        fontSize: 30,
+        fontWeight: "700",
+        fill: PALETTE.text,
+      },
+    });
+    this.timerText.anchor.set(0.5, 0);
+    this.timerSub = this.makeText("等待开始", 11, PALETTE.textMuted, "600");
+    this.timerSub.anchor.set(0.5, 0);
 
-    this.roomText = this.makeText(
-      "房间 · --",
-      14,
-      NETWORK_THEME.colors.text,
-      "700",
-    );
-    this.statusText = this.makeText("连接中", 12, NETWORK_THEME.colors.textDim);
-    this.hintText = this.makeText(
-      "WASD 移动 · 鼠标瞄准 · 左键/J 攻击 · 空格 格挡 · ESC 菜单\n1-5 切换武器 · R 换弹",
-      14,
-      NETWORK_THEME.colors.text,
-      "600",
-    );
-    this.hintText.style.align = "center";
-    this.hintText.anchor.set(0.5, 1);
+    this.roomText = this.makeText("", 12, PALETTE.text, "600");
+    this.roomText.anchor.set(0, 0.5);
 
-    this.scoreTitle = this.makeText(
-      "战绩 · K / D",
-      14,
-      NETWORK_THEME.colors.accent,
-      "700",
-    );
-    this.scoreTitle.anchor.set(1, 0);
+    this.killConfirm = new Text({
+      text: "",
+      style: {
+        fontFamily: NETWORK_THEME.font.family,
+        fontSize: 22,
+        fontWeight: "800",
+        fill: PALETTE.gold,
+        stroke: { color: 0x030710, width: 4 },
+      },
+    });
+    this.killConfirm.anchor.set(0.5);
+
+    this.scoreHeader = this.makeText("玩家", 10, PALETTE.textMuted, "700");
+    this.scoreHeaderK = this.makeText("K", 10, PALETTE.textMuted, "700");
+    this.scoreHeaderK.anchor.set(0.5, 0);
+    this.scoreHeaderD = this.makeText("D", 10, PALETTE.textMuted, "700");
+    this.scoreHeaderD.anchor.set(0.5, 0);
 
     for (let i = 0; i < SCORE_ROWS; i += 1) {
       const root = new Container();
       const bg = new Graphics();
-      const name = this.makeText("", 13, NETWORK_THEME.colors.text);
-      const kills = this.makeText(
-        "",
-        13,
-        NETWORK_THEME.colors.text,
-        "700",
-        NETWORK_THEME.font.mono,
-      );
-      const deaths = this.makeText(
-        "",
-        13,
-        NETWORK_THEME.colors.textDim,
-        "500",
-        NETWORK_THEME.font.mono,
-      );
+      const name = this.makeText("", 12, PALETTE.text, "600");
+      const kills = new Text({
+        text: "",
+        style: {
+          fontFamily: FONT_MONO,
+          fontSize: 12,
+          fontWeight: "700",
+          fill: PALETTE.text,
+        },
+      });
+      const deaths = new Text({
+        text: "",
+        style: {
+          fontFamily: FONT_MONO,
+          fontSize: 12,
+          fontWeight: "500",
+          fill: PALETTE.textMuted,
+        },
+      });
       name.anchor.set(0, 0.5);
-      name.position.set(-PANEL_WIDTH + 10, 0);
-      kills.anchor.set(1, 0.5);
-      kills.position.set(-50, 0);
-      deaths.anchor.set(1, 0.5);
-      deaths.position.set(-10, 0);
+      name.position.set(10, 10);
+      kills.anchor.set(0.5, 0.5);
+      kills.position.set(214, 10);
+      deaths.anchor.set(0.5, 0.5);
+      deaths.position.set(250, 10);
       root.addChild(bg, name, kills, deaths);
       root.visible = false;
       this.addChild(root);
@@ -206,18 +239,13 @@ export class NetworkHud extends Container {
       });
     }
 
-    this.feedTitle = this.makeText(
-      "击杀信息",
-      12,
-      NETWORK_THEME.colors.accent,
-      "700",
-    );
+    this.feedTitle = this.makeText("击杀", 10, PALETTE.textMuted, "700");
     this.feedTitle.anchor.set(1, 0);
     this.feedTitle.visible = false;
     this.addChild(this.feedTitle);
 
     for (let i = 0; i < FEED_ROWS; i += 1) {
-      const row = this.makeText("", 12, NETWORK_THEME.colors.textDim);
+      const row = this.makeText("", 11, PALETTE.textDim);
       row.anchor.set(1, 0);
       row.visible = false;
       this.addChild(row);
@@ -232,27 +260,44 @@ export class NetworkHud extends Container {
 
     this.addChild(
       this.damageFlash,
+      this.lowHealth,
       this.topScrim,
       this.bottomScrim,
+      this.timerPanel,
       this.timerText,
-      this.scoreLimitText,
+      this.timerSub,
+      this.roomPill,
+      this.roomDot,
       this.roomText,
-      this.statusText,
-      this.scoreTitle,
+      this.scorePanel,
+      this.scoreHeader,
+      this.scoreHeaderK,
+      this.scoreHeaderD,
       this.vitals,
-      this.hintText,
+      this.chatFeed,
       this.crosshair,
+      this.hitmarker,
+      this.killConfirm,
       this.countdownLayer,
       this.respawnLayer,
       this.bannerLayer,
     );
 
-    // 让顶部/底部渐暗条位于记分板与击杀信息之下。
+    // Score rows and the kill feed were created before the scrims; move them
+    // above so the top gradient never dims the information layer.
+    for (const row of this.scoreRows) this.addChild(row.root);
+    this.addChild(this.feedTitle);
+    for (const row of this.feedRows) this.addChild(row);
+
     this.setChildIndex(this.damageFlash, 0);
-    this.setChildIndex(this.topScrim, 1);
-    this.setChildIndex(this.bottomScrim, 2);
+    this.setChildIndex(this.lowHealth, 1);
+    this.setChildIndex(this.topScrim, 2);
+    this.setChildIndex(this.bottomScrim, 3);
 
     this.damageFlash.alpha = 0;
+    this.lowHealth.alpha = 0;
+    this.hitmarker.alpha = 0;
+    this.killConfirm.alpha = 0;
     this.countdownLayer.visible = false;
     this.respawnLayer.visible = false;
     this.bannerLayer.visible = false;
@@ -265,7 +310,6 @@ export class NetworkHud extends Container {
     this.layout();
   }
 
-  /** 触摸设备使用紧凑 HUD，并让出底部摇杆区域。 */
   public setTouchMode(active: boolean): void {
     if (this.touchMode === active) return;
     this.touchMode = active;
@@ -278,28 +322,26 @@ export class NetworkHud extends Container {
   }
 
   public update(dt: number, frame: HudFrame): void {
-    this.damageAlpha = Math.max(0, this.damageAlpha - dt * 1.8);
+    this.damageAlpha = Math.max(0, this.damageAlpha - dt * 1.9);
     this.damageFlash.alpha = this.damageAlpha;
-
     this.crosshair.position.set(frame.pointer.x, frame.pointer.y);
-
+    this.hitmarker.position.set(frame.pointer.x, frame.pointer.y);
+    this.updateFeedback(frame.now);
     this.updateRoom(frame);
     this.updateCountdown(frame.now);
+    this.updateChat(frame.now);
 
     if (!frame.snapshot) {
-      this.timerText.text = "--:--";
-      this.lastTimerText = "--:--";
-      this.setScoreLimitText(
-        frame.status === "waiting" ? "等待房主开始" : "正在同步战场…",
-      );
+      this.setTimer("--:--", "等待开始", PALETTE.textMuted);
       this.clearScores();
       this.clearFeed();
       this.updateVitals(null, frame);
+      this.updateLowHealth(1, false);
       this.respawnLayer.visible = false;
       return;
     }
 
-    this.updateTimer(frame.snapshot);
+    this.updateTimer(frame.snapshot, frame.latencyMs);
     this.updateScoreboard(frame.snapshot, frame.localId);
     this.updateFeed(frame.snapshot, frame.estimatedServerTime);
     this.updateVitals(frame.snapshot, frame);
@@ -308,10 +350,9 @@ export class NetworkHud extends Container {
     const local =
       frame.snapshot.players.find((player) => player.id === frame.localId) ??
       null;
-    this.setScoreLimitText(
-      this.compact && local
-        ? `击杀上限 ${frame.snapshot.scoreLimit} · 你 ${local.kills} / ${local.deaths}`
-        : `击杀上限 ${frame.snapshot.scoreLimit}`,
+    this.updateLowHealth(
+      local ? local.health / Math.max(1, local.maxHealth) : 1,
+      !!local && !local.isDead && frame.status === "playing",
     );
   }
 
@@ -345,33 +386,81 @@ export class NetworkHud extends Container {
   }
 
   public flashDamage(): void {
-    this.damageAlpha = 0.34;
+    this.damageAlpha = 0.32;
     this.damageFlash.alpha = this.damageAlpha;
+  }
+
+  /** Flash the crosshair hit marker; killing blows turn it red/gold. */
+  public showHitmarker(kill = false): void {
+    this.hitUntil = performance.now() + (kill ? 320 : 170);
+    this.drawHitmarker(kill ? PALETTE.gold : PALETTE.white);
+  }
+
+  /** Centre-screen kill confirmation. */
+  public showKillConfirm(victimName: string): void {
+    this.killConfirm.text = `击杀 ${truncate(victimName, 12)}`;
+    this.killUntil = performance.now() + 1300;
+    this.killConfirm.alpha = 1;
+    this.killConfirm.scale.set(1.12);
+  }
+
+  public pushChat(message: ChatMessagePayload, localId: string | null): void {
+    const own = message.playerId === localId;
+    const line = new Text({
+      text: `${truncate(message.playerName, 8)}：${truncate(
+        message.message,
+        this.touchMode ? 18 : 42,
+      )}`,
+      style: {
+        fontFamily: NETWORK_THEME.font.family,
+        fontSize: 12,
+        fontWeight: own ? "700" : "500",
+        fill: own ? PALETTE.accent : PALETTE.textDim,
+        stroke: { color: 0x030710, width: 3 },
+      },
+    });
+    line.anchor.set(0, 1);
+    this.chatFeed.addChild(line);
+    this.chatLines.push({ node: line, at: performance.now() });
+
+    while (this.chatLines.length > CHAT_ROWS) {
+      const oldest = this.chatLines.shift();
+      if (oldest) {
+        oldest.node.removeFromParent();
+        oldest.node.destroy();
+      }
+    }
+    this.layoutChat();
   }
 
   public reset(): void {
     this.lastWeaponIndex = -1;
     this.lastHpRatio = -1;
-    this.reloadBarVisible = false;
-    this.lastReloading = false;
-    this.reloadStartedAt = 0;
-    this.damageAlpha = 0;
-    this.damageFlash.alpha = 0;
     this.lastHpText = "";
     this.lastAmmoText = "";
     this.lastWeaponLabel = "";
+    this.lastReloading = false;
+    this.reloadVisible = false;
+    this.reloadStartedAt = 0;
+    this.damageAlpha = 0;
+    this.lowHealthAlpha = 0;
+    this.damageFlash.alpha = 0;
+    this.lowHealth.alpha = 0;
+    this.hitUntil = 0;
+    this.hitmarker.alpha = 0;
+    this.killUntil = 0;
+    this.killConfirm.alpha = 0;
     this.lastTimerText = "";
     this.lastTimerColor = -1;
-    this.lastScoreLimitText = "";
-    this.lastStatusLabel = "";
-    this.lastRoomLabel = "";
+    this.lastScoreCount = -1;
+    this.lastScoreHeight = 0;
+    this.roomKey.value = "";
+    this.roomKey.color = 0;
 
-    this.timerText.text = "--:--";
-    this.lastTimerText = "--:--";
-    this.setScoreLimitText("等待开始");
-    this.scoreTitle.text = "战绩 · K / D";
+    this.setTimer("--:--", "等待开始", PALETTE.textMuted);
     this.clearScores();
     this.clearFeed();
+    this.clearChat();
     this.updateVitals(null, {
       snapshot: null,
       status: "waiting",
@@ -380,6 +469,7 @@ export class NetworkHud extends Container {
       localId: null,
       pointer: this.crosshair.position,
       estimatedServerTime: 0,
+      latencyMs: null,
       now: performance.now(),
     });
     this.hideCountdown();
@@ -388,104 +478,85 @@ export class NetworkHud extends Container {
     this.bannerLayer.visible = false;
   }
 
+  private lastTimerText = "";
+  private lastTimerColor = -1;
+
+  private setTimer(text: string, sub: string, color: number): void {
+    if (text !== this.lastTimerText) {
+      this.lastTimerText = text;
+      this.timerText.text = text;
+    }
+    if (color !== this.lastTimerColor) {
+      this.lastTimerColor = color;
+      this.timerText.style.fill = color;
+    }
+    if (this.timerSub.text !== sub) this.timerSub.text = sub;
+  }
+
   private buildVitals(): void {
-    const bg = new Graphics();
-    bg.roundRect(0, 0, 264, 130, NETWORK_THEME.radius.panel).fill({
-      color: NETWORK_THEME.colors.hudPanel,
+    this.vitalsBg.clear();
+    drawSurface(this.vitalsBg, 264, 108, {
+      fill: PALETTE.panel,
       alpha: 0.9,
-    });
-    bg.roundRect(0, 0, 264, 130, NETWORK_THEME.radius.panel).stroke({
-      width: 1,
-      color: NETWORK_THEME.colors.hudBorder,
-      alpha: 0.9,
-    });
-    bg.roundRect(10, 26, 244, 14, 4).fill({
-      color: NETWORK_THEME.colors.arenaBase,
-      alpha: 0.85,
-    });
-    bg.roundRect(10, 78, 244, 6, 3).fill({
-      color: NETWORK_THEME.colors.arenaBase,
-      alpha: 0.85,
+      accent: PALETTE.accent,
     });
 
-    this.hpLabel = this.makeText("生命", 12, NETWORK_THEME.colors.textDim);
-    this.hpLabel.position.set(12, 8);
-    this.hpValue = this.makeText(
-      "-- / --",
-      12,
-      NETWORK_THEME.colors.text,
-      "700",
-      NETWORK_THEME.font.mono,
-    );
-    this.hpValue.anchor.set(1, 0);
-    this.hpValue.position.set(252, 8);
-    this.weaponText = this.makeText(
-      "轻拳",
-      15,
-      NETWORK_THEME.colors.text,
-      "700",
-    );
-    this.weaponText.position.set(12, 47);
-    this.ammoText = this.makeText(
-      "--",
-      24,
-      NETWORK_THEME.colors.gold,
-      "700",
-      NETWORK_THEME.font.mono,
-    );
+    this.hpValue = new Text({
+      text: "— / —",
+      style: {
+        fontFamily: FONT_MONO,
+        fontSize: 20,
+        fontWeight: "700",
+        fill: PALETTE.text,
+      },
+    });
+    this.hpValue.position.set(10, 20);
+
+    this.weaponText = this.makeText("—", 13, PALETTE.textDim, "600");
+    this.weaponText.position.set(10, 46);
+
+    this.ammoText = new Text({
+      text: "--",
+      style: {
+        fontFamily: FONT_MONO,
+        fontSize: 26,
+        fontWeight: "700",
+        fill: PALETTE.gold,
+      },
+    });
     this.ammoText.anchor.set(1, 0.5);
-    this.ammoText.position.set(252, 58);
-    this.reloadLabel = this.makeText(
-      "换弹中",
-      11,
-      NETWORK_THEME.colors.warning,
-    );
-    this.reloadLabel.anchor.set(1, 0.5);
-    this.reloadLabel.position.set(252, 91);
-    this.reloadLabel.visible = false;
-    this.slotBoxes.position.set(12, 100);
+    this.ammoText.position.set(254, 54);
 
-    this.vitals.addChild(
-      bg,
-      this.hpLabel,
-      this.hpValue,
-      this.hpFill,
-      this.weaponText,
-      this.ammoText,
-      this.reloadLabel,
-      this.reloadFill,
-      this.slotBoxes,
-    );
-
+    this.slotBoxes.position.set(10, 78);
+    this.slotLabels.length = 0;
     for (let i = 0; i < 5; i += 1) {
-      const label = this.makeText(
-        String(i + 1),
-        11,
-        NETWORK_THEME.colors.textDim,
-        "700",
-        NETWORK_THEME.font.mono,
-      );
+      const label = this.makeText(String(i + 1), 9, PALETTE.textMuted, "700");
       label.anchor.set(0.5);
-      label.position.set(i * 48 + 21, 110);
+      label.position.set(10 + i * 50 + 22, 87);
       this.slotLabels.push(label);
       this.vitals.addChild(label);
     }
+
+    this.vitals.addChild(
+      this.vitalsBg,
+      this.hpFill,
+      this.hpValue,
+      this.weaponText,
+      this.ammoText,
+      this.reloadFill,
+      this.slotBoxes,
+    );
   }
 
   private buildCrosshair(): void {
     const g = new Graphics();
-    g.circle(0, 0, 12).stroke({
-      width: 3,
-      color: 0x000000,
-      alpha: 0.35,
-    });
-    g.circle(0, 0, 2.2).fill({ color: 0x000000, alpha: 0.6 });
-    g.circle(0, 0, 1.8).fill({ color: NETWORK_THEME.colors.white });
+    g.circle(0, 0, 11).stroke({ width: 3, color: 0x000000, alpha: 0.35 });
     g.circle(0, 0, 11).stroke({
-      width: 1.5,
-      color: NETWORK_THEME.colors.accent,
+      width: 1.4,
+      color: PALETTE.accent,
       alpha: 0.95,
     });
+    g.circle(0, 0, 1.7).fill({ color: PALETTE.white });
     const arms: Array<[number, number, number, number]> = [
       [-17, 0, -7, 0],
       [7, 0, 17, 0],
@@ -494,15 +565,15 @@ export class NetworkHud extends Container {
     ];
     for (const [x1, y1, x2, y2] of arms) {
       g.moveTo(x1, y1).lineTo(x2, y2).stroke({
-        width: 3.5,
+        width: 3,
         color: 0x000000,
-        alpha: 0.35,
+        alpha: 0.32,
       });
     }
     for (const [x1, y1, x2, y2] of arms) {
       g.moveTo(x1, y1).lineTo(x2, y2).stroke({
-        width: 1.5,
-        color: NETWORK_THEME.colors.accent,
+        width: 1.4,
+        color: PALETTE.accent,
         alpha: 1,
       });
     }
@@ -510,43 +581,31 @@ export class NetworkHud extends Container {
   }
 
   private buildCountdown(): void {
-    this.countdownHint = this.makeText(
-      "准备战斗",
-      16,
-      NETWORK_THEME.colors.textDim,
-      "600",
-    );
+    this.countdownHint = this.makeText("准备战斗", 13, PALETTE.textDim, "600");
     this.countdownHint.anchor.set(0.5);
-    this.countdownText = this.makeText(
-      "3",
-      92,
-      NETWORK_THEME.colors.gold,
-      "800",
-      NETWORK_THEME.font.mono,
-    );
+    this.countdownText = new Text({
+      text: "3",
+      style: {
+        fontFamily: FONT_MONO,
+        fontSize: 92,
+        fontWeight: "700",
+        fill: PALETTE.text,
+      },
+    });
     this.countdownText.anchor.set(0.5);
 
     this.countdownLayer.addChild(
       this.countdownDim,
+      this.countdownRing,
       this.countdownText,
       this.countdownHint,
     );
   }
 
   private buildRespawn(): void {
-    this.respawnTitle = this.makeText(
-      "阵亡",
-      30,
-      NETWORK_THEME.colors.danger,
-      "800",
-    );
+    this.respawnTitle = this.makeText("阵亡", 26, PALETTE.danger, "800");
     this.respawnTitle.anchor.set(0.5);
-    this.respawnText = this.makeText(
-      "3 秒后复活",
-      16,
-      NETWORK_THEME.colors.text,
-      "600",
-    );
+    this.respawnText = this.makeText("3 秒后复活", 13, PALETTE.text, "600");
     this.respawnText.anchor.set(0.5);
 
     this.respawnLayer.addChild(
@@ -558,7 +617,7 @@ export class NetworkHud extends Container {
   }
 
   private buildBanner(): void {
-    this.bannerText = this.makeText("", 14, NETWORK_THEME.colors.text, "700");
+    this.bannerText = this.makeText("", 12, PALETTE.text, "700");
     this.bannerText.anchor.set(0.5);
     this.bannerLayer.addChild(this.bannerBg, this.bannerText);
   }
@@ -569,191 +628,223 @@ export class NetworkHud extends Container {
     const compact = this.touchMode || w < 720;
     this.compact = compact;
 
+    this.timerPanel.clear();
+    const timerWidth = compact ? 136 : 168;
+    const timerHeight = compact ? 56 : 64;
+    this.timerPanel.position.set(w / 2 - timerWidth / 2, 10);
+    drawSurface(this.timerPanel, timerWidth, timerHeight, {
+      fill: PALETTE.panel,
+      alpha: 0.82,
+      accent: PALETTE.accent,
+      radius: 10,
+    });
     this.timerText.style.fontSize = compact ? 24 : 30;
-    this.scoreLimitText.style.fontSize = compact ? 11 : 12;
-    this.roomText.style.fontSize = compact ? 12 : 14;
-    this.statusText.style.fontSize = compact ? 10 : 12;
+    this.timerText.position.set(w / 2, 16);
+    this.timerSub.position.set(w / 2, compact ? 44 : 50);
 
-    this.timerText.position.set(w / 2, compact ? 18 : 24);
-    this.scoreLimitText.position.set(w / 2, compact ? 44 : 54);
-    this.roomText.position.set(compact ? 12 : 18, compact ? 10 : 16);
-    this.statusText.position.set(compact ? 12 : 18, compact ? 28 : 38);
-    this.scoreTitle.position.set(w - 18, 16);
-    this.vitals.position.set(compact ? 12 : 18, compact ? 96 : h - 148);
-    this.hintText.visible = !compact;
-    this.scoreTitle.visible = !compact;
-    if (compact) {
+    const roomWidth = compact ? 142 : 206;
+    this.roomPill.position.set(16, 12);
+    if (!this.touchMode) {
+      drawSurface(this.roomPill, roomWidth, 30, {
+        fill: PALETTE.panel,
+        alpha: 0.78,
+        radius: 8,
+      });
+      this.roomDot.position.set(28, 27);
+      this.roomText.position.set(40, 27);
+    }
+    this.roomPill.visible = !this.touchMode;
+    this.roomDot.visible = !this.touchMode;
+    this.roomText.visible = !this.touchMode;
+
+    const showScores = !compact && w >= SHOW_SCORE_MIN_WIDTH;
+    this.scorePanel.visible = showScores;
+    this.scoreHeader.visible = showScores;
+    this.scoreHeaderK.visible = showScores;
+    this.scoreHeaderD.visible = showScores;
+    if (!showScores) {
       for (const row of this.scoreRows) row.root.visible = false;
       this.clearFeed();
     }
-    if (w < 1100) {
-      this.hintText.anchor.set(1, 1);
-      this.hintText.style.align = "right";
-      this.hintText.position.set(w - 18, h - 14);
-    } else {
-      this.hintText.anchor.set(0.5, 1);
-      this.hintText.style.align = "center";
-      this.hintText.position.set(w / 2, h - 18);
-    }
 
+    this.scorePanel.position.set(w - 16 - SCORE_WIDTH, 12);
+    this.scoreHeader.position.set(w - 16 - SCORE_WIDTH + 10, 20);
+    this.scoreHeaderK.position.set(w - 16 - SCORE_WIDTH + 214, 20);
+    this.scoreHeaderD.position.set(w - 16 - SCORE_WIDTH + 250, 20);
     for (let i = 0; i < this.scoreRows.length; i += 1) {
-      this.scoreRows[i].root.position.set(w - 18, 42 + i * ROW_HEIGHT);
-    }
-    this.feedTitle.position.set(w - 18, 42 + SCORE_ROWS * ROW_HEIGHT + 8);
-    for (let i = 0; i < this.feedRows.length; i += 1) {
-      this.feedRows[i].position.set(
-        w - 18,
-        42 + SCORE_ROWS * ROW_HEIGHT + 30 + i * 18,
-      );
+      this.scoreRows[i].root.position.set(w - 16 - SCORE_WIDTH, 40 + i * 20);
     }
 
-    const scrimHeight = compact ? 60 : 96;
+    this.vitals.position.set(compact ? 12 : 16, this.touchMode ? 76 : h - 124);
+    this.vitals.scale.set(compact ? 0.86 : 1);
+
+    this.layoutChat();
+
+    const scrim = compact ? 52 : 66;
     this.topScrim.clear();
-    this.topScrim.rect(0, 0, w, scrimHeight).fill({
-      color: NETWORK_THEME.colors.hudPanel,
-      alpha: compact ? 0.5 : 0.55,
+    this.topScrim.rect(0, 0, w, scrim).fill({
+      color: PALETTE.bg0,
+      alpha: 0.45,
     });
-    this.topScrim.rect(0, scrimHeight, w, 18).fill({
-      color: NETWORK_THEME.colors.hudPanel,
-      alpha: 0.22,
-    });
-    const timerPanelWidth = compact ? 132 : 184;
-    this.topScrim
-      .roundRect(
-        w / 2 - timerPanelWidth / 2,
-        compact ? 4 : 8,
-        timerPanelWidth,
-        compact ? 52 : 62,
-        10,
-      )
-      .fill({ color: NETWORK_THEME.colors.hudPanel, alpha: 0.82 });
     this.bottomScrim.clear();
     if (!compact) {
-      this.bottomScrim.rect(0, h - 76, w, 76).fill({
-        color: NETWORK_THEME.colors.hudPanel,
-        alpha: 0.4,
-      });
+      this.bottomScrim
+        .rect(0, h - 132, w, 132)
+        .fill({ color: PALETTE.bg0, alpha: 0.35 });
     }
 
     this.damageFlash.clear();
-    this.damageFlash
-      .rect(0, 0, w, h)
-      .fill({ color: NETWORK_THEME.colors.danger });
+    this.damageFlash.rect(0, 0, w, h).fill({ color: PALETTE.danger });
+
+    this.lowHealth.clear();
+    this.lowHealth.rect(0, 0, w, 8).fill({ color: PALETTE.danger });
+    this.lowHealth.rect(0, h - 8, w, 8).fill({ color: PALETTE.danger });
+    this.lowHealth.rect(0, 0, 8, h).fill({ color: PALETTE.danger });
+    this.lowHealth.rect(w - 8, 0, 8, h).fill({ color: PALETTE.danger });
 
     this.countdownDim.clear();
     this.countdownDim.rect(0, 0, w, h).fill({
-      color: NETWORK_THEME.colors.hudOverlay,
-      alpha: 0.42,
+      color: PALETTE.bg0,
+      alpha: 0.52,
     });
-    this.countdownText.position.set(w / 2, h / 2 - 18);
-    this.countdownHint.position.set(w / 2, h / 2 + 54);
+    this.countdownRing.clear();
+    this.countdownRing
+      .circle(w / 2, h / 2, 86)
+      .stroke({ width: 1.5, color: PALETTE.accent, alpha: 0.32 });
+    this.countdownRing
+      .circle(w / 2, h / 2, 120)
+      .stroke({ width: 1, color: PALETTE.accent, alpha: 0.12 });
+    this.countdownText.position.set(w / 2, h / 2 - 8);
+    this.countdownHint.position.set(w / 2, h / 2 + 58);
+
+    this.layoutRespawn();
+    this.killConfirm.position.set(w / 2, h * 0.3);
+    this.bannerText.position.set(w / 2, 84);
+    this.drawBanner();
+  }
+
+  private layoutRespawn(): void {
+    const w = this.viewW;
+    const h = this.viewH;
+    const panelW = 280;
+    const panelH = 108;
+    const x = w / 2 - panelW / 2;
+    const y = h / 2 - panelH / 2;
 
     this.respawnDim.clear();
     this.respawnDim.rect(0, 0, w, h).fill({
-      color: NETWORK_THEME.colors.hudOverlay,
-      alpha: 0.28,
+      color: PALETTE.bg0,
+      alpha: 0.34,
     });
-    const panelW = 340;
-    const panelH = 132;
-    const panelX = w / 2 - panelW / 2;
-    const panelY = h / 2 - panelH / 2;
     this.respawnPanel.clear();
-    this.respawnPanel
-      .roundRect(panelX, panelY, panelW, panelH, NETWORK_THEME.radius.panel)
-      .fill({ color: NETWORK_THEME.colors.hudPanel, alpha: 0.94 });
-    this.respawnPanel
-      .roundRect(panelX, panelY, panelW, panelH, NETWORK_THEME.radius.panel)
-      .stroke({ width: 1, color: NETWORK_THEME.colors.danger, alpha: 0.7 });
-    this.respawnTitle.position.set(w / 2, panelY + 42);
-    this.respawnText.position.set(w / 2, panelY + 92);
-
-    this.bannerText.position.set(w / 2, 106);
-    this.drawBanner();
+    drawSurface(this.respawnPanel, panelW, panelH, {
+      fill: PALETTE.panel,
+      alpha: 0.96,
+      border: mixColor(PALETTE.line, PALETTE.danger, 0.4),
+      accent: PALETTE.danger,
+    });
+    this.respawnPanel.position.set(x, y);
+    this.respawnTitle.position.set(w / 2, y + 38);
+    this.respawnText.position.set(w / 2, y + 76);
   }
 
   private drawBanner(): void {
     const w = this.viewW;
     const width = Math.min(520, w - 24);
-    const height = this.compact ? 34 : 44;
+    const height = 36;
     const x = w / 2 - width / 2;
-    const y = this.compact ? 56 : 84;
+    const y = 66;
     const color =
       this.bannerTone === "danger"
-        ? NETWORK_THEME.colors.danger
+        ? PALETTE.danger
         : this.bannerTone === "warning"
-          ? NETWORK_THEME.colors.warning
-          : NETWORK_THEME.colors.accent;
+          ? PALETTE.gold
+          : PALETTE.accent;
 
     this.bannerBg.clear();
-    this.bannerBg
-      .roundRect(x, y, width, height, NETWORK_THEME.radius.pill)
-      .fill({
-        color: NETWORK_THEME.colors.hudPanel,
-        alpha: 0.94,
-      });
-    this.bannerBg
-      .roundRect(x, y, width, height, NETWORK_THEME.radius.pill)
-      .stroke({
-        width: 1,
-        color,
-        alpha: 0.9,
-      });
-    this.bannerText.style.fontSize = this.compact ? 12 : 14;
+    drawSurface(this.bannerBg, width, height, {
+      fill: PALETTE.panel,
+      alpha: 0.94,
+      border: mixColor(PALETTE.line, color, 0.55),
+      radius: 9,
+    });
+    this.bannerBg.position.set(x, y);
     this.bannerText.position.set(w / 2, y + height / 2);
   }
 
-  private updateRoom(frame: HudFrame): void {
-    const roomName = frame.roomName || "未命名";
-    const nameLimit = this.compact ? 6 : 14;
-    const displayName =
-      roomName.length > nameLimit
-        ? `${roomName.slice(0, nameLimit - 1)}…`
-        : roomName;
-    const roomLabel = `房间 · ${displayName}`;
-    if (roomLabel !== this.lastRoomLabel) {
-      this.lastRoomLabel = roomLabel;
-      this.roomText.text = roomLabel;
+  private updateFeedback(now: number): void {
+    if (this.hitUntil > now) {
+      const remaining = (this.hitUntil - now) / 170;
+      this.hitmarker.alpha = Math.min(1, remaining);
+    } else if (this.hitmarker.alpha > 0) {
+      this.hitmarker.alpha = 0;
     }
 
-    const label = frame.connected ? STATUS_LABEL[frame.status] : "连接中断";
-    if (label !== this.lastStatusLabel) {
-      this.lastStatusLabel = label;
-      this.statusText.text = `● ${label}`;
-      this.statusText.style.fill = frame.connected
-        ? STATUS_COLOR[frame.status]
-        : NETWORK_THEME.colors.danger;
+    if (this.killUntil > now) {
+      const remaining = (this.killUntil - now) / 1300;
+      this.killConfirm.alpha = Math.min(1, remaining * 2.2);
+      const scale = 1 + (1 - Math.max(0, remaining)) * 0.04;
+      this.killConfirm.scale.set(scale);
+    } else if (this.killConfirm.alpha > 0) {
+      this.killConfirm.alpha = 0;
     }
+  }
+
+  private updateRoom(frame: HudFrame): void {
+    const statusLabel = frame.connected ? STATUS_LABEL[frame.status] : "重连中";
+    const statusColor = frame.connected
+      ? STATUS_COLOR[frame.status]
+      : PALETTE.danger;
+    const roomName = truncate(
+      frame.roomName || "竞技场",
+      this.compact ? 8 : 14,
+    );
+    const key = `${roomName}|${statusLabel}|${statusColor}`;
+    if (key === this.roomKey.value) return;
+    this.roomKey.value = key;
+    this.roomKey.color = statusColor;
+
+    this.roomText.text = `${roomName} · ${statusLabel}`;
+    this.roomText.style.fill =
+      statusColor === PALETTE.danger ? PALETTE.danger : PALETTE.text;
+
+    this.roomDot.clear();
+    this.roomDot.circle(0, 0, 4).fill({ color: statusColor });
+
+    this.roomPill.clear();
+    const roomWidth = this.compact ? 142 : 206;
+    drawSurface(this.roomPill, roomWidth, 30, {
+      fill: PALETTE.panel,
+      alpha: 0.78,
+      radius: 8,
+      border: mixColor(PALETTE.line, statusColor, 0.25),
+    });
   }
 
   private updateCountdown(now: number): void {
     if (!this.countdownLayer.visible) return;
     const elapsed = (now - this.countdownShownAt) / 1000;
-    const scale = 1.18 - Math.min(0.18, elapsed * 0.9);
+    const scale = 1.12 - Math.min(0.12, elapsed * 0.7);
     this.countdownText.scale.set(scale);
-    this.countdownText.alpha = 0.55 + Math.min(0.45, elapsed * 1.6);
+    this.countdownText.alpha = 0.6 + Math.min(0.4, elapsed * 1.8);
   }
 
-  private updateTimer(snapshot: GameSnapshot): void {
-    const text = formatTime(snapshot.timeLeftMs);
-    if (text !== this.lastTimerText) {
-      this.lastTimerText = text;
-      this.timerText.text = text;
-    }
-    const timerColor =
-      snapshot.timeLeftMs <= 30_000
-        ? NETWORK_THEME.colors.danger
-        : NETWORK_THEME.colors.text;
-    if (timerColor !== this.lastTimerColor) {
-      this.lastTimerColor = timerColor;
-      this.timerText.style.fill = timerColor;
-    }
+  private updateTimer(snapshot: GameSnapshot, latencyMs: number | null): void {
+    const color = snapshot.timeLeftMs <= 30_000 ? PALETTE.danger : PALETTE.text;
+    const latency =
+      latencyMs === null ? "" : ` · ${Math.min(999, latencyMs)}ms`;
+    this.setTimer(
+      formatTime(snapshot.timeLeftMs),
+      `先到 ${snapshot.scoreLimit} 杀${latency}`,
+      color,
+    );
   }
 
   private updateScoreboard(
     snapshot: GameSnapshot,
     localId: string | null,
   ): void {
-    if (this.compact) {
+    if (this.compact || this.viewW < SHOW_SCORE_MIN_WIDTH) {
       for (const row of this.scoreRows) row.root.visible = false;
       return;
     }
@@ -763,6 +854,21 @@ export class NetworkHud extends Container {
       if (a.deaths !== b.deaths) return a.deaths - b.deaths;
       return a.name.localeCompare(b.name);
     });
+
+    if (sorted.length !== this.lastScoreCount) {
+      this.lastScoreCount = sorted.length;
+      const shown = Math.min(sorted.length, SCORE_ROWS);
+      const height = 36 + shown * 20 + 6;
+      this.scorePanel.clear();
+      drawSurface(this.scorePanel, SCORE_WIDTH, height, {
+        fill: PALETTE.panel,
+        alpha: 0.92,
+        radius: 10,
+        borderAlpha: 0.6,
+      });
+      this.lastScoreHeight = height;
+      this.layoutFeed();
+    }
 
     for (let i = 0; i < this.scoreRows.length; i += 1) {
       const row = this.scoreRows[i];
@@ -781,37 +887,31 @@ export class NetworkHud extends Container {
         row.highlighted = isLocal;
         row.bg.clear();
         if (isLocal) {
-          row.bg.roundRect(-PANEL_WIDTH, -9, PANEL_WIDTH, 18, 4).fill({
-            color: NETWORK_THEME.colors.accent,
-            alpha: 0.16,
-          });
-          row.bg.roundRect(-PANEL_WIDTH, -9, PANEL_WIDTH, 18, 4).stroke({
-            width: 1,
-            color: NETWORK_THEME.colors.accent,
-            alpha: 0.4,
+          row.bg.roundRect(4, -2, SCORE_WIDTH - 8, 19, 4).fill({
+            color: PALETTE.accent,
+            alpha: 0.13,
           });
         }
       }
 
-      const displayName = truncate(player.name, 12);
-      if (row.name.text !== displayName) row.name.text = displayName;
-      const nameColor = isLocal
-        ? NETWORK_THEME.colors.accent
-        : NETWORK_THEME.colors.text;
-      if (row.name.style.fill !== nameColor) {
-        row.name.style.fill = nameColor;
+      const displayName = truncate(player.name, 11);
+      if (row.name.text !== displayName) {
+        row.name.text = displayName;
+        row.name.style.fill = isLocal ? PALETTE.accent : PALETTE.text;
       }
-      const killsText = String(player.kills);
-      if (row.kills.text !== killsText) row.kills.text = killsText;
-      const deathsText = `/${player.deaths}`;
-      if (row.deaths.text !== deathsText) row.deaths.text = deathsText;
+      const kills = String(player.kills);
+      if (row.kills.text !== kills) row.kills.text = kills;
+      const deaths = String(player.deaths);
+      if (row.deaths.text !== deaths) row.deaths.text = deaths;
     }
+  }
 
-    const visibleCount = Math.min(sorted.length, this.scoreRows.length);
-    const feedTop = 42 + visibleCount * ROW_HEIGHT + 8;
-    this.feedTitle.position.y = feedTop;
+  private layoutFeed(): void {
+    const w = this.viewW;
+    const top = 12 + this.lastScoreHeight + 12;
+    this.feedTitle.position.set(w - 16, top);
     for (let i = 0; i < this.feedRows.length; i += 1) {
-      this.feedRows[i].position.y = feedTop + 22 + i * 18;
+      this.feedRows[i].position.set(w - 16, top + 20 + i * 17);
     }
   }
 
@@ -819,10 +919,11 @@ export class NetworkHud extends Container {
     snapshot: GameSnapshot,
     estimatedServerTime: number,
   ): void {
-    if (this.compact) {
+    if (this.compact || this.viewW < SHOW_SCORE_MIN_WIDTH) {
       this.clearFeed();
       return;
     }
+    if (this.lastScoreHeight === 0) this.layoutFeed();
 
     const recent = [...snapshot.killFeed]
       .filter((entry) => estimatedServerTime - entry.at <= 8000)
@@ -830,7 +931,6 @@ export class NetworkHud extends Container {
       .slice(0, FEED_ROWS);
 
     this.feedTitle.visible = recent.length > 0;
-
     for (let i = 0; i < this.feedRows.length; i += 1) {
       const row = this.feedRows[i];
       const entry = recent[i];
@@ -841,11 +941,8 @@ export class NetworkHud extends Container {
       row.visible = true;
       const text = `${truncate(entry.killerName, 8)} 击杀 ${truncate(entry.victimName, 8)}`;
       if (row.text !== text) row.text = text;
-      const color =
-        i === 0 ? NETWORK_THEME.colors.text : NETWORK_THEME.colors.textDim;
-      if (row.style.fill !== color) {
-        row.style.fill = color;
-      }
+      const color = i === 0 ? PALETTE.text : PALETTE.textMuted;
+      if (row.style.fill !== color) row.style.fill = color;
     }
   }
 
@@ -853,15 +950,15 @@ export class NetworkHud extends Container {
     const local = snapshot?.players.find((p) => p.id === frame.localId) ?? null;
 
     if (!local) {
-      this.setHpText("-- / --");
+      this.setHpText("— / —");
       if (this.lastHpRatio !== -1) {
         this.lastHpRatio = -1;
         this.hpFill.clear();
       }
       this.setWeaponLabel("—");
       this.setAmmoText("--");
-      this.reloadLabel.visible = false;
       this.reloadFill.clear();
+      this.lastReloading = false;
       this.drawSlots(-1);
       return;
     }
@@ -874,13 +971,16 @@ export class NetworkHud extends Container {
     if (ratio !== this.lastHpRatio) {
       this.lastHpRatio = ratio;
       this.hpFill.clear();
-      this.hpFill.roundRect(11, 27, 242 * ratio, 12, 4).fill({
+      this.hpFill.roundRect(10, 10, 244 * ratio, 8, 4).fill({
         color: healthColor(ratio),
       });
+      if (ratio <= 0.001) {
+        this.hpFill.clear();
+      }
     }
 
     const def = getWeapon(local.weaponIndex);
-    this.setWeaponLabel(`${local.weaponIndex + 1} · ${def.name}`);
+    this.setWeaponLabel(def.name);
     this.setAmmoText(
       local.ammo === -1 || def.maxAmmo === Number.POSITIVE_INFINITY
         ? "∞"
@@ -897,34 +997,31 @@ export class NetworkHud extends Container {
     }
     this.lastReloading = local.reloading;
 
-    const reloading = local.reloading;
-    this.reloadLabel.visible = reloading;
-    if (reloading) {
-      this.reloadBarVisible = true;
+    if (local.reloading) {
       const elapsed = frame.now - this.reloadStartedAt;
       const progress =
         def.reloadMs > 0
           ? Math.max(0, Math.min(1, elapsed / def.reloadMs))
-          : 0.3 + Math.abs(Math.sin(frame.now * 0.006)) * 0.5;
+          : 0.4;
+      this.reloadVisible = true;
       this.reloadFill.clear();
-      this.reloadFill.roundRect(11, 79, 242 * progress, 4, 2).fill({
-        color: NETWORK_THEME.colors.warning,
+      this.reloadFill.roundRect(10, 68, 244 * progress, 3, 1.5).fill({
+        color: PALETTE.gold,
       });
-    } else if (this.reloadBarVisible) {
-      this.reloadBarVisible = false;
+    } else if (this.reloadVisible) {
+      this.reloadVisible = false;
       this.reloadFill.clear();
     }
   }
 
   private updateRespawn(frame: HudFrame): void {
     const snapshot = frame.snapshot;
-    const status = frame.status;
     const local =
       snapshot && frame.localId
         ? snapshot.players.find((p) => p.id === frame.localId)
         : undefined;
 
-    if (!local || !local.isDead || status === "finished") {
+    if (!local || !local.isDead || frame.status === "finished") {
       this.respawnLayer.visible = false;
       return;
     }
@@ -932,39 +1029,108 @@ export class NetworkHud extends Container {
     const remaining = Math.max(0, local.respawnAt - frame.estimatedServerTime);
     this.respawnLayer.visible = true;
     this.respawnText.text =
-      remaining > 0 ? `${Math.ceil(remaining / 1000)} 秒后复活` : "正在复活…";
+      remaining > 0 ? `${(remaining / 1000).toFixed(1)} 秒后复活` : "正在复活…";
+  }
+
+  private updateLowHealth(ratio: number, alive: boolean): void {
+    const target = alive && ratio <= 0.3 ? 0.16 + (1 - ratio / 0.3) * 0.2 : 0;
+    this.lowHealthAlpha += (target - this.lowHealthAlpha) * 0.2;
+    this.lowHealth.alpha = this.lowHealthAlpha;
+  }
+
+  private updateChat(now: number): void {
+    if (this.chatLines.length === 0) return;
+    let changed = false;
+    for (let i = this.chatLines.length - 1; i >= 0; i -= 1) {
+      const line = this.chatLines[i];
+      const age = now - line.at;
+      if (age > 12_000) {
+        line.node.removeFromParent();
+        line.node.destroy();
+        this.chatLines.splice(i, 1);
+        changed = true;
+      } else if (age > 9_000) {
+        line.node.alpha = Math.max(0, 1 - (age - 9_000) / 3_000);
+      } else {
+        line.node.alpha = 1;
+      }
+    }
+    if (changed) this.layoutChat();
+  }
+
+  private layoutChat(): void {
+    this.chatFeed.visible = this.chatLines.length > 0;
+    if (!this.chatFeed.visible) return;
+
+    if (this.touchMode) {
+      const startY = 196;
+      for (let i = 0; i < this.chatLines.length; i += 1) {
+        const line = this.chatLines[i];
+        line.node.anchor.set(0, 0);
+        line.node.style.fontSize = 11;
+        line.node.position.set(12, startY + i * 16);
+        line.node.visible = i >= this.chatLines.length - 4;
+      }
+      return;
+    }
+
+    const baseY = this.viewH - 132;
+    for (let i = 0; i < this.chatLines.length; i += 1) {
+      const line = this.chatLines[i];
+      line.node.anchor.set(0, 1);
+      line.node.style.fontSize = 12;
+      line.node.visible = true;
+      line.node.position.set(16, baseY - (this.chatLines.length - 1 - i) * 18);
+    }
+  }
+
+  private drawHitmarker(color: number): void {
+    const g = this.hitmarker;
+    g.clear();
+    const inner = 8;
+    const outer = 16;
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ] as const) {
+      g.moveTo(sx * inner, sy * inner)
+        .lineTo(sx * outer, sy * outer)
+        .stroke({ width: 2.4, color: 0x000000, alpha: 0.4 });
+      g.moveTo(sx * inner, sy * inner)
+        .lineTo(sx * outer, sy * outer)
+        .stroke({ width: 1.6, color, alpha: 1 });
+    }
   }
 
   private drawSlots(activeIndex: number): void {
     this.slotBoxes.clear();
     for (let i = 0; i < 5; i += 1) {
-      const x = i * 48;
+      const x = i * 50;
       const active = i === activeIndex;
       this.slotBoxes.roundRect(x, 0, 42, 18, 4).fill({
-        color: active
-          ? NETWORK_THEME.colors.accent
-          : NETWORK_THEME.colors.arenaBase,
-        alpha: active ? 0.22 : 0.8,
+        color: active ? PALETTE.accent : PALETTE.panelRaised,
+        alpha: active ? 0.2 : 0.95,
       });
       this.slotBoxes.roundRect(x, 0, 42, 18, 4).stroke({
         width: 1,
-        color: active
-          ? NETWORK_THEME.colors.accent
-          : NETWORK_THEME.colors.hudBorder,
-        alpha: active ? 0.9 : 0.6,
+        color: active ? PALETTE.accent : PALETTE.line,
+        alpha: active ? 0.9 : 0.8,
       });
     }
     for (let i = 0; i < this.slotLabels.length; i += 1) {
       this.slotLabels[i].style.fill =
-        i === activeIndex
-          ? NETWORK_THEME.colors.accent
-          : NETWORK_THEME.colors.textDim;
+        i === activeIndex ? PALETTE.accent : PALETTE.textDim;
+      this.slotLabels[i].alpha = i === activeIndex ? 1 : 0.8;
     }
   }
 
   private clearScores(): void {
     for (const row of this.scoreRows) row.root.visible = false;
-    this.scoreTitle.text = "战绩 · K / D";
+    this.lastScoreCount = -1;
+    this.lastScoreHeight = 0;
+    this.scorePanel.clear();
   }
 
   private clearFeed(): void {
@@ -972,10 +1138,13 @@ export class NetworkHud extends Container {
     for (const row of this.feedRows) row.visible = false;
   }
 
-  private setScoreLimitText(value: string): void {
-    if (value === this.lastScoreLimitText) return;
-    this.lastScoreLimitText = value;
-    this.scoreLimitText.text = value;
+  private clearChat(): void {
+    for (const line of this.chatLines) {
+      line.node.removeFromParent();
+      line.node.destroy();
+    }
+    this.chatLines.length = 0;
+    this.chatFeed.visible = false;
   }
 
   private setHpText(value: string): void {
@@ -988,8 +1157,7 @@ export class NetworkHud extends Container {
     if (value === this.lastAmmoText) return;
     this.lastAmmoText = value;
     this.ammoText.text = value;
-    this.ammoText.style.fill =
-      value === "0" ? NETWORK_THEME.colors.danger : NETWORK_THEME.colors.gold;
+    this.ammoText.style.fill = value === "0" ? PALETTE.danger : PALETTE.gold;
   }
 
   private setWeaponLabel(value: string): void {

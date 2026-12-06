@@ -20,6 +20,7 @@ export interface TouchControlHandlers {
   onReload(active: boolean): void;
   onWeaponSelect(index: number): void;
   onMenu(): void;
+  onChat(): void;
 }
 
 interface StickCallbacks {
@@ -280,6 +281,14 @@ export class TouchControls {
       this.weaponButtons.push(button);
     }
     root.appendChild(weapons);
+
+    const chat = createElement("button", "bf-touch-chat", "聊天");
+    chat.type = "button";
+    chat.addEventListener("pointerdown", (event) => {
+      suppress(event);
+      this.handlers.onChat();
+    });
+    root.appendChild(chat);
 
     const menu = createElement("button", "bf-touch-menu", "菜单");
     menu.type = "button";

@@ -59,8 +59,8 @@ pub const WEAPONS: [WeaponDef; 5] = [
         duration_ms: 150.0,
         knockback: 70.0,
         projectile_speed: 900.0,
-        max_ammo: f64::INFINITY,
-        reload_ms: 0.0,
+        max_ammo: 12.0,
+        reload_ms: 1300.0,
         preferred_range: 280.0,
     },
     WeaponDef {
@@ -88,7 +88,7 @@ pub const WEAPONS: [WeaponDef; 5] = [
         knockback: 320.0,
         projectile_speed: 2000.0,
         max_ammo: 3.0,
-        reload_ms: 0.0,
+        reload_ms: 4200.0,
         preferred_range: 620.0,
     },
 ];

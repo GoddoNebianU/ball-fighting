@@ -136,6 +136,17 @@ export class NetworkInputController {
     return this.lastSentSeq;
   }
 
+  /** Seed the outgoing sequence after a page reload / session resume. */
+  public syncSeq(serverSeq: number): void {
+    if (!Number.isFinite(serverSeq)) return;
+    if (serverSeq >= this.seq) {
+      this.seq = Math.floor(serverSeq) + 1;
+      this.lastSentSeq = Math.max(this.lastSentSeq, Math.floor(serverSeq));
+      this.lastSentInput = null;
+      this.pendingImmediate = true;
+    }
+  }
+
   public getPointer(): { x: number; y: number } {
     return { x: this.pointerX, y: this.pointerY };
   }
@@ -201,12 +212,35 @@ export class NetworkInputController {
   public update(
     dt: number,
     origin: { x: number; y: number },
-    worldOffset: { x: number; y: number },
+    worldOffset: { x: number; y: number; scale: number },
     status: GameStatus,
   ): MoveInput {
     const input = this.buildInput(origin, worldOffset);
 
-    if (this.destroyed || this.suspended) return input;
+    if (this.destroyed) return input;
+
+    if (this.suspended) {
+      const neutral: MoveInput = {
+        ...input,
+        moveX: 0,
+        moveY: 0,
+        attack: false,
+        block: false,
+        reload: false,
+      };
+      if (
+        this.pendingImmediate &&
+        (status === "playing" || status === "finished")
+      ) {
+        this.sendInput(this.seq, neutral);
+        this.lastSentSeq = this.seq;
+        this.seq += 1;
+        this.accumulator = 0;
+        this.pendingImmediate = false;
+        this.lastSentInput = neutral;
+      }
+      return neutral;
+    }
 
     if (status !== "playing" && status !== "finished") {
       this.accumulator = 0;
@@ -236,7 +270,7 @@ export class NetworkInputController {
 
   private buildInput(
     origin: { x: number; y: number },
-    worldOffset: { x: number; y: number },
+    worldOffset: { x: number; y: number; scale: number },
   ): MoveInput {
     let moveX = this.touchMoveX;
     let moveY = this.touchMoveY;
@@ -251,8 +285,9 @@ export class NetworkInputController {
     if (this.touchAim !== null) {
       aim = this.touchAim;
     } else if (this.hasPointer) {
-      const worldX = this.pointerX - worldOffset.x;
-      const worldY = this.pointerY - worldOffset.y;
+      const scale = worldOffset.scale > 0 ? worldOffset.scale : 1;
+      const worldX = (this.pointerX - worldOffset.x) / scale;
+      const worldY = (this.pointerY - worldOffset.y) / scale;
       aim = Math.atan2(worldY - origin.y, worldX - origin.x);
     }
 
