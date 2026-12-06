@@ -34,8 +34,33 @@ else
 fi
 
 if [ ! -x /root/.acme.sh/acme.sh ]; then
-  curl -fsSL https://get.acme.sh | sh -s email=ops@goddonebianu.me
+  mkdir -p /root/.acme.sh
+  rm -rf /tmp/acme.sh-master /tmp/acme.tar.gz
+  installed=0
+  for _ in 1 2 3; do
+    if curl -fsSL --retry 3 --retry-delay 2 \
+      https://github.com/acmesh-official/acme.sh/archive/refs/heads/master.tar.gz \
+      -o /tmp/acme.tar.gz; then
+      installed=1
+      break
+    fi
+    sleep 2
+  done
+  if [ "$installed" -ne 1 ]; then
+    echo "failed to download acme.sh" >&2
+    exit 1
+  fi
+  tar -xzf /tmp/acme.tar.gz -C /tmp
+  cp -a /tmp/acme.sh-master/. /root/.acme.sh/
+  chmod +x /root/.acme.sh/acme.sh
+  rm -rf /tmp/acme.sh-master /tmp/acme.tar.gz
 fi
+
+# Renewal cron (idempotent).
+crontab -l 2>/dev/null | grep -v '/root/.acme.sh/acme.sh --cron' > /tmp/bf-crontab || true
+echo '17 3 * * * /root/.acme.sh/acme.sh --cron --home /root/.acme.sh >/dev/null 2>&1' >> /tmp/bf-crontab
+crontab /tmp/bf-crontab
+rm -f /tmp/bf-crontab
 
 export CF_Token="$TOKEN"
 export CF_Zone_ID="$ZONE_ID"
