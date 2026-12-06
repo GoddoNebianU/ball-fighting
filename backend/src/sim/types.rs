@@ -1,0 +1,302 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GameStatus {
+    Waiting,
+    Countdown,
+    Playing,
+    Finished,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerAnimState {
+    Idle,
+    Walk,
+    Attack,
+    Block,
+    Hit,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MoveInput {
+    pub move_x: f64,
+    pub move_y: f64,
+    pub aim: f64,
+    pub attack: bool,
+    pub block: bool,
+    pub weapon_index: i32,
+    pub reload: bool,
+}
+
+impl Default for MoveInput {
+    fn default() -> Self {
+        Self {
+            move_x: 0.0,
+            move_y: 0.0,
+            aim: 0.0,
+            attack: false,
+            block: false,
+            weapon_index: 0,
+            reload: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AiState {
+    pub target_id: Option<String>,
+    pub decision_at: f64,
+    pub strafe_dir: i32,
+    pub strafe_until: f64,
+    pub weapon_switch_at: f64,
+    pub reaction_until: f64,
+    pub aim_jitter: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct SimPlayer {
+    pub id: String,
+    pub name: String,
+    pub color: u32,
+    pub is_ai: bool,
+    pub connected: bool,
+    pub is_host: bool,
+
+    pub x: f64,
+    pub y: f64,
+    pub vx: f64,
+    pub vy: f64,
+    pub push_vx: f64,
+    pub push_vy: f64,
+    pub aim: f64,
+    pub spawn_index: usize,
+
+    pub health: f64,
+    pub max_health: f64,
+    pub weapon_index: i32,
+    pub ammo: Vec<f64>,
+    pub next_attack_at: f64,
+    pub attack_until: f64,
+    pub reload_end_at: f64,
+    pub hit_until: f64,
+
+    pub state: PlayerAnimState,
+    pub is_dead: bool,
+    pub respawn_at: f64,
+    pub kills: u32,
+    pub deaths: u32,
+
+    pub input: MoveInput,
+    pub last_processed_seq: i64,
+    pub ai: AiState,
+}
+
+#[derive(Clone, Debug)]
+pub struct SimBullet {
+    pub id: String,
+    pub owner_id: String,
+    pub weapon_index: i32,
+    pub x: f64,
+    pub y: f64,
+    pub vx: f64,
+    pub vy: f64,
+    pub damage: f64,
+    pub radius: f64,
+    pub dies_at: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct SimPack {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    pub heal_amount: f64,
+    pub expires_at: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerSnapshot {
+    pub id: String,
+    pub name: String,
+    pub color: u32,
+    #[serde(rename = "isAI")]
+    pub is_ai: bool,
+    pub connected: bool,
+    pub is_host: bool,
+    pub x: f64,
+    pub y: f64,
+    pub aim: f64,
+    pub health: f64,
+    pub max_health: f64,
+    pub weapon_index: i32,
+    pub ammo: f64,
+    pub reloading: bool,
+    pub is_dead: bool,
+    pub respawn_at: f64,
+    pub kills: u32,
+    pub deaths: u32,
+    pub state: PlayerAnimState,
+    pub last_processed_seq: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulletSnapshot {
+    pub id: String,
+    pub owner_id: String,
+    pub weapon_index: i32,
+    pub x: f64,
+    pub y: f64,
+    pub vx: f64,
+    pub vy: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackSnapshot {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    pub heal_amount: f64,
+    pub expires_at: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KillFeedEntry {
+    pub killer_name: String,
+    pub victim_name: String,
+    pub weapon_name: String,
+    pub at: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameSnapshot {
+    pub tick: u64,
+    pub server_time: f64,
+    pub status: GameStatus,
+    pub elapsed_ms: f64,
+    pub time_left_ms: f64,
+    pub score_limit: u32,
+    pub players: Vec<PlayerSnapshot>,
+    pub bullets: Vec<BulletSnapshot>,
+    pub packs: Vec<PackSnapshot>,
+    pub kill_feed: Vec<KillFeedEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub winner_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub winner_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SimEvent {
+    #[serde(rename_all = "camelCase")]
+    Damage {
+        target_id: String,
+        attacker_id: String,
+        amount: f64,
+        weapon_index: i32,
+        x: f64,
+        y: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Death {
+        player_id: String,
+        killer_id: String,
+        killer_name: String,
+        victim_name: String,
+        weapon_name: String,
+        x: f64,
+        y: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Respawn { player_id: String, x: f64, y: f64 },
+    #[serde(rename_all = "camelCase")]
+    Shot {
+        player_id: String,
+        weapon_index: i32,
+        x: f64,
+        y: f64,
+        aim: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Melee {
+        player_id: String,
+        weapon_index: i32,
+        x: f64,
+        y: f64,
+        aim: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    PackSpawn { pack_id: String, x: f64, y: f64 },
+    #[serde(rename_all = "camelCase")]
+    PackPickup {
+        pack_id: String,
+        player_id: String,
+        amount: f64,
+        x: f64,
+        y: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    MatchOver {
+        winner_id: String,
+        winner_name: String,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sim_events_use_camel_case_fields() {
+        let event = SimEvent::Damage {
+            target_id: "p1".to_string(),
+            attacker_id: "p2".to_string(),
+            amount: 15.0,
+            weapon_index: 2,
+            x: 1.0,
+            y: 2.0,
+        };
+        let value = serde_json::to_value(event).unwrap();
+        assert_eq!(value["type"], "damage");
+        assert!(value.get("targetId").is_some());
+        assert!(value.get("target_id").is_none());
+    }
+
+    #[test]
+    fn snapshots_use_the_client_isai_key() {
+        let player = PlayerSnapshot {
+            id: "p1".to_string(),
+            name: "A".to_string(),
+            color: 0xffffff,
+            is_ai: true,
+            connected: true,
+            is_host: false,
+            x: 0.0,
+            y: 0.0,
+            aim: 0.0,
+            health: 200.0,
+            max_health: 200.0,
+            weapon_index: 2,
+            ammo: -1.0,
+            reloading: false,
+            is_dead: false,
+            respawn_at: 0.0,
+            kills: 0,
+            deaths: 0,
+            state: PlayerAnimState::Idle,
+            last_processed_seq: -1,
+        };
+        let value = serde_json::to_value(player).unwrap();
+        assert_eq!(value["isAI"], true);
+        assert!(value.get("isAi").is_none());
+        assert_eq!(value["lastProcessedSeq"], -1);
+    }
+}

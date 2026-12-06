@@ -1,0 +1,42 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+static STATE: AtomicU64 = AtomicU64::new(0);
+
+fn next_u64() -> u64 {
+    let mut current = STATE.load(Ordering::Relaxed);
+    if current == 0 {
+        let seed = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9e37_79b9_7f4a_7c15);
+        current = seed | 1;
+    }
+    loop {
+        let mut x = current;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        let next = x;
+        match STATE.compare_exchange_weak(current, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return next.wrapping_mul(0x2545_f491_4f6c_dd1d),
+            Err(actual) => current = actual,
+        }
+    }
+}
+
+/// 0.0..1.0
+pub fn random() -> f64 {
+    (next_u64() >> 11) as f64 / (1u64 << 53) as f64
+}
+
+pub fn random_u32(max_exclusive: u32) -> u32 {
+    if max_exclusive == 0 {
+        return 0;
+    }
+    (next_u64() % max_exclusive as u64) as u32
+}
+
+pub fn uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
+}

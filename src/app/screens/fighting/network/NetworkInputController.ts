@@ -2,13 +2,13 @@
  * 网络对战输入控制器。
  * - WASD / Space / J / 鼠标左键 / 1-5 与 H U K L I / R
  * - 鼠标屏幕坐标 -> 世界坐标，瞄准从本地预测位置指向指针
- * - 30Hz 心跳 + 输入变化立即发送，seq 从 1 单调递增
+ * - 60Hz 心跳 + 输入变化立即发送，seq 从 1 单调递增
  */
 
 import type { GameStatus, MoveInput } from "@shared/sim/types";
 import { DEFAULT_WEAPON_INDEX, WEAPON_COUNT } from "@shared/sim/weapons";
 
-const SEND_INTERVAL_SECONDS = 1 / 30;
+const SEND_INTERVAL_SECONDS = 1 / 60;
 
 const WEAPON_KEYS: Readonly<Record<string, number>> = {
   Digit1: 0,
@@ -63,6 +63,7 @@ export class NetworkInputController {
   private viewportH = 1;
 
   private seq = 1;
+  private lastSentSeq = 0;
   private accumulator = 0;
   private lastSentInput: MoveInput | null = null;
   private pendingImmediate = true;
@@ -128,6 +129,11 @@ export class NetworkInputController {
     this.pointerX = x;
     this.pointerY = y;
     this.hasPointer = true;
+  }
+
+  /** 最近一次已发送的输入序号；用于本地预测回放。 */
+  public getLastSentSeq(): number {
+    return this.lastSentSeq;
   }
 
   public getPointer(): { x: number; y: number } {
@@ -218,6 +224,7 @@ export class NetworkInputController {
       this.accumulator >= SEND_INTERVAL_SECONDS
     ) {
       this.sendInput(this.seq, input);
+      this.lastSentSeq = this.seq;
       this.seq += 1;
       this.accumulator = 0;
       this.pendingImmediate = false;

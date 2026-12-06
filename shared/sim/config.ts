@@ -17,7 +17,7 @@ export const ARENA = {
   /** 服务器固定步长 */
   tickRate: 60,
   /** 状态快照频率 */
-  snapshotRate: 20,
+  snapshotRate: 30,
 
   /** 死亡后复活时间 */
   respawnMs: 3_000,

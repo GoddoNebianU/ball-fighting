@@ -1,0 +1,1033 @@
+use super::config::{get_spawn_point, ARENA};
+use super::geometry::{angle_difference, distance, normalize_angle, segment_circle_hit};
+use super::movement::{clamp_to_arena, step_movement, MovementOptions};
+use super::types::{
+    AiState, BulletSnapshot, GameSnapshot, GameStatus, KillFeedEntry, MoveInput, PackSnapshot,
+    PlayerAnimState, PlayerSnapshot, SimBullet, SimEvent, SimPack, SimPlayer,
+};
+use super::weapons::{get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, WEAPONS};
+use crate::rng;
+
+pub const AI_STEP_SECONDS: f64 = 0.1;
+const SWITCH_LOCK_MS: f64 = 120.0;
+const HIT_FLASH_MS: f64 = 150.0;
+const KILL_FEED_LIMIT: usize = 8;
+const MAX_STEP_SECONDS: f64 = 0.1;
+const SPAWN_MARGIN: f64 = 80.0;
+
+pub struct AddPlayerOptions {
+    pub id: String,
+    pub name: String,
+    pub color: u32,
+    pub is_ai: bool,
+    pub is_host: Option<bool>,
+    pub connected: Option<bool>,
+    pub spawn_index: Option<usize>,
+}
+
+fn create_ai_state() -> AiState {
+    AiState {
+        target_id: None,
+        decision_at: 0.0,
+        strafe_dir: 1,
+        strafe_until: 0.0,
+        weapon_switch_at: 0.0,
+        reaction_until: 0.0,
+        aim_jitter: 0.0,
+    }
+}
+
+fn sanitize_axis(value: f64) -> f64 {
+    if !value.is_finite() {
+        return 0.0;
+    }
+    value.clamp(-1.0, 1.0)
+}
+
+pub fn sanitize_input(input: &MoveInput) -> MoveInput {
+    let weapon_index = input.weapon_index;
+    MoveInput {
+        move_x: sanitize_axis(input.move_x),
+        move_y: sanitize_axis(input.move_y),
+        aim: if input.aim.is_finite() {
+            normalize_angle(input.aim)
+        } else {
+            0.0
+        },
+        attack: input.attack,
+        block: input.block,
+        weapon_index: weapon_index.clamp(0, WEAPONS.len() as i32 - 1),
+        reload: input.reload,
+    }
+}
+
+pub struct World {
+    pub players: Vec<SimPlayer>,
+    pub bullets: Vec<SimBullet>,
+    pub packs: Vec<SimPack>,
+    pub status: GameStatus,
+    pub tick: u64,
+    pub server_time: f64,
+    pub winner_id: Option<String>,
+    pub winner_name: Option<String>,
+    pub events: Vec<SimEvent>,
+    pub kill_feed: Vec<KillFeedEntry>,
+
+    max_players: usize,
+    spawn_counter: usize,
+    bullet_serial: u64,
+    pack_serial: u64,
+    next_pack_at: f64,
+    ai_accumulator: f64,
+}
+
+impl World {
+    pub fn new(max_players: usize) -> Self {
+        Self {
+            players: Vec::new(),
+            bullets: Vec::new(),
+            packs: Vec::new(),
+            status: GameStatus::Waiting,
+            tick: 0,
+            server_time: 0.0,
+            winner_id: None,
+            winner_name: None,
+            events: Vec::new(),
+            kill_feed: Vec::new(),
+            max_players: max_players.clamp(1, ARENA.max_players),
+            spawn_counter: 0,
+            bullet_serial: 0,
+            pack_serial: 0,
+            next_pack_at: 0.0,
+            ai_accumulator: 0.0,
+        }
+    }
+
+    pub fn add_player(&mut self, options: AddPlayerOptions) -> Option<usize> {
+        if self.players.iter().any(|p| p.id == options.id) {
+            return None;
+        }
+        if self.players.len() >= self.max_players {
+            return None;
+        }
+
+        let spawn_index = options.spawn_index.unwrap_or(self.spawn_counter);
+        self.spawn_counter = self.spawn_counter.max(spawn_index + 1);
+        let spawn = get_spawn_point(spawn_index);
+        let wants_host = options.is_host.unwrap_or(false);
+        let is_host = wants_host && self.get_host_id().is_none();
+
+        let player = SimPlayer {
+            id: options.id,
+            name: options.name,
+            color: options.color,
+            is_ai: options.is_ai,
+            connected: options.connected.unwrap_or(true),
+            is_host,
+            x: spawn.x,
+            y: spawn.y,
+            vx: 0.0,
+            vy: 0.0,
+            push_vx: 0.0,
+            push_vy: 0.0,
+            aim: 0.0,
+            spawn_index,
+            health: ARENA.max_health,
+            max_health: ARENA.max_health,
+            weapon_index: DEFAULT_WEAPON_INDEX,
+            ammo: WEAPONS.iter().map(|w| w.max_ammo).collect(),
+            next_attack_at: 0.0,
+            attack_until: 0.0,
+            reload_end_at: 0.0,
+            hit_until: 0.0,
+            state: PlayerAnimState::Idle,
+            is_dead: false,
+            respawn_at: 0.0,
+            kills: 0,
+            deaths: 0,
+            input: MoveInput::default(),
+            last_processed_seq: -1,
+            ai: create_ai_state(),
+        };
+
+        self.players.push(player);
+        Some(self.players.len() - 1)
+    }
+
+    pub fn remove_player(&mut self, player_id: &str) {
+        let before = self.players.len();
+        self.players.retain(|p| p.id != player_id);
+        if self.players.len() == before {
+            return;
+        }
+        self.bullets.retain(|b| b.owner_id != player_id);
+    }
+
+    pub fn get_player_index(&self, player_id: &str) -> Option<usize> {
+        self.players.iter().position(|p| p.id == player_id)
+    }
+
+    pub fn get_player(&self, player_id: &str) -> Option<&SimPlayer> {
+        self.players.iter().find(|p| p.id == player_id)
+    }
+
+    pub fn get_human_count(&self) -> usize {
+        self.players.iter().filter(|p| !p.is_ai).count()
+    }
+
+    pub fn get_host_id(&self) -> Option<&str> {
+        self.players
+            .iter()
+            .find(|p| p.is_host)
+            .map(|p| p.id.as_str())
+    }
+
+    pub fn set_host(&mut self, player_id: &str, is_host: bool) {
+        if is_host {
+            for player in &mut self.players {
+                player.is_host = player.id == player_id;
+            }
+            return;
+        }
+        if let Some(player) = self.players.iter_mut().find(|p| p.id == player_id) {
+            player.is_host = false;
+        }
+    }
+
+    pub fn set_connected(&mut self, player_id: &str, connected: bool) {
+        if let Some(player) = self.players.iter_mut().find(|p| p.id == player_id) {
+            player.connected = connected;
+        }
+    }
+
+    pub fn set_input(&mut self, player_id: &str, seq: i64, input: &MoveInput) -> bool {
+        let Some(player) = self.players.iter_mut().find(|p| p.id == player_id) else {
+            return false;
+        };
+        if seq <= player.last_processed_seq {
+            return false;
+        }
+        player.input = sanitize_input(input);
+        player.last_processed_seq = seq;
+        true
+    }
+
+    pub fn start_match(&mut self) {
+        self.status = GameStatus::Playing;
+        self.tick = 0;
+        self.server_time = 0.0;
+        self.winner_id = None;
+        self.winner_name = None;
+        self.events.clear();
+        self.kill_feed.clear();
+        self.bullets.clear();
+        self.packs.clear();
+        self.bullet_serial = 0;
+        self.pack_serial = 0;
+        self.ai_accumulator = 0.0;
+        self.next_pack_at = ARENA.health_pack_spawn_ms;
+
+        for player in &mut self.players {
+            reset_player(player);
+        }
+        self.spawn_pack();
+    }
+
+    pub fn reset_to_waiting(&mut self) {
+        self.status = GameStatus::Waiting;
+        self.tick = 0;
+        self.server_time = 0.0;
+        self.winner_id = None;
+        self.winner_name = None;
+        self.events.clear();
+        self.kill_feed.clear();
+        self.bullets.clear();
+        self.packs.clear();
+        self.bullet_serial = 0;
+        self.pack_serial = 0;
+        self.ai_accumulator = 0.0;
+        self.next_pack_at = 0.0;
+
+        for player in &mut self.players {
+            reset_player(player);
+        }
+    }
+
+    pub fn step(&mut self, delta_seconds: f64) {
+        if self.status != GameStatus::Playing {
+            return;
+        }
+        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return;
+        }
+        let dt = delta_seconds.min(MAX_STEP_SECONDS);
+        self.tick += 1;
+        self.server_time += dt * 1000.0;
+        self.ai_accumulator += dt;
+        if self.ai_accumulator >= AI_STEP_SECONDS {
+            let ai_dt = self.ai_accumulator;
+            self.ai_accumulator = 0.0;
+            self.update_ai(ai_dt);
+        }
+
+        let mut index = 0;
+        while index < self.players.len() {
+            if self.players[index].is_dead {
+                let player = &mut self.players[index];
+                player.vx = 0.0;
+                player.vy = 0.0;
+                player.push_vx = 0.0;
+                player.push_vy = 0.0;
+                player.state = PlayerAnimState::Idle;
+                if self.server_time >= player.respawn_at {
+                    self.respawn_player(index);
+                }
+                index += 1;
+                continue;
+            }
+
+            if !self.players[index].connected {
+                let player = &mut self.players[index];
+                player.vx = 0.0;
+                player.vy = 0.0;
+                player.push_vx = 0.0;
+                player.push_vy = 0.0;
+                player.state = PlayerAnimState::Idle;
+                index += 1;
+                continue;
+            }
+
+            self.update_player(index, dt);
+            if self.status != GameStatus::Playing {
+                return;
+            }
+            index += 1;
+        }
+
+        self.update_bullets(dt);
+        if self.status != GameStatus::Playing {
+            return;
+        }
+        self.update_packs();
+        self.check_match_end();
+    }
+
+    pub fn get_snapshot(&self) -> GameSnapshot {
+        let players = self
+            .players
+            .iter()
+            .map(|player| {
+                let weapon = get_weapon(player.weapon_index);
+                let raw_ammo = *player
+                    .ammo
+                    .get(player.weapon_index as usize)
+                    .unwrap_or(&0.0);
+                let ammo = if weapon.max_ammo.is_finite() && raw_ammo.is_finite() {
+                    raw_ammo
+                } else {
+                    -1.0
+                };
+                PlayerSnapshot {
+                    id: player.id.clone(),
+                    name: player.name.clone(),
+                    color: player.color,
+                    is_ai: player.is_ai,
+                    connected: player.connected,
+                    is_host: player.is_host,
+                    x: player.x,
+                    y: player.y,
+                    aim: player.aim,
+                    health: player.health.max(0.0),
+                    max_health: player.max_health,
+                    weapon_index: player.weapon_index,
+                    ammo,
+                    reloading: player.reload_end_at > self.server_time,
+                    is_dead: player.is_dead,
+                    respawn_at: player.respawn_at,
+                    kills: player.kills,
+                    deaths: player.deaths,
+                    state: player.state,
+                    last_processed_seq: player.last_processed_seq,
+                }
+            })
+            .collect();
+
+        let bullets = self
+            .bullets
+            .iter()
+            .map(|bullet| BulletSnapshot {
+                id: bullet.id.clone(),
+                owner_id: bullet.owner_id.clone(),
+                weapon_index: bullet.weapon_index,
+                x: bullet.x,
+                y: bullet.y,
+                vx: bullet.vx,
+                vy: bullet.vy,
+            })
+            .collect();
+
+        let packs = self
+            .packs
+            .iter()
+            .map(|pack| PackSnapshot {
+                id: pack.id.clone(),
+                x: pack.x,
+                y: pack.y,
+                heal_amount: pack.heal_amount,
+                expires_at: pack.expires_at,
+            })
+            .collect();
+
+        GameSnapshot {
+            tick: self.tick,
+            server_time: self.server_time,
+            status: self.status,
+            elapsed_ms: self.server_time,
+            time_left_ms: (ARENA.match_duration_ms - self.server_time).max(0.0),
+            score_limit: ARENA.score_limit,
+            players,
+            bullets,
+            packs,
+            kill_feed: self
+                .kill_feed
+                .iter()
+                .rev()
+                .take(KILL_FEED_LIMIT)
+                .rev()
+                .cloned()
+                .collect(),
+            winner_id: self.winner_id.clone(),
+            winner_name: self.winner_name.clone(),
+        }
+    }
+
+    pub fn drain_events(&mut self) -> Vec<SimEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.status == GameStatus::Playing
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.status == GameStatus::Finished
+    }
+
+    fn update_player(&mut self, index: usize, dt: f64) {
+        let now = self.server_time;
+        let weapon = {
+            let player = &mut self.players[index];
+            player.aim = normalize_angle(player.input.aim);
+
+            if player.input.weapon_index != player.weapon_index
+                && player.input.weapon_index >= 0
+                && (player.input.weapon_index as usize) < WEAPONS.len()
+            {
+                player.weapon_index = player.input.weapon_index;
+                player.reload_end_at = 0.0;
+                player.next_attack_at = player.next_attack_at.max(now + SWITCH_LOCK_MS);
+            }
+
+            let weapon = get_weapon(player.weapon_index);
+            let ammo_index = player.weapon_index as usize;
+
+            if player.reload_end_at > 0.0 && now >= player.reload_end_at {
+                player.ammo[ammo_index] = weapon.max_ammo;
+                player.reload_end_at = 0.0;
+            }
+
+            let current_ammo = *player.ammo.get(ammo_index).unwrap_or(&0.0);
+            if weapon.reload_ms > 0.0
+                && player.reload_end_at == 0.0
+                && (current_ammo <= 0.0 || (player.input.reload && current_ammo < weapon.max_ammo))
+            {
+                player.reload_end_at = now + weapon.reload_ms;
+            }
+
+            let old_x = player.x;
+            let old_y = player.y;
+            let moved = step_movement(
+                player.x,
+                player.y,
+                &player.input,
+                dt,
+                MovementOptions {
+                    speed: Some(ARENA.player_speed),
+                    blocking: player.input.block,
+                    radius: Some(ARENA.player_radius),
+                },
+            );
+            let clamped = clamp_to_arena(
+                moved.0 + player.push_vx * dt,
+                moved.1 + player.push_vy * dt,
+                ARENA.player_radius,
+            );
+            player.x = clamped.0;
+            player.y = clamped.1;
+            if dt > 0.0 {
+                player.vx = (player.x - old_x) / dt;
+                player.vy = (player.y - old_y) / dt;
+            }
+
+            let decay = (-9.0 * dt).exp();
+            player.push_vx *= decay;
+            player.push_vy *= decay;
+            if player.push_vx.abs() < 0.5 {
+                player.push_vx = 0.0;
+            }
+            if player.push_vy.abs() < 0.5 {
+                player.push_vy = 0.0;
+            }
+
+            weapon
+        };
+
+        self.try_attack(index, weapon);
+        self.update_player_state(index);
+    }
+
+    fn try_attack(&mut self, index: usize, weapon: WeaponDef) {
+        let now = self.server_time;
+        {
+            let player = &self.players[index];
+            if !player.input.attack
+                || player.input.block
+                || now < player.next_attack_at
+                || player.reload_end_at > 0.0
+            {
+                return;
+            }
+            let ammo = *player
+                .ammo
+                .get(player.weapon_index as usize)
+                .unwrap_or(&0.0);
+            if ammo <= 0.0 {
+                return;
+            }
+        }
+
+        let ammo_before = {
+            let player = &mut self.players[index];
+            player.next_attack_at = now + weapon.cooldown_ms;
+            player.attack_until = now + weapon.duration_ms;
+            player.state = PlayerAnimState::Attack;
+            *player
+                .ammo
+                .get(player.weapon_index as usize)
+                .unwrap_or(&0.0)
+        };
+
+        if weapon.kind == WeaponKind::Melee {
+            self.perform_melee(index, weapon);
+            return;
+        }
+
+        self.spawn_bullet(index, weapon);
+
+        let player = &mut self.players[index];
+        let ammo_index = player.weapon_index as usize;
+        if ammo_before.is_finite() {
+            player.ammo[ammo_index] = ammo_before - 1.0;
+        }
+        if weapon.reload_ms > 0.0 && *player.ammo.get(ammo_index).unwrap_or(&0.0) <= 0.0 {
+            player.reload_end_at = now + weapon.reload_ms;
+        }
+    }
+
+    fn perform_melee(&mut self, shooter_index: usize, weapon: WeaponDef) {
+        let (shooter_id, shooter_name, shooter_x, shooter_y, shooter_aim) = {
+            let shooter = &self.players[shooter_index];
+            (
+                shooter.id.clone(),
+                shooter.name.clone(),
+                shooter.x,
+                shooter.y,
+                shooter.aim,
+            )
+        };
+
+        self.events.push(SimEvent::Melee {
+            player_id: shooter_id.clone(),
+            weapon_index: weapon.index,
+            x: shooter_x,
+            y: shooter_y,
+            aim: shooter_aim,
+        });
+
+        for target_index in 0..self.players.len() {
+            if target_index == shooter_index {
+                continue;
+            }
+            let target = &self.players[target_index];
+            if target.is_dead || !target.connected {
+                continue;
+            }
+            let dist = distance(shooter_x, shooter_y, target.x, target.y);
+            if dist > weapon.range + ARENA.player_radius {
+                continue;
+            }
+            let angle_to_target = (target.y - shooter_y).atan2(target.x - shooter_x);
+            if angle_difference(shooter_aim, angle_to_target) > 0.9 {
+                continue;
+            }
+            self.apply_damage(
+                &shooter_id,
+                &shooter_name,
+                target_index,
+                weapon,
+                weapon.damage,
+                angle_to_target.cos(),
+                angle_to_target.sin(),
+            );
+            if self.status != GameStatus::Playing {
+                return;
+            }
+        }
+    }
+
+    fn spawn_bullet(&mut self, shooter_index: usize, weapon: WeaponDef) {
+        let shooter = &self.players[shooter_index];
+        let speed = weapon.projectile_speed;
+        let muzzle_x = shooter.x + shooter.aim.cos() * (ARENA.player_radius + 8.0);
+        let muzzle_y = shooter.y + shooter.aim.sin() * (ARENA.player_radius + 8.0);
+        let bullet = SimBullet {
+            id: format!("b{}", self.bullet_serial),
+            owner_id: shooter.id.clone(),
+            weapon_index: weapon.index,
+            x: muzzle_x,
+            y: muzzle_y,
+            vx: shooter.aim.cos() * speed,
+            vy: shooter.aim.sin() * speed,
+            damage: weapon.damage,
+            radius: ARENA.bullet_radius,
+            dies_at: self.server_time + (weapon.range / speed) * 1000.0,
+        };
+        self.bullet_serial += 1;
+        self.events.push(SimEvent::Shot {
+            player_id: shooter.id.clone(),
+            weapon_index: weapon.index,
+            x: muzzle_x,
+            y: muzzle_y,
+            aim: shooter.aim,
+        });
+        self.bullets.push(bullet);
+    }
+
+    fn update_bullets(&mut self, dt: f64) {
+        let half_width = ARENA.width / 2.0;
+        let half_height = ARENA.height / 2.0;
+        let mut index = 0;
+
+        while index < self.bullets.len() {
+            if self.server_time >= self.bullets[index].dies_at {
+                self.bullets.remove(index);
+                continue;
+            }
+
+            let (old_x, old_y, vx, vy, owner_id) = {
+                let bullet = &self.bullets[index];
+                (
+                    bullet.x,
+                    bullet.y,
+                    bullet.vx,
+                    bullet.vy,
+                    bullet.owner_id.clone(),
+                )
+            };
+            let new_x = old_x + vx * dt;
+            let new_y = old_y + vy * dt;
+            let hit = self.find_bullet_hit(index, old_x, old_y, new_x, new_y);
+
+            if let Some(target_index) = hit {
+                let (weapon_index, damage) = {
+                    let bullet = &self.bullets[index];
+                    (bullet.weapon_index, bullet.damage)
+                };
+                let weapon = get_weapon(weapon_index);
+                let speed = (vx * vx + vy * vy).sqrt().max(f64::EPSILON);
+                let attacker_name = self
+                    .get_player(&owner_id)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
+                self.apply_damage(
+                    &owner_id,
+                    &attacker_name,
+                    target_index,
+                    weapon,
+                    damage,
+                    vx / speed,
+                    vy / speed,
+                );
+                self.bullets.remove(index);
+                if self.status != GameStatus::Playing {
+                    return;
+                }
+                continue;
+            }
+
+            if new_x < -half_width
+                || new_x > half_width
+                || new_y < -half_height
+                || new_y > half_height
+            {
+                self.bullets.remove(index);
+                continue;
+            }
+
+            let bullet = &mut self.bullets[index];
+            bullet.x = new_x;
+            bullet.y = new_y;
+            index += 1;
+        }
+    }
+
+    fn find_bullet_hit(
+        &self,
+        bullet_index: usize,
+        x1: f64,
+        y1: f64,
+        x2: f64,
+        y2: f64,
+    ) -> Option<usize> {
+        let bullet = &self.bullets[bullet_index];
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        let length_sq = dx * dx + dy * dy;
+        let mut best: Option<usize> = None;
+        let mut best_t = f64::INFINITY;
+
+        for (player_index, player) in self.players.iter().enumerate() {
+            if player.id == bullet.owner_id || player.is_dead || !player.connected {
+                continue;
+            }
+            if !segment_circle_hit(
+                x1,
+                y1,
+                x2,
+                y2,
+                player.x,
+                player.y,
+                ARENA.player_radius + bullet.radius,
+            ) {
+                continue;
+            }
+            let mut t = 0.0;
+            if length_sq > 0.0 {
+                t = ((player.x - x1) * dx + (player.y - y1) * dy) / length_sq;
+            }
+            t = t.clamp(0.0, 1.0);
+            if t < best_t {
+                best_t = t;
+                best = Some(player_index);
+            }
+        }
+        best
+    }
+
+    fn update_packs(&mut self) {
+        if self.server_time >= self.next_pack_at {
+            if self.packs.len() < ARENA.max_health_packs {
+                self.spawn_pack();
+            }
+            self.next_pack_at = self.server_time + ARENA.health_pack_spawn_ms;
+        }
+
+        let mut index = 0;
+        while index < self.packs.len() {
+            if self.server_time >= self.packs[index].expires_at {
+                self.packs.remove(index);
+                continue;
+            }
+
+            let (pack_id, pack_x, pack_y, heal_amount) = {
+                let pack = &self.packs[index];
+                (pack.id.clone(), pack.x, pack.y, pack.heal_amount)
+            };
+            let mut picked_up = false;
+
+            for player_index in 0..self.players.len() {
+                let player = &self.players[player_index];
+                if player.is_dead || !player.connected || player.health >= player.max_health {
+                    continue;
+                }
+                if distance(player.x, player.y, pack_x, pack_y)
+                    > ARENA.player_radius + ARENA.health_pack_radius
+                {
+                    continue;
+                }
+                let healed =
+                    (player.max_health.min(player.health + heal_amount) - player.health).max(0.0);
+                let player_id = player.id.clone();
+                self.players[player_index].health += healed;
+                self.packs.remove(index);
+                self.events.push(SimEvent::PackPickup {
+                    pack_id,
+                    player_id,
+                    amount: healed,
+                    x: pack_x,
+                    y: pack_y,
+                });
+                picked_up = true;
+                break;
+            }
+
+            if !picked_up {
+                index += 1;
+            }
+        }
+    }
+
+    fn spawn_pack(&mut self) {
+        if self.packs.len() >= ARENA.max_health_packs {
+            return;
+        }
+        let rx = rng::random().clamp(0.0, 0.999999);
+        let ry = rng::random().clamp(0.0, 0.999999);
+        let x = (rx * 2.0 - 1.0) * (ARENA.width / 2.0 - SPAWN_MARGIN);
+        let y = (ry * 2.0 - 1.0) * (ARENA.height / 2.0 - SPAWN_MARGIN);
+        let pack = SimPack {
+            id: format!("p{}", self.pack_serial),
+            x,
+            y,
+            heal_amount: ARENA.health_pack_heal,
+            expires_at: self.server_time + ARENA.health_pack_lifetime_ms,
+        };
+        self.pack_serial += 1;
+        self.events.push(SimEvent::PackSpawn {
+            pack_id: pack.id.clone(),
+            x: pack.x,
+            y: pack.y,
+        });
+        self.packs.push(pack);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_damage(
+        &mut self,
+        attacker_id: &str,
+        attacker_name: &str,
+        target_index: usize,
+        weapon: WeaponDef,
+        damage: f64,
+        dir_x: f64,
+        dir_y: f64,
+    ) {
+        let target_id;
+        let target_name;
+        let target_x;
+        let target_y;
+        {
+            let target = &self.players[target_index];
+            if target.is_dead || !target.connected {
+                return;
+            }
+            if !attacker_id.is_empty() && attacker_id == target.id {
+                return;
+            }
+            target_id = target.id.clone();
+            target_name = target.name.clone();
+            target_x = target.x;
+            target_y = target.y;
+        }
+
+        let blocked = self.players[target_index].input.block;
+        let amount = if blocked {
+            (damage * 0.5).round().max(1.0)
+        } else {
+            damage
+        };
+        let push = weapon.knockback * if blocked { 0.5 } else { 1.0 };
+        let length = (dir_x * dir_x + dir_y * dir_y).sqrt().max(f64::EPSILON);
+
+        {
+            let target = &mut self.players[target_index];
+            target.health = (target.health - amount).max(0.0);
+            target.hit_until = self.server_time + HIT_FLASH_MS;
+            target.push_vx += (dir_x / length) * push;
+            target.push_vy += (dir_y / length) * push;
+        }
+
+        self.events.push(SimEvent::Damage {
+            target_id: target_id.clone(),
+            attacker_id: attacker_id.to_string(),
+            amount,
+            weapon_index: weapon.index,
+            x: target_x,
+            y: target_y,
+        });
+
+        if self.players[target_index].health > 0.0 {
+            return;
+        }
+
+        {
+            let target = &mut self.players[target_index];
+            target.is_dead = true;
+            target.deaths += 1;
+            target.respawn_at = self.server_time + ARENA.respawn_ms;
+            target.input = MoveInput::default();
+            target.attack_until = 0.0;
+            target.reload_end_at = 0.0;
+            target.next_attack_at = 0.0;
+            target.vx = 0.0;
+            target.vy = 0.0;
+            target.push_vx = 0.0;
+            target.push_vy = 0.0;
+            target.state = PlayerAnimState::Idle;
+        }
+
+        let mut attacker_kills = None;
+        if !attacker_id.is_empty() && attacker_id != target_id {
+            if let Some(attacker_index) = self.get_player_index(attacker_id) {
+                self.players[attacker_index].kills += 1;
+                attacker_kills = Some(self.players[attacker_index].kills);
+            }
+        }
+
+        self.events.push(SimEvent::Death {
+            player_id: target_id.clone(),
+            killer_id: attacker_id.to_string(),
+            killer_name: attacker_name.to_string(),
+            victim_name: target_name.clone(),
+            weapon_name: weapon.name.to_string(),
+            x: target_x,
+            y: target_y,
+        });
+
+        self.kill_feed.push(KillFeedEntry {
+            killer_name: if attacker_name.is_empty() {
+                "环境".to_string()
+            } else {
+                attacker_name.to_string()
+            },
+            victim_name: target_name,
+            weapon_name: weapon.name.to_string(),
+            at: self.server_time,
+        });
+        if self.kill_feed.len() > KILL_FEED_LIMIT {
+            let excess = self.kill_feed.len() - KILL_FEED_LIMIT;
+            self.kill_feed.drain(0..excess);
+        }
+
+        if attacker_kills.is_some_and(|kills| kills >= ARENA.score_limit) {
+            self.finish_match();
+        }
+    }
+
+    fn respawn_player(&mut self, index: usize) {
+        let spawn = get_spawn_point(self.players[index].spawn_index);
+        let player = &mut self.players[index];
+        player.x = spawn.x;
+        player.y = spawn.y;
+        player.vx = 0.0;
+        player.vy = 0.0;
+        player.push_vx = 0.0;
+        player.push_vy = 0.0;
+        player.health = player.max_health;
+        player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
+        player.next_attack_at = 0.0;
+        player.attack_until = 0.0;
+        player.reload_end_at = 0.0;
+        player.hit_until = 0.0;
+        player.state = PlayerAnimState::Idle;
+        player.is_dead = false;
+        player.respawn_at = 0.0;
+        let player_id = player.id.clone();
+        let x = player.x;
+        let y = player.y;
+        self.events.push(SimEvent::Respawn { player_id, x, y });
+    }
+
+    fn update_player_state(&mut self, index: usize) {
+        let now = self.server_time;
+        let player = &mut self.players[index];
+        if player.is_dead {
+            player.state = PlayerAnimState::Idle;
+            return;
+        }
+        if player.hit_until > now {
+            player.state = PlayerAnimState::Hit;
+            return;
+        }
+        if player.attack_until > now {
+            player.state = PlayerAnimState::Attack;
+            return;
+        }
+        if player.input.block {
+            player.state = PlayerAnimState::Block;
+            return;
+        }
+        let moving = player.input.move_x.abs() > 0.01 || player.input.move_y.abs() > 0.01;
+        player.state = if moving {
+            PlayerAnimState::Walk
+        } else {
+            PlayerAnimState::Idle
+        };
+    }
+
+    fn check_match_end(&mut self) {
+        if self.server_time >= ARENA.match_duration_ms {
+            self.finish_match();
+            return;
+        }
+        if self.players.iter().any(|p| p.kills >= ARENA.score_limit) {
+            self.finish_match();
+        }
+    }
+
+    fn finish_match(&mut self) {
+        if self.status != GameStatus::Playing {
+            return;
+        }
+        self.status = GameStatus::Finished;
+
+        let mut winner_index: Option<usize> = None;
+        for (index, player) in self.players.iter().enumerate() {
+            let replace = match winner_index {
+                None => true,
+                Some(current) => {
+                    let current = &self.players[current];
+                    player.kills > current.kills
+                        || (player.kills == current.kills && player.deaths < current.deaths)
+                }
+            };
+            if replace {
+                winner_index = Some(index);
+            }
+        }
+
+        let winner = winner_index.map(|index| &self.players[index]);
+        self.winner_id = winner.map(|p| p.id.clone());
+        self.winner_name = winner.map(|p| p.name.clone());
+        self.events.push(SimEvent::MatchOver {
+            winner_id: self.winner_id.clone().unwrap_or_default(),
+            winner_name: self.winner_name.clone().unwrap_or_default(),
+        });
+    }
+}
+
+fn reset_player(player: &mut SimPlayer) {
+    let spawn = get_spawn_point(player.spawn_index);
+    player.x = spawn.x;
+    player.y = spawn.y;
+    player.vx = 0.0;
+    player.vy = 0.0;
+    player.push_vx = 0.0;
+    player.push_vy = 0.0;
+    player.aim = 0.0;
+    player.health = player.max_health;
+    player.weapon_index = DEFAULT_WEAPON_INDEX;
+    player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
+    player.next_attack_at = 0.0;
+    player.attack_until = 0.0;
+    player.reload_end_at = 0.0;
+    player.hit_until = 0.0;
+    player.state = PlayerAnimState::Idle;
+    player.is_dead = false;
+    player.respawn_at = 0.0;
+    player.kills = 0;
+    player.deaths = 0;
+    player.input = MoveInput::default();
+    player.last_processed_seq = -1;
+    player.ai = create_ai_state();
+}

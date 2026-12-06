@@ -75,6 +75,8 @@ export class NetworkFightingGame extends Container {
   private latestSnapshot: GameSnapshot | null = null;
   private snapshotReceivedAt = 0;
   private lastSnapshotStatus: GameStatus | null = null;
+  private lastLocalShotPreviewAt = 0;
+  private lastAttackInput = false;
   private localPlayerId: string | null = null;
 
   private gameOverPayload: GameOverPayload | null = null;
@@ -191,7 +193,10 @@ export class NetworkFightingGame extends Container {
       !localSnapshot.isDead &&
       this.predictor.isReady()
     ) {
-      this.predictor.step(input, dt);
+      this.previewLocalFire(input, localSnapshot, now);
+      this.predictor.step(input, dt, this.input.getLastSentSeq());
+    } else {
+      this.lastAttackInput = input.attack;
     }
 
     const focus = this.predictor.isReady()
@@ -400,6 +405,14 @@ export class NetworkFightingGame extends Container {
         break;
       case "shot":
       case "melee":
+        // 本地开火已经在输入帧即时预览；服务器确认事件只用于远程玩家，
+        // 避免同一发子弹在 100ms 后重复闪一次。
+        if (
+          event.playerId === this.localPlayerId &&
+          performance.now() - this.lastLocalShotPreviewAt < 220
+        ) {
+          break;
+        }
         this.effectLayer.spawnMuzzleFlash(
           event.x,
           event.y,
@@ -442,7 +455,7 @@ export class NetworkFightingGame extends Container {
         this.players.set(player.id, view);
         this.playerLayer.addChild(view);
       }
-      view.applySnapshot(player, isLocal);
+      view.applySnapshot(player, isLocal, now);
     }
     for (const [id, view] of this.players) {
       if (!playerIds.has(id)) {
@@ -517,6 +530,40 @@ export class NetworkFightingGame extends Container {
       view.update(now);
     }
     this.effectLayer.update(dt);
+  }
+
+  /**
+   * 本地开火即时反馈：不等服务器快照/事件，先画出枪口特效。
+   * 伤害仍由服务器判定；这里只负责手感。
+   */
+  private previewLocalFire(
+    input: { attack: boolean; block: boolean; aim: number },
+    localSnapshot: PlayerSnapshot,
+    now: number,
+  ): void {
+    const weapon = getWeapon(localSnapshot.weaponIndex);
+    const hasAmmo = localSnapshot.ammo === -1 || localSnapshot.ammo > 0;
+    const canFire =
+      input.attack && !input.block && !localSnapshot.reloading && hasAmmo;
+    const rising = input.attack && !this.lastAttackInput;
+    const repeat = now - this.lastLocalShotPreviewAt >= weapon.cooldownMs;
+    const ready = now - this.lastLocalShotPreviewAt >= weapon.cooldownMs * 0.9;
+
+    if (canFire && ready && (rising || repeat)) {
+      const position = this.predictor.getPosition();
+      const muzzleX =
+        position.x + Math.cos(input.aim) * (ARENA.playerRadius + 8);
+      const muzzleY =
+        position.y + Math.sin(input.aim) * (ARENA.playerRadius + 8);
+      this.effectLayer.spawnMuzzleFlash(
+        muzzleX,
+        muzzleY,
+        input.aim,
+        localSnapshot.weaponIndex,
+      );
+      this.lastLocalShotPreviewAt = now;
+    }
+    this.lastAttackInput = input.attack;
   }
 
   private updateBanner(): void {
@@ -652,6 +699,8 @@ export class NetworkFightingGame extends Container {
     this.predictor.reset();
     this.latestSnapshot = null;
     this.snapshotReceivedAt = 0;
+    this.lastLocalShotPreviewAt = 0;
+    this.lastAttackInput = false;
     this.gameOverPayload = null;
     this.removeGameOverOverlay();
     this.shakeRemaining = 0;

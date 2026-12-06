@@ -10,6 +10,10 @@
     "typecheck": "tsc",
     "test": "bun test",
     "smoke": "bun scripts/smoke-multiplayer.ts",
+    "server:dev": "cargo run --manifest-path backend/Cargo.toml",
+    "server:build": "cargo build --release --locked --manifest-path backend/Cargo.toml",
+    "server:check": "cargo clippy --manifest-path backend/Cargo.toml --locked -- -D warnings",
+    "server:test": "cargo test --manifest-path backend/Cargo.toml --locked",
     "dev": "vite",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

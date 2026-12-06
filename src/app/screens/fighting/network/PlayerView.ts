@@ -12,7 +12,9 @@ import { getWeapon } from "@shared/sim/weapons";
 
 import { NETWORK_THEME, darkenColor, healthColor } from "./NetworkTheme";
 
-const REMOTE_LERP_K = 12;
+const REMOTE_LERP_K = 20;
+const MAX_EXTRAPOLATION_SECONDS = 0.08;
+const MAX_REMOTE_SPEED = 520;
 const BODY_RADIUS = ARENA.playerRadius;
 
 function lerpAngle(from: number, to: number, t: number): number {
@@ -40,6 +42,10 @@ export class PlayerView extends Container {
   private targetX = 0;
   private targetY = 0;
   private targetAim = 0;
+  private serverVx = 0;
+  private serverVy = 0;
+  private snapshotAt = 0;
+  private lastTargetAt = 0;
   private currentAim = 0;
   private hasSnapshot = false;
   private isLocal = false;
@@ -103,7 +109,11 @@ export class PlayerView extends Container {
   }
 
   /** 每个快照调用（包括本地玩家，用于填充服务器状态）。 */
-  public applySnapshot(snapshot: PlayerSnapshot, isLocal: boolean): void {
+  public applySnapshot(
+    snapshot: PlayerSnapshot,
+    isLocal: boolean,
+    now: number = performance.now(),
+  ): void {
     const deadChanged = snapshot.isDead !== this.wasDead;
     const localChanged = this.isLocal !== isLocal;
     this.isLocal = isLocal;
@@ -113,10 +123,33 @@ export class PlayerView extends Container {
         : NETWORK_THEME.colors.text;
     }
     this.isDead = snapshot.isDead;
+    const deltaSeconds =
+      this.lastTargetAt > 0 ? (now - this.lastTargetAt) / 1000 : 0;
+    if (
+      this.hasSnapshot &&
+      !isLocal &&
+      !snapshot.isDead &&
+      deltaSeconds > 0.004 &&
+      deltaSeconds < 0.4
+    ) {
+      this.serverVx = Math.max(
+        -MAX_REMOTE_SPEED,
+        Math.min(MAX_REMOTE_SPEED, (snapshot.x - this.targetX) / deltaSeconds),
+      );
+      this.serverVy = Math.max(
+        -MAX_REMOTE_SPEED,
+        Math.min(MAX_REMOTE_SPEED, (snapshot.y - this.targetY) / deltaSeconds),
+      );
+    } else {
+      this.serverVx = 0;
+      this.serverVy = 0;
+    }
     this.targetX = snapshot.x;
     this.targetY = snapshot.y;
     this.targetAim = snapshot.aim;
     this.animState = snapshot.state;
+    this.snapshotAt = now;
+    this.lastTargetAt = now;
 
     if (!this.hasSnapshot || deadChanged) {
       this.x = snapshot.x;
@@ -155,6 +188,8 @@ export class PlayerView extends Container {
 
   /** 本地预测位置/朝向，直接覆盖插值目标。 */
   public syncLocal(x: number, y: number, aim: number): void {
+    this.serverVx = 0;
+    this.serverVy = 0;
     this.x = x;
     this.y = y;
     this.targetX = x;
@@ -166,9 +201,17 @@ export class PlayerView extends Container {
 
   public update(dt: number, now: number, usePrediction: boolean): void {
     if (!usePrediction && !this.isDead) {
+      // 在最后一个快照上做有上限的航位推算，再平滑逼近。这样远程玩家
+      // 不会永远落在服务器时间 80ms 之后；网络抖动时最多外推 80ms。
+      const age = Math.max(
+        0,
+        Math.min(MAX_EXTRAPOLATION_SECONDS, (now - this.snapshotAt) / 1000),
+      );
+      const predictedX = this.targetX + this.serverVx * age;
+      const predictedY = this.targetY + this.serverVy * age;
       const t = 1 - Math.exp(-REMOTE_LERP_K * dt);
-      this.x += (this.targetX - this.x) * t;
-      this.y += (this.targetY - this.y) * t;
+      this.x += (predictedX - this.x) * t;
+      this.y += (predictedY - this.y) * t;
       this.currentAim = lerpAngle(this.currentAim, this.targetAim, t);
     }
 

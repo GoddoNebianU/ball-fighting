@@ -1,31 +1,42 @@
 /**
  * 本地玩家移动预测。
  * 服务器坐标是权威；预测只负责让本地操作即时跟手。
- * 每收到本地快照做一次软校正，误差过大或死亡时直接吸附。
+ *
+ * 收到快照后按 lastProcessedSeq 回放尚未确认的输入，而不是把位置缓慢拉回
+ * 服务器坐标——后者在高延迟下会持续产生“橡皮筋”拖拽感。
  */
 
 import { stepMovement } from "@shared/sim/movement";
 import type { MoveInput, PlayerSnapshot } from "@shared/sim/types";
 
 const SNAP_DISTANCE = 140;
-const RECONCILE_FACTOR = 0.15;
+const MAX_HISTORY = 180;
+
+interface PredictionStep {
+  seq: number;
+  input: MoveInput;
+  dt: number;
+}
 
 export class LocalPredictor {
   private x = 0;
   private y = 0;
   private aim = 0;
   private ready = false;
+  private history: PredictionStep[] = [];
 
   public reset(): void {
     this.x = 0;
     this.y = 0;
     this.aim = 0;
     this.ready = false;
+    this.history.length = 0;
   }
 
   public sync(snapshot: PlayerSnapshot): void {
     if (!this.ready || snapshot.isDead) {
       this.snapTo(snapshot);
+      this.history.length = 0;
       return;
     }
 
@@ -33,14 +44,31 @@ export class LocalPredictor {
     if (error > SNAP_DISTANCE) {
       this.x = snapshot.x;
       this.y = snapshot.y;
+      this.history.length = 0;
       return;
     }
 
-    this.x += (snapshot.x - this.x) * RECONCILE_FACTOR;
-    this.y += (snapshot.y - this.y) * RECONCILE_FACTOR;
+    // 回到服务器确认的位置，然后重放服务器尚未处理的输入。
+    this.x = snapshot.x;
+    this.y = snapshot.y;
+    const ackSeq = snapshot.lastProcessedSeq;
+    let keepFrom = this.history.length;
+    for (let i = 0; i < this.history.length; i += 1) {
+      const step = this.history[i];
+      if (step.seq <= ackSeq) {
+        keepFrom = i + 1;
+        continue;
+      }
+      const next = stepMovement(this.x, this.y, step.input, step.dt, {
+        blocking: step.input.block,
+      });
+      this.x = next.x;
+      this.y = next.y;
+    }
+    if (keepFrom > 0) this.history.splice(0, keepFrom);
   }
 
-  public step(input: MoveInput, dt: number): void {
+  public step(input: MoveInput, dt: number, seq: number): void {
     if (!this.ready) return;
     const next = stepMovement(this.x, this.y, input, dt, {
       blocking: input.block,
@@ -48,6 +76,10 @@ export class LocalPredictor {
     this.x = next.x;
     this.y = next.y;
     this.aim = input.aim;
+    this.history.push({ seq, input: { ...input }, dt });
+    if (this.history.length > MAX_HISTORY) {
+      this.history.splice(0, this.history.length - MAX_HISTORY);
+    }
   }
 
   public setAim(aim: number): void {

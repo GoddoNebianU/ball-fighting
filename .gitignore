@@ -28,3 +28,6 @@ src/manifest.json
 
 # Agent workspace state
 .omo/
+
+# Rust build output
+backend/target/

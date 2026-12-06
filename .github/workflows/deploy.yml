@@ -1,0 +1,151 @@
+name: Deploy
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "backend/**"
+      - "deploy/**"
+      - "src/**"
+      - "shared/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "bun.lock"
+      - "vite.config.ts"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ball-fighting
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: "1.4.5"
+  REMOTE_PATH: /opt/ball-fighting
+  SERVICE: ball-fighting.service
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build frontend
+        run: bun run build
+
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload Rust backend
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          rsync -az --delete --exclude 'target/' \
+            backend/ "$VPS_USER@$VPS_HOST:$REMOTE_PATH/backend/"
+
+      - name: Upload deploy files
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          rsync -az --delete deploy/ "$VPS_USER@$VPS_HOST:$REMOTE_PATH/deploy/"
+
+      - name: Upload SPA
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          rsync -az --delete dist/ "$VPS_USER@$VPS_HOST:$REMOTE_PATH/dist/"
+
+      - name: Build and restart on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh "$VPS_USER@$VPS_HOST" bash -s <<'REMOTE'
+          set -euo pipefail
+          cd /opt/ball-fighting
+
+          if ! id -u ball-fighting >/dev/null 2>&1; then
+            useradd --system --home-dir /opt/ball-fighting --shell /usr/sbin/nologin ball-fighting
+          fi
+
+          CARGO_BUILD_JOBS=2 cargo build --release --locked --manifest-path backend/Cargo.toml
+          install -D -m 755 backend/target/release/ball-fighting-server bin/ball-fighting-server
+
+          chown -R ball-fighting:ball-fighting /opt/ball-fighting
+          chmod 755 /opt/ball-fighting
+          chmod 755 /opt/ball-fighting/bin /opt/ball-fighting/bin/ball-fighting-server
+
+          install -m 644 deploy/ball-fighting.service /etc/systemd/system/ball-fighting.service
+          install -d -m 755 /etc/caddy/conf.d
+          install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
+          install -m 644 deploy/ball-fighting.caddy /etc/caddy/conf.d/ball-fighting.caddy
+          caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+          systemctl daemon-reload
+          systemctl enable ball-fighting.service
+          systemctl restart ball-fighting.service
+
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:43223/health >/dev/null; then
+              echo "backend healthy"
+              break
+            fi
+            sleep 1
+          done
+          if ! curl -fsS http://127.0.0.1:43223/health >/dev/null; then
+            echo "backend health check failed" >&2
+            journalctl -u ball-fighting.service -n 80 --no-pager >&2 || true
+            exit 1
+          fi
+
+          systemctl reload caddy || systemctl restart caddy
+          for _ in $(seq 1 60); do
+            if curl -fsS --resolve play.goddonebianu.me:443:127.0.0.1 https://play.goddonebianu.me/health >/dev/null; then
+              echo "public TLS healthy"
+              break
+            fi
+            sleep 1
+          done
+          if ! curl -fsS --resolve play.goddonebianu.me:443:127.0.0.1 https://play.goddonebianu.me/health >/dev/null; then
+            echo "public health check failed" >&2
+            journalctl -u caddy -n 80 --no-pager >&2 || true
+            exit 1
+          fi
+
+          # The old Bun deployment and frontend sources are no longer needed at runtime.
+          rm -rf /opt/ball-fighting/shared /opt/ball-fighting/src /opt/ball-fighting/public \
+            /opt/ball-fighting/raw-assets /opt/ball-fighting/scripts /opt/ball-fighting/.assetpack \
+            /opt/ball-fighting/.omo /opt/ball-fighting/index.html /opt/ball-fighting/package.json \
+            /opt/ball-fighting/bun.lock /opt/ball-fighting/tsconfig.json /opt/ball-fighting/vite.config.ts
+
+          systemctl status ball-fighting.service --no-pager >&2
+          REMOTE
+
+      - name: Verify public endpoint
+        run: |
+          curl -fsS https://play.goddonebianu.me/health

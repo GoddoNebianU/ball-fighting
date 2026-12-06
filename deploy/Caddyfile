@@ -1,0 +1,11 @@
+{
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+import /etc/caddy/conf.d/*.caddy
+
+8.138.159.28 {
+	reverse_proxy :6099
+}

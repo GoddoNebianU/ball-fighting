@@ -8,39 +8,54 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend -> target
+
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
-      - name: Install backend dependencies
-        working-directory: backend
-        run: bun install --frozen-lockfile
-
-      - name: Typecheck
-        run: bun run typecheck
-
-      - name: Typecheck backend
-        working-directory: backend
+      - name: Typecheck frontend
         run: bun run typecheck
 
       - name: Unit tests
         run: bun test
 
-      - name: Format check
+      - name: Format check (frontend)
         run: bun run format:check
 
-      - name: Build
+      - name: Build frontend
         run: bun run build
+
+      - name: Rust format check
+        run: cargo fmt --manifest-path backend/Cargo.toml -- --check
+
+      - name: Rust clippy
+        run: cargo clippy --manifest-path backend/Cargo.toml --locked -- -D warnings
+
+      - name: Rust unit tests
+        run: cargo test --manifest-path backend/Cargo.toml --locked
+
+      - name: Rust build
+        run: cargo build --manifest-path backend/Cargo.toml --locked
 
       - name: End-to-end smoke test
         run: |
-          (cd backend && bun src/server.ts > /tmp/ball-fighting-server.log 2>&1 &)
+          backend/target/debug/ball-fighting-server > /tmp/ball-fighting-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           for _ in $(seq 1 40); do
             curl -sf http://localhost:3000/health > /dev/null && break
             sleep 0.5
