@@ -89,7 +89,7 @@ pub const WEAPONS: [WeaponDef; 5] = [
         projectile_speed: 2000.0,
         max_ammo: 3.0,
         reload_ms: 4200.0,
-        preferred_range: 620.0,
+        preferred_range: 360.0,
     },
 ];
 

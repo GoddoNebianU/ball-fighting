@@ -106,7 +106,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     projectileColor: 0x9fe8ff,
     maxAmmo: 3,
     reloadMs: 4200,
-    preferredRange: 620,
+    preferredRange: 360,
   },
 ];
 

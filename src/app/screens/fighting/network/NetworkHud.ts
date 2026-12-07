@@ -27,6 +27,13 @@ const CHAT_ROWS = 5;
 const SHOW_SCORE_MIN_WIDTH = 880;
 const SCORE_WIDTH = 284;
 
+const VITALS_W = 232;
+const VITALS_H = 90;
+const VITALS_PAD = 12;
+const VITALS_BAR_W = VITALS_W - VITALS_PAD * 2;
+const HP_SEGMENTS = 20;
+const SLOT_GAP = 3;
+
 export interface AimGuide {
   /** Screen-space start (local player centre). */
   x0: number;
@@ -99,6 +106,8 @@ export class NetworkHud extends Container {
   private readonly timerText: Text;
   private readonly timerSub: Text;
   private readonly timerPanel = new Graphics();
+  private readonly timerProgress = new Graphics();
+  private lastTimerProgress = "";
 
   private readonly roomPill = new Graphics();
   private readonly roomDot = new Graphics();
@@ -121,12 +130,13 @@ export class NetworkHud extends Container {
   private readonly vitalsBg = new Graphics();
   private readonly hpFill = new Graphics();
   private hpValue!: Text;
+  private kdText!: Text;
   private weaponText!: Text;
   private ammoText!: Text;
   private readonly reloadFill = new Graphics();
   private readonly slotBoxes = new Graphics();
-  private readonly slotLabels: Text[] = [];
   private lastWeaponIndex = -1;
+  private lastKdText = "";
   private lastHpRatio = -1;
   private lastHpText = "";
   private lastAmmoText = "";
@@ -144,6 +154,9 @@ export class NetworkHud extends Container {
   private killUntil = 0;
 
   private readonly damageFlash = new Graphics();
+  private readonly damageDir = new Graphics();
+  private damageDirAngle = 0;
+  private damageDirUntil = 0;
   private readonly lowHealth = new Graphics();
   private damageAlpha = 0;
   private lowHealthAlpha = 0;
@@ -273,11 +286,13 @@ export class NetworkHud extends Container {
 
     this.addChild(
       this.damageFlash,
+      this.damageDir,
       this.lowHealth,
       this.topScrim,
       this.bottomScrim,
       this.aimLine,
       this.timerPanel,
+      this.timerProgress,
       this.timerText,
       this.timerSub,
       this.roomPill,
@@ -304,11 +319,13 @@ export class NetworkHud extends Container {
     for (const row of this.feedRows) this.addChild(row);
 
     this.setChildIndex(this.damageFlash, 0);
-    this.setChildIndex(this.lowHealth, 1);
-    this.setChildIndex(this.topScrim, 2);
-    this.setChildIndex(this.bottomScrim, 3);
+    this.setChildIndex(this.damageDir, 1);
+    this.setChildIndex(this.lowHealth, 2);
+    this.setChildIndex(this.topScrim, 3);
+    this.setChildIndex(this.bottomScrim, 4);
 
     this.damageFlash.alpha = 0;
+    this.damageDir.alpha = 0;
     this.lowHealth.alpha = 0;
     this.hitmarker.alpha = 0;
     this.killConfirm.alpha = 0;
@@ -341,6 +358,7 @@ export class NetworkHud extends Container {
     this.crosshair.position.set(frame.pointer.x, frame.pointer.y);
     this.hitmarker.position.set(frame.pointer.x, frame.pointer.y);
     this.updateFeedback(frame.now);
+    this.updateDamageDir(frame.now);
     this.updateAimGuide(frame.aimGuide ?? null);
     this.updateRoom(frame);
     this.updateCountdown(frame.now);
@@ -350,6 +368,7 @@ export class NetworkHud extends Container {
       this.setTimer("--:--", "等待开始", PALETTE.textMuted);
       this.clearScores();
       this.clearFeed();
+      this.clearTimerProgress();
       this.updateVitals(null, frame);
       this.updateLowHealth(1, false);
       this.respawnLayer.visible = false;
@@ -400,9 +419,14 @@ export class NetworkHud extends Container {
     this.drawBanner();
   }
 
-  public flashDamage(): void {
+  /** angle：攻击者相对本地玩家的世界方向，用于屏幕边缘受击指示。 */
+  public flashDamage(angle: number | null = null): void {
     this.damageAlpha = 0.32;
     this.damageFlash.alpha = this.damageAlpha;
+    if (angle === null || !Number.isFinite(angle)) return;
+    this.damageDirAngle = angle;
+    this.damageDirUntil = performance.now() + 900;
+    this.drawDamageDir();
   }
 
   /** Flash the crosshair hit marker; killing blows turn it red/gold. */
@@ -460,6 +484,8 @@ export class NetworkHud extends Container {
     this.damageAlpha = 0;
     this.lowHealthAlpha = 0;
     this.damageFlash.alpha = 0;
+    this.damageDir.alpha = 0;
+    this.damageDirUntil = 0;
     this.lowHealth.alpha = 0;
     this.hitUntil = 0;
     this.hitmarker.alpha = 0;
@@ -467,6 +493,8 @@ export class NetworkHud extends Container {
     this.killConfirm.alpha = 0;
     this.lastTimerText = "";
     this.lastTimerColor = -1;
+    this.lastTimerProgress = "";
+    this.timerProgress.clear();
     this.lastScoreCount = -1;
     this.lastScoreHeight = 0;
     this.roomKey.value = "";
@@ -510,52 +538,55 @@ export class NetworkHud extends Container {
 
   private buildVitals(): void {
     this.vitalsBg.clear();
-    drawSurface(this.vitalsBg, 264, 108, {
+    drawSurface(this.vitalsBg, VITALS_W, VITALS_H, {
       fill: PALETTE.panel,
-      alpha: 0.9,
+      alpha: 0.92,
       accent: PALETTE.accent,
+      radius: 12,
     });
+    this.vitalsBg
+      .moveTo(VITALS_PAD, 44)
+      .lineTo(VITALS_W - VITALS_PAD, 44)
+      .stroke({ width: 1, color: PALETTE.line, alpha: 0.55 });
 
     this.hpValue = new Text({
       text: "— / —",
       style: {
         fontFamily: FONT_MONO,
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: "700",
         fill: PALETTE.text,
       },
     });
-    this.hpValue.position.set(10, 20);
+    this.hpValue.position.set(VITALS_PAD, 5);
 
-    this.weaponText = this.makeText("—", 13, PALETTE.textDim, "600");
-    this.weaponText.position.set(10, 46);
+    this.kdText = this.makeText("", 9, PALETTE.textMuted, "600");
+    this.kdText.anchor.set(1, 0);
+    this.kdText.position.set(VITALS_W - VITALS_PAD, 10);
+
+    this.weaponText = this.makeText("—", 11, PALETTE.textDim, "600");
+    this.weaponText.position.set(VITALS_PAD, 49);
 
     this.ammoText = new Text({
       text: "--",
       style: {
         fontFamily: FONT_MONO,
-        fontSize: 26,
+        fontSize: 24,
         fontWeight: "700",
         fill: PALETTE.gold,
       },
     });
-    this.ammoText.anchor.set(1, 0.5);
-    this.ammoText.position.set(254, 54);
+    this.ammoText.anchor.set(1, 0);
+    this.ammoText.position.set(VITALS_W - VITALS_PAD, 41);
 
-    this.slotBoxes.position.set(10, 78);
-    this.slotLabels.length = 0;
-    for (let i = 0; i < 5; i += 1) {
-      const label = this.makeText(String(i + 1), 9, PALETTE.textMuted, "700");
-      label.anchor.set(0.5);
-      label.position.set(10 + i * 50 + 22, 87);
-      this.slotLabels.push(label);
-      this.vitals.addChild(label);
-    }
+    this.reloadFill.position.set(VITALS_PAD, 70);
+    this.slotBoxes.position.set(VITALS_PAD, 78);
 
     this.vitals.addChild(
       this.vitalsBg,
       this.hpFill,
       this.hpValue,
+      this.kdText,
       this.weaponText,
       this.ammoText,
       this.reloadFill,
@@ -644,18 +675,22 @@ export class NetworkHud extends Container {
     this.compact = compact;
 
     this.timerPanel.clear();
-    const timerWidth = compact ? 136 : 168;
-    const timerHeight = compact ? 56 : 64;
-    this.timerPanel.position.set(w / 2 - timerWidth / 2, 10);
+    const timerWidth = compact ? 132 : 168;
+    const timerHeight = compact ? 60 : 68;
+    const timerX = w / 2 - timerWidth / 2;
+    const timerY = compact ? 8 : 10;
+    this.timerPanel.position.set(timerX, timerY);
     drawSurface(this.timerPanel, timerWidth, timerHeight, {
       fill: PALETTE.panel,
-      alpha: 0.82,
+      alpha: 0.9,
       accent: PALETTE.accent,
-      radius: 10,
+      radius: 11,
     });
-    this.timerText.style.fontSize = compact ? 24 : 30;
-    this.timerText.position.set(w / 2, 16);
-    this.timerSub.position.set(w / 2, compact ? 44 : 50);
+    this.timerText.style.fontSize = compact ? 22 : 28;
+    this.timerText.position.set(w / 2, timerY + (compact ? 6 : 8));
+    this.timerSub.style.fontSize = compact ? 10 : 11;
+    this.timerSub.position.set(w / 2, timerY + (compact ? 36 : 43));
+    this.timerProgress.position.set(timerX + 14, timerY + timerHeight - 9);
 
     const roomWidth = compact ? 142 : 206;
     this.roomPill.position.set(16, 12);
@@ -691,32 +726,43 @@ export class NetworkHud extends Container {
     }
     this.layoutFeed();
 
-    this.vitals.position.set(compact ? 12 : 16, this.touchMode ? 76 : h - 124);
-    this.vitals.scale.set(compact ? 0.86 : 1);
+    this.vitals.position.set(compact ? 12 : 16, this.touchMode ? 78 : h - 128);
+    this.vitals.scale.set(compact ? 0.88 : 1);
 
     this.layoutChat();
 
-    const scrim = compact ? 52 : 66;
     this.topScrim.clear();
-    this.topScrim.rect(0, 0, w, scrim).fill({
-      color: PALETTE.bg0,
-      alpha: 0.45,
-    });
+    const scrim = compact ? 64 : 78;
+    const scrimBands = 5;
+    for (let i = 0; i < scrimBands; i += 1) {
+      this.topScrim
+        .rect(0, (scrim * i) / scrimBands, w, scrim / scrimBands + 1)
+        .fill({
+          color: PALETTE.bg0,
+          alpha: 0.5 * (1 - i / scrimBands),
+        });
+    }
     this.bottomScrim.clear();
     if (!compact) {
-      this.bottomScrim
-        .rect(0, h - 132, w, 132)
-        .fill({ color: PALETTE.bg0, alpha: 0.35 });
+      const bottom = 132;
+      for (let i = 0; i < scrimBands; i += 1) {
+        this.bottomScrim
+          .rect(
+            0,
+            h - bottom + (bottom * i) / scrimBands,
+            w,
+            bottom / scrimBands + 1,
+          )
+          .fill({
+            color: PALETTE.bg0,
+            alpha: 0.34 * (1 - i / scrimBands),
+          });
+      }
     }
 
-    this.damageFlash.clear();
-    this.damageFlash.rect(0, 0, w, h).fill({ color: PALETTE.danger });
-
-    this.lowHealth.clear();
-    this.lowHealth.rect(0, 0, w, 8).fill({ color: PALETTE.danger });
-    this.lowHealth.rect(0, h - 8, w, 8).fill({ color: PALETTE.danger });
-    this.lowHealth.rect(0, 0, 8, h).fill({ color: PALETTE.danger });
-    this.lowHealth.rect(w - 8, 0, 8, h).fill({ color: PALETTE.danger });
+    this.drawEdgeVignette(this.damageFlash, PALETTE.danger, 0.4);
+    this.drawEdgeVignette(this.lowHealth, PALETTE.danger, 0.55);
+    this.damageDir.position.set(w / 2, h / 2);
 
     this.countdownDim.clear();
     this.countdownDim.rect(0, 0, w, h).fill({
@@ -737,6 +783,29 @@ export class NetworkHud extends Container {
     this.killConfirm.position.set(w / 2, h * 0.3);
     this.bannerText.position.set(w / 2, 84);
     this.drawBanner();
+  }
+
+  /** 屏幕四边渐隐光带：受击/低血量共用，避免整屏盖一层纯色。 */
+  private drawEdgeVignette(g: Graphics, color: number, strength: number): void {
+    const w = this.viewW;
+    const h = this.viewH;
+    g.clear();
+    const edge = Math.min(64, Math.min(w, h) * 0.13);
+    const bands = 5;
+    for (let i = 0; i < bands; i += 1) {
+      const alpha = strength * (1 - i / bands);
+      const band = edge / bands + 1;
+      const inset = (edge * i) / bands;
+      g.rect(0, inset, w, band).fill({ color, alpha });
+      g.rect(0, h - inset - band, w, band).fill({ color, alpha });
+      const side = band * 0.8;
+      const sideInset = inset * 0.8;
+      g.rect(sideInset, 0, side, h).fill({ color, alpha: alpha * 0.8 });
+      g.rect(w - sideInset - side, 0, side, h).fill({
+        color,
+        alpha: alpha * 0.8,
+      });
+    }
   }
 
   private layoutRespawn(): void {
@@ -766,10 +835,10 @@ export class NetworkHud extends Container {
 
   private drawBanner(): void {
     const w = this.viewW;
-    const width = Math.min(520, w - 24);
+    const width = Math.min(this.compact ? 340 : 520, w - 24);
     const height = 36;
     const x = w / 2 - width / 2;
-    const y = 66;
+    const y = this.compact ? 74 : 80;
     const color =
       this.bannerTone === "danger"
         ? PALETTE.danger
@@ -851,6 +920,43 @@ export class NetworkHud extends Container {
     }
   }
 
+  private updateDamageDir(now: number): void {
+    if (this.damageDirUntil <= now) {
+      if (this.damageDir.alpha > 0) this.damageDir.alpha = 0;
+      return;
+    }
+    const remaining = (this.damageDirUntil - now) / 900;
+    this.damageDir.alpha = Math.min(1, remaining * 2.4);
+  }
+
+  private drawDamageDir(): void {
+    const g = this.damageDir;
+    const a = this.damageDirAngle;
+    const halfW = this.viewW / 2;
+    const halfH = this.viewH / 2;
+    const ax = Math.abs(Math.cos(a));
+    const ay = Math.abs(Math.sin(a));
+    const edge =
+      Math.min(
+        ax > 1e-4 ? halfW / ax : Number.POSITIVE_INFINITY,
+        ay > 1e-4 ? halfH / ay : Number.POSITIVE_INFINITY,
+      ) - 34;
+
+    g.clear();
+    if (edge <= 8) return;
+    g.arc(0, 0, edge, a - 0.3, a + 0.3).stroke({
+      width: 5,
+      color: PALETTE.danger,
+      alpha: 0.85,
+    });
+    g.arc(0, 0, edge - 8, a - 0.24, a + 0.24).stroke({
+      width: 2,
+      color: PALETTE.danger,
+      alpha: 0.35,
+    });
+    g.alpha = 1;
+  }
+
   private updateRoom(frame: HudFrame): void {
     const statusLabel = frame.connected ? STATUS_LABEL[frame.status] : "重连中";
     const statusColor = frame.connected
@@ -899,6 +1005,35 @@ export class NetworkHud extends Container {
       `先到 ${snapshot.scoreLimit} 杀${latency}`,
       color,
     );
+    this.drawTimerProgress(snapshot);
+  }
+
+  /** 计时卡底部细线：领跑者的击杀进度，让残局阶段一目了然。 */
+  private drawTimerProgress(snapshot: GameSnapshot): void {
+    let leaderKills = 0;
+    for (const player of snapshot.players) {
+      if (player.kills > leaderKills) leaderKills = player.kills;
+    }
+    const width = (this.compact ? 132 : 168) - 28;
+    const key = `${leaderKills}|${width}`;
+    if (key === this.lastTimerProgress) return;
+    this.lastTimerProgress = key;
+
+    const ratio = Math.max(
+      0,
+      Math.min(1, leaderKills / Math.max(1, snapshot.scoreLimit)),
+    );
+    this.timerProgress.clear();
+    this.timerProgress
+      .roundRect(0, 0, width, 3, 1.5)
+      .fill({ color: PALETTE.line, alpha: 0.7 });
+    if (ratio > 0) {
+      this.timerProgress.roundRect(0, 0, width * ratio, 3, 1.5).fill({
+        color:
+          leaderKills >= snapshot.scoreLimit ? PALETTE.gold : PALETTE.accent,
+        alpha: 0.95,
+      });
+    }
   }
 
   private updateScoreboard(
@@ -1016,6 +1151,7 @@ export class NetworkHud extends Container {
         this.lastHpRatio = -1;
         this.hpFill.clear();
       }
+      this.setKdText("");
       this.setWeaponLabel("—");
       this.setAmmoText("--");
       this.reloadFill.clear();
@@ -1031,14 +1167,9 @@ export class NetworkHud extends Container {
     this.setHpText(`${Math.ceil(local.health)} / ${local.maxHealth}`);
     if (ratio !== this.lastHpRatio) {
       this.lastHpRatio = ratio;
-      this.hpFill.clear();
-      this.hpFill.roundRect(10, 10, 244 * ratio, 8, 4).fill({
-        color: healthColor(ratio),
-      });
-      if (ratio <= 0.001) {
-        this.hpFill.clear();
-      }
+      this.drawHp(ratio);
     }
+    this.setKdText(`${local.kills} 杀 · ${local.deaths} 死`);
 
     const def = getWeapon(local.weaponIndex);
     this.setWeaponLabel(def.name);
@@ -1066,12 +1197,30 @@ export class NetworkHud extends Container {
           : 0.4;
       this.reloadVisible = true;
       this.reloadFill.clear();
-      this.reloadFill.roundRect(10, 68, 244 * progress, 3, 1.5).fill({
-        color: PALETTE.gold,
-      });
+      this.reloadFill
+        .roundRect(0, 0, VITALS_BAR_W * progress, 3, 1.5)
+        .fill({ color: PALETTE.gold });
     } else if (this.reloadVisible) {
       this.reloadVisible = false;
       this.reloadFill.clear();
+    }
+  }
+
+  /** 分段血条：比一条纯色长条更易读，低血量时颜色同步变化。 */
+  private drawHp(ratio: number): void {
+    const g = this.hpFill;
+    g.clear();
+    if (ratio <= 0.001) return;
+
+    const gap = 2;
+    const segmentW = (VITALS_BAR_W - gap * (HP_SEGMENTS - 1)) / HP_SEGMENTS;
+    const filled = Math.max(1, Math.ceil(ratio * HP_SEGMENTS));
+    const color = healthColor(ratio);
+    for (let i = 0; i < HP_SEGMENTS; i += 1) {
+      g.roundRect(i * (segmentW + gap), 30, segmentW, 8, 3).fill({
+        color: i < filled ? color : PALETTE.panelDeep,
+        alpha: i < filled ? 0.95 : 0.9,
+      });
     }
   }
 
@@ -1124,7 +1273,7 @@ export class NetworkHud extends Container {
     if (!this.chatFeed.visible) return;
 
     if (this.touchMode) {
-      const startY = 196;
+      const startY = 166;
       for (let i = 0; i < this.chatLines.length; i += 1) {
         const line = this.chatLines[i];
         line.node.anchor.set(0, 0);
@@ -1167,23 +1316,14 @@ export class NetworkHud extends Container {
 
   private drawSlots(activeIndex: number): void {
     this.slotBoxes.clear();
+    const segmentW = (VITALS_BAR_W - SLOT_GAP * 4) / 5;
     for (let i = 0; i < 5; i += 1) {
-      const x = i * 50;
+      const x = i * (segmentW + SLOT_GAP);
       const active = i === activeIndex;
-      this.slotBoxes.roundRect(x, 0, 42, 18, 4).fill({
-        color: active ? PALETTE.accent : PALETTE.panelRaised,
-        alpha: active ? 0.2 : 0.95,
-      });
-      this.slotBoxes.roundRect(x, 0, 42, 18, 4).stroke({
-        width: 1,
+      this.slotBoxes.roundRect(x, 0, segmentW, 5, 2.5).fill({
         color: active ? PALETTE.accent : PALETTE.line,
-        alpha: active ? 0.9 : 0.8,
+        alpha: active ? 0.95 : 0.45,
       });
-    }
-    for (let i = 0; i < this.slotLabels.length; i += 1) {
-      this.slotLabels[i].style.fill =
-        i === activeIndex ? PALETTE.accent : PALETTE.textDim;
-      this.slotLabels[i].alpha = i === activeIndex ? 1 : 0.8;
     }
   }
 
@@ -1212,6 +1352,18 @@ export class NetworkHud extends Container {
     if (value === this.lastHpText) return;
     this.lastHpText = value;
     this.hpValue.text = value;
+  }
+
+  private setKdText(value: string): void {
+    if (value === this.lastKdText) return;
+    this.lastKdText = value;
+    this.kdText.text = value;
+  }
+
+  private clearTimerProgress(): void {
+    if (this.lastTimerProgress === "") return;
+    this.lastTimerProgress = "";
+    this.timerProgress.clear();
   }
 
   private setAmmoText(value: string): void {

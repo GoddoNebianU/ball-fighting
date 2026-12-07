@@ -57,6 +57,10 @@ import { PlayerView } from "./PlayerView";
 import { TouchControls } from "./TouchControls";
 
 const MAX_FRAME_DT = 0.05;
+/** 竖屏相机取景的世界宽度：保证两侧都能看到 AI 的有效交战距离。 */
+const PORTRAIT_VIEW_WIDTH = 780;
+/** 相机朝准星方向的前瞻距离（触屏）。 */
+const TOUCH_CAMERA_LEAD = 130;
 
 export class NetworkFightingGame extends Container {
   public readonly isNetworkMode = true;
@@ -77,6 +81,8 @@ export class NetworkFightingGame extends Container {
   private readonly predictor = new LocalPredictor();
   private readonly input: NetworkInputController;
   private touchControls: TouchControls | null = null;
+  private readonly cameraFocus = { x: 0, y: 0 };
+  private cameraReady = false;
 
   private readonly unsubscribers: Array<() => void> = [];
 
@@ -217,7 +223,9 @@ export class NetworkFightingGame extends Container {
       this.wasReloading = reloading;
     }
 
-    const inputOffset = this.computeCameraOffset(origin);
+    const inputOffset = this.computeCameraOffset(
+      this.cameraReady ? this.cameraFocus : origin,
+    );
     const input = this.input.update(dt, origin, inputOffset, status);
 
     if (
@@ -247,7 +255,8 @@ export class NetworkFightingGame extends Container {
       ? this.predictor.getPosition()
       : origin;
     gameAudio.setListener(focus.x, focus.y);
-    const camera = this.computeCameraOffset(focus);
+    this.updateCameraFocus(focus, input.aim, this.input.hasTouchAim(), dt);
+    const camera = this.computeCameraOffset(this.cameraFocus);
     this.updateShake(dt);
     this.worldContainer.scale.set(camera.scale);
     this.worldContainer.position.set(
@@ -261,7 +270,7 @@ export class NetworkFightingGame extends Container {
       status,
     );
 
-    this.updateViews(dt, now);
+    this.updateViews(dt, now, camera.scale);
 
     const localPlayer = this.getLocalPlayer(snapshot);
     this.touchControls?.setWeaponIndex(localPlayer?.weaponIndex ?? -1);
@@ -468,7 +477,15 @@ export class NetworkFightingGame extends Container {
         this.effectLayer.spawnHitSpark(event.x, event.y, color);
 
         if (hitLocal) {
-          this.hud.flashDamage();
+          const local = this.getLocalPlayer(this.latestSnapshot);
+          const attacker = this.latestSnapshot?.players.find(
+            (player) => player.id === event.attackerId,
+          );
+          const angle =
+            local && attacker
+              ? Math.atan2(attacker.y - local.y, attacker.x - local.x)
+              : null;
+          this.hud.flashDamage(angle);
           this.applyShake(7, 0.22);
           gameAudio.play("hurt", { volume: 0.8 });
         }
@@ -670,7 +687,7 @@ export class NetworkFightingGame extends Container {
     this.predictor.sync(local);
   }
 
-  private updateViews(dt: number, now: number): void {
+  private updateViews(dt: number, now: number, cameraScale: number): void {
     const serverTime = this.estimatedServerTime(now);
     for (const [id, view] of this.players) {
       const usePrediction =
@@ -679,6 +696,7 @@ export class NetworkFightingGame extends Container {
         const position = this.predictor.getPosition();
         view.syncLocal(position.x, position.y, this.predictor.getAim());
       }
+      view.setCameraScale(cameraScale);
       view.update(dt, now, usePrediction, serverTime);
     }
 
@@ -1049,16 +1067,42 @@ export class NetworkFightingGame extends Container {
   }
 
   /**
-   * Fit the arena to the viewport, then follow the local player when the
-   * viewport is smaller than the scaled arena. Scale is clamped so phones do
-   * not shrink the balls into pixels.
+   * 竖屏取景与横屏不同：16:9 的场地放进竖屏只剩一条窄缝，因此按固定
+   * 世界宽度取景，保证玩家横向能看见 AI 的交战距离；横屏仍使用适配缩放。
    */
   private worldScale(): number {
     const fit = Math.min(
       this.viewportW / ARENA.width,
       this.viewportH / ARENA.height,
     );
+    if (this.viewportH > this.viewportW * 1.1) {
+      return Math.min(
+        0.9,
+        Math.max(0.42, this.viewportW / PORTRAIT_VIEW_WIDTH),
+      );
+    }
     return Math.min(3, Math.max(0.82, fit));
+  }
+
+  /** 触屏相机朝瞄准方向前瞻，扩大实际能看到的交战距离。 */
+  private updateCameraFocus(
+    base: { x: number; y: number },
+    aim: number,
+    aimActive: boolean,
+    dt: number,
+  ): void {
+    const lead = this.touchControls && aimActive ? TOUCH_CAMERA_LEAD : 0;
+    const targetX = base.x + Math.cos(aim) * lead;
+    const targetY = base.y + Math.sin(aim) * lead;
+    if (!this.cameraReady) {
+      this.cameraFocus.x = targetX;
+      this.cameraFocus.y = targetY;
+      this.cameraReady = true;
+      return;
+    }
+    const t = 1 - Math.exp(-9 * dt);
+    this.cameraFocus.x += (targetX - this.cameraFocus.x) * t;
+    this.cameraFocus.y += (targetY - this.cameraFocus.y) * t;
   }
 
   /**
@@ -1155,7 +1199,10 @@ export class NetworkFightingGame extends Container {
       : local
         ? { x: local.x, y: local.y }
         : { x: 0, y: 0 };
-    const camera = this.computeCameraOffset(focus);
+    this.cameraFocus.x = focus.x;
+    this.cameraFocus.y = focus.y;
+    this.cameraReady = true;
+    const camera = this.computeCameraOffset(this.cameraFocus);
     this.worldContainer.scale.set(camera.scale);
     this.worldContainer.position.set(camera.x, camera.y);
   }

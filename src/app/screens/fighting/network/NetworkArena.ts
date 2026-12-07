@@ -47,41 +47,71 @@ export class NetworkArena extends Container {
       const x = obstacle.x - obstacle.width / 2;
       const y = obstacle.y - obstacle.height / 2;
       const { width, height } = obstacle;
-      const radius = Math.min(12, width / 2, height / 2);
+      const radius = Math.min(10, width / 2, height / 2);
 
+      // 掩体必须读起来像实体，而不是一张 HUD 卡片：用近乎不透明的钢板、
+      // 内凹边框和低饱和高光，避开 HUD 的青色的顶部装饰线。
       this.obstacleShadow
-        .roundRect(x + 7, y + 9, width, height, radius)
-        .fill({ color: 0x000000, alpha: 0.42 });
+        .roundRect(x + 6, y + 8, width, height, radius)
+        .fill({ color: 0x000000, alpha: 0.5 });
       this.obstacleBody
         .roundRect(x, y, width, height, radius)
-        .fill({ color: NETWORK_THEME.colors.arenaBorder, alpha: 0.9 })
-        .roundRect(x + 3, y + 3, width - 6, height - 6, Math.max(2, radius - 3))
-        .fill({ color: 0x182c46, alpha: 0.96 })
-        .moveTo(x + 8, y + 6)
-        .lineTo(x + width - 8, y + 6)
-        .stroke({
-          width: 2,
-          color: NETWORK_THEME.colors.accent,
-          alpha: 0.2,
-        })
-        .moveTo(x + 8, y + height - 6)
-        .lineTo(x + width - 8, y + height - 6)
-        .stroke({
-          width: 1,
-          color: NETWORK_THEME.colors.arenaBorder,
-          alpha: 0.8,
-        });
+        .fill({ color: 0x0a1422, alpha: 0.98 })
+        .roundRect(x + 3, y + 3, width - 6, height - 6, Math.max(2, radius - 2))
+        .fill({ color: 0x17283d, alpha: 1 })
+        .roundRect(
+          x + 7,
+          y + 7,
+          width - 14,
+          height - 14,
+          Math.max(2, radius - 3),
+        )
+        .stroke({ width: 1, color: 0x000000, alpha: 0.28 })
+        .roundRect(
+          x + 8,
+          y + 8,
+          width - 16,
+          height - 16,
+          Math.max(1, radius - 4),
+        )
+        .fill({ color: 0x142438, alpha: 0.55 });
 
-      const bolts = [
-        [x + 9, y + 9],
-        [x + width - 9, y + 9],
-        [x + 9, y + height - 9],
-        [x + width - 9, y + height - 9],
+      // 顶部受光、底部压暗，让掩体有厚度。
+      this.obstacleBody
+        .moveTo(x + 9, y + 5)
+        .lineTo(x + width - 9, y + 5)
+        .stroke({ width: 2, color: 0x8fb8ff, alpha: 0.1 })
+        .moveTo(x + 9, y + height - 5)
+        .lineTo(x + width - 9, y + height - 5)
+        .stroke({ width: 2, color: 0x000000, alpha: 0.35 });
+
+      // 四角铆钉/护角用低饱和钢蓝，不再使用 HUD 青色。
+      const corner = Math.min(16, width / 3, height / 3);
+      const brackets: Array<[number, number, number, number]> = [
+        [x + 10, y + 10, 1, 1],
+        [x + width - 10, y + 10, -1, 1],
+        [x + 10, y + height - 10, 1, -1],
+        [x + width - 10, y + height - 10, -1, -1],
       ];
-      for (const [bx, by] of bolts) {
+      for (const [bx, by, sx, sy] of brackets) {
         this.obstacleBody
-          .circle(bx, by, 2.2)
-          .fill({ color: NETWORK_THEME.colors.accent, alpha: 0.28 });
+          .moveTo(bx + sx * corner, by)
+          .lineTo(bx, by)
+          .lineTo(bx, by + sy * corner)
+          .stroke({ width: 2, color: 0x3f5f82, alpha: 0.85 });
+      }
+
+      // 宽掩体加两道横向凹槽，避免大面积纯色。
+      if (height >= 60) {
+        const grooveY = y + height / 2;
+        const inset = Math.min(width * 0.22, 46);
+        this.obstacleBody
+          .moveTo(x + inset, grooveY)
+          .lineTo(x + width - inset, grooveY)
+          .stroke({ width: 2, color: 0x000000, alpha: 0.18 })
+          .moveTo(x + inset, grooveY + 2)
+          .lineTo(x + width - inset, grooveY + 2)
+          .stroke({ width: 1, color: 0x8fb8ff, alpha: 0.06 });
       }
     }
   }

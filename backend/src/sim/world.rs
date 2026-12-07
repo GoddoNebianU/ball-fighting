@@ -1315,6 +1315,48 @@ mod tests {
     }
 
     #[test]
+    fn ai_only_fires_within_sight_range() {
+        let mut world = World::new(2);
+        world.add_player(AddPlayerOptions {
+            id: "human".to_string(),
+            name: "Human".to_string(),
+            color: 0xffffff,
+            is_ai: false,
+            is_host: Some(true),
+            connected: Some(true),
+            spawn_index: None,
+        });
+        world.add_player(AddPlayerOptions {
+            id: "bot".to_string(),
+            name: "Bot".to_string(),
+            color: 0xff0000,
+            is_ai: true,
+            is_host: None,
+            connected: Some(true),
+            spawn_index: None,
+        });
+        world.start_match();
+        world.packs.clear();
+        for player in &mut world.players {
+            player.protected_until = 0.0;
+            player.x = 0.0;
+            player.y = 0.0;
+        }
+        // 500 单位：仍在狙击枪射程内，但超出 AI 视野，禁止开火。
+        world.players[0].x = 500.0;
+        world.players[1].input.weapon_index = 4;
+        world.server_time = 1000.0;
+        world.update_ai(0.1);
+        assert!(!world.players[1].input.attack);
+
+        // 300 单位：进入视野且反应延迟已过，AI 应当开火。
+        world.players[0].x = 300.0;
+        world.server_time = 1600.0;
+        world.update_ai(0.1);
+        assert!(world.players[1].input.attack);
+    }
+
+    #[test]
     fn input_timeout_keeps_the_selected_weapon() {
         let mut world = make_fixture();
         world.set_input(

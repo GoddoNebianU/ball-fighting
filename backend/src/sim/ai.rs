@@ -9,6 +9,9 @@ const HEALTH_PACK_SEEK_RATIO: f64 = 0.55;
 const HEALTH_PACK_SEEK_RANGE: f64 = 520.0;
 const DODGE_RANGE: f64 = 280.0;
 const DODGE_WIDTH: f64 = 48.0;
+/// AI 的有效视野半径：与移动端加宽后的相机可视范围相匹配，
+/// 避免 AI 隔着屏幕外开火。
+const AI_SIGHT_RANGE: f64 = 400.0;
 const REACTION_MIN_MS: f64 = 120.0;
 const REACTION_MAX_MS: f64 = 260.0;
 const STRAFE_MIN_MS: f64 = 550.0;
@@ -71,7 +74,7 @@ fn choose_weapon(ammo: &[f64], target_distance: f64) -> i32 {
     if target_distance < 103.0 {
         return if target_distance < 82.0 { 1 } else { 0 };
     }
-    if target_distance < 520.0 {
+    if target_distance < 360.0 {
         if target_distance > 240.0 && has_ammo(3) {
             return 3;
         }
@@ -326,7 +329,8 @@ impl World {
 
             let angle_to_target = dy.atan2(dx);
             let aim_error = angle_difference(input.aim, angle_to_target);
-            let in_range = target_distance <= weapon.range + ARENA.player_radius;
+            let in_range = target_distance <= weapon.range + ARENA.player_radius
+                && target_distance <= AI_SIGHT_RANGE;
             let has_sight = self.path_clear(ai_x, ai_y, target.x, target.y, ARENA.bullet_radius);
             if in_range
                 && has_sight

@@ -151,6 +151,11 @@ export class NetworkInputController {
     return { x: this.pointerX, y: this.pointerY };
   }
 
+  /** 触屏右摇杆是否正在给出瞄准方向。 */
+  public hasTouchAim(): boolean {
+    return this.touchAim !== null;
+  }
+
   public setTouchMove(x: number, y: number): void {
     const nextX = Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
     const nextY = Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;

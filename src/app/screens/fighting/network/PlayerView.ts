@@ -66,6 +66,7 @@ export class PlayerView extends Container {
   private walkPhase = 0;
   private protectedUntil = 0;
   private shieldPhase = 0;
+  private uiScale = 1;
 
   constructor(snapshot: PlayerSnapshot, isLocal: boolean) {
     super();
@@ -273,6 +274,22 @@ export class PlayerView extends Container {
 
   public getPosition(): { x: number; y: number } {
     return { x: this.x, y: this.y };
+  }
+
+  /**
+   * 相机拉远后名字/血条会缩得很小；按反比放大，让头顶信息在屏幕上
+   * 保持可读，同时不改变球体本身的大小。
+   */
+  public setCameraScale(scale: number): void {
+    const k = Math.max(1, Math.min(1.7, 1 / Math.max(0.0001, scale)));
+    if (Math.abs(k - this.uiScale) < 0.01) return;
+    this.uiScale = k;
+    this.nameText.scale.set(k);
+    this.nameText.y = -60 - (k - 1) * 10;
+    this.hpBar.scale.set(k);
+    this.hpBar.y = -44 * (1 - k);
+    this.deadMarker.scale.set(k);
+    this.deadMarker.y = -10 * (1 - k);
   }
 
   private updateDeadState(): void {

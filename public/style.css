@@ -435,9 +435,20 @@ html.bf-has-fullscreen {
     rgba(6, 12, 22, 0.42) 72%
   );
   border: 1px solid rgba(94, 231, 255, 0.38);
-  box-shadow: inset 0 0 26px rgba(94, 231, 255, 0.06);
+  box-shadow:
+    inset 0 0 26px rgba(94, 231, 255, 0.06),
+    0 10px 28px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+}
+
+.bf-touch-stick::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 1px solid rgba(94, 231, 255, 0.1);
+  pointer-events: none;
 }
 
 .bf-touch-stick--move {
@@ -475,6 +486,15 @@ html.bf-has-fullscreen {
   box-shadow: 0 5px 16px rgba(0, 0, 0, 0.4);
 }
 
+.bf-touch-stick-knob::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.12);
+}
+
 .bf-touch-stick-label {
   position: absolute;
   left: 50%;
@@ -491,15 +511,19 @@ html.bf-has-fullscreen {
 .bf-touch-button {
   position: absolute;
   bottom: calc(max(18px, env(safe-area-inset-bottom)) + 146px);
-  width: 60px;
-  height: 42px;
+  width: 64px;
+  height: 44px;
   padding: 0;
   pointer-events: auto;
   touch-action: none;
   color: var(--bf-text-dim);
-  background: rgba(10, 19, 34, 0.76);
+  background: linear-gradient(
+    180deg,
+    rgba(19, 34, 56, 0.9),
+    rgba(10, 19, 34, 0.86)
+  );
   border: 1px solid rgba(94, 231, 255, 0.4);
-  border-radius: 11px;
+  border-radius: 12px;
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -513,7 +537,7 @@ html.bf-has-fullscreen {
 }
 
 .bf-touch-button--reload {
-  right: calc(max(18px, env(safe-area-inset-right)) + 68px);
+  right: calc(max(18px, env(safe-area-inset-right)) + 72px);
 }
 
 .bf-touch-button.is-held,
@@ -525,39 +549,45 @@ html.bf-has-fullscreen {
 
 .bf-touch-weapons {
   position: absolute;
-  left: 50%;
-  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 204px);
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 214px);
   display: flex;
-  gap: 5px;
-  padding: 5px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
   pointer-events: auto;
   touch-action: none;
-  background: rgba(6, 12, 22, 0.7);
+  background: rgba(6, 12, 22, 0.72);
   border: 1px solid var(--bf-line);
-  border-radius: 11px;
-  transform: translateX(-50%);
+  border-radius: 12px;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
 
 .bf-touch-weapon {
-  width: 50px;
-  height: 32px;
+  width: 52px;
+  height: 34px;
   padding: 0;
   color: var(--bf-text-dim);
-  background: rgba(12, 23, 40, 0.9);
+  background: linear-gradient(
+    180deg,
+    rgba(19, 34, 56, 0.98),
+    rgba(10, 19, 34, 0.98)
+  );
   border: 1px solid var(--bf-line);
-  border-radius: 7px;
+  border-radius: 8px;
   font-family: inherit;
   font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.03em;
   touch-action: none;
 }
 
 .bf-touch-weapon.is-active {
   color: #04121c;
-  background: var(--bf-accent);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: linear-gradient(180deg, #8df2ff, var(--bf-accent));
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 14px rgba(94, 231, 255, 0.35);
 }
 
 .bf-touch-menu,
@@ -643,6 +673,16 @@ html.bf-has-fullscreen {
 
   .bf-touch-weapons {
     bottom: calc(max(14px, env(safe-area-inset-bottom)) + 170px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .bf-touch-weapons {
+    left: 50%;
+    right: auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 8px);
+    flex-direction: row;
+    transform: translateX(-50%);
   }
 }
 
