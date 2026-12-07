@@ -1,0 +1,14 @@
+#!/bin/sh
+# Mirror the CI format gate for the files this commit contains, so an
+# unformatted file cannot reach CI. Prettier reads from the worktree; the
+# commit tool stages only selected lines, but formatting is whole-file.
+set -eu
+
+PRETTIER=node_modules/.bin/prettier
+if [ ! -x "$PRETTIER" ]; then
+  echo "pre-commit: prettier is not installed; run bun install" >&2
+  exit 1
+fi
+
+git diff --cached --name-only --diff-filter=ACMR -z |
+  xargs -0 -r "$PRETTIER" --check --ignore-unknown

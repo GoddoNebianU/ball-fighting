@@ -16,7 +16,9 @@
     "server:test": "cargo test --manifest-path backend/Cargo.toml --locked",
     "dev": "vite",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "format:staged": "prettier --check --ignore-unknown"
   },
   "dependencies": {
     "pixi.js": "^8.23.0"

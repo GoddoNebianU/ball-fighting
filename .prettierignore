@@ -1,0 +1,6 @@
+# Agent skill docs are instructions, not shipped code; their samples are
+# hand-written and intentionally excluded from the repo format gate.
+.agents/
+
+# Generated output
+dist/
