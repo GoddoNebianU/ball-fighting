@@ -22,8 +22,6 @@ env:
   REMOTE_PATH: /opt/ball-fighting
   FRONTEND_PORT: "43223"
   BACKEND_PORT: "43225"
-  PUBLIC_FRONTEND: play.goddonebianu.me
-  PUBLIC_BACKEND: ws.goddonebianu.me
   TLS_PORT: "43224"
 
 jobs:
@@ -114,11 +112,19 @@ jobs:
 
       - name: Build frontend
         env:
-          VITE_SERVER_URL: https://${{ env.PUBLIC_BACKEND }}:${{ env.TLS_PORT }}
+          VITE_SERVER_URL: https://${{ secrets.PUBLIC_BACKEND }}:${{ env.TLS_PORT }}
         run: bun run build
 
       - name: Build Rust release
         run: cargo build --release --locked --manifest-path backend/Cargo.toml
+
+      - name: Render deployment config
+        env:
+          PUBLIC_FRONTEND: ${{ secrets.PUBLIC_FRONTEND }}
+          PUBLIC_BACKEND: ${{ secrets.PUBLIC_BACKEND }}
+          PUBLIC_ZONE: ${{ secrets.PUBLIC_ZONE }}
+          ORIGIN_IP: ${{ secrets.ORIGIN_IP }}
+        run: bash deploy/render-config.sh
 
       - name: Configure SSH
         env:
@@ -175,6 +181,9 @@ jobs:
           ssh "$VPS_USER@$VPS_HOST" bash -s <<'REMOTE'
           set -euo pipefail
           cd /opt/ball-fighting
+          set -a
+          . deploy/generated/ball-fighting.env
+          set +a
 
           if ! id -u ball-fighting >/dev/null 2>&1; then
             useradd --system --user-group --home-dir /opt/ball-fighting --shell /usr/sbin/nologin ball-fighting
@@ -216,33 +225,36 @@ jobs:
           echo "frontend static healthy"
 
           # DNS-01 certificate for the direct backend hostname.
-          CLOUDFLARE_API_TOKEN="$(cat /root/.cloudflare_token)" bash deploy/setup-tls.sh
-          install -m 644 deploy/ws.goddonebianu.me.caddy /etc/caddy/conf.d/ws.goddonebianu.me.caddy
+          DOMAIN="$PUBLIC_BACKEND" ZONE="$PUBLIC_ZONE" ORIGIN_IP="$ORIGIN_IP" \
+            CLOUDFLARE_API_TOKEN="$(cat /root/.cloudflare_token)" bash deploy/setup-tls.sh
+          # Drop the legacy domain-named site block, then install the rendered one.
+          rm -f "/etc/caddy/conf.d/${PUBLIC_BACKEND}.caddy"
+          install -m 644 deploy/generated/backend.caddy /etc/caddy/conf.d/ball-fighting-backend.caddy
           caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           systemctl reload caddy || systemctl restart caddy
 
           for _ in $(seq 1 60); do
-            if curl -fsS --resolve ws.goddonebianu.me:43224:127.0.0.1 https://ws.goddonebianu.me:43224/health >/dev/null; then
+            if curl -fsS --resolve "$PUBLIC_BACKEND:43224:127.0.0.1" "https://$PUBLIC_BACKEND:43224/health" >/dev/null; then
               echo "backend TLS healthy"
               break
             fi
             sleep 1
           done
-          if ! curl -fsS --resolve ws.goddonebianu.me:43224:127.0.0.1 https://ws.goddonebianu.me:43224/health >/dev/null; then
+          if ! curl -fsS --resolve "$PUBLIC_BACKEND:43224:127.0.0.1" "https://$PUBLIC_BACKEND:43224/health" >/dev/null; then
             echo "backend TLS health check failed" >&2
             journalctl -u caddy -n 80 --no-pager >&2 || true
             exit 1
           fi
 
           for _ in $(seq 1 60); do
-            if curl -fsS https://play.goddonebianu.me/ | grep -q "球球乱斗"; then
+            if curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q "球球乱斗"; then
               echo "frontend tunnel healthy"
               break
             fi
             sleep 1
           done
-          if ! curl -fsS https://play.goddonebianu.me/ | grep -q "球球乱斗"; then
-            echo "frontend tunnel check failed; restore Tunnel route play.goddonebianu.me -> http://localhost:43223" >&2
+          if ! curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q "球球乱斗"; then
+            echo "frontend check failed; restore the route for $PUBLIC_FRONTEND -> http://localhost:43223" >&2
             exit 1
           fi
 
@@ -257,11 +269,13 @@ jobs:
           REMOTE
 
       - name: Verify public frontend
+        env:
+          PUBLIC_FRONTEND: ${{ secrets.PUBLIC_FRONTEND }}
         run: |
-          curl -fsS https://play.goddonebianu.me/ | grep -q "球球乱斗"
+          curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q "球球乱斗"
 
       - name: Verify public WebSocket
         env:
-          WS_URL: wss://ws.goddonebianu.me:43224/ws
+          WS_URL: wss://${{ secrets.PUBLIC_BACKEND }}:${{ env.TLS_PORT }}/ws
         run: |
           bun run smoke

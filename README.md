@@ -182,7 +182,7 @@ bun run server:build
 - 已被更新的绿色提交取代的过期运行会跳过；
 - 构建、上传、重启与健康检查全部通过才算部署成功。
 
-需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`。具体值只存在于仓库设置中。
+需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
 
 ## 已知限制
 

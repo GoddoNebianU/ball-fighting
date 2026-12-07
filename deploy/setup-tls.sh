@@ -4,9 +4,9 @@
 # traffic from Let's Encrypt (China VPS / no ICP filing).
 set -euo pipefail
 
-DOMAIN="${DOMAIN:-ws.goddonebianu.me}"
-ZONE="${ZONE:-goddonebianu.me}"
-ORIGIN_IP="${ORIGIN_IP:-8.138.159.28}"
+DOMAIN="${DOMAIN:?DOMAIN is required}"
+ZONE="${ZONE:?ZONE is required}"
+ORIGIN_IP="${ORIGIN_IP:?ORIGIN_IP is required}"
 TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
 CERT_DIR="${CERT_DIR:-/etc/caddy/certs}"
 

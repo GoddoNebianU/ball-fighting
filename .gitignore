@@ -28,3 +28,6 @@ dist-ssr
 
 # Rust build output
 backend/target/
+
+# Rendered deployment config (contains environment-specific hosts)
+deploy/generated/

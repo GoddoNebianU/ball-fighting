@@ -1,0 +1,4 @@
+${PUBLIC_BACKEND}:${TLS_PORT} {
+	tls /etc/caddy/certs/${PUBLIC_BACKEND}.crt /etc/caddy/certs/${PUBLIC_BACKEND}.key
+	reverse_proxy 127.0.0.1:${BACKEND_PORT}
+}
