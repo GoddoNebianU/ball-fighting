@@ -150,59 +150,39 @@ bun run format         # Prettier
 
 冒烟测试覆盖：创建房间 → 第二人加入 → 房主开局 → AI 补位 → 输入/移动 → 子弹生成 → 进行中禁止重开 → 断线重连 → 离开。
 
-## 生产运行
+## 部署
 
-生产把静态前端、TLS WebSocket、Rust 服务拆成三个本地端口：
+生产由三层组成：
 
-|    端口 | 角色                                    | 暴露方式                                                    |
-| ------: | --------------------------------------- | ----------------------------------------------------------- |
-| `43223` | Caddy 静态 `dist/`                      | Cloudflare Tunnel `play.goddonebianu.me -> localhost:43223` |
-| `43224` | Caddy TLS 终止 + 反代 `127.0.0.1:43225` | 公网直连 `wss://ws.goddonebianu.me:43224`                   |
-| `43225` | Rust HTTP/WS                            | 仅回环                                                      |
+| 角色          | 说明                                                 |
+| ------------- | ---------------------------------------------------- |
+| 静态前端      | 托管 `dist/`，未知路径回退到 `index.html`            |
+| TLS 边缘      | 终止 TLS，并把 WebSocket 反代到 Rust 服务            |
+| Rust 权威服务 | 常驻进程，只对边缘开放端口；健康检查走 `GET /health` |
 
 ```bash
-bun run build
+bun install --frozen-lockfile
+bun run build            # 构建时注入 VITE_SERVER_URL；未设置则使用同源地址
 bun run server:build
-PORT=43225 STATIC_ROOT="$PWD/dist" ALLOWED_ORIGINS=https://play.goddonebianu.me \
-  ./backend/target/release/ball-fighting-server
 ```
 
-生产 Caddy：
+运行时环境变量由部署环境提供，不写死在文档里：
 
-```caddyfile
-:43223 {
-    root * /opt/ball-fighting/dist
-    try_files {path} /index.html
-    file_server
-}
+- `PORT`：Rust HTTP/WS 监听端口
+- `STATIC_ROOT`：同源托管前端时指向 `dist/`；由边缘托管前端时可省略
+- `ALLOWED_ORIGINS`：逗号分隔的前端 origin，必须与实际访问地址一致，否则 WebSocket 升级返回 403
 
-ws.goddonebianu.me:43224 {
-    tls /etc/caddy/certs/ws.goddonebianu.me.crt /etc/caddy/certs/ws.goddonebianu.me.key
-    reverse_proxy 127.0.0.1:43225
-}
-```
-
-- 前端构建时注入 `VITE_SERVER_URL=https://ws.goddonebianu.me:43224`，浏览器连接 `wss://ws.goddonebianu.me:43224/ws`。
-- `ws.goddonebianu.me` 的 A 记录必须是 **DNS only（灰云）** 指向 VPS。
-- 证书使用 Let's Encrypt DNS-01（`deploy/setup-tls.sh`，需要 Cloudflare API Token）。
-- 安全组只需放行 **TCP 43224**；WebSocket 走 TCP，不需要 UDP。
-- `ALLOWED_ORIGINS` 必须包含 `https://play.goddonebianu.me`，否则 WebSocket 升级会 403。
-- 页面仍走 Cloudflare Tunnel；只有游戏 WebSocket 直连 VPS。
+部署时把 `dist/` 和 release 二进制上传到目标主机，配置 systemd / Caddy 之类的常驻与反代即可。仓库里的 `deploy/` 与 `.github/workflows/deploy.yml` 是参考实现，其中的域名、目录和端口都应按自己的环境替换。
 
 ### 自动部署
 
-`.github/workflows/deploy.yml` 监听 CI 完成事件；只有 push 到 `master` 且 CI 全部通过时才部署（失败或仅文档改动的提交不会重启线上服务）：
+`.github/workflows/deploy.yml` 监听 CI 完成事件，只有 push 到 `master` 且 CI 全部通过时才部署：
 
-1. Runner 构建前端（注入 `VITE_SERVER_URL`）和 Rust release 二进制；
-2. rsync 上传 `bin/`、`dist/`、`deploy/` 到 VPS `/opt/ball-fighting`；
-3. 启动 Rust（`43225`），验证 `/health`；
-4. 安装 Caddy 静态站点（`43223`）并验证前端；
-5. 创建 `ws.goddonebianu.me` A 记录、签发 DNS-01 证书；
-6. 安装 TLS 反代（`43224`），验证 `wss://`；
-7. 从 Runner 执行 `bun run smoke`；
-8. 清理旧 Bun 后端、前端源码、`node_modules`。
+- 与上一次成功部署比较，只用文档改动的提交会跳过；
+- 已被更新的绿色提交取代的过期运行会跳过；
+- 构建、上传、重启与健康检查全部通过才算部署成功。
 
-需要的 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`。
+需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`。具体值只存在于仓库设置中。
 
 ## 已知限制
 
