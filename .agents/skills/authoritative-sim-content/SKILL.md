@@ -20,8 +20,17 @@ description: 给服务器权威的游戏添加随机地图、障碍物、拾取�
 
 ```ts
 // shared/sim/types.ts
-export interface Obstacle { x: number; y: number; width: number; height: number }
-export interface GameMap { width: number; height: number; obstacles: Obstacle[] }
+export interface Obstacle {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export interface GameMap {
+  width: number;
+  height: number;
+  obstacles: Obstacle[];
+}
 ```
 
 Rust 侧同名同字段，`serde(rename_all = "camelCase")`；坐标统一用**矩形中心**，避免前后端各按左上角解释。
