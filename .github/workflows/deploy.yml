@@ -1,19 +1,12 @@
 name: Deploy
 
 on:
-  push:
+  # Only deploy after CI has passed for a push to master. A failed CI run
+  # leaves the currently deployed revision untouched.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [master]
-    paths:
-      - "backend/**"
-      - "deploy/**"
-      - "src/**"
-      - "shared/**"
-      - "public/**"
-      - "index.html"
-      - "package.json"
-      - "bun.lock"
-      - "vite.config.ts"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 concurrency:
@@ -22,6 +15,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   BUN_VERSION: "1.4.5"
@@ -33,12 +27,76 @@ env:
   TLS_PORT: "43224"
 
 jobs:
+  # Skip docs-only pushes and stale runs (a newer master commit already has
+  # a green CI run), so deployment stays scoped to code that ships.
+  scope:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'master')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.changes.outputs.deploy }}
+    steps:
+      - name: Check whether this commit should deploy
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # A newer green commit supersedes this one; never deploy over it.
+          latest=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=master&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          if [ -n "$latest" ] && [ "$latest" != "$HEAD_SHA" ]; then
+            echo "::notice::Skipping stale deploy for $HEAD_SHA (latest green is $latest)"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Compare against the last successful deploy, not just this commit,
+          # so a multi-commit push is classified correctly.
+          last=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?branch=master&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          if [ -z "$last" ] || [ "$last" = "$HEAD_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! changed=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/compare/${last}...${HEAD_SHA}" \
+            --jq '[.files[].filename] | map(select(test("^(backend/|deploy/|src/|shared/|public/|index\\.html$|package\\.json$|bun\\.lock$|vite\\.config\\.ts$|\\.github/workflows/deploy\\.yml$)"))) | length'); then
+            echo "::warning::Could not compare $last...$HEAD_SHA; deploying to be safe"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$changed" -gt 0 ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No deployable files changed since $last"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
+    needs: scope
+    if: needs.scope.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout
+      - name: Checkout tested revision
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

@@ -191,7 +191,7 @@ ws.goddonebianu.me:43224 {
 
 ### 自动部署
 
-`.github/workflows/deploy.yml` 在 push 到 `master` 后：
+`.github/workflows/deploy.yml` 监听 CI 完成事件；只有 push 到 `master` 且 CI 全部通过时才部署（失败或仅文档改动的提交不会重启线上服务）：
 
 1. Runner 构建前端（注入 `VITE_SERVER_URL`）和 Rust release 二进制；
 2. rsync 上传 `bin/`、`dist/`、`deploy/` 到 VPS `/opt/ball-fighting`；
