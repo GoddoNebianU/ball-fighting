@@ -32,12 +32,31 @@ const SCORE_ROWS = 10;
 const FEED_ROWS = 5;
 const CHAT_ROWS = 5;
 const SHOW_SCORE_MIN_WIDTH = 880;
-const SCORE_WIDTH = 300;
+const SCORE_WIDTH = 244;
+const SCORE_ROW_H = 20;
+const SCORE_HEADER_H = 32;
+const SCORE_BOTTOM_PAD = 6;
+
+/** Ink fills sit at partial opacity so the arena stays readable behind them. */
+const PANEL_FILL_ALPHA = 0.76;
+const PANEL_FILL_ALPHA_SOFT = 0.8;
+
+const TIMER_W = 176;
+const TIMER_H = 64;
+const TIMER_W_COMPACT = 150;
+const TIMER_H_COMPACT = 58;
+
+const ROOM_W = 180;
+const ROOM_H = 26;
+const ROOM_W_COMPACT = 136;
+const ROOM_H_COMPACT = 24;
 
 const VITALS_W = 250;
 const VITALS_H = 106;
 const VITALS_PAD = 12;
 const VITALS_BAR_W = VITALS_W - VITALS_PAD * 2;
+const VITALS_SCALE = 0.82;
+const VITALS_SCALE_COMPACT = 0.78;
 const HP_SEGMENTS = 20;
 const SLOT_GAP = 4;
 
@@ -199,12 +218,12 @@ export class NetworkHud extends Container {
   constructor() {
     super();
 
-    this.timerText = this.makeDisplay("--:--", 34, PAPER);
+    this.timerText = this.makeDisplay("--:--", 30, PAPER);
     this.timerText.anchor.set(0.5, 0);
-    this.timerSub = this.makeText("等待开始", 11, PAPER_MUTED, "600");
+    this.timerSub = this.makeText("等待开始", 10, PAPER_MUTED, "600");
     this.timerSub.anchor.set(0.5, 0);
 
-    this.roomText = this.makeText("", 12, PAPER, "700");
+    this.roomText = this.makeText("", 11, PAPER, "700");
     this.roomText.anchor.set(0, 0.5);
 
     this.killText = this.makeText("", 20, INK, "800");
@@ -213,18 +232,18 @@ export class NetworkHud extends Container {
     this.killConfirm.visible = true;
     this.killConfirm.alpha = 0;
 
-    this.scoreHeader = this.makeText("击杀榜", 10, PAPER_MUTED, "800");
-    this.scoreHeaderK = this.makeText("杀", 10, PAPER_MUTED, "700");
+    this.scoreHeader = this.makeText("击杀榜", 9, PAPER_MUTED, "800");
+    this.scoreHeaderK = this.makeText("杀", 9, PAPER_MUTED, "700");
     this.scoreHeaderK.anchor.set(0.5, 0);
-    this.scoreHeaderD = this.makeText("死", 10, PAPER_MUTED, "700");
+    this.scoreHeaderD = this.makeText("死", 9, PAPER_MUTED, "700");
     this.scoreHeaderD.anchor.set(0.5, 0);
 
     for (let i = 0; i < SCORE_ROWS; i += 1) {
       const root = new Container();
       const bg = new Graphics();
-      const name = this.makeText("", 12, PAPER, "700");
-      const kills = this.makeDisplay("", 13, PAPER);
-      const deaths = this.makeDisplay("", 12, PAPER_MUTED);
+      const name = this.makeText("", 11, PAPER, "700");
+      const kills = this.makeDisplay("", 12, PAPER);
+      const deaths = this.makeDisplay("", 11, PAPER_MUTED);
       name.anchor.set(0, 0.5);
       kills.anchor.set(0.5, 0.5);
       deaths.anchor.set(0.5, 0.5);
@@ -525,6 +544,7 @@ export class NetworkHud extends Container {
       shadow: true,
       shadowOffset: 5,
       inner: false,
+      alpha: PANEL_FILL_ALPHA,
     });
     this.vitalsBg
       .moveTo(VITALS_PAD, 46)
@@ -632,8 +652,8 @@ export class NetworkHud extends Container {
     const compact = this.touchMode || w < 720;
     this.compact = compact;
 
-    const timerWidth = compact ? 150 : 190;
-    const timerHeight = compact ? 58 : 72;
+    const timerWidth = compact ? TIMER_W_COMPACT : TIMER_W;
+    const timerHeight = compact ? TIMER_H_COMPACT : TIMER_H;
     const timerX = w / 2 - timerWidth / 2;
     const timerY = compact ? 8 : 10;
     this.timerPanel.position.set(timerX, timerY);
@@ -644,25 +664,28 @@ export class NetworkHud extends Container {
       shadow: true,
       shadowOffset: 4,
       inner: false,
+      alpha: PANEL_FILL_ALPHA_SOFT,
     });
-    this.timerText.style.fontSize = compact ? 26 : 34;
+    this.timerText.style.fontSize = compact ? 24 : 30;
     this.timerText.position.set(w / 2, timerY + (compact ? 5 : 6));
-    this.timerSub.style.fontSize = compact ? 9 : 11;
-    this.timerSub.position.set(w / 2, timerY + (compact ? 33 : 42));
-    this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 10);
+    this.timerSub.style.fontSize = compact ? 9 : 10;
+    this.timerSub.position.set(w / 2, timerY + (compact ? 33 : 37));
+    this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 9);
 
+    const roomWidth = compact ? ROOM_W_COMPACT : ROOM_W;
+    const roomHeight = compact ? ROOM_H_COMPACT : ROOM_H;
     this.roomPanel.position.set(16, 12);
-    const roomWidth = compact ? 150 : 220;
-    drawSurface(this.roomPanel, roomWidth, 28, {
+    drawSurface(this.roomPanel, roomWidth, roomHeight, {
       fill: INK,
       border: INK,
       radius: 2,
       shadow: true,
       shadowOffset: 3,
       inner: false,
+      alpha: PANEL_FILL_ALPHA_SOFT,
     });
-    this.roomDot.position.set(28, 26);
-    this.roomText.position.set(42, 26);
+    this.roomDot.position.set(26, 12 + roomHeight / 2 - 3.5);
+    this.roomText.position.set(38, 12 + roomHeight / 2);
     this.roomPanel.visible = !this.touchMode;
     this.roomDot.visible = !this.touchMode;
     this.roomText.visible = !this.touchMode;
@@ -678,20 +701,26 @@ export class NetworkHud extends Container {
     }
 
     this.scorePanel.position.set(w - 16 - SCORE_WIDTH, 12);
-    this.scoreHeader.position.set(w - 16 - SCORE_WIDTH + 14, 20);
-    this.scoreHeaderK.position.set(w - 16 - SCORE_WIDTH + SCORE_WIDTH - 56, 20);
-    this.scoreHeaderD.position.set(w - 16 - SCORE_WIDTH + SCORE_WIDTH - 20, 20);
+    this.scoreHeader.position.set(w - 16 - SCORE_WIDTH + 12, 18);
+    this.scoreHeaderK.position.set(w - 16 - SCORE_WIDTH + SCORE_WIDTH - 56, 18);
+    this.scoreHeaderD.position.set(w - 16 - SCORE_WIDTH + SCORE_WIDTH - 20, 18);
     for (let i = 0; i < this.scoreRows.length; i += 1) {
       const row = this.scoreRows[i];
-      row.root.position.set(w - 16 - SCORE_WIDTH, 42 + i * 22);
+      row.root.position.set(
+        w - 16 - SCORE_WIDTH,
+        12 + SCORE_HEADER_H + i * SCORE_ROW_H,
+      );
       row.name.position.set(14, 10);
       row.kills.position.set(SCORE_WIDTH - 56, 10);
       row.deaths.position.set(SCORE_WIDTH - 20, 10);
     }
     this.layoutFeed();
 
-    this.vitals.position.set(compact ? 12 : 16, this.touchMode ? 76 : h - 122);
-    this.vitals.scale.set(compact ? 0.86 : 1);
+    this.vitals.position.set(
+      compact ? 12 : 16,
+      this.touchMode ? 76 : h - 16 - VITALS_H * VITALS_SCALE,
+    );
+    this.vitals.scale.set(compact ? VITALS_SCALE_COMPACT : VITALS_SCALE);
 
     this.layoutChat();
 
@@ -899,7 +928,7 @@ export class NetworkHud extends Container {
       : RED_BRIGHT;
     const roomName = truncate(
       frame.roomName || "竞技场",
-      this.compact ? 8 : 14,
+      this.compact ? 6 : 14,
     );
     const key = `${roomName}|${statusLabel}|${statusColor}|${this.compact}`;
     if (key === this.roomKey.value) return;
@@ -948,7 +977,7 @@ export class NetworkHud extends Container {
     for (const player of snapshot.players) {
       if (player.kills > leaderKills) leaderKills = player.kills;
     }
-    const width = (this.compact ? 150 : 190) - 32;
+    const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 32;
     const key = `${leaderKills}|${width}`;
     if (key === this.lastTimerProgress) return;
     this.lastTimerProgress = key;
@@ -985,7 +1014,7 @@ export class NetworkHud extends Container {
     if (sorted.length !== this.lastScoreCount) {
       this.lastScoreCount = sorted.length;
       const shown = Math.min(sorted.length, SCORE_ROWS);
-      const height = 36 + shown * 22 + 8;
+      const height = SCORE_HEADER_H + shown * SCORE_ROW_H + SCORE_BOTTOM_PAD;
       drawSurface(this.scorePanel, SCORE_WIDTH, height, {
         fill: INK,
         border: INK,
@@ -993,6 +1022,7 @@ export class NetworkHud extends Container {
         shadow: true,
         shadowOffset: 5,
         inner: false,
+        alpha: PANEL_FILL_ALPHA,
       });
       this.lastScoreHeight = height;
       this.layoutFeed();
@@ -1015,7 +1045,7 @@ export class NetworkHud extends Container {
         row.highlighted = isLocal;
         row.bg.clear();
         if (isLocal) {
-          row.bg.rect(8, 2, SCORE_WIDTH - 16, 19).fill({ color: PAPER });
+          row.bg.rect(8, 2, SCORE_WIDTH - 16, 18).fill({ color: PAPER });
         }
         row.name.style.fill = isLocal ? INK : PAPER;
         row.kills.style.fill = isLocal ? INK : PAPER;
@@ -1041,10 +1071,10 @@ export class NetworkHud extends Container {
 
   private layoutFeed(): void {
     const w = this.viewW;
-    const top = 12 + this.lastScoreHeight + 14;
+    const top = 12 + this.lastScoreHeight + 12;
     this.feedTitle.position.set(w - 16, top);
     for (let i = 0; i < this.feedRows.length; i += 1) {
-      this.feedRows[i].position.set(w - 16, top + 20 + i * 18);
+      this.feedRows[i].position.set(w - 16, top + 19 + i * 17);
     }
   }
 
