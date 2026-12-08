@@ -63,15 +63,61 @@ pub struct GameMap {
     pub obstacles: Vec<Obstacle>,
 }
 
+/// AI difficulty tier. Chosen when the room is created and applied to every
+/// bot that fills a seat.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AiDifficulty {
+    Easy,
+    #[default]
+    Normal,
+    Hard,
+}
+
+impl AiDifficulty {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Easy => "简单",
+            Self::Normal => "普通",
+            Self::Hard => "困难",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct AiState {
+    pub difficulty: AiDifficulty,
     pub target_id: Option<String>,
+    pub target_score: f64,
+    pub target_locked_until: f64,
     pub decision_at: f64,
     pub strafe_dir: i32,
     pub strafe_until: f64,
     pub weapon_switch_at: f64,
     pub reaction_until: f64,
     pub aim_jitter: f64,
+    pub aim_noise_at: f64,
+    pub last_seen_x: f64,
+    pub last_seen_y: f64,
+    pub last_seen_at: f64,
+    pub target_visible: bool,
+    pub dodge_threat_id: Option<String>,
+    pub dodge_react_at: f64,
+    pub dodge_will: bool,
+    pub block_will: bool,
+    pub block_until: f64,
+    pub path: Vec<(f64, f64)>,
+    pub path_index: usize,
+    pub path_goal: Option<(f64, f64)>,
+    pub path_at: f64,
+    pub cover_x: f64,
+    pub cover_y: f64,
+    pub cover_until: f64,
+    pub stuck_x: f64,
+    pub stuck_y: f64,
+    pub stuck_since: f64,
+    pub unstuck_until: f64,
+    pub unstuck_dir: i32,
 }
 
 #[derive(Clone, Debug)]

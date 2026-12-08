@@ -1,6 +1,7 @@
 import {
   CLIENT_EVENTS,
   SERVER_EVENTS,
+  type AiDifficulty,
   type ChatMessagePayload,
   type CreateRoomPayload,
   type GameEventsPayload,
@@ -67,6 +68,7 @@ export class NetworkClient {
   public roomId: string | null = null;
   public roomName = "";
   public maxPlayers = 6;
+  public aiDifficulty: AiDifficulty = "normal";
   public hostId: string | null = null;
   public playerId: string | null = null;
   public isHost = false;
@@ -292,6 +294,7 @@ export class NetworkClient {
         this.roomId = payload.roomId;
         this.roomName = payload.roomName;
         this.maxPlayers = payload.maxPlayers;
+        this.aiDifficulty = payload.aiDifficulty;
         this.hostId = payload.hostId;
         this.status = payload.status;
         this.players = payload.players;
@@ -415,6 +418,7 @@ export class NetworkClient {
     this.resumeToken = null;
     this.roomId = null;
     this.roomName = "";
+    this.aiDifficulty = "normal";
     this.playerId = null;
     this.isHost = false;
     this.hostId = null;

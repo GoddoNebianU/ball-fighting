@@ -3,6 +3,51 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static STATE: AtomicU64 = AtomicU64::new(0);
 
+/// Seeded xorshift generator used by the authoritative simulation.
+///
+/// Every `World` owns one instance so a match can be replayed from its seed
+/// (map, health packs and AI decisions included).
+#[derive(Clone, Copy, Debug)]
+pub struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            state: if seed == 0 {
+                0x9e37_79b9_7f4a_7c15
+            } else {
+                seed
+            },
+        }
+    }
+
+    pub fn from_entropy() -> Self {
+        Self::new(next_u64())
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        let mut x = self.state;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.state = x;
+        x.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+
+    /// 0.0..1.0
+    pub fn random(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+impl Default for Rng {
+    fn default() -> Self {
+        Self::new(0x9e37_79b9_7f4a_7c15)
+    }
+}
+
 fn next_u64() -> u64 {
     let mut current = STATE.load(Ordering::Relaxed);
     if current == 0 {
@@ -28,11 +73,6 @@ fn next_u64() -> u64 {
             Err(actual) => current = actual,
         }
     }
-}
-
-/// 0.0..1.0
-pub fn random() -> f64 {
-    (next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
 pub fn random_u32(max_exclusive: u32) -> u32 {

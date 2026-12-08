@@ -4,7 +4,7 @@ use crate::protocol::{
     GameEventsPayload, GameOverPayload, GameOverScore, GameStartedPayload, RoomPlayerInfo,
 };
 use crate::sim::config::ARENA;
-use crate::sim::types::{GameMap, GameSnapshot, GameStatus, MoveInput};
+use crate::sim::types::{AiDifficulty, GameMap, GameSnapshot, GameStatus, MoveInput};
 use crate::sim::world::{AddPlayerOptions, World};
 
 const FIXED_STEP_SECONDS: f64 = 1.0 / 60.0;
@@ -39,6 +39,7 @@ pub struct GameRoom {
     world: World,
     host_id: Option<String>,
     loop_running: bool,
+    ai_difficulty: AiDifficulty,
     countdown_generation: u64,
     last_snapshot: Option<GameSnapshot>,
     game_over_emitted: bool,
@@ -48,7 +49,13 @@ pub struct GameRoom {
 }
 
 impl GameRoom {
-    pub fn new(id: String, name: String, password: Option<String>, max_players: usize) -> Self {
+    pub fn new(
+        id: String,
+        name: String,
+        password: Option<String>,
+        max_players: usize,
+        ai_difficulty: AiDifficulty,
+    ) -> Self {
         Self {
             id,
             name,
@@ -57,6 +64,7 @@ impl GameRoom {
             world: World::new(max_players),
             host_id: None,
             loop_running: false,
+            ai_difficulty,
             countdown_generation: 0,
             last_snapshot: None,
             game_over_emitted: false,
@@ -76,6 +84,10 @@ impl GameRoom {
 
     pub fn max_players(&self) -> usize {
         self.max_players
+    }
+
+    pub fn ai_difficulty(&self) -> AiDifficulty {
+        self.ai_difficulty
     }
 
     pub fn has_password(&self) -> bool {
@@ -284,15 +296,19 @@ impl GameRoom {
         let human_count = self.world.get_human_count();
         let ai_needed = self.max_players.saturating_sub(human_count);
         for i in 0..ai_needed {
-            self.world.add_player(AddPlayerOptions {
+            let name = format!("AI {}·{}", i + 1, self.ai_difficulty.label());
+            let added = self.world.add_player(AddPlayerOptions {
                 id: format!("ai_{}_{}", self.id, i),
-                name: format!("AI {}", i + 1),
+                name,
                 color: AI_COLORS[i % AI_COLORS.len()],
                 is_ai: true,
                 is_host: Some(false),
                 connected: Some(true),
                 spawn_index: None,
             });
+            if let Some(index) = added {
+                self.world.players[index].ai.difficulty = self.ai_difficulty;
+            }
         }
     }
 

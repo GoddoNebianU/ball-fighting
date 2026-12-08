@@ -7,7 +7,7 @@
 use super::config::{spawn_points, ARENA};
 use super::geometry::{circle_rect_overlap, point_rect_distance};
 use super::types::{GameMap, Obstacle};
-use crate::rng;
+use crate::rng::Rng;
 
 const OBSTACLE_COUNT: usize = 16;
 const ARENA_MARGIN: f64 = 70.0;
@@ -32,7 +32,13 @@ fn rects_overlap(a: &Obstacle, b: &Obstacle, gap: f64) -> bool {
         && (a.y - b.y).abs() < (a.height + b.height) / 2.0 + gap
 }
 
+#[cfg(test)]
 pub fn generate_map() -> GameMap {
+    let mut rng = Rng::from_entropy();
+    generate_map_with(&mut rng)
+}
+
+pub fn generate_map_with(rng: &mut Rng) -> GameMap {
     let mut obstacles: Vec<Obstacle> = Vec::with_capacity(OBSTACLE_COUNT);
     let pads = spawn_points();
     let half_w = ARENA.width / 2.0;
@@ -40,21 +46,21 @@ pub fn generate_map() -> GameMap {
 
     for _ in 0..OBSTACLE_COUNT {
         for _ in 0..MAX_ATTEMPTS {
-            let wide = rng::random() < 0.5;
+            let wide = rng.random() < 0.5;
             let width = if wide {
-                170.0 + rng::random() * 150.0
+                170.0 + rng.random() * 150.0
             } else {
-                90.0 + rng::random() * 90.0
+                90.0 + rng.random() * 90.0
             };
             let height = if wide {
-                80.0 + rng::random() * 110.0
+                80.0 + rng.random() * 110.0
             } else {
-                140.0 + rng::random() * 110.0
+                140.0 + rng.random() * 110.0
             };
             let max_x = half_w - ARENA_MARGIN - width / 2.0;
             let max_y = half_h - ARENA_MARGIN - height / 2.0;
-            let x = (rng::random() * 2.0 - 1.0) * max_x;
-            let y = (rng::random() * 2.0 - 1.0) * max_y;
+            let x = (rng.random() * 2.0 - 1.0) * max_x;
+            let y = (rng.random() * 2.0 - 1.0) * max_y;
             let candidate = Obstacle {
                 x,
                 y,
@@ -103,11 +109,12 @@ pub fn random_pack_position(
     obstacles: &[Obstacle],
     players: &[(f64, f64)],
     packs: &[(f64, f64)],
+    rng: &mut Rng,
 ) -> Option<(f64, f64)> {
     let margin = 90.0;
     for _ in 0..48 {
-        let x = (rng::random() * 2.0 - 1.0) * (ARENA.width / 2.0 - margin);
-        let y = (rng::random() * 2.0 - 1.0) * (ARENA.height / 2.0 - margin);
+        let x = (rng.random() * 2.0 - 1.0) * (ARENA.width / 2.0 - margin);
+        let y = (rng.random() * 2.0 - 1.0) * (ARENA.height / 2.0 - margin);
         if obstacles.iter().any(|obstacle| {
             circle_rect_overlap(
                 x,

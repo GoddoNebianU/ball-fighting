@@ -2,6 +2,7 @@ import type { Ticker } from "pixi.js";
 import { Container, Graphics, Text } from "pixi.js";
 
 import type {
+  AiDifficulty,
   ChatMessagePayload,
   CreateRoomPayload,
   JoinRoomPayload,
@@ -1209,10 +1210,11 @@ export class LobbyScreen extends Container {
     }
 
     const humans = this.waitingPlayers.filter((player) => !player.isAI).length;
+    const aiLabel = formatAiDifficulty(this.net.aiDifficulty);
     const meta = lobbyText(
       narrow
-        ? `${formatRoomStatus(this.net.status)} · 3 分钟 · 先到 15 杀 · AI 补位`
-        : "3 分钟 · 先到 15 杀",
+        ? `${formatRoomStatus(this.net.status)} · 3 分钟 · 先到 15 杀 · AI ${aiLabel}`
+        : `3 分钟 · 先到 15 杀 · AI ${aiLabel}`,
       {
         fontSize: 11,
         fill: narrow ? statusColor : PALETTE.textMuted,
@@ -1729,6 +1731,7 @@ export class LobbyScreen extends Container {
         result.roomName,
         result.maxPlayers,
         result.password,
+        result.aiDifficulty,
       ),
     );
     this.toast("正在创建房间…");
@@ -1879,10 +1882,12 @@ export class LobbyScreen extends Container {
     roomName: string,
     maxPlayers: number,
     password?: string,
+    aiDifficulty: AiDifficulty = "normal",
   ): CreateRoomPayload {
     const payload: CreateRoomPayload = {
       roomName: roomName.trim().slice(0, 24) || "新房间",
       maxPlayers: Math.min(10, Math.max(2, Math.round(maxPlayers))),
+      aiDifficulty,
       playerName: this.playerName,
       color: this.playerColor,
     };
@@ -2341,10 +2346,26 @@ function readRoomState(data: unknown): RoomStatePayload | null {
     roomId: data.roomId,
     roomName: data.roomName,
     maxPlayers: typeof data.maxPlayers === "number" ? data.maxPlayers : 6,
+    aiDifficulty: readAiDifficulty(data.aiDifficulty),
     hostId: typeof data.hostId === "string" ? data.hostId : null,
     status: data.status,
     players,
   };
+}
+
+function readAiDifficulty(value: unknown): AiDifficulty {
+  return value === "easy" || value === "hard" ? value : "normal";
+}
+
+function formatAiDifficulty(value: AiDifficulty): string {
+  switch (value) {
+    case "easy":
+      return "简单";
+    case "hard":
+      return "困难";
+    default:
+      return "普通";
+  }
 }
 
 function isRoomErrorCode(value: unknown): value is RoomErrorCode {

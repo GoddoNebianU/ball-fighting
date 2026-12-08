@@ -7,6 +7,7 @@
  * restores the previously focused element and never leaves listeners behind.
  */
 
+import type { AiDifficulty } from "@shared/net/protocol";
 import { gameAudio } from "../audio/gameAudio";
 import { userSettings } from "../utils/userSettings";
 
@@ -22,6 +23,7 @@ export interface PromptTextOptions {
 export interface CreateRoomDialogResult {
   roomName: string;
   maxPlayers: number;
+  aiDifficulty: AiDifficulty;
   password?: string;
 }
 
@@ -127,6 +129,23 @@ export function createRoomDialog(
     maxSelect.value = String(safeDefault);
     card.appendChild(maxSelect);
 
+    card.appendChild(buildFieldLabel("AI 难度", "bf-room-ai"));
+    const aiSelect = document.createElement("select");
+    aiSelect.id = "bf-room-ai";
+    aiSelect.className = "bf-modal-select";
+    for (const [value, label] of [
+      ["easy", "简单"],
+      ["normal", "普通"],
+      ["hard", "困难"],
+    ] as const) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      aiSelect.appendChild(option);
+    }
+    aiSelect.value = "normal";
+    card.appendChild(aiSelect);
+
     card.appendChild(buildFieldLabel("房间密码（可选）", "bf-room-password"));
     const passwordInput = document.createElement("input");
     passwordInput.id = "bf-room-password";
@@ -156,9 +175,14 @@ export function createRoomDialog(
           ? Math.min(10, Math.max(2, parsedPlayers))
           : safeDefault;
 
+        const aiDifficulty =
+          aiSelect.value === "easy" || aiSelect.value === "hard"
+            ? aiSelect.value
+            : "normal";
         const result: CreateRoomDialogResult = {
           roomName: rawName.length > 0 ? rawName : fallback,
           maxPlayers,
+          aiDifficulty,
         };
         if (passwordInput.value.length > 0) {
           result.password = passwordInput.value;

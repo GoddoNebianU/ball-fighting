@@ -11,7 +11,7 @@ use crate::protocol::*;
 use crate::rng;
 use crate::room::{GameRoom, RoomPlayerConfig, COUNTDOWN_SECONDS};
 use crate::sim::config::ARENA;
-use crate::sim::types::{GameStatus, MoveInput};
+use crate::sim::types::{AiDifficulty, GameStatus, MoveInput};
 
 const DISCONNECT_GRACE_MS: u64 = 30_000;
 const MAX_ROOM_NAME: usize = 24;
@@ -254,6 +254,7 @@ impl AppState {
 
         let password = sanitize_password(data.get("password"));
         let max_players = sanitize_max_players(data.get("maxPlayers"));
+        let ai_difficulty = sanitize_ai_difficulty(data.get("aiDifficulty"));
         let color = sanitize_color(data.get("color"));
 
         let room_id = format!("room_{}", short_id());
@@ -263,6 +264,7 @@ impl AppState {
             room_name.clone(),
             password.clone(),
             max_players,
+            ai_difficulty,
         );
         if !room.add_player(
             player_id.clone(),
@@ -722,6 +724,14 @@ fn sanitize_max_players(value: Option<&Value>) -> usize {
     (value.floor() as i64).clamp(2, ARENA.max_players as i64) as usize
 }
 
+fn sanitize_ai_difficulty(value: Option<&Value>) -> AiDifficulty {
+    match value.and_then(Value::as_str) {
+        Some("easy") => AiDifficulty::Easy,
+        Some("hard") => AiDifficulty::Hard,
+        _ => AiDifficulty::Normal,
+    }
+}
+
 fn sanitize_color(value: Option<&Value>) -> u32 {
     if let Some(value) = value.and_then(Value::as_f64) {
         if value.is_finite() {
@@ -806,6 +816,7 @@ impl ServerState {
             room_id: room_id.to_string(),
             room_name: room.name().to_string(),
             max_players: room.max_players(),
+            ai_difficulty: room.ai_difficulty(),
             host_id: room.host_id().map(str::to_string),
             status: room.status(),
             players: room.players_info(),

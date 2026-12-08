@@ -46,6 +46,8 @@ export const SERVER_EVENTS = {
   ping: "ping",
 } as const;
 
+export type AiDifficulty = "easy" | "normal" | "hard";
+
 export type RoomErrorCode =
   | "room_full"
   | "wrong_password"
@@ -60,6 +62,7 @@ export interface CreateRoomPayload {
   roomName: string;
   password?: string;
   maxPlayers: number;
+  aiDifficulty?: AiDifficulty;
   playerName: string;
   color: number;
 }
@@ -131,6 +134,7 @@ export interface RoomStatePayload {
   roomId: string;
   roomName: string;
   maxPlayers: number;
+  aiDifficulty: AiDifficulty;
   hostId: string | null;
   status: GameStatus;
   players: RoomPlayerInfo[];

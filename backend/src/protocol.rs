@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::sim::types::{GameMap, GameSnapshot, GameStatus, SimEvent};
+use super::sim::types::{AiDifficulty, GameMap, GameSnapshot, GameStatus, SimEvent};
 
 pub const CLIENT_ROOM_CREATE: &str = "room:create";
 pub const CLIENT_ROOM_JOIN: &str = "room:join";
@@ -73,6 +73,7 @@ pub struct RoomStatePayload {
     pub room_id: String,
     pub room_name: String,
     pub max_players: usize,
+    pub ai_difficulty: AiDifficulty,
     pub host_id: Option<String>,
     pub status: GameStatus,
     pub players: Vec<RoomPlayerInfo>,

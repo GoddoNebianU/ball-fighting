@@ -132,10 +132,15 @@ try {
   await clientA.send("room:create", {
     roomName: "Smoke Room",
     maxPlayers: 4,
+    aiDifficulty: "hard",
     playerName: "SmokeA",
     color: 0x4488ff,
   });
   const created = await clientA.waitFor<RoomCreated>("room:created");
+  await clientA.waitFor(
+    "room:state",
+    (data) => (data as { aiDifficulty?: string }).aiDifficulty === "hard",
+  );
   assert.ok(created.roomId, "room id missing");
   assert.ok(created.sessionToken, "session token missing");
   assert.equal(created.players.length, 1);
@@ -164,6 +169,12 @@ try {
     started.snapshot.players.filter((p) => p.isAI).length,
     2,
     "expected 2 AI players",
+  );
+  assert.ok(
+    started.snapshot.players
+      .filter((p) => p.isAI)
+      .every((p) => (p as { name?: string }).name?.includes("困难")),
+    "room AI difficulty was not applied",
   );
 
   const before = started.snapshot.players.find(
