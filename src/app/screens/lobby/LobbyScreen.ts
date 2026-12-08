@@ -15,6 +15,7 @@ import type {
 import type { GameStatus } from "@shared/sim/types";
 
 import { engine } from "../../getEngine";
+import { isTouchDevice } from "../../utils/device";
 import { NetworkClient } from "../../multiplayer/NetworkClient";
 import {
   closeAllModals,
@@ -29,16 +30,25 @@ import {
 import {
   clearContainer,
   colorForName,
-  drawPanel,
   drawPill,
   formatRoomStatus,
   formatStatusColor,
+  lobbyDisplay,
   lobbyText,
   LobbyButton,
-  mixColor,
   PALETTE,
   truncateText,
 } from "./LobbyUI";
+import {
+  INK,
+  PAPER,
+  PAPER_DIM,
+  PAPER_MUTED,
+  RED,
+  RED_DEEP,
+  YELLOW,
+  drawSurface,
+} from "../../ui/theme";
 
 const STORAGE_NAME_KEY = "bf_player_name";
 const STORAGE_SESSION_KEY = "bf_session_token";
@@ -83,6 +93,8 @@ interface CountdownState {
   dim: Graphics;
   ring: Graphics;
   label: Text;
+  shadowLabel: Text;
+  hint: Text;
   value: number;
   nextTickAt: number;
 }
@@ -134,6 +146,7 @@ export class LobbyScreen extends Container {
   private lastConnectionState = "";
   private gameNavTimer: number | null = null;
   private navigating = false;
+  private keyboardBound = false;
 
   constructor() {
     super();
@@ -148,8 +161,8 @@ export class LobbyScreen extends Container {
     });
     this.statusLabel = lobbyText("", {
       fontSize: 13,
-      fontWeight: "600",
-      fill: PALETTE.textDim,
+      fontWeight: "700",
+      fill: INK,
     });
 
     this.buildStatusRow();
@@ -197,6 +210,7 @@ export class LobbyScreen extends Container {
     this.resumePending = !this.net.roomId && this.hasStoredSession();
 
     this.subscribe();
+    this.bindLobbyKeyboard();
     this.net.connect();
     this.updateChrome();
 
@@ -225,12 +239,14 @@ export class LobbyScreen extends Container {
 
   public async hide(): Promise<void> {
     this.active = false;
+    this.unbindLobbyKeyboard();
     this.cleanupSession();
   }
 
   public reset(): void {
     this.active = false;
     this.navigating = false;
+    this.unbindLobbyKeyboard();
     this.cleanupSession();
     this.destroyVisuals();
 
@@ -270,7 +286,8 @@ export class LobbyScreen extends Container {
     this.screenHeight = Math.max(1, height);
     this.drawBackdrop(width, height);
     this.layoutStatus();
-    this.banner.position.set(Math.max(20, width / 2 - 230), 18);
+    const bannerWidth = Math.min(460, Math.max(240, width - 40));
+    this.banner.position.set((width - bannerWidth) / 2, 18);
     this.layoutCountdown();
     this.layoutToasts();
     this.layoutChatBar();
@@ -278,6 +295,53 @@ export class LobbyScreen extends Container {
     if (this.active) {
       this.renderView();
     }
+  }
+
+  private readonly handleLobbyKeyDown = (event: KeyboardEvent): void => {
+    if (!this.active) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      target.closest("input, textarea, select, [contenteditable='true']")
+    ) {
+      return;
+    }
+    if (document.querySelector(".bf-modal-backdrop")) return;
+
+    if (event.key === "Escape") {
+      if (this.view === "roomList") {
+        event.preventDefault();
+        this.quickStart = null;
+        this.view = "menu";
+        this.renderView();
+      }
+      return;
+    }
+
+    if (event.key !== "Enter" || event.repeat) return;
+    if (this.view === "menu") {
+      event.preventDefault();
+      this.startQuickMatch();
+    } else if (
+      this.view === "waiting" &&
+      this.net.isHost &&
+      !this.actionPending
+    ) {
+      event.preventDefault();
+      this.startGame();
+    }
+  };
+
+  private bindLobbyKeyboard(): void {
+    if (this.keyboardBound) return;
+    this.keyboardBound = true;
+    window.addEventListener("keydown", this.handleLobbyKeyDown);
+  }
+
+  private unbindLobbyKeyboard(): void {
+    if (!this.keyboardBound) return;
+    this.keyboardBound = false;
+    window.removeEventListener("keydown", this.handleLobbyKeyDown);
   }
 
   private subscribe(): void {
@@ -531,20 +595,17 @@ export class LobbyScreen extends Container {
   private refreshChrome(state: string): void {
     const connected = state === "connected";
     const connecting = state === "connecting";
-    const color = connected
-      ? PALETTE.success
-      : connecting
-        ? PALETTE.gold
-        : PALETTE.danger;
+    const dotColor = connected ? 0x4f7a3a : connecting ? 0x8a5a00 : RED_DEEP;
+    const textColor = connected ? INK : connecting ? 0x8a5a00 : RED_DEEP;
 
     this.statusDot.clear();
-    this.statusDot.circle(5, 0, 4).fill({ color });
+    this.statusDot.rect(0, 0, 7, 7).fill({ color: dotColor });
     this.statusLabel.text = connected
-      ? "已连接 · 多人服务器"
+      ? "服务器在线"
       : connecting
         ? "正在连接服务器…"
-        : "未连接 · 点击重连";
-    this.statusLabel.style.fill = color;
+        : "掉线了 · 点击重连";
+    this.statusLabel.style.fill = textColor;
     this.status.cursor = connected ? "default" : "pointer";
 
     this.paintBanner(state);
@@ -553,32 +614,34 @@ export class LobbyScreen extends Container {
     if (input) {
       input.disabled = !connected;
       input.placeholder = connected
-        ? "发送消息…按 Enter 发送"
+        ? "说点什么，按 Enter 发送"
         : "等待网络连接…";
     }
   }
 
   private paintBanner(state: string): void {
-    const color = state === "connecting" ? PALETTE.gold : PALETTE.danger;
-    this.bannerBg.clear();
-    this.bannerBg
-      .roundRect(0, 0, 460, 42, 12)
-      .fill({
-        color: mixColor(PALETTE.panelDeep, color, 0.18),
-        alpha: 0.96,
-      })
-      .stroke({ width: 1, color, alpha: 0.62 });
+    const color = state === "connecting" ? YELLOW : PALETTE.danger;
+    const bannerWidth = Math.min(460, Math.max(240, this.screenWidth - 40));
+    drawSurface(this.bannerBg, bannerWidth, 42, {
+      fill: INK,
+      border: color,
+      radius: 3,
+      shadow: true,
+      shadowOffset: 4,
+      inner: false,
+    });
+    this.bannerLabel.position.set(bannerWidth / 2, 21);
     this.bannerLabel.text =
       state === "connecting"
         ? "正在连接多人服务器…"
-        : "网络已断开 · 正在自动重连 · 点击重试";
+        : "网络已断开 · 正在重连 · 点击重试";
     this.bannerLabel.style.fill =
-      state === "connecting" ? PALETTE.gold : 0xffd7dc;
+      state === "connecting" ? YELLOW : PALETTE.danger;
   }
 
   private buildStatusRow(): void {
-    this.statusDot.circle(5, 0, 4).fill({ color: PALETTE.textMuted });
-    this.statusLabel.position.set(16, -8);
+    this.statusDot.rect(0, 0, 7, 7).fill({ color: 0x4f7a3a });
+    this.statusLabel.position.set(16, -6);
     this.status.addChild(this.statusDot, this.statusLabel);
     this.status.eventMode = "static";
     this.status.cursor = "pointer";
@@ -604,59 +667,42 @@ export class LobbyScreen extends Container {
 
     const graphics = this.backdrop;
     graphics.clear();
+    graphics.rect(0, 0, width, height).fill({ color: PAPER });
 
-    const bands = 40;
-    for (let index = 0; index < bands; index += 1) {
+    // The poster's red ring, cropped by the page edge. It sits behind every
+    // card so the paper reads as one printed sheet, not a flat fill.
+    const ringRadius = Math.min(width, height) * 0.7;
+    const ringX = width * 0.98;
+    const ringY = height * 0.36;
+    graphics.circle(ringX, ringY, ringRadius).stroke({
+      width: 10,
+      color: RED,
+      alpha: 0.14,
+    });
+    graphics.circle(ringX, ringY, ringRadius - 12).stroke({
+      width: 2,
+      color: INK,
+      alpha: 0.14,
+    });
+
+    graphics.rect(0, 0, width, 5).fill({ color: INK });
+    graphics.rect(0, height - 5, width, 5).fill({ color: INK });
+
+    const mark = 26;
+    const inset = 20;
+    const corners: Array<[number, number, number, number]> = [
+      [inset, inset, 1, 1],
+      [width - inset, inset, -1, 1],
+      [inset, height - inset, 1, -1],
+      [width - inset, height - inset, -1, -1],
+    ];
+    for (const [x, y, sx, sy] of corners) {
       graphics
-        .rect(0, (height * index) / bands, width, height / bands + 1)
-        .fill({
-          color: mixColor(PALETTE.bg0, PALETTE.bg1, index / (bands - 1)),
-        });
+        .moveTo(x, y + sy * mark)
+        .lineTo(x, y)
+        .lineTo(x + sx * mark, y)
+        .stroke({ width: 2, color: INK, alpha: 0.8 });
     }
-
-    // Two soft arena glows, built from stacked translucent circles so the
-    // backdrop keeps the same faceted feel as the in-game arena.
-    const glow = (
-      cx: number,
-      cy: number,
-      radius: number,
-      color: number,
-    ): void => {
-      for (let layer = 10; layer >= 1; layer -= 1) {
-        graphics.circle(cx, cy, (radius * layer) / 10).fill({
-          color,
-          alpha: 0.003 + (10 - layer) * 0.0009,
-        });
-      }
-    };
-    glow(
-      width * 0.16,
-      height * 0.18,
-      Math.min(width, height) * 0.6,
-      PALETTE.accent,
-    );
-    glow(
-      width * 0.84,
-      height * 0.88,
-      Math.min(width, height) * 0.7,
-      PALETTE.gold,
-    );
-
-    const centerX = width / 2;
-    const centerY = height * 0.52;
-    const ringBase = Math.min(width, height) * 0.62;
-    for (let ring = 1; ring <= 4; ring += 1) {
-      graphics.circle(centerX, centerY, (ringBase * ring) / 4).stroke({
-        width: 1,
-        color: PALETTE.lineBright,
-        alpha: 0.055 - ring * 0.008,
-      });
-    }
-
-    graphics.rect(0, 0, width, 2).fill({ color: PALETTE.accent, alpha: 0.16 });
-    graphics
-      .rect(0, height - 2, width, 2)
-      .fill({ color: PALETTE.accent, alpha: 0.08 });
   }
 
   private renderView(): void {
@@ -689,126 +735,265 @@ export class LobbyScreen extends Container {
   private renderMenu(): void {
     const width = this.screenWidth;
     const height = this.screenHeight;
-    const centerX = width / 2;
     const root = new Container();
     this.viewLayer.addChild(root);
 
-    const compact = height < 640;
-    const narrow = width < 620;
-    const contentWidth = Math.min(680, width - (narrow ? 36 : 64));
-    const emblemRadius = compact ? 26 : 32;
-    const titleSize = compact ? 34 : 42;
-    const totalHeight =
-      emblemRadius * 2 +
-      14 +
-      titleSize +
-      10 +
-      18 +
-      28 +
-      64 +
-      14 +
-      58 +
-      14 +
-      50 +
-      18 +
-      38;
+    const narrow = width < 760;
+    const short = height < 540;
+    const margin = narrow ? 22 : Math.max(32, (width - 1120) / 2);
+    const contentWidth = Math.min(1120, width - margin * 2);
 
-    let cursor = Math.max(28, (height - totalHeight) / 2);
-    const emblemY = cursor + emblemRadius;
-    cursor += emblemRadius * 2 + 14;
+    if (narrow) {
+      const centerX = width / 2;
+      const titleSize = short ? 34 : 48;
+      const emblemRadius = short ? 0 : 38;
+      let cursor = Math.max(12, (height - (short ? 344 : 530)) / 2);
 
-    const emblem = this.buildEmblem(centerX, emblemY, emblemRadius);
-    root.addChild(emblem);
+      if (emblemRadius > 0) {
+        const emblem = this.buildEmblem(
+          centerX,
+          cursor + emblemRadius,
+          emblemRadius,
+        );
+        root.addChild(emblem);
+        cursor += emblemRadius * 2 + 16;
+      }
 
-    const title = lobbyText("球球乱斗", {
-      fontSize: titleSize,
-      fontWeight: "800",
-      fill: PALETTE.text,
-      letterSpacing: 3,
+      const first = lobbyDisplay("球球", {
+        fontSize: titleSize,
+        fill: INK,
+        letterSpacing: 1,
+      });
+      const second = lobbyDisplay("乱斗", {
+        fontSize: titleSize,
+        fill: RED_DEEP,
+        letterSpacing: 1,
+      });
+      const titleWidth = first.width + second.width;
+      first.position.set(centerX - titleWidth / 2, cursor);
+      second.position.set(centerX - titleWidth / 2 + first.width, cursor);
+      root.addChild(first, second);
+      cursor += first.height + (short ? 2 : 6);
+
+      const subtitle = lobbyText("6 人 · 3 分钟 · 先到 15 杀", {
+        fontSize: short ? 11 : 12,
+        fontWeight: "600",
+        fill: 0x5c4a36,
+      });
+      subtitle.anchor.set(0.5, 0);
+      subtitle.position.set(centerX, cursor);
+      root.addChild(subtitle);
+      cursor += short ? 16 : 20;
+
+      if (!short) {
+        const tagline = lobbyText("拳头和枪，都算数。", {
+          fontSize: 12,
+          fontWeight: "800",
+          fill: RED_DEEP,
+        });
+        tagline.anchor.set(0.5, 0);
+        tagline.position.set(centerX, cursor);
+        root.addChild(tagline);
+        cursor += 26;
+      }
+
+      const panelWidth = Math.min(460, contentWidth);
+      const panel = this.buildActionPanel(panelWidth, short);
+      panel.position.set(centerX - panelWidth / 2, cursor);
+      root.addChild(panel);
+    } else {
+      const panelWidth = short ? 372 : 420;
+      const panel = this.buildActionPanel(panelWidth, short);
+      const panelX = margin + contentWidth - panelWidth;
+      const panelY = Math.max(30, (height - panel.height) / 2);
+      panel.position.set(panelX, panelY);
+      root.addChild(panel);
+
+      const titleSize = short ? 54 : 78;
+      const emblemRadius = short ? 36 : 50;
+      const leftX = margin;
+      const titleX = leftX + emblemRadius * 2 + 28;
+
+      const emblem = this.buildEmblem(
+        leftX + emblemRadius,
+        panelY + emblemRadius + 4,
+        emblemRadius,
+      );
+      root.addChild(emblem);
+
+      const first = lobbyDisplay("球球", {
+        fontSize: titleSize,
+        fill: INK,
+        letterSpacing: 2,
+      });
+      first.position.set(titleX, panelY);
+      const second = lobbyDisplay("乱斗", {
+        fontSize: titleSize,
+        fill: RED_DEEP,
+        letterSpacing: 2,
+      });
+      second.position.set(titleX, panelY + first.height + 2);
+      root.addChild(first, second);
+
+      const subtitle = lobbyText("6 人 · 3 分钟 · 先到 15 杀", {
+        fontSize: short ? 13 : 16,
+        fontWeight: "700",
+        fill: 0x5c4a36,
+      });
+      subtitle.position.set(
+        titleX,
+        panelY + first.height * 2 + (short ? 10 : 18),
+      );
+      root.addChild(subtitle);
+
+      const fact = lobbyText("近战 2 种 · 枪械 3 种 · 掩体随机", {
+        fontSize: 12,
+        fill: 0x6b5a44,
+      });
+      fact.position.set(titleX, subtitle.y + subtitle.height + 8);
+      root.addChild(fact);
+
+      const tagline = lobbyText("拳头和枪，都算数。", {
+        fontSize: 15,
+        fontWeight: "800",
+        fill: RED_DEEP,
+      });
+      tagline.position.set(titleX, fact.y + fact.height + 22);
+      root.addChild(tagline);
+
+      const slash = new Graphics();
+      slash
+        .rect(leftX, panelY + first.height * 2 + (short ? 46 : 72), 86, 7)
+        .fill({ color: RED, alpha: 1 });
+      root.addChild(slash);
+    }
+
+    if (!isTouchDevice()) {
+      const hint = lobbyText("Enter 直接开打 · Esc 返回", {
+        fontSize: 11,
+        fill: 0x6b5a44,
+      });
+      hint.anchor.set(1, 1);
+      hint.position.set(width - 28, height - 26);
+      root.addChild(hint);
+    }
+  }
+
+  /**
+   * The ink action card. One instance, two layouts: it owns the name ticket,
+   * the primary action, the two room actions and the small print.
+   */
+  private buildActionPanel(width: number, compact: boolean): Container {
+    const panel = new Container();
+    const background = new Graphics();
+    const pad = 24;
+
+    const nameY = 18;
+    const nameHeight = compact ? 58 : 64;
+    const dividerY = nameY + nameHeight + 12;
+    const primaryY = dividerY + 16;
+    const primaryHeight = compact ? 46 : 58;
+    const secondaryY = primaryY + primaryHeight + 12;
+    const secondaryHeight = compact ? 42 : 50;
+    const noteY = secondaryY + secondaryHeight + (compact ? 14 : 22);
+    const panelHeight = noteY + (compact ? 54 : 88);
+
+    drawSurface(background, width, panelHeight, {
+      fill: INK,
+      border: INK,
+      radius: 4,
+      shadow: true,
+      shadowOffset: 7,
     });
-    title.anchor.set(0.5, 0);
-    title.position.set(centerX, cursor);
-    cursor += titleSize + 10;
+    panel.addChild(background);
 
-    const subtitle = lobbyText("6 人竞技 · 先到 15 杀 · 全服务器判定", {
-      fontSize: 13,
-      fill: PALETTE.textDim,
-      letterSpacing: 0.5,
-    });
-    subtitle.anchor.set(0.5, 0);
-    subtitle.position.set(centerX, cursor);
-    cursor += 18 + 28;
+    const nameRow = this.buildNameRow(width / 2, nameY, width - pad * 2);
+    panel.addChild(nameRow);
 
-    const nameRow = this.buildNameRow(centerX, cursor, contentWidth);
-    cursor += 64 + 14;
+    const divider = new Graphics();
+    divider
+      .rect(pad, dividerY, width - pad * 2, 2)
+      .fill({ color: PAPER, alpha: 0.22 });
+    panel.addChild(divider);
 
     const primary = new LobbyButton({
-      text: "快速开始",
-      width: contentWidth,
-      height: 58,
+      text: "直接开打",
+      width: width - pad * 2,
+      height: primaryHeight,
       variant: "primary",
-      fontSize: 18,
+      fontSize: 19,
       onClick: () => this.startQuickMatch(),
     });
-    primary.position.set(centerX - contentWidth / 2, cursor);
-    cursor += 58 + 14;
+    primary.position.set(pad, primaryY);
+    panel.addChild(primary);
 
-    const halfWidth = (contentWidth - 12) / 2;
+    const halfWidth = (width - pad * 2 - 12) / 2;
     const createButton = new LobbyButton({
-      text: "创建房间",
+      text: "开一桌",
       width: halfWidth,
-      height: 50,
+      height: secondaryHeight,
       variant: "secondary",
       fontSize: 15,
       onClick: () => void this.openCreateRoom(),
     });
-    createButton.position.set(centerX - contentWidth / 2, cursor);
+    createButton.position.set(pad, secondaryY);
 
     const listButton = new LobbyButton({
-      text: "浏览房间",
+      text: "找房间",
       width: halfWidth,
-      height: 50,
+      height: secondaryHeight,
       variant: "secondary",
       fontSize: 15,
       onClick: () => this.openRoomList(),
     });
-    listButton.position.set(centerX + 6, cursor);
-    cursor += 50 + 18;
+    listButton.position.set(pad + halfWidth + 12, secondaryY);
+    panel.addChild(createButton, listButton);
 
-    const footerWidth = 120;
-    const helpButton = new LobbyButton({
-      text: "操作说明",
-      width: footerWidth,
-      height: 38,
-      variant: "ghost",
-      fontSize: 13,
-      onClick: () => void openHelpDialog(),
+    const note = lobbyText("人不够？空位由 AI 补足。", {
+      fontSize: 11,
+      fill: PAPER_MUTED,
     });
-    helpButton.position.set(centerX - footerWidth - 5, cursor);
+    note.position.set(pad, noteY);
+    panel.addChild(note);
 
-    const settingsButton = new LobbyButton({
-      text: "设置",
-      width: footerWidth,
-      height: 38,
-      variant: "ghost",
+    const helpLink = lobbyText("怎么玩", {
       fontSize: 13,
-      onClick: () => void openSettingsDialog(),
+      fontWeight: "700",
+      fill: PAPER_DIM,
     });
-    settingsButton.position.set(centerX + 5, cursor);
+    helpLink.position.set(pad, panelHeight - (compact ? 34 : 50));
+    helpLink.eventMode = "static";
+    helpLink.cursor = "pointer";
+    helpLink.on("pointerover", () => {
+      helpLink.style.fill = YELLOW;
+    });
+    helpLink.on("pointerout", () => {
+      helpLink.style.fill = PAPER_DIM;
+    });
+    helpLink.on("pointertap", () => void openHelpDialog());
 
-    root.addChild(
-      title,
-      subtitle,
-      nameRow,
-      primary,
-      createButton,
-      listButton,
-      helpButton,
-      settingsButton,
-    );
+    const settingsLink = lobbyText("设置", {
+      fontSize: 13,
+      fontWeight: "700",
+      fill: PAPER_DIM,
+    });
+    settingsLink.position.set(pad + 72, panelHeight - (compact ? 34 : 50));
+    settingsLink.eventMode = "static";
+    settingsLink.cursor = "pointer";
+    settingsLink.on("pointerover", () => {
+      settingsLink.style.fill = YELLOW;
+    });
+    settingsLink.on("pointerout", () => {
+      settingsLink.style.fill = PAPER_DIM;
+    });
+    settingsLink.on("pointertap", () => void openSettingsDialog());
+
+    panel.addChild(helpLink, settingsLink);
+
+    return panel;
   }
 
-  /** Small drawn mascot used as the lobby brand mark. */
+  /** Drawn mascot: a ball with fists and a chip on its shoulder. */
   private buildEmblem(
     centerX: number,
     centerY: number,
@@ -817,51 +1002,52 @@ export class LobbyScreen extends Container {
     const node = new Container();
     const graphics = new Graphics();
 
-    for (let layer = 4; layer >= 1; layer -= 1) {
-      graphics.circle(0, 0, (radius * layer) / 4 + 8).fill({
-        color: PALETTE.accent,
-        alpha: 0.012,
-      });
-    }
-    graphics.circle(0, 0, radius).fill({ color: PALETTE.accent });
-    graphics.circle(0, 0, radius).stroke({
-      width: 3,
-      color: PALETTE.bg0,
-      alpha: 0.9,
-    });
-    graphics.circle(0, -radius * 0.12, radius * 0.82).fill({
-      color: 0x9af4ff,
-      alpha: 0.22,
-    });
-    const eyeRadius = radius * 0.2;
-    const eyeY = -radius * 0.1;
-    graphics.circle(-radius * 0.24, eyeY, eyeRadius).fill({
-      color: PALETTE.white,
-    });
-    graphics.circle(radius * 0.24, eyeY, eyeRadius).fill({
-      color: PALETTE.white,
-    });
+    graphics.circle(0, 0, radius).fill({ color: RED });
+    graphics.circle(0, 0, radius).stroke({ width: 4, color: INK });
     graphics
-      .circle(-radius * 0.21, eyeY + radius * 0.02, eyeRadius * 0.45)
-      .fill({
-        color: PALETTE.bg0,
-      });
-    graphics
-      .circle(radius * 0.27, eyeY + radius * 0.02, eyeRadius * 0.45)
-      .fill({
-        color: PALETTE.bg0,
-      });
+      .arc(0, 0, radius - 6, Math.PI * 1.08, Math.PI * 1.55)
+      .stroke({ width: radius * 0.16, color: PAPER, alpha: 0.35 });
 
-    const smileStart = Math.PI * 0.2;
-    const smileEnd = Math.PI * 0.8;
-    const smileRadius = radius * 0.5;
+    const eyeRadius = radius * 0.19;
+    const eyeY = -radius * 0.08;
+    graphics.circle(-radius * 0.23, eyeY, eyeRadius).fill({ color: PAPER });
+    graphics.circle(radius * 0.23, eyeY, eyeRadius).fill({ color: PAPER });
     graphics
-      .moveTo(
-        Math.cos(smileStart) * smileRadius,
-        Math.sin(smileStart) * smileRadius,
-      )
-      .arc(0, 0, smileRadius, smileStart, smileEnd)
-      .stroke({ width: 2, color: PALETTE.bg0, alpha: 0.65 });
+      .circle(-radius * 0.2, eyeY + radius * 0.02, eyeRadius * 0.46)
+      .fill({ color: INK });
+    graphics
+      .circle(radius * 0.26, eyeY + radius * 0.02, eyeRadius * 0.46)
+      .fill({ color: INK });
+
+    graphics
+      .moveTo(-radius * 0.38, -radius * 0.3)
+      .lineTo(-radius * 0.12, -radius * 0.2)
+      .moveTo(radius * 0.38, -radius * 0.3)
+      .lineTo(radius * 0.12, -radius * 0.2)
+      .stroke({ width: radius * 0.07, color: INK, alpha: 0.9 });
+
+    graphics
+      .moveTo(-radius * 0.26, radius * 0.34)
+      .lineTo(radius * 0.26, radius * 0.34)
+      .stroke({ width: radius * 0.06, color: INK, alpha: 0.9 });
+
+    const fistRadius = radius * 0.26;
+    for (const side of [-1, 1]) {
+      graphics
+        .circle(side * radius * 0.98, radius * 0.28, fistRadius)
+        .fill({ color: RED })
+        .stroke({ width: 3, color: INK });
+      graphics
+        .moveTo(
+          side * radius * 0.98 - fistRadius * 0.5,
+          radius * 0.28 - fistRadius * 0.2,
+        )
+        .lineTo(
+          side * radius * 0.98 + fistRadius * 0.5,
+          radius * 0.28 - fistRadius * 0.2,
+        )
+        .stroke({ width: 2, color: PAPER, alpha: 0.6 });
+    }
 
     node.addChild(graphics);
     node.position.set(centerX, centerY);
@@ -871,42 +1057,45 @@ export class LobbyScreen extends Container {
   private buildNameRow(centerX: number, y: number, width: number): Container {
     const row = new Container();
     const background = new Graphics();
-    drawPanel(background, width, 64, { radius: 12 });
+    const height = 64;
+    drawSurface(background, width, height, {
+      fill: PAPER,
+      border: INK,
+      radius: 3,
+      shadow: true,
+      shadowOffset: 3,
+    });
     row.addChild(background);
 
     const avatar = new Graphics();
     avatar.circle(0, 0, 14).fill({ color: this.playerColor });
-    avatar.circle(0, 0, 14).stroke({
-      width: 2,
-      color: PALETTE.panelDeep,
-      alpha: 0.9,
-    });
-    avatar.circle(4, -3, 3).fill({ color: PALETTE.white, alpha: 0.9 });
-    avatar.circle(10, -3, 3).fill({ color: PALETTE.white, alpha: 0.9 });
-    avatar.position.set(30, 32);
+    avatar.circle(0, 0, 14).stroke({ width: 2, color: INK });
+    avatar.circle(4, -3, 2.8).fill({ color: PAPER });
+    avatar.circle(9, -3, 2.8).fill({ color: PAPER });
+    avatar.position.set(28, 32);
 
-    const label = lobbyText("你的昵称", {
+    const label = lobbyText("你的名号", {
       fontSize: 10,
-      fontWeight: "600",
-      fill: PALETTE.textMuted,
+      fontWeight: "700",
+      fill: 0x6b5a44,
       letterSpacing: 1,
     });
-    label.position.set(54, 13);
+    label.position.set(52, 12);
 
     const name = lobbyText(this.playerName, {
-      fontSize: 18,
-      fontWeight: "700",
-      fill: this.playerColor,
+      fontSize: 20,
+      fontWeight: "800",
+      fill: INK,
     });
-    name.position.set(54, 30);
+    name.position.set(52, 28);
 
-    const edit = lobbyText("修改", {
-      fontSize: 11,
-      fontWeight: "600",
-      fill: PALETTE.textMuted,
+    const edit = lobbyText("改名", {
+      fontSize: 12,
+      fontWeight: "700",
+      fill: RED_DEEP,
     });
     edit.anchor.set(1, 0.5);
-    edit.position.set(width - 20, 32);
+    edit.position.set(width - 18, 32);
 
     row.addChild(avatar, label, name, edit);
     row.position.set(centerX - width / 2, y);
@@ -914,16 +1103,24 @@ export class LobbyScreen extends Container {
     row.cursor = "pointer";
 
     row.on("pointerover", () => {
-      drawPanel(background, width, 64, {
-        fill: PALETTE.panelRaised,
-        border: PALETTE.lineBright,
-        radius: 12,
+      drawSurface(background, width, height, {
+        fill: PAPER_DIM,
+        border: INK,
+        radius: 3,
+        shadow: true,
+        shadowOffset: 3,
       });
-      edit.style.fill = PALETTE.accent;
+      edit.style.fill = RED;
     });
     row.on("pointerout", () => {
-      drawPanel(background, width, 64, { radius: 12 });
-      edit.style.fill = PALETTE.textMuted;
+      drawSurface(background, width, height, {
+        fill: PAPER,
+        border: INK,
+        radius: 3,
+        shadow: true,
+        shadowOffset: 3,
+      });
+      edit.style.fill = RED_DEEP;
     });
     row.on("pointerdown", () => {
       void this.editPlayerName();
@@ -942,15 +1139,16 @@ export class LobbyScreen extends Container {
   private renderRoomList(): void {
     const width = this.screenWidth;
     const height = this.screenHeight;
-    const centerX = width / 2;
-    const margin = width < 640 ? 18 : 40;
     const root = new Container();
     this.viewLayer.addChild(root);
 
+    const margin = width < 640 ? 18 : Math.max(40, (width - 1120) / 2);
+    const narrow = width < 640;
+
     const backButton = new LobbyButton({
       text: "返回",
-      width: 88,
-      height: 38,
+      width: 80,
+      height: 36,
       variant: "ghost",
       fontSize: 13,
       onClick: () => {
@@ -963,180 +1161,219 @@ export class LobbyScreen extends Container {
 
     const refreshButton = new LobbyButton({
       text: "刷新",
-      width: 88,
-      height: 38,
+      width: 84,
+      height: 36,
       variant: "secondary",
       fontSize: 13,
       onClick: () => this.requestRooms(true, true),
     });
-    refreshButton.position.set(width - margin - 88, 24);
+    const fullscreenOffset = document.documentElement.classList.contains(
+      "bf-has-fullscreen",
+    )
+      ? 52
+      : 0;
+    refreshButton.position.set(width - margin - 84 - fullscreenOffset, 24);
 
-    const title = lobbyText("房间列表", {
-      fontSize: 24,
-      fontWeight: "800",
-      fill: PALETTE.text,
+    const title = lobbyDisplay("房间", {
+      fontSize: narrow ? 30 : 36,
+      fill: INK,
+      letterSpacing: 1,
     });
-    title.anchor.set(0.5, 0);
-    title.position.set(centerX, 18);
+    title.position.set(narrow ? margin : margin + 98, narrow ? 70 : 20);
 
     const meta = lobbyText(
       this.roomsLoaded
-        ? `${this.rooms.length} 个房间 · 自动同步`
+        ? `${this.rooms.length} 间开着 · 每 2 秒刷新`
         : "正在获取房间列表…",
       {
         fontSize: 12,
-        fill: PALETTE.textMuted,
+        fill: 0x6b5a44,
       },
     );
-    meta.anchor.set(0.5, 0);
-    meta.position.set(centerX, 50);
+    meta.position.set(narrow ? margin : margin + 100, narrow ? 108 : 72);
 
     root.addChild(backButton, refreshButton, title, meta);
 
-    const listWidth = Math.min(900, width - margin * 2);
-    const listLeft = centerX - listWidth / 2;
-    const listTop = 96;
-    const rowHeight = 66;
-    const rowGap = 8;
-    const listBottom = height - 34;
-    const visibleRows = Math.max(
-      1,
-      Math.floor((listBottom - listTop + rowGap) / (rowHeight + rowGap)),
-    );
+    if (!isTouchDevice()) {
+      const hint = lobbyText("Esc 返回", {
+        fontSize: 11,
+        fill: 0x6b5a44,
+      });
+      hint.anchor.set(1, 1);
+      hint.position.set(width - 28, height - 26);
+      root.addChild(hint);
+    }
+
+    const listWidth = Math.min(980, width - margin * 2);
+    const listLeft = (width - listWidth) / 2;
+    const listTop = narrow ? 138 : 96;
+    const rowHeight = 64;
+    const listBottom = height - 30;
+    const maxRows = Math.max(1, Math.floor((listBottom - listTop) / rowHeight));
+    const visibleRows = Math.min(this.rooms.length, maxRows);
 
     if (this.rooms.length === 0) {
-      const emptyWidth = Math.min(540, listWidth);
+      const emptyWidth = Math.min(560, listWidth);
+      const emptyHeight = 214;
       const empty = new Container();
       const emptyBg = new Graphics();
-      drawPanel(emptyBg, emptyWidth, 214, { fill: PALETTE.panelDeep });
+      const dash = 9;
+      for (let x = 0; x < emptyWidth; x += dash * 2) {
+        emptyBg
+          .rect(x, 0, dash, 2)
+          .fill({ color: INK, alpha: 0.4 })
+          .rect(x, emptyHeight - 2, dash, 2)
+          .fill({ color: INK, alpha: 0.4 });
+      }
+      for (let y = 0; y < emptyHeight; y += dash * 2) {
+        emptyBg
+          .rect(0, y, 2, dash)
+          .fill({ color: INK, alpha: 0.4 })
+          .rect(emptyWidth - 2, y, 2, dash)
+          .fill({ color: INK, alpha: 0.4 });
+      }
       empty.addChild(emptyBg);
 
-      const icon = new Graphics();
-      icon.circle(0, 0, 26).stroke({
-        width: 2,
-        color: PALETTE.textMuted,
-        alpha: 0.8,
-      });
-      icon.circle(0, 0, 10).stroke({
-        width: 2,
-        color: PALETTE.textMuted,
-        alpha: 0.5,
-      });
-      icon.position.set(emptyWidth / 2, 46);
-
       const emptyTitle = lobbyText(
-        this.roomsLoaded ? "暂无公开房间" : "正在获取房间列表…",
+        this.roomsLoaded ? "现在没有开着的房间" : "正在获取房间列表…",
         {
-          fontSize: 19,
-          fontWeight: "700",
-          fill: PALETTE.text,
+          fontSize: 22,
+          fontWeight: "800",
+          fill: INK,
         },
       );
       emptyTitle.anchor.set(0.5);
-      emptyTitle.position.set(emptyWidth / 2, 92);
+      emptyTitle.position.set(emptyWidth / 2, 58);
 
       const emptyHint = lobbyText(
-        this.roomsLoaded ? "直接开始一局，或创建自己的房间" : "请稍候…",
+        this.roomsLoaded ? "开一桌，或者直接开打。" : "请稍候。",
         {
-          fontSize: 12,
-          fill: PALETTE.textMuted,
+          fontSize: 13,
+          fill: 0x5c4a36,
         },
       );
       emptyHint.anchor.set(0.5);
-      emptyHint.position.set(emptyWidth / 2, 118);
+      emptyHint.position.set(emptyWidth / 2, 90);
 
       const quick = new LobbyButton({
-        text: "快速开始",
+        text: "直接开打",
         width: 160,
-        height: 44,
+        height: 46,
         variant: "primary",
-        fontSize: 14,
+        fontSize: 15,
         onClick: () => this.startQuickMatch(),
       });
-      quick.position.set(emptyWidth / 2 - 170, 146);
+      quick.position.set(emptyWidth / 2 - 170, 124);
 
       const create = new LobbyButton({
-        text: "创建房间",
+        text: "开一桌",
         width: 160,
-        height: 44,
+        height: 46,
         variant: "secondary",
-        fontSize: 14,
+        fontSize: 15,
         onClick: () => void this.openCreateRoom(),
       });
-      create.position.set(emptyWidth / 2 + 10, 146);
+      create.position.set(emptyWidth / 2 + 10, 124);
 
-      empty.addChild(icon, emptyTitle, emptyHint, quick, create);
-      empty.position.set(centerX - emptyWidth / 2, listTop);
+      empty.addChild(emptyTitle, emptyHint, quick, create);
+      empty.position.set(
+        (width - emptyWidth) / 2,
+        Math.max(listTop, (height - emptyHeight) / 2 - 16),
+      );
       root.addChild(empty);
       return;
     }
+
+    const ledger = new Container();
+    const ledgerBg = new Graphics();
+    drawSurface(ledgerBg, listWidth, visibleRows * rowHeight, {
+      fill: PAPER,
+      border: INK,
+      radius: 3,
+      shadow: true,
+      shadowOffset: 5,
+    });
+    ledger.addChild(ledgerBg);
 
     this.rooms.slice(0, visibleRows).forEach((room, index) => {
       const joinable = this.isJoinable(room);
       const row = new Container();
       const background = new Graphics();
-      drawPanel(background, listWidth, rowHeight, {
-        fill: joinable ? PALETTE.panel : PALETTE.panelDeep,
-        border: joinable ? PALETTE.line : PALETTE.lineSoft,
-        radius: 12,
-        alpha: joinable ? 0.96 : 0.82,
-      });
+      background
+        .rect(0, 0, listWidth - 4, rowHeight)
+        .fill({ color: PAPER, alpha: joinable ? 0 : 0 });
 
       const statusColor = formatStatusColor(room.status);
-      const dot = new Graphics();
-      dot.circle(0, 0, 5).fill({ color: statusColor });
-      dot.position.set(26, rowHeight / 2);
-
-      const name = lobbyText(truncateText(room.name, 30), {
-        fontSize: 17,
-        fontWeight: "700",
-        fill: joinable ? PALETTE.text : PALETTE.textDim,
+      const statusTag = new Graphics();
+      drawPill(statusTag, 62, 22, statusColor, 0.12);
+      const statusText = lobbyText(formatRoomStatus(room.status), {
+        fontSize: 11,
+        fontWeight: "800",
+        fill: statusColor,
       });
-      name.position.set(44, 14);
+      statusText.anchor.set(0.5);
+      statusText.position.set(31, 11);
+      const tag = new Container();
+      tag.addChild(statusTag, statusText);
+      tag.position.set(listWidth - 200, rowHeight / 2 - 11);
+      tag.visible = !narrow;
+
+      const name = lobbyText(truncateText(room.name, narrow ? 12 : 32), {
+        fontSize: 18,
+        fontWeight: "800",
+        fill: INK,
+      });
+      name.position.set(22, 12);
 
       const parts = [
         `${room.playerCount}/${room.maxPlayers} 人`,
-        formatRoomStatus(room.status),
+        room.status === "waiting" ? "可以加入" : "进行中",
       ];
       if (room.hasPassword) parts.push("密码房");
-      const detail = lobbyText(parts.join("  ·  "), {
+      const detail = lobbyText(parts.join(" · "), {
         fontSize: 12,
-        fill: room.hasPassword ? PALETTE.gold : PALETTE.textMuted,
+        fill: room.hasPassword ? RED_DEEP : 0x6b5a44,
       });
-      detail.position.set(44, 38);
+      detail.position.set(22, 38);
 
       const action = joinable
-        ? "加入 →"
+        ? "加入"
         : room.status === "waiting"
           ? "已满"
           : formatRoomStatus(room.status);
       const hint = lobbyText(action, {
-        fontSize: 13,
-        fontWeight: "700",
-        fill: joinable ? PALETTE.accent : PALETTE.textMuted,
+        fontSize: joinable ? 15 : 12,
+        fontWeight: joinable ? "800" : "600",
+        fill: joinable ? RED_DEEP : 0x6b5a44,
       });
       hint.anchor.set(1, 0.5);
-      hint.position.set(listWidth - 24, rowHeight / 2);
+      hint.position.set(listWidth - 22, rowHeight / 2);
 
-      row.addChild(background, dot, name, detail, hint);
-      row.position.set(listLeft, listTop + index * (rowHeight + rowGap));
+      row.addChild(background, name, detail, tag, hint);
+      row.position.set(2, index * rowHeight);
+
+      if (index > 0) {
+        const rule = new Graphics();
+        rule.rect(20, 0, listWidth - 44, 2).fill({ color: INK, alpha: 0.18 });
+        row.addChildAt(rule, 1);
+      }
 
       if (joinable) {
         row.eventMode = "static";
         row.cursor = "pointer";
         row.on("pointerover", () => {
-          drawPanel(background, listWidth, rowHeight, {
-            fill: PALETTE.panelRaised,
-            border: PALETTE.lineBright,
-            radius: 12,
-          });
+          background.clear();
+          background
+            .rect(2, 0, listWidth - 8, rowHeight)
+            .fill({ color: PAPER_DIM });
+          name.style.fill = RED_DEEP;
         });
         row.on("pointerout", () => {
-          drawPanel(background, listWidth, rowHeight, {
-            fill: PALETTE.panel,
-            border: PALETTE.line,
-            radius: 12,
-          });
+          background.clear();
+          background
+            .rect(2, 0, listWidth - 8, rowHeight)
+            .fill({ color: PAPER, alpha: 0 });
+          name.style.fill = INK;
         });
         row.on("pointerdown", () => {
           void this.joinRoom(room);
@@ -1145,22 +1382,22 @@ export class LobbyScreen extends Container {
         row.alpha = 0.62;
       }
 
-      root.addChild(row);
+      ledger.addChild(row);
     });
+
+    ledger.position.set(listLeft, listTop);
+    root.addChild(ledger);
 
     if (this.rooms.length > visibleRows) {
       const more = lobbyText(
-        `仅显示 ${visibleRows} / ${this.rooms.length} 个房间`,
+        `仅显示 ${visibleRows} / ${this.rooms.length} 间`,
         {
           fontSize: 11,
-          fill: PALETTE.textMuted,
+          fill: 0x6b5a44,
         },
       );
       more.anchor.set(0.5, 0);
-      more.position.set(
-        centerX,
-        listTop + visibleRows * (rowHeight + rowGap) + 2,
-      );
+      more.position.set(width / 2, listTop + visibleRows * rowHeight + 12);
       root.addChild(more);
     }
   }
@@ -1175,74 +1412,79 @@ export class LobbyScreen extends Container {
     const short = height < 560;
     const margin = narrow ? 16 : 40;
     const headerTop = short ? 14 : 28;
-    const titleSize = short ? 20 : narrow ? 24 : 28;
+    const titleSize = short ? 24 : narrow ? 26 : 34;
     const roomName = truncateText(
       this.net.roomName || "未命名房间",
-      narrow ? 14 : 22,
+      narrow ? 8 : 22,
     );
 
-    const title = lobbyText(roomName, {
+    const title = lobbyDisplay(roomName, {
       fontSize: titleSize,
-      fontWeight: "800",
-      fill: PALETTE.text,
+      fill: INK,
+      letterSpacing: 1,
     });
     title.position.set(margin, headerTop);
     root.addChild(title);
 
     const statusColor = formatStatusColor(this.net.status);
     if (!narrow) {
-      const pill = new Container();
-      const pillBg = new Graphics();
-      drawPill(pillBg, 76, 26, statusColor);
-      const pillLabel = lobbyText(formatRoomStatus(this.net.status), {
+      const statusTag = new Graphics();
+      drawPill(statusTag, 74, 24, statusColor, 0.14);
+      const statusText = lobbyText(formatRoomStatus(this.net.status), {
         fontSize: 11,
-        fontWeight: "700",
+        fontWeight: "800",
         fill: statusColor,
       });
-      pillLabel.anchor.set(0.5);
-      pillLabel.position.set(38, 13);
-      pill.addChild(pillBg, pillLabel);
-      pill.position.set(
-        Math.min(margin + title.width + 14, width - margin - 170),
-        headerTop + titleSize / 2 - 13,
+      statusText.anchor.set(0.5);
+      statusText.position.set(37, 12);
+      const tag = new Container();
+      tag.addChild(statusTag, statusText);
+      tag.position.set(
+        Math.min(margin + title.width + 16, width - margin - 190),
+        headerTop + titleSize / 2 - 12,
       );
-      root.addChild(pill);
+      root.addChild(tag);
     }
 
     const humans = this.waitingPlayers.filter((player) => !player.isAI).length;
     const aiLabel = formatAiDifficulty(this.net.aiDifficulty);
     const meta = lobbyText(
       narrow
-        ? `${formatRoomStatus(this.net.status)} · 3 分钟 · 先到 15 杀 · AI ${aiLabel}`
-        : `3 分钟 · 先到 15 杀 · AI ${aiLabel}`,
+        ? `${formatRoomStatus(this.net.status)} · 3 分钟 · 15 杀 · AI ${aiLabel}`
+        : `3 分钟 · 先到 15 杀 · 5 种武器 · AI ${aiLabel}`,
       {
-        fontSize: 11,
-        fill: narrow ? statusColor : PALETTE.textMuted,
+        fontSize: 12,
+        fill: narrow ? statusColor : 0x6b5a44,
+        fontWeight: narrow ? "700" : "400",
       },
     );
-    meta.position.set(margin, headerTop + titleSize + 7);
+    meta.position.set(margin, headerTop + titleSize + 12);
     root.addChild(meta);
 
+    const fullscreenOffset = document.documentElement.classList.contains(
+      "bf-has-fullscreen",
+    )
+      ? 52
+      : 0;
     const leaveButton = new LobbyButton({
       text: "离开",
-      width: narrow ? 72 : 88,
+      width: 82,
       height: 36,
-      variant: "ghost",
-      fontSize: 12,
+      variant: "danger",
+      fontSize: 13,
       onClick: () => void this.requestLeaveRoom(),
     });
     leaveButton.position.set(
-      width - margin - leaveButton.width,
-      narrow ? 54 : headerTop - 2,
+      width - margin - 82 - fullscreenOffset,
+      narrow ? headerTop : headerTop - 2,
     );
     root.addChild(leaveButton);
 
-    const contentTop = narrow ? 104 : short ? 82 : headerTop + titleSize + 34;
+    const contentTop = headerTop + titleSize + (short ? 40 : 48);
     const contentBottom = height - (narrow ? 18 : 26);
     const gap = 18;
+    const split = !narrow || (short && width >= 600);
 
-    let rosterX = margin;
-    let rosterY = contentTop;
     let rosterWidth: number;
     let rosterHeight: number;
     let chatX = 0;
@@ -1251,34 +1493,42 @@ export class LobbyScreen extends Container {
     let chatHeight = 0;
     let showChat = false;
 
-    const rowHeight = short || narrow ? 42 : 46;
-    const count = this.waitingPlayers.length;
-    const rosterNeeded =
-      48 + count * (rowHeight + 6) + (this.net.isHost ? 64 : 42) + 10;
-    const availableHeight = Math.max(180, contentBottom - contentTop);
-
-    if (!narrow) {
-      rosterWidth = Math.min(
-        500,
-        Math.max(360, (width - margin * 2 - gap) * 0.44),
-      );
-      rosterHeight = availableHeight;
-      chatX = rosterX + rosterWidth + gap;
-      chatY = contentTop;
-      chatWidth = width - margin - chatX;
-      chatHeight = availableHeight;
-      showChat = chatWidth >= 280;
+    if (split) {
+      if (short) {
+        rosterWidth = Math.min(360, (width - margin * 2 - gap) * 0.52);
+        rosterHeight = contentBottom - contentTop;
+        chatX = margin + rosterWidth + gap;
+        chatY = contentTop;
+        chatWidth = width - margin - chatX;
+        chatHeight = rosterHeight;
+        showChat = chatWidth >= 220;
+      } else {
+        rosterWidth = Math.min(
+          500,
+          Math.max(380, (width - margin * 2 - gap) * 0.42),
+        );
+        rosterHeight = contentBottom - contentTop;
+        chatX = margin + rosterWidth + gap;
+        chatY = contentTop;
+        chatWidth = width - margin - chatX;
+        chatHeight = rosterHeight;
+        showChat = chatWidth >= 280;
+      }
     } else {
+      const available = contentBottom - contentTop;
       rosterWidth = width - margin * 2;
       rosterHeight = short
-        ? availableHeight
-        : Math.min(availableHeight, Math.max(210, rosterNeeded));
+        ? available
+        : Math.min(
+            available,
+            Math.max(270, 96 + this.waitingPlayers.length * 44),
+          );
       if (!short) {
         chatX = margin;
         chatY = contentTop + rosterHeight + 12;
         chatWidth = rosterWidth;
         chatHeight = contentBottom - chatY;
-        showChat = chatHeight >= 120;
+        showChat = chatHeight >= 130;
       }
     }
 
@@ -1293,7 +1543,7 @@ export class LobbyScreen extends Container {
       humans,
       short || narrow,
     );
-    roster.position.set(rosterX, rosterY);
+    roster.position.set(margin, contentTop);
     root.addChild(roster);
 
     if (!showChat) return;
@@ -1301,69 +1551,78 @@ export class LobbyScreen extends Container {
     const chatPanel = new Container();
     chatPanel.position.set(chatX, chatY);
     const chatBg = new Graphics();
-    drawPanel(chatBg, chatWidth, chatHeight);
+    drawSurface(chatBg, chatWidth, chatHeight, {
+      fill: PAPER,
+      border: INK,
+      shadow: true,
+      shadowOffset: 5,
+    });
     chatPanel.addChild(chatBg);
 
     const chatTitle = lobbyText("聊天", {
       fontSize: 15,
-      fontWeight: "700",
-      fill: PALETTE.text,
+      fontWeight: "800",
+      fill: INK,
     });
-    chatTitle.position.set(18, 15);
+    chatTitle.position.set(20, 16);
 
-    chatPanel.addChild(chatTitle);
+    const chatRule = new Graphics();
+    chatRule.rect(20, 46, chatWidth - 40, 2).fill({ color: INK, alpha: 0.2 });
+    chatPanel.addChild(chatTitle, chatRule);
 
-    const logTop = 48;
-    const logBottom = chatHeight - 62;
-    const lineHeight = 23;
+    const logTop = 58;
+    const logBottom = chatHeight - 68;
+    const lineHeight = 24;
     const maxLines = Math.max(1, Math.floor((logBottom - logTop) / lineHeight));
     const messages = this.chatMessages.slice(-Math.min(CHAT_LINES, maxLines));
 
     if (messages.length === 0) {
-      const midY = (logTop + logBottom) / 2;
-      const bubble = new Graphics();
-      bubble
-        .roundRect(-16, -14, 32, 22, 7)
-        .stroke({ width: 1.5, color: PALETTE.textMuted, alpha: 0.7 });
-      bubble
-        .moveTo(-3, 8)
-        .lineTo(0, 14)
-        .lineTo(5, 8)
-        .stroke({ width: 1.5, color: PALETTE.textMuted, alpha: 0.7 });
-      bubble.position.set(chatWidth / 2, midY - 18);
-
-      const placeholder = lobbyText("还没有消息", {
-        fontSize: 12,
-        fill: PALETTE.textMuted,
+      const emptyTitle = lobbyText("还没有消息。", {
+        fontSize: 15,
+        fontWeight: "800",
+        fill: INK,
       });
-      placeholder.anchor.set(0.5);
-      placeholder.position.set(chatWidth / 2, midY + 10);
-      chatPanel.addChild(bubble, placeholder);
+      emptyTitle.anchor.set(0.5);
+      const emptyHint = lobbyText("先打个招呼，队友才知道你在。", {
+        fontSize: 12,
+        fill: 0x6b5a44,
+      });
+      emptyHint.anchor.set(0.5);
+      const midY = Math.max(logTop + 44, (logTop + logBottom) / 2);
+      emptyTitle.position.set(chatWidth / 2, midY - 8);
+      emptyHint.position.set(chatWidth / 2, midY + 18);
+      chatPanel.addChild(emptyTitle, emptyHint);
     } else {
-      const maxChars = Math.max(8, Math.floor((chatWidth - 84) / 12));
+      const maxChars = Math.max(10, Math.floor((chatWidth - 120) / 12));
       messages.forEach((message, index) => {
         const y = logTop + index * lineHeight;
-        const name = lobbyText(`${truncateText(message.playerName, 7)}：`, {
-          fontSize: 12,
-          fontWeight: "700",
-          fill: colorForName(message.playerName || message.playerId),
+        const dot = new Graphics();
+        dot.rect(0, 0, 7, 7).fill({
+          color: colorForName(message.playerName || message.playerId),
         });
-        name.position.set(18, y);
+        dot.position.set(20, y + 6);
+
+        const name = lobbyText(`${truncateText(message.playerName, 7)}：`, {
+          fontSize: 13,
+          fontWeight: "800",
+          fill: INK,
+        });
+        name.position.set(34, y);
 
         const body = lobbyText(truncateText(message.message, maxChars), {
-          fontSize: 12,
-          fill: PALETTE.text,
+          fontSize: 13,
+          fill: INK,
         });
-        body.position.set(18 + name.width, y);
-        chatPanel.addChild(name, body);
+        body.position.set(34 + name.width, y);
+        chatPanel.addChild(dot, name, body);
       });
     }
 
-    if (chatHeight > 90) {
+    if (chatHeight > 100) {
       const divider = new Graphics();
       divider
-        .rect(14, chatHeight - 58, chatWidth - 28, 1)
-        .fill({ color: PALETTE.line, alpha: 0.6 });
+        .rect(14, chatHeight - 62, chatWidth - 28, 2)
+        .fill({ color: INK, alpha: 0.16 });
       chatPanel.addChild(divider);
     }
 
@@ -1378,184 +1637,128 @@ export class LobbyScreen extends Container {
   ): Container {
     const panel = new Container();
     const background = new Graphics();
-    drawPanel(background, width, height);
+    drawSurface(background, width, height, {
+      fill: PAPER,
+      border: INK,
+      shadow: true,
+      shadowOffset: 5,
+    });
     panel.addChild(background);
 
-    const title = lobbyText("玩家", {
+    const title = lobbyText("上场名单", {
       fontSize: 15,
-      fontWeight: "700",
-      fill: PALETTE.text,
+      fontWeight: "800",
+      fill: INK,
     });
-    title.position.set(18, 15);
+    title.position.set(20, 16);
 
     const count = lobbyText(
       `${this.waitingPlayers.length} / ${this.net.maxPlayers}`,
       {
         fontSize: 12,
-        fontWeight: "700",
-        fill: PALETTE.textDim,
+        fontWeight: "800",
+        fill: 0x6b5a44,
       },
     );
     count.anchor.set(1, 0);
-    count.position.set(width - 18, 17);
-    panel.addChild(title, count);
+    count.position.set(width - 20, 18);
 
-    const rowHeight = compact ? 42 : 46;
-    const rowGap = 6;
-    const rowsTop = 48;
-    const controlsHeight = this.net.isHost ? 64 : 42;
+    const headerRule = new Graphics();
+    headerRule.rect(20, 46, width - 40, 2).fill({ color: INK, alpha: 0.85 });
+    panel.addChild(title, count, headerRule);
+
+    const rowHeight = compact ? 40 : 46;
+    const rowsTop = 58;
+    const controlsHeight = this.net.isHost ? 62 : 34;
     const availableRows = Math.max(
       1,
-      Math.floor(
-        (height - rowsTop - controlsHeight - 14 + rowGap) /
-          (rowHeight + rowGap),
-      ),
+      Math.floor((height - rowsTop - controlsHeight - 34) / rowHeight),
     );
-    const visiblePlayers = this.waitingPlayers.slice(0, availableRows);
 
+    const visiblePlayers = this.waitingPlayers.slice(0, availableRows);
     visiblePlayers.forEach((player, index) => {
       panel.addChild(
-        this.buildPlayerRow(player, width - 36, rowHeight, index, rowsTop),
+        this.buildPlayerRow(player, width - 32, rowHeight, index, rowsTop),
       );
     });
 
-    if (this.waitingPlayers.length > availableRows) {
-      const more = lobbyText(
-        `另有 ${this.waitingPlayers.length - availableRows} 名玩家未显示`,
-        {
-          fontSize: 11,
-          fill: PALETTE.textMuted,
-        },
-      );
-      more.position.set(18, rowsTop + availableRows * (rowHeight + rowGap));
+    const remaining = Math.min(
+      Math.max(0, this.net.maxPlayers - this.waitingPlayers.length),
+      Math.max(0, availableRows - visiblePlayers.length),
+    );
+    for (let i = 0; i < remaining; i += 1) {
+      const y = rowsTop + (visiblePlayers.length + i) * rowHeight;
+      const dashed = new Graphics();
+      const rowWidth = width - 32;
+      const dash = 7;
+      for (let x = 0; x < rowWidth; x += dash * 2) {
+        dashed
+          .rect(16 + x, y + 4, dash, 1.5)
+          .fill({ color: INK, alpha: 0.22 })
+          .rect(16 + x, y + rowHeight - 5, dash, 1.5)
+          .fill({ color: INK, alpha: 0.22 });
+      }
+      const emptyLabel = lobbyText("空位", {
+        fontSize: 12,
+        fontWeight: "700",
+        fill: 0x6b5a44,
+      });
+      emptyLabel.position.set(44, y + rowHeight / 2);
+      emptyLabel.anchor.set(0, 0.5);
+      const autoLabel = lobbyText("AI 补足", {
+        fontSize: 11,
+        fill: 0x6b5a44,
+      });
+      autoLabel.anchor.set(1, 0.5);
+      autoLabel.position.set(width - 22, y + rowHeight / 2);
+      panel.addChild(dashed, emptyLabel, autoLabel);
+    }
+
+    const hidden = this.waitingPlayers.length - visiblePlayers.length;
+    const hiddenY = rowsTop + availableRows * rowHeight + 2;
+    if (hidden > 0) {
+      const more = lobbyText(`另有 ${hidden} 名玩家未显示`, {
+        fontSize: 11,
+        fill: 0x6b5a44,
+      });
+      more.position.set(20, hiddenY);
       panel.addChild(more);
     }
 
-    // Empty slots are a single informative surface, not five repeated rows.
-    const rowsBottom = rowsTop + visiblePlayers.length * (rowHeight + rowGap);
-    const controlsTop = height - 18 - (this.net.isHost ? 46 : 24);
-    const emptyTop = rowsBottom + 8;
-    const emptyHeight = controlsTop - 12 - emptyTop;
-    const remaining = Math.max(
-      0,
-      this.net.maxPlayers - this.waitingPlayers.length,
-    );
-    if (emptyHeight > 34) {
-      if (remaining > 0) {
-        if (emptyHeight >= 150) {
-          const cardWidth = width - 60;
-          const cardHeight = Math.min(250, emptyHeight - 24);
-          const cardX = 30;
-          const cardY = emptyTop + (emptyHeight - cardHeight) / 2;
-          const rulesBg = new Graphics();
-          drawPanel(rulesBg, cardWidth, cardHeight, {
-            fill: PALETTE.panelDeep,
-            alpha: 0.55,
-            radius: 12,
-            borderAlpha: 0.45,
-          });
-          rulesBg.position.set(cardX, cardY);
-
-          const rulesTitle = lobbyText("对局规则", {
-            fontSize: 11,
-            fontWeight: "700",
-            fill: PALETTE.accent,
-            letterSpacing: 1,
-          });
-          rulesTitle.position.set(cardX + 18, cardY + 16);
-          panel.addChild(rulesBg, rulesTitle);
-
-          const rules: Array<[string, string]> = [
-            ["武器", "5 种"],
-            ["复活", "3 秒"],
-            ["出生保护", "1.5 秒"],
-            ["血包", "10 秒刷新"],
-          ];
-          rules.forEach(([label, value], index) => {
-            const rowY = cardY + 46 + index * 24;
-            const name = lobbyText(label, {
-              fontSize: 11,
-              fill: PALETTE.textMuted,
-            });
-            name.position.set(cardX + 18, rowY);
-            const amount = lobbyText(value, {
-              fontSize: 11,
-              fontWeight: "600",
-              fill: PALETTE.textDim,
-            });
-            amount.anchor.set(1, 0);
-            amount.position.set(cardX + cardWidth - 18, rowY);
-            panel.addChild(name, amount);
-          });
-
-          const emptyLabel = lobbyText(`${remaining} 个空位 · AI 自动补足`, {
-            fontSize: 11,
-            fill: PALETTE.textDim,
-          });
-          emptyLabel.anchor.set(0.5, 0);
-          emptyLabel.position.set(
-            cardX + cardWidth / 2,
-            cardY + cardHeight - 24,
-          );
-          panel.addChild(emptyLabel);
-        } else {
-          const plus = new Graphics();
-          plus.circle(0, 0, 11).stroke({
-            width: 1.5,
-            color: PALETTE.textMuted,
-            alpha: 0.7,
-          });
-          plus.moveTo(-5, 0).lineTo(5, 0);
-          plus.moveTo(0, -5).lineTo(0, 5);
-          plus.stroke({ width: 1.5, color: PALETTE.textMuted, alpha: 0.7 });
-          plus.position.set(width / 2, emptyTop + emptyHeight / 2 - 12);
-
-          const emptyLabel = lobbyText(`${remaining} 个空位 · 由 AI 自动补足`, {
-            fontSize: 12,
-            fill: PALETTE.textMuted,
-          });
-          emptyLabel.anchor.set(0.5);
-          emptyLabel.position.set(width / 2, emptyTop + emptyHeight / 2 + 14);
-          panel.addChild(plus, emptyLabel);
-        }
-      } else if (this.net.isHost) {
-        const ready = lobbyText(
-          this.net.status === "finished" ? "本局已结束" : "全员就绪 · 可以开始",
-          {
-            fontSize: 13,
-            fill: PALETTE.textMuted,
-          },
-        );
-        ready.anchor.set(0.5);
-        ready.position.set(width / 2, emptyTop + emptyHeight / 2);
-        panel.addChild(ready);
-      }
+    if (height > 330) {
+      const baseRulesY = height - (this.net.isHost ? 92 : 70);
+      const rulesY =
+        hidden > 0 ? Math.max(baseRulesY, hiddenY + 20) : baseRulesY;
+      const rules = lobbyText("3 分钟 · 15 杀 · 5 种武器 · 3 秒复活", {
+        fontSize: 11,
+        fill: 0x6b5a44,
+      });
+      rules.position.set(20, rulesY);
+      panel.addChild(rules);
     }
 
     if (this.net.isHost) {
       const startButton = new LobbyButton({
-        text: this.net.status === "finished" ? "开始新一局" : "开始游戏",
+        text: this.net.status === "finished" ? "再来一局" : "开打",
         width: width - 36,
-        height: 46,
+        height: 48,
         variant: "primary",
-        fontSize: 16,
+        fontSize: 17,
         disabled: humans === 0,
         onClick: () => this.startGame(),
       });
-      startButton.position.set(18, height - 18 - 46);
+      startButton.position.set(18, height - 18 - 48);
       panel.addChild(startButton);
     } else {
       const waitHint = lobbyText(
-        this.net.status === "finished"
-          ? "等待房主开始下一局"
-          : "等待房主开始游戏",
+        this.net.status === "finished" ? "等待房主开始下一局" : "等待房主开始",
         {
           fontSize: 12,
-          fill: PALETTE.textDim,
+          fill: 0x6b5a44,
         },
       );
       waitHint.anchor.set(0.5);
-      waitHint.position.set(width / 2, height - 28);
+      waitHint.position.set(width / 2, height - 26);
       panel.addChild(waitHint);
     }
 
@@ -1572,50 +1775,63 @@ export class LobbyScreen extends Container {
     const row = new Container();
     const isSelf = player.id === this.net.playerId;
     const background = new Graphics();
-    drawPanel(background, rowWidth, rowHeight, {
-      fill: isSelf
-        ? mixColor(PALETTE.panelDeep, PALETTE.accent, 0.08)
-        : PALETTE.panelDeep,
-      border: isSelf ? PALETTE.lineBright : PALETTE.lineSoft,
-      radius: 10,
-      alpha: player.connected ? 0.94 : 0.6,
-      borderAlpha: isSelf ? 0.6 : 0.55,
+
+    if (isSelf) {
+      background
+        .rect(0, 2, rowWidth, rowHeight - 4)
+        .fill({ color: INK })
+        .stroke({ width: 1, color: INK });
+    } else if (index > 0) {
+      background.rect(0, 0, rowWidth, 1.5).fill({ color: INK, alpha: 0.16 });
+    }
+
+    const rank = lobbyText(String(index + 1).padStart(2, "0"), {
+      fontSize: 13,
+      fontWeight: "900",
+      fill: isSelf ? PALETTE.textDim : 0x6b5a44,
     });
+    rank.position.set(8, rowHeight / 2);
+    rank.anchor.set(0, 0.5);
 
     const avatar = new Graphics();
     avatar.circle(0, 0, 12).fill({
       color: player.color,
-      alpha: player.connected ? 1 : 0.5,
+      alpha: player.connected ? 1 : 0.45,
     });
     avatar.circle(0, 0, 12).stroke({
-      width: 1.5,
-      color: PALETTE.bg0,
-      alpha: 0.85,
+      width: 2,
+      color: isSelf ? PAPER : INK,
     });
-    avatar.circle(4, -3, 2.6).fill({ color: PALETTE.white, alpha: 0.85 });
-    avatar.circle(9, -3, 2.6).fill({ color: PALETTE.white, alpha: 0.85 });
-    avatar.position.set(22, rowHeight / 2);
+    avatar.circle(4, -3, 2.6).fill({ color: PAPER, alpha: 0.9 });
+    avatar.circle(9, -3, 2.6).fill({ color: PAPER, alpha: 0.9 });
+    avatar.position.set(42, rowHeight / 2);
 
-    const nameColor = player.connected ? PALETTE.text : PALETTE.textMuted;
     const nameLimit = Math.min(
       12,
-      Math.max(4, Math.floor((rowWidth - 150) / 14)),
+      Math.max(4, Math.floor((rowWidth - 170) / 14)),
     );
     const name = lobbyText(truncateText(player.name, nameLimit), {
       fontSize: 13,
-      fontWeight: player.isHost ? "700" : "600",
-      fill: isSelf ? PALETTE.accent : nameColor,
+      fontWeight: isSelf ? "800" : "700",
+      fill: isSelf ? PAPER : player.connected ? INK : 0x6b5a44,
     });
-    name.position.set(42, rowHeight / 2);
+    name.position.set(62, rowHeight / 2);
     name.anchor.set(0, 0.5);
 
-    row.addChild(background, avatar, name);
+    row.addChild(background, rank, avatar, name);
 
-    let rightX = rowWidth - 12;
+    let rightX = rowWidth - 10;
     const centerY = rowHeight / 2;
 
     if (player.isHost) {
-      rightX = this.addPlayerBadge(row, rightX, centerY, "房主", PALETTE.gold);
+      rightX = this.addPlayerBadge(
+        row,
+        rightX,
+        centerY,
+        "房主",
+        isSelf ? PALETTE.gold : RED_DEEP,
+        isSelf,
+      );
     }
     if (!player.connected) {
       rightX = this.addPlayerBadge(
@@ -1623,7 +1839,8 @@ export class LobbyScreen extends Container {
         rightX,
         centerY,
         "掉线",
-        PALETTE.danger,
+        isSelf ? PALETTE.danger : RED_DEEP,
+        isSelf,
       );
     }
     if (player.isAI) {
@@ -1632,15 +1849,16 @@ export class LobbyScreen extends Container {
         rightX,
         centerY,
         "AI",
-        PALETTE.accentDim,
+        isSelf ? PALETTE.success : 0x3f632e,
+        isSelf,
       );
     }
     if (isSelf) {
-      this.addPlayerBadge(row, rightX, centerY, "你", PALETTE.accent);
+      this.addPlayerBadge(row, rightX, centerY, "你", PALETTE.gold, true);
     }
 
-    row.position.set(18, rowsTop + index * (rowHeight + 6));
-    row.alpha = player.connected ? 1 : 0.7;
+    row.position.set(16, rowsTop + index * rowHeight);
+    row.alpha = player.connected ? 1 : 0.72;
     return row;
   }
 
@@ -1650,16 +1868,17 @@ export class LobbyScreen extends Container {
     centerY: number,
     text: string,
     color: number,
+    onInk = false,
   ): number {
     const label = lobbyText(text, {
       fontSize: 9,
-      fontWeight: "700",
+      fontWeight: "800",
       fill: color,
     });
     label.anchor.set(0, 0.5);
     const badgeWidth = Math.ceil(label.width) + 12;
     const background = new Graphics();
-    drawPill(background, badgeWidth, 18, color, 0.14);
+    drawPill(background, badgeWidth, 18, color, onInk ? 0.2 : 0.1);
     label.position.set(6, 9);
 
     const badge = new Container();
@@ -1975,8 +2194,7 @@ export class LobbyScreen extends Container {
       this.chatPanelHeight > 0 &&
       rect !== undefined &&
       rect.width > 0 &&
-      rect.height > 0 &&
-      window.innerWidth >= 820;
+      rect.height > 0;
 
     if (!canDock) {
       bar.style.left = "";
@@ -2071,11 +2289,9 @@ export class LobbyScreen extends Container {
   private toast(message: string, tone: ToastTone = "info"): void {
     if (!this.active) return;
 
-    const accent = tone === "error" ? PALETTE.danger : PALETTE.accent;
-    const border =
-      tone === "error"
-        ? mixColor(PALETTE.line, PALETTE.danger, 0.7)
-        : PALETTE.lineBright;
+    const error = tone === "error";
+    const border = error ? RED_DEEP : INK;
+    const textColor = error ? RED_DEEP : INK;
 
     while (this.toasts.length >= MAX_TOASTS) {
       const oldest = this.toasts.shift();
@@ -2084,23 +2300,25 @@ export class LobbyScreen extends Container {
       }
     }
 
+    const toastWidth = Math.min(TOAST_WIDTH, this.screenWidth - 24);
     const node = new Container();
     const background = new Graphics();
-    background
-      .roundRect(0, 0, TOAST_WIDTH, TOAST_HEIGHT, 10)
-      .fill({
-        color: mixColor(PALETTE.panelDeep, accent, 0.12),
-        alpha: 0.96,
-      })
-      .stroke({ width: 1, color: border, alpha: 0.55 });
-    background
-      .roundRect(0, 8, 3, TOAST_HEIGHT - 16, 1.5)
-      .fill({ color: accent, alpha: 0.95 });
-
-    const label = lobbyText(truncateText(message, 28), {
-      fontSize: 14,
-      fill: PALETTE.text,
+    drawSurface(background, toastWidth, TOAST_HEIGHT, {
+      fill: PAPER,
+      border,
+      radius: 3,
+      shadow: true,
+      shadowOffset: 4,
     });
+
+    const label = lobbyText(
+      truncateText(message, Math.max(8, Math.floor((toastWidth - 32) / 14))),
+      {
+        fontSize: 14,
+        fontWeight: "700",
+        fill: textColor,
+      },
+    );
     label.anchor.set(0, 0.5);
     label.position.set(16, TOAST_HEIGHT / 2);
 
@@ -2131,7 +2349,8 @@ export class LobbyScreen extends Container {
   private layoutToasts(): void {
     if (this.screenWidth <= 0) return;
 
-    const x = (this.screenWidth - TOAST_WIDTH) / 2;
+    const toastWidth = Math.min(TOAST_WIDTH, this.screenWidth - 24);
+    const x = (this.screenWidth - toastWidth) / 2;
     const top =
       this.view === "waiting"
         ? this.screenWidth < 820
@@ -2157,14 +2376,25 @@ export class LobbyScreen extends Container {
     const dim = new Graphics();
     const ring = new Graphics();
     const value = Math.max(1, Math.min(5, Math.ceil(countdown)));
-    const label = lobbyText(String(value), {
-      fontSize: 132,
-      fontWeight: "800",
-      fill: PALETTE.accent,
+    const shadowLabel = lobbyDisplay(String(value), {
+      fontSize: 150,
+      fill: RED,
+    });
+    shadowLabel.anchor.set(0.5);
+    const label = lobbyDisplay(String(value), {
+      fontSize: 150,
+      fill: INK,
     });
     label.anchor.set(0.5);
+    const hint = lobbyText("准备开打", {
+      fontSize: 14,
+      fontWeight: "800",
+      fill: INK,
+      letterSpacing: 2,
+    });
+    hint.anchor.set(0.5);
 
-    node.addChild(dim, ring, label);
+    node.addChild(dim, ring, shadowLabel, label, hint);
     this.countdownLayer.addChild(node);
 
     this.countdown = {
@@ -2172,6 +2402,8 @@ export class LobbyScreen extends Container {
       dim,
       ring,
       label,
+      shadowLabel,
+      hint,
       value,
       nextTickAt: performance.now() + 1000,
     };
@@ -2186,11 +2418,10 @@ export class LobbyScreen extends Container {
     if (now >= state.nextTickAt) {
       state.value = Math.max(0, state.value - 1);
       state.nextTickAt += 1000;
-      state.label.text = state.value > 0 ? String(state.value) : "开始";
+      const text = state.value > 0 ? String(state.value) : "开始";
+      state.label.text = text;
+      state.shadowLabel.text = text;
     }
-
-    const pulse = 1 + Math.sin(now / 110) * 0.025;
-    state.label.scale.set(pulse);
   }
 
   private layoutCountdown(): void {
@@ -2205,15 +2436,17 @@ export class LobbyScreen extends Container {
     state.dim
       .clear()
       .rect(0, 0, width, height)
-      .fill({ color: PALETTE.bg0, alpha: 0.72 });
+      .fill({ color: PAPER, alpha: 0.82 });
     state.ring.clear();
     state.ring
-      .circle(centerX, centerY, 122)
-      .stroke({ width: 2, color: PALETTE.accent, alpha: 0.34 });
+      .rect(centerX - 118, centerY - 124, 236, 7)
+      .fill({ color: RED, alpha: 1 });
     state.ring
-      .circle(centerX, centerY, 158)
-      .stroke({ width: 1, color: PALETTE.accent, alpha: 0.12 });
+      .rect(centerX - 118, centerY + 116, 236, 7)
+      .fill({ color: RED, alpha: 1 });
     state.label.position.set(centerX, centerY);
+    state.shadowLabel.position.set(centerX + 8, centerY + 7);
+    state.hint.position.set(centerX, centerY + 100);
   }
 
   private clearCountdown(): void {
@@ -2224,7 +2457,7 @@ export class LobbyScreen extends Container {
 
   private layoutStatus(): void {
     this.status.visible = this.view !== "waiting";
-    this.status.position.set(28, this.screenHeight - 40);
+    this.status.position.set(28, this.screenHeight - 54);
   }
 
   private loadPlayerName(): string {

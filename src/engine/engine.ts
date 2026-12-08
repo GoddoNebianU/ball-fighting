@@ -25,7 +25,7 @@ export class CreationEngine extends Application {
   public async init(opts: Partial<ApplicationOptions>): Promise<void> {
     opts.resizeTo ??= window;
     opts.resolution ??= getResolution();
-    opts.background ??= "#060a12";
+    opts.background ??= "#f3e6c9";
 
     await super.init(opts);
 

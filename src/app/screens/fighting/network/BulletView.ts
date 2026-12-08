@@ -1,12 +1,14 @@
 /**
- * 快照子弹：按快照速度做航位推算，再用时间常数平滑渲染位置。
+ * Snapshot bullets: dead-reckoned from snapshot velocity, smoothed on screen.
+ * Ink shapes on a paper court, never glow.
  */
 
 import { Container, Graphics } from "pixi.js";
 import type { BulletSnapshot } from "@shared/sim/types";
 import { getWeapon } from "@shared/sim/weapons";
 
-import { NETWORK_THEME } from "./NetworkTheme";
+import { INK, PAPER, RED, YELLOW } from "../../../ui/theme";
+import { bulletColor } from "./NetworkTheme";
 
 const BULLET_LERP_K = 25;
 
@@ -62,30 +64,34 @@ export class BulletView extends Container {
 
   private draw(): void {
     const def = getWeapon(this.weaponIndex);
-    const color = def.projectileColor;
+    const color = bulletColor(this.weaponIndex);
     const g = this.gfx;
     g.clear();
 
     if (this.weaponIndex === 4) {
-      g.roundRect(-26, -3, 52, 6, 3).fill({ color, alpha: 0.22 });
-      g.roundRect(-22, -1.5, 44, 3, 1.5).fill({ color, alpha: 0.95 });
-      g.roundRect(-14, -0.5, 26, 1, 0.5).fill({
-        color: NETWORK_THEME.colors.white,
-        alpha: 0.9,
-      });
-      g.circle(18, 0, 4).fill({ color: NETWORK_THEME.colors.white });
+      g.rect(-34, -1.5, 46, 3).fill({ color, alpha: 0.55 });
+      g.rect(-26, -1, 34, 2).fill({ color });
+      g.rect(-14, -0.5, 20, 1).fill({ color: PAPER, alpha: 0.9 });
+      g.circle(20, 0, 4).fill({ color: RED });
+      g.circle(20, 0, 4).stroke({ width: 1.5, color: INK });
     } else if (this.weaponIndex === 3) {
-      g.circle(0, 0, 8).fill({ color, alpha: 0.2 });
-      g.roundRect(-8, -2.5, 17, 5, 2.5).fill({ color });
-      g.circle(7, 0, 2.6).fill({ color: NETWORK_THEME.colors.white });
+      g.rect(-12, -2, 22, 4).fill({ color, alpha: 0.5 });
+      g.roundRect(-6, -2.5, 14, 5, 1).fill({ color });
+      g.circle(8, 0, 2.4).fill({ color: YELLOW });
     } else if (this.weaponIndex === 2) {
-      g.circle(0, 0, 9).fill({ color, alpha: 0.16 });
+      g.rect(-10, -1.5, 14, 3).fill({ color, alpha: 0.4 });
       g.circle(0, 0, 5).fill({ color });
-      g.circle(1, 0, 2.2).fill({ color: NETWORK_THEME.colors.white });
+      g.circle(0, 0, 5).stroke({ width: 1.5, color: PAPER, alpha: 0.55 });
+      g.circle(1, 0, 1.8).fill({ color: PAPER });
     } else {
-      g.circle(0, 0, 9).fill({ color, alpha: 0.18 });
       g.circle(0, 0, 5.5).fill({ color });
-      g.circle(0, 0, 2.4).fill({ color: NETWORK_THEME.colors.white });
+      g.circle(0, 0, 2.2).fill({ color: PAPER });
+    }
+
+    // A hard one-pixel ink keyline keeps every projectile readable on both
+    // the pale court and a dark obstacle.
+    if (def.kind === "projectile" && this.weaponIndex !== 4) {
+      g.circle(0, 0, 1).fill({ color: INK });
     }
   }
 }

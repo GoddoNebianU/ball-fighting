@@ -1,11 +1,20 @@
 /**
- * Network-mode visual constants. Everything resolves to the shared design
- * tokens so lobby and HUD can never drift apart.
+ * Network-mode visual constants. Everything resolves to the shared printed
+ * poster tokens so lobby, HUD and arena cannot drift apart.
  */
 
 import {
+  FONT_DISPLAY,
   FONT_FAMILY,
-  FONT_MONO,
+  INK,
+  INK_DEEP,
+  INK_SOFT,
+  PAPER,
+  PAPER_DIM,
+  RED,
+  RED_BRIGHT,
+  RED_DEEP,
+  YELLOW,
   PALETTE,
   RADIUS,
   darkenColor,
@@ -16,36 +25,37 @@ export { darkenColor, healthColor };
 
 export const NETWORK_THEME = {
   colors: {
-    arenaBase: PALETTE.bg0,
-    arenaInner: PALETTE.bg1,
-    arenaCenter: 0x13223a,
-    arenaGrid: 0x8fb8ff,
-    arenaBorder: 0x2a4a70,
-    arenaAccent: PALETTE.accent,
+    arenaBase: PAPER,
+    arenaInner: PAPER_DIM,
+    arenaCenter: PAPER,
+    arenaGrid: INK,
+    arenaBorder: INK,
+    arenaAccent: RED,
 
-    hudPanel: PALETTE.panel,
-    hudPanelSoft: PALETTE.panelRaised,
-    hudBorder: PALETTE.line,
-    hudOverlay: 0x030710,
+    hudPanel: INK,
+    hudPanelSoft: INK_SOFT,
+    hudBorder: INK,
+    hudOverlay: INK_DEEP,
 
     text: PALETTE.text,
     textDim: PALETTE.textDim,
     textMuted: PALETTE.textMuted,
-    accent: PALETTE.accent,
-    accentSoft: PALETTE.accentDim,
-    danger: PALETTE.danger,
+    accent: RED,
+    accentSoft: RED_DEEP,
+    danger: RED_BRIGHT,
     success: PALETTE.success,
-    warning: PALETTE.gold,
-    gold: PALETTE.gold,
+    warning: YELLOW,
+    gold: YELLOW,
 
-    localRing: PALETTE.accent,
-    shadow: 0x000000,
-    white: PALETTE.white,
-    darkText: PALETTE.darkText,
+    localRing: RED_DEEP,
+    shadow: INK_DEEP,
+    white: PAPER,
+    darkText: INK,
   },
   font: {
     family: FONT_FAMILY,
-    mono: FONT_MONO,
+    display: FONT_DISPLAY,
+    mono: FONT_DISPLAY,
   },
   radius: {
     panel: RADIUS.panel,
@@ -53,3 +63,12 @@ export const NETWORK_THEME = {
     pill: RADIUS.control,
   },
 } as const;
+
+/** Ink-first projectile colours: readable on the paper court. */
+export const BULLET_COLORS = [INK, RED_DEEP, INK, RED, RED_DEEP] as const;
+
+export function bulletColor(weaponIndex: number): number {
+  return BULLET_COLORS[
+    Math.max(0, Math.min(BULLET_COLORS.length - 1, weaponIndex))
+  ];
+}

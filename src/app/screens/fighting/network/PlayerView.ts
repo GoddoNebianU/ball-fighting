@@ -10,8 +10,15 @@ import { ARENA } from "@shared/sim/config";
 import type { PlayerSnapshot } from "@shared/sim/types";
 import { getWeapon } from "@shared/sim/weapons";
 
-import { mixColor } from "../../../ui/theme";
-import { NETWORK_THEME, darkenColor, healthColor } from "./NetworkTheme";
+import {
+  INK,
+  PAPER,
+  RED,
+  RED_DEEP,
+  YELLOW,
+  healthColorOnPaper,
+} from "../../../ui/theme";
+import { NETWORK_THEME, darkenColor } from "./NetworkTheme";
 
 const REMOTE_LERP_K = 20;
 const MAX_EXTRAPOLATION_SECONDS = 0.08;
@@ -65,7 +72,6 @@ export class PlayerView extends Container {
   private lastMaxHealthDrawn = -1;
   private walkPhase = 0;
   private protectedUntil = 0;
-  private shieldPhase = 0;
   private uiScale = 1;
 
   constructor(snapshot: PlayerSnapshot, isLocal: boolean) {
@@ -80,9 +86,9 @@ export class PlayerView extends Container {
       style: {
         fontFamily: NETWORK_THEME.font.family,
         fontSize: 13,
-        fontWeight: "700",
-        fill: isLocal ? NETWORK_THEME.colors.accent : NETWORK_THEME.colors.text,
-        stroke: { color: 0x000000, width: 3 },
+        fontWeight: "800",
+        fill: isLocal ? RED_DEEP : INK,
+        stroke: { color: PAPER, width: 4 },
       },
     });
     this.nameText.anchor.set(0.5);
@@ -125,9 +131,7 @@ export class PlayerView extends Container {
     const localChanged = this.isLocal !== isLocal;
     this.isLocal = isLocal;
     if (localChanged) {
-      this.nameText.style.fill = isLocal
-        ? NETWORK_THEME.colors.accent
-        : NETWORK_THEME.colors.text;
+      this.nameText.style.fill = isLocal ? RED_DEEP : INK;
     }
     this.isDead = snapshot.isDead;
     this.protectedUntil = snapshot.protectedUntil ?? 0;
@@ -238,13 +242,6 @@ export class PlayerView extends Container {
 
     const shielded = this.protectedUntil > estimatedServerTime;
     this.shield.visible = shielded;
-    if (shielded) {
-      this.shieldPhase = now * 0.002;
-      this.shield.rotation = this.shieldPhase;
-      const pulse = 1 + Math.sin(now * 0.008) * 0.05;
-      this.shield.scale.set(pulse);
-      this.shield.alpha = 0.55 + Math.sin(now * 0.008) * 0.2;
-    }
 
     this.visual.rotation = this.currentAim;
 
@@ -267,8 +264,8 @@ export class PlayerView extends Container {
     }
 
     if (this.isLocal) {
-      this.localRing.rotation = now * 0.0012;
-      this.localRing.alpha = 0.72 + Math.sin(now * 0.004) * 0.16;
+      this.localRing.rotation = 0;
+      this.localRing.alpha = 0.9;
     }
   }
 
@@ -307,122 +304,95 @@ export class PlayerView extends Container {
     const r = BODY_RADIUS;
     this.shadow
       .clear()
-      .ellipse(0, 6, r * 0.95, r * 0.6)
-      .fill({ color: NETWORK_THEME.colors.shadow, alpha: 0.32 });
+      .ellipse(2, 6, r * 0.92, r * 0.55)
+      .fill({ color: INK, alpha: 0.18 });
 
     this.body.clear();
 
-    // Layered shading keeps the ball readable on the dark arena without a
-    // bitmap texture.
     this.body.circle(0, 0, r).fill({ color: this.bodyColor });
-    this.body.circle(0, 0, r * 0.9).fill({
-      color: mixColor(this.bodyColor, NETWORK_THEME.colors.white, 0.12),
-      alpha: 0.7,
-    });
-    this.body.circle(-r * 0.2, -r * 0.26, r * 0.46).fill({
-      color: NETWORK_THEME.colors.white,
-      alpha: 0.08,
-    });
-    this.body.circle(0, 0, r).stroke({
-      width: 3,
-      color: NETWORK_THEME.colors.arenaBase,
-      alpha: 0.95,
-    });
-    this.body.circle(0, 0, r - 4).stroke({
-      width: 1.5,
-      color: NETWORK_THEME.colors.white,
-      alpha: 0.16,
-    });
+    this.body.circle(0, 0, r).stroke({ width: 3, color: INK, alpha: 1 });
+
+    this.body
+      .arc(0, 0, r - 5, Math.PI * 1.05, Math.PI * 1.55)
+      .stroke({ width: r * 0.14, color: PAPER, alpha: 0.34 });
 
     // Eyes face +x; the whole visual rotates toward the aim angle.
-    this.body.circle(r * 0.42, -r * 0.2, 4.8).fill({
-      color: NETWORK_THEME.colors.white,
-    });
-    this.body.circle(r * 0.42, r * 0.2, 4.8).fill({
-      color: NETWORK_THEME.colors.white,
-    });
-    this.body.circle(r * 0.54, -r * 0.2, 2.2).fill({
-      color: NETWORK_THEME.colors.arenaBase,
-    });
-    this.body.circle(r * 0.54, r * 0.2, 2.2).fill({
-      color: NETWORK_THEME.colors.arenaBase,
-    });
+    this.body.circle(r * 0.42, -r * 0.2, 5).fill({ color: PAPER });
+    this.body.circle(r * 0.42, r * 0.2, 5).fill({ color: PAPER });
+    this.body.circle(r * 0.54, -r * 0.2, 2.2).fill({ color: INK });
+    this.body.circle(r * 0.54, r * 0.2, 2.2).fill({ color: INK });
+
+    this.body
+      .moveTo(r * 0.2, -r * 0.36)
+      .lineTo(r * 0.44, -r * 0.28)
+      .moveTo(r * 0.2, r * 0.36)
+      .lineTo(r * 0.44, r * 0.28)
+      .stroke({ width: 1.8, color: INK, alpha: 0.8 });
 
     const armColor = darkenColor(this.bodyColor, 0x1c1c1c);
     this.body.circle(-r * 0.72, -r * 0.62, 6.5).fill({ color: armColor });
+    this.body.circle(-r * 0.72, -r * 0.62, 6.5).stroke({
+      width: 1.5,
+      color: INK,
+    });
     this.body.circle(-r * 0.72, r * 0.62, 6.5).fill({ color: armColor });
+    this.body.circle(-r * 0.72, r * 0.62, 6.5).stroke({
+      width: 1.5,
+      color: INK,
+    });
   }
 
   private drawWeapon(): void {
     const def = getWeapon(this.weaponIndex);
-    const color = def.projectileColor;
     const r = BODY_RADIUS;
     const g = this.weapon;
     const armColor = darkenColor(this.bodyColor, 0x1c1c1c);
 
     g.clear();
 
-    // A short forearm connects the body to the held object so weapons do not
-    // look like detached dots floating next to the ball.
     g.circle(r * 0.62, 5, 6).fill({ color: armColor });
+    g.circle(r * 0.62, 5, 6).stroke({ width: 1.5, color: INK });
 
     if (def.kind === "melee") {
-      const fistRadius = this.weaponIndex === 0 ? 8 : 10;
-      const fistX = r + fistRadius - 5;
-      g.circle(fistX, 0, fistRadius).fill({ color });
-      g.circle(fistX, 0, fistRadius).stroke({
-        width: 2,
-        color: NETWORK_THEME.colors.arenaBase,
-        alpha: 0.9,
-      });
-      g.moveTo(fistX - fistRadius * 0.6, -fistRadius * 0.35)
-        .lineTo(fistX + fistRadius * 0.2, -fistRadius * 0.35)
-        .stroke({ width: 1.5, color: NETWORK_THEME.colors.white, alpha: 0.25 });
+      const fistRadius = this.weaponIndex === 0 ? 8 : 11;
+      const fistX = r + fistRadius - 4;
+      g.circle(fistX, 0, fistRadius).fill({ color: PAPER });
+      g.circle(fistX, 0, fistRadius).stroke({ width: 2.5, color: INK });
+      g.moveTo(fistX - fistRadius * 0.55, -fistRadius * 0.25)
+        .lineTo(fistX + fistRadius * 0.35, -fistRadius * 0.25)
+        .moveTo(fistX - fistRadius * 0.55, fistRadius * 0.1)
+        .lineTo(fistX + fistRadius * 0.35, fistRadius * 0.1)
+        .stroke({ width: 1.5, color: INK, alpha: 0.65 });
     } else if (this.weaponIndex === 2) {
-      g.roundRect(r + 2, 2, 6, 10, 2).fill({ color: armColor });
-      g.roundRect(r - 3, -3, 24, 6, 2).fill({ color });
-      g.roundRect(r - 3, -3, 24, 6, 2).stroke({
-        width: 1,
-        color: NETWORK_THEME.colors.arenaBase,
-        alpha: 0.8,
+      g.roundRect(r + 2, 2, 6, 10, 1).fill({ color: armColor });
+      g.roundRect(r - 3, -3, 24, 6, 1).fill({ color: INK });
+      g.roundRect(r - 3, -3, 24, 6, 1).stroke({ width: 1, color: INK });
+      g.roundRect(r + 2, -1.5, 12, 1.5, 0.5).fill({
+        color: PAPER,
+        alpha: 0.55,
       });
-      g.circle(r + 21, 0, 1.8).fill({
-        color: NETWORK_THEME.colors.white,
-        alpha: 0.85,
-      });
+      g.circle(r + 21, 0, 2).fill({ color: RED });
     } else if (this.weaponIndex === 3) {
-      g.roundRect(r - 4, -4, 31, 8, 2).fill({ color });
-      g.roundRect(r + 2, 4, 8, 10, 2).fill({ color: armColor });
-      g.roundRect(r + 23, -2, 9, 4, 1).fill({
-        color: NETWORK_THEME.colors.arenaBase,
-      });
-      g.roundRect(r - 4, -4, 31, 8, 2).stroke({
-        width: 1,
-        color: NETWORK_THEME.colors.arenaBase,
-        alpha: 0.8,
+      g.roundRect(r - 4, -4, 31, 8, 1).fill({ color: INK });
+      g.roundRect(r + 2, 4, 8, 10, 1).fill({ color: armColor });
+      g.roundRect(r + 23, -2, 9, 4, 1).fill({ color: RED_DEEP });
+      g.roundRect(r - 2, -2, 16, 2, 0.5).fill({
+        color: PAPER,
+        alpha: 0.5,
       });
     } else if (this.weaponIndex === 4) {
-      g.roundRect(r - 6, -2, 42, 4, 2).fill({ color });
-      g.roundRect(r + 10, -8, 12, 3, 1).fill({
-        color: NETWORK_THEME.colors.accent,
-      });
-      g.roundRect(r + 2, 2, 7, 9, 2).fill({ color: armColor });
-      g.roundRect(r + 32, -1, 6, 2, 1).fill({
-        color: NETWORK_THEME.colors.white,
-        alpha: 0.9,
-      });
-      g.roundRect(r - 6, -2, 42, 4, 2).stroke({
-        width: 1,
-        color: NETWORK_THEME.colors.arenaBase,
-        alpha: 0.8,
-      });
+      g.roundRect(r - 6, -2.5, 42, 5, 1).fill({ color: INK });
+      g.roundRect(r + 8, -8, 12, 3, 1).fill({ color: YELLOW });
+      g.roundRect(r + 2, 2, 7, 9, 1).fill({ color: armColor });
+      g.roundRect(r + 30, -1, 7, 2, 0.5).fill({ color: PAPER });
+      g.rect(r + 16, -1.5, 8, 1.5).fill({ color: PAPER, alpha: 0.6 });
     } else {
-      g.circle(r + 4, 0, 5).fill({ color });
+      g.circle(r + 4, 0, 5).fill({ color: INK });
     }
 
     this.isMeleeWeapon = def.kind === "melee";
     if (this.isMeleeWeapon) {
-      this.drawAttackArc(def.range, color);
+      this.drawAttackArc(def.range, RED);
     } else {
       this.attackArc.clear();
     }
@@ -433,14 +403,14 @@ export class PlayerView extends Container {
     const radius = Math.min(range, BODY_RADIUS * 3.4);
     this.attackArc.clear();
     this.attackArc.arc(0, 0, radius, -0.72, 0.72).stroke({
-      width: 6,
+      width: 7,
       color,
-      alpha: 0.75,
+      alpha: 0.9,
     });
-    this.attackArc.arc(0, 0, radius - 7, -0.6, 0.6).stroke({
+    this.attackArc.arc(0, 0, radius - 8, -0.6, 0.6).stroke({
       width: 2,
-      color: NETWORK_THEME.colors.white,
-      alpha: 0.35,
+      color: PAPER,
+      alpha: 0.75,
     });
   }
 
@@ -454,53 +424,52 @@ export class PlayerView extends Container {
     this.lastHealthDrawn = this.health;
     this.lastMaxHealthDrawn = this.maxHealth;
 
-    const width = 56;
-    const height = 6;
+    const width = 58;
+    const height = 7;
     const ratio = Math.max(0, Math.min(1, this.health / this.maxHealth));
 
     this.hpBar.clear();
-    this.hpBar.roundRect(-width / 2, -44, width, height, 3).fill({
-      color: NETWORK_THEME.colors.arenaBase,
-      alpha: 0.85,
+    this.hpBar.roundRect(-width / 2, -44, width, height, 1).fill({
+      color: PAPER,
+      alpha: 1,
     });
-    this.hpBar.roundRect(-width / 2, -44, width, height, 3).stroke({
-      width: 1,
-      color: NETWORK_THEME.colors.white,
-      alpha: 0.18,
+    this.hpBar.roundRect(-width / 2, -44, width, height, 1).stroke({
+      width: 1.5,
+      color: INK,
+      alpha: 1,
     });
 
     if (ratio > 0) {
       this.hpBar
-        .roundRect(-width / 2 + 1, -43, (width - 2) * ratio, height - 2, 2)
-        .fill({ color: healthColor(ratio) });
+        .rect(-width / 2 + 1.5, -42.5, (width - 3) * ratio, height - 3)
+        .fill({ color: healthColorOnPaper(ratio) });
     }
   }
 
   private drawLocalRing(): void {
     const ring = new Graphics();
-    ring.circle(0, 0, BODY_RADIUS + 8).stroke({
-      width: 2,
-      color: NETWORK_THEME.colors.localRing,
-      alpha: 0.9,
+    ring.circle(0, 0, BODY_RADIUS + 9).stroke({
+      width: 2.5,
+      color: RED_DEEP,
+      alpha: 0.95,
     });
-    ring.circle(0, 0, BODY_RADIUS + 13).stroke({
+    ring.circle(0, 0, BODY_RADIUS + 14).stroke({
       width: 1,
-      color: NETWORK_THEME.colors.localRing,
+      color: RED_DEEP,
       alpha: 0.35,
     });
-
     for (let i = 0; i < 4; i += 1) {
       const angle = (Math.PI / 2) * i;
-      const inner = BODY_RADIUS + 10;
-      const outer = BODY_RADIUS + 16;
       ring
-        .moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner)
-        .lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer)
-        .stroke({
-          width: 2,
-          color: NETWORK_THEME.colors.localRing,
-          alpha: 0.85,
-        });
+        .moveTo(
+          Math.cos(angle) * (BODY_RADIUS + 5),
+          Math.sin(angle) * (BODY_RADIUS + 5),
+        )
+        .lineTo(
+          Math.cos(angle) * (BODY_RADIUS + 13),
+          Math.sin(angle) * (BODY_RADIUS + 13),
+        )
+        .stroke({ width: 3, color: RED_DEEP, alpha: 1 });
     }
 
     this.localRing.addChild(ring);
@@ -509,40 +478,25 @@ export class PlayerView extends Container {
   private drawShield(): void {
     const r = BODY_RADIUS + 7;
     this.shield.clear();
-    this.shield.circle(0, 0, r).stroke({
-      width: 2,
-      color: NETWORK_THEME.colors.accent,
-      alpha: 0.85,
-    });
-    for (let i = 0; i < 6; i += 1) {
-      const start = (Math.PI / 3) * i;
+    const segments = 8;
+    for (let i = 0; i < segments; i += 1) {
+      const start = (Math.PI * 2 * i) / segments;
       this.shield
-        .arc(0, 0, r + 3, start, start + 0.32)
-        .stroke({ width: 3, color: NETWORK_THEME.colors.white, alpha: 0.55 });
+        .arc(0, 0, r, start, start + 0.5)
+        .stroke({ width: 3, color: RED, alpha: 0.9 });
     }
     this.shield.visible = false;
   }
 
   private drawDeadMarker(): void {
     this.deadMarker.clear();
-    this.deadMarker.circle(0, -10, 13).fill({
-      color: NETWORK_THEME.colors.arenaBase,
-      alpha: 0.9,
-    });
-    this.deadMarker.circle(0, -10, 13).stroke({
-      width: 2,
-      color: NETWORK_THEME.colors.danger,
-      alpha: 0.9,
-    });
+    this.deadMarker.circle(0, -10, 13).fill({ color: PAPER });
+    this.deadMarker.circle(0, -10, 13).stroke({ width: 2.5, color: INK });
     this.deadMarker
       .moveTo(-5, -15)
       .lineTo(5, -5)
       .moveTo(5, -15)
       .lineTo(-5, -5)
-      .stroke({
-        width: 2,
-        color: NETWORK_THEME.colors.danger,
-        alpha: 0.95,
-      });
+      .stroke({ width: 2.5, color: RED_DEEP, alpha: 1 });
   }
 }

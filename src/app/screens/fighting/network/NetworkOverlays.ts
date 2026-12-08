@@ -1,13 +1,20 @@
 /**
- * Match overlays: pause menu, game-over scoreboard and their buttons.
+ * Match overlays: pause menu and game-over scorecard, printed on paper.
  */
 
 import { Container, Graphics, Text } from "pixi.js";
 
 import { gameAudio } from "../../../audio/gameAudio";
-import { PALETTE, drawSurface, uiText } from "../../../ui/theme";
-
-import { NETWORK_THEME } from "./NetworkTheme";
+import {
+  FONT_DISPLAY,
+  INK,
+  PAPER,
+  PAPER_DIM,
+  RED,
+  RED_DEEP,
+  drawSurface,
+  uiText,
+} from "../../../ui/theme";
 
 export interface GameOverScore {
   id: string;
@@ -55,9 +62,9 @@ class HudButton extends Container {
     this.cursor = "pointer";
 
     this.labelText = uiText(text, {
-      fontSize: 13,
-      fontWeight: "700",
-      fill: PALETTE.text,
+      fontSize: 15,
+      fontWeight: "800",
+      fill: PAPER,
     });
     this.labelText.anchor.set(0.5);
     this.labelText.position.set(buttonWidth / 2, buttonHeight / 2);
@@ -108,55 +115,75 @@ class HudButton extends Container {
   }
 
   private draw(): void {
-    const alpha = this.enabled ? 1 : 0.4;
-    const radius = 10;
-    let fill: number = PALETTE.panelRaised;
-    let border: number = PALETTE.line;
-    let text: number = PALETTE.text;
+    const alpha = this.enabled ? 1 : 0.45;
+    const radius = 3;
+    const shift = this.pressed ? 1 : 0;
+    const offset = this.pressed ? 1 : 4;
+    let fill: number = PAPER;
+    let border: number = INK;
+    let text: number = INK;
+    let ghost = false;
 
     switch (this.variant) {
       case "primary":
-        fill = this.hovered ? 0x83efff : PALETTE.accent;
-        border = 0xc9f9ff;
-        text = PALETTE.darkText;
+        fill = this.hovered ? RED : RED_DEEP;
+        border = INK;
+        text = PAPER;
         break;
       case "danger":
-        fill = this.hovered ? 0x351722 : 0x221019;
-        border = this.hovered ? PALETTE.danger : 0x7a3040;
-        text = 0xffd7dc;
+        fill = this.hovered ? RED_DEEP : PAPER;
+        border = RED_DEEP;
+        text = this.hovered ? PAPER : RED_DEEP;
         break;
       case "ghost":
-        fill = this.hovered ? PALETTE.panelRaised : PALETTE.panel;
-        border = this.hovered ? PALETTE.accent : PALETTE.lineSoft;
-        text = this.hovered ? PALETTE.text : PALETTE.textDim;
+        ghost = true;
+        text = this.hovered ? RED_DEEP : INK;
         break;
       case "secondary":
       default:
-        fill = this.hovered ? PALETTE.panelRaised : PALETTE.panel;
-        border = this.hovered ? PALETTE.accent : PALETTE.line;
+        fill = this.hovered ? PAPER_DIM : PAPER;
+        border = INK;
+        text = INK;
         break;
     }
 
     this.bg.clear();
-    this.bg
-      .roundRect(
-        0,
-        this.pressed ? 1 : 0,
-        this.buttonWidth,
-        this.buttonHeight,
-        radius,
-      )
-      .fill({ color: fill, alpha: this.enabled ? 0.98 : 0.35 })
-      .stroke({
-        width: 1,
-        color: border,
-        alpha: this.enabled ? 0.9 : 0.3,
-      });
+    if (ghost) {
+      this.bg
+        .rect(0, 0, this.buttonWidth, this.buttonHeight)
+        .fill({ color: PAPER, alpha: 0.001 });
+      if (this.hovered) {
+        this.bg
+          .rect(0, this.buttonHeight - 2, this.buttonWidth, 2)
+          .fill({ color: RED_DEEP });
+      }
+    } else {
+      if (this.enabled) {
+        this.bg
+          .roundRect(
+            offset,
+            offset,
+            this.buttonWidth,
+            this.buttonHeight,
+            radius,
+          )
+          .fill({ color: INK, alpha: 0.9 });
+      }
+      this.bg
+        .roundRect(shift, shift, this.buttonWidth, this.buttonHeight, radius)
+        .fill({ color: fill, alpha: this.enabled ? 1 : 0.4 })
+        .stroke({
+          width: 2,
+          color: border,
+          alpha: this.enabled ? 1 : 0.4,
+        });
+    }
+
     this.labelText.style.fill = text;
     this.labelText.alpha = alpha;
     this.labelText.position.set(
       this.buttonWidth / 2,
-      this.buttonHeight / 2 + (this.pressed ? 1 : 0),
+      this.buttonHeight / 2 + shift,
     );
   }
 }
@@ -182,43 +209,45 @@ export class GameMenuOverlay extends Container {
     this.dim.cursor = "default";
 
     this.title = uiText("对局菜单", {
-      fontSize: 22,
-      fontWeight: "800",
-      fill: PALETTE.text,
+      fontSize: 26,
+      fontWeight: "900",
+      fill: INK,
+      fontFamily: FONT_DISPLAY,
     });
     this.title.anchor.set(0.5);
 
-    this.subtitle = uiText("对局仍在继续", {
+    this.subtitle = uiText("对局还在继续", {
       fontSize: 12,
-      fill: PALETTE.textMuted,
+      fontWeight: "600",
+      fill: 0x6b5a44,
     });
     this.subtitle.anchor.set(0.5);
 
     this.resumeButton = new HudButton(
-      "继续游戏",
+      "回到对局",
       320,
-      46,
+      50,
       "primary",
       options.onResume,
     );
     this.helpButton = new HudButton(
-      "操作说明",
+      "怎么玩",
       155,
-      38,
+      42,
       "secondary",
       options.onHelp,
     );
     this.settingsButton = new HudButton(
       "设置",
       155,
-      38,
+      42,
       "secondary",
       options.onSettings,
     );
     this.leaveButton = new HudButton(
       "离开房间",
       320,
-      40,
+      42,
       "danger",
       options.onLeave,
     );
@@ -245,31 +274,29 @@ export class GameMenuOverlay extends Container {
     const w = this.viewW;
     const h = this.viewH;
     const panelW = Math.min(440, w - 32);
-    const panelH = 292;
+    const panelH = 310;
     const x = (w - panelW) / 2;
     const y = Math.max(16, (h - panelH) / 2);
 
     this.dim.clear();
-    this.dim.rect(0, 0, w, h).fill({ color: PALETTE.bg0, alpha: 0.78 });
+    this.dim.rect(0, 0, w, h).fill({ color: INK, alpha: 0.55 });
 
-    this.panel.clear();
     this.panel.position.set(x, y);
     drawSurface(this.panel, panelW, panelH, {
-      fill: PALETTE.panel,
-      alpha: 0.98,
-      accent: PALETTE.accent,
+      fill: PAPER,
+      border: INK,
+      radius: 4,
+      shadow: true,
+      shadowOffset: 8,
     });
+    this.panel.rect(24, 70, panelW - 48, 2).fill({ color: INK, alpha: 0.18 });
 
     this.title.position.set(w / 2, y + 36);
-    this.subtitle.position.set(w / 2, y + 62);
+    this.subtitle.position.set(w / 2, y + 56);
 
-    const resumeY = y + 86;
-    this.resumeButton.position.set(w / 2 - 160, resumeY);
-
-    const smallY = resumeY + 60;
-    this.helpButton.position.set(w / 2 - 160, smallY);
-    this.settingsButton.position.set(w / 2 + 5, smallY);
-
+    this.resumeButton.position.set(w / 2 - 160, y + 88);
+    this.helpButton.position.set(w / 2 - 160, y + 154);
+    this.settingsButton.position.set(w / 2 + 5, y + 154);
     this.leaveButton.position.set(w / 2 - 160, y + panelH - 58);
   }
 }
@@ -302,10 +329,10 @@ export class GameOverOverlay extends Container {
   constructor(private readonly options: GameOverOptions) {
     super();
 
-    this.eyebrow = uiText("对局结束", {
+    this.eyebrow = uiText("本局结束", {
       fontSize: 11,
-      fontWeight: "700",
-      fill: PALETTE.textMuted,
+      fontWeight: "800",
+      fill: 0x6b5a44,
       letterSpacing: 2,
     });
     this.eyebrow.anchor.set(0.5);
@@ -315,39 +342,40 @@ export class GameOverOverlay extends Container {
         ? `${options.winnerName.slice(0, 17)}…`
         : options.winnerName;
     this.title = uiText(winnerName, {
-      fontSize: 32,
-      fontWeight: "800",
-      fill: PALETTE.gold,
-      stroke: { color: 0x030710, width: 4 },
+      fontSize: 38,
+      fontWeight: "900",
+      fill: RED_DEEP,
+      fontFamily: FONT_DISPLAY,
     });
     this.title.anchor.set(0.5);
 
     this.subtitle = uiText(
       options.winnerName === "平局"
-        ? `本局平局 · ${options.scores.length} 名玩家参赛`
-        : `胜者 · ${options.scores.length} 名玩家参赛`,
+        ? `平局 · ${options.scores.length} 人参赛`
+        : `胜者 · ${options.scores.length} 人参赛`,
       {
-        fontSize: 11,
-        fill: PALETTE.textMuted,
+        fontSize: 12,
+        fontWeight: "600",
+        fill: 0x6b5a44,
       },
     );
     this.subtitle.anchor.set(0.5);
 
     this.headerName = uiText("玩家", {
       fontSize: 10,
-      fontWeight: "700",
-      fill: PALETTE.textMuted,
+      fontWeight: "800",
+      fill: 0x6b5a44,
     });
-    this.headerKills = uiText("击杀", {
+    this.headerKills = uiText("杀", {
       fontSize: 10,
-      fontWeight: "700",
-      fill: PALETTE.textMuted,
+      fontWeight: "800",
+      fill: 0x6b5a44,
     });
     this.headerKills.anchor.set(0.5, 0);
-    this.headerDeaths = uiText("死亡", {
+    this.headerDeaths = uiText("死", {
       fontSize: 10,
-      fontWeight: "700",
-      fill: PALETTE.textMuted,
+      fontWeight: "800",
+      fill: 0x6b5a44,
     });
     this.headerDeaths.anchor.set(0.5, 0);
 
@@ -362,20 +390,21 @@ export class GameOverOverlay extends Container {
       const root = new Container();
       const bg = new Graphics();
       const name = uiText(`${i + 1}. ${score.name}`, {
-        fontSize: 12,
-        fill: PALETTE.text,
+        fontSize: 13,
+        fontWeight: "700",
+        fill: INK,
       });
       const kills = uiText(String(score.kills), {
-        fontSize: 12,
-        fontWeight: "700",
-        fill: PALETTE.text,
-        fontFamily: NETWORK_THEME.font.mono,
+        fontSize: 14,
+        fontWeight: "900",
+        fill: INK,
+        fontFamily: FONT_DISPLAY,
       });
       const deaths = uiText(String(score.deaths), {
-        fontSize: 12,
-        fontWeight: "500",
-        fill: PALETTE.textMuted,
-        fontFamily: NETWORK_THEME.font.mono,
+        fontSize: 13,
+        fontWeight: "700",
+        fill: 0x6b5a44,
+        fontFamily: FONT_DISPLAY,
       });
       name.anchor.set(0, 0.5);
       kills.anchor.set(0.5, 0.5);
@@ -385,15 +414,16 @@ export class GameOverOverlay extends Container {
       this.rows.push({ root, bg, name, kills, deaths, local: false });
     }
 
-    this.waitingText = uiText("等待房主开始新一局…", {
+    this.waitingText = uiText("等房主开下一局", {
       fontSize: 12,
-      fill: PALETTE.textMuted,
+      fontWeight: "600",
+      fill: 0x6b5a44,
     });
     this.waitingText.anchor.set(0.5);
     this.waitingText.visible = !options.isHost;
 
     this.restartButton = options.isHost
-      ? new HudButton("再来一局", 150, 40, "primary", () => {
+      ? new HudButton("再来一局", 150, 44, "primary", () => {
           if (this.restartRequested) return;
           this.restartRequested = true;
           this.restartButton?.setLabel("已请求…");
@@ -405,7 +435,7 @@ export class GameOverOverlay extends Container {
     this.leaveButton = new HudButton(
       "离开房间",
       150,
-      40,
+      44,
       "danger",
       options.onLeave,
     );
@@ -455,7 +485,7 @@ export class GameOverOverlay extends Container {
       const displayName =
         score.name.length > 18 ? `${score.name.slice(0, 17)}…` : score.name;
       row.name.text = `${i + 1}. ${displayName}`;
-      row.name.style.fill = local ? PALETTE.accent : PALETTE.text;
+      row.name.style.fill = local ? RED_DEEP : INK;
       row.kills.text = String(score.kills);
       row.deaths.text = String(score.deaths);
       row.local = local;
@@ -465,52 +495,51 @@ export class GameOverOverlay extends Container {
   private layout(): void {
     const w = this.viewW;
     const h = this.viewH;
-    const rowHeight = 24;
+    const rowHeight = 26;
     const visibleRows = this.rows.filter((row) => row.root.visible).length;
-    const panelW = Math.min(560, w - 32);
-    const panelH = 222 + visibleRows * rowHeight;
+    const panelW = Math.min(580, w - 32);
+    const panelH = 236 + visibleRows * rowHeight;
     const x = w / 2 - panelW / 2;
     const y = Math.max(14, h / 2 - panelH / 2);
 
     this.dim.clear();
-    this.dim.rect(0, 0, w, h).fill({ color: PALETTE.bg0, alpha: 0.8 });
+    this.dim.rect(0, 0, w, h).fill({ color: INK, alpha: 0.6 });
 
-    this.panel.clear();
     this.panel.position.set(x, y);
     drawSurface(this.panel, panelW, panelH, {
-      fill: PALETTE.panel,
-      alpha: 0.98,
-      accent: PALETTE.gold,
+      fill: PAPER,
+      border: INK,
+      radius: 4,
+      shadow: true,
+      shadowOffset: 8,
     });
+    this.panel.rect(24, 110, panelW - 48, 2).fill({ color: INK, alpha: 0.7 });
 
-    this.eyebrow.position.set(w / 2, y + 22);
-    this.title.position.set(w / 2, y + 58);
-    this.subtitle.position.set(w / 2, y + 88);
+    this.eyebrow.position.set(w / 2, y + 24);
+    this.title.position.set(w / 2, y + 62);
+    this.subtitle.position.set(w / 2, y + 94);
 
-    const headerY = y + 118;
-    this.headerName.position.set(x + 24, headerY);
-    this.headerKills.position.set(x + panelW - 88, headerY);
-    this.headerDeaths.position.set(x + panelW - 40, headerY);
+    const headerY = y + 122;
+    this.headerName.position.set(x + 28, headerY);
+    this.headerKills.position.set(x + panelW - 76, headerY);
+    this.headerDeaths.position.set(x + panelW - 28, headerY);
 
-    const rowsTop = y + 140;
+    const rowsTop = y + 146;
     for (let i = 0; i < this.rows.length; i += 1) {
       const row = this.rows[i];
       const rowY = rowsTop + i * rowHeight;
       row.root.position.set(x, rowY);
       row.bg.clear();
       if (row.local) {
-        row.bg.roundRect(14, -11, panelW - 28, 22, 4).fill({
-          color: PALETTE.accent,
-          alpha: 0.1,
-        });
+        row.bg.rect(16, -13, panelW - 32, 26).fill({ color: PAPER_DIM });
       }
-      row.name.position.set(22, 0);
-      row.kills.position.set(panelW - 88, 0);
-      row.deaths.position.set(panelW - 40, 0);
+      row.name.position.set(28, 0);
+      row.kills.position.set(panelW - 76, 0);
+      row.deaths.position.set(panelW - 28, 0);
     }
 
-    const buttonY = y + panelH - 54;
-    this.waitingText.position.set(w / 2, buttonY - 16);
+    const buttonY = y + panelH - 58;
+    this.waitingText.position.set(w / 2, buttonY - 18);
 
     if (this.restartButton) {
       this.restartButton.position.set(w / 2 - 160, buttonY);

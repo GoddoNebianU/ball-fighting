@@ -217,7 +217,8 @@ export class TouchControls {
 
   constructor(private readonly handlers: TouchControlHandlers) {
     const root = createElement("div", "bf-touch-controls");
-    root.setAttribute("aria-hidden", "true");
+    root.setAttribute("role", "group");
+    root.setAttribute("aria-label", "触屏操作");
     this.root = root;
 
     this.moveStick = createStick(root, "move", {

@@ -8,7 +8,7 @@
  * - 完整订阅/退订，可被 Pixi Navigation 池复用
  */
 
-import { Container } from "pixi.js";
+import { Container, Graphics } from "pixi.js";
 import type { DestroyOptions } from "pixi.js";
 import type {
   ChatMessagePayload,
@@ -65,6 +65,7 @@ const TOUCH_CAMERA_LEAD = 130;
 export class NetworkFightingGame extends Container {
   public readonly isNetworkMode = true;
 
+  private readonly paperField = new Graphics();
   private readonly worldContainer = new Container();
   private readonly packLayer = new Container();
   private readonly bulletLayer = new Container();
@@ -134,7 +135,12 @@ export class NetworkFightingGame extends Container {
       this.playerLayer,
       this.effectLayer,
     );
-    this.addChild(this.worldContainer, this.hud, this.overlayLayer);
+    this.addChild(
+      this.paperField,
+      this.worldContainer,
+      this.hud,
+      this.overlayLayer,
+    );
   }
 
   public activate(): void {
@@ -162,7 +168,7 @@ export class NetworkFightingGame extends Container {
       this.handleGameOver(this.client.gameOver);
     }
 
-    this.hud.setViewport(this.viewportW, this.viewportH);
+    this.setViewport(this.viewportW, this.viewportH);
     this.applyCameraNow();
   }
 
@@ -189,6 +195,10 @@ export class NetworkFightingGame extends Container {
     this.viewportW = Math.max(1, width);
     this.viewportH = Math.max(1, height);
     this.input.setViewport(this.viewportW, this.viewportH);
+    this.paperField
+      .clear()
+      .rect(0, 0, this.viewportW, this.viewportH)
+      .fill({ color: NETWORK_THEME.colors.arenaBase });
     this.hud.setViewport(this.viewportW, this.viewportH);
     this.gameOverOverlay?.setViewport(this.viewportW, this.viewportH);
     this.gameMenuOverlay?.setViewport(this.viewportW, this.viewportH);
@@ -779,6 +789,12 @@ export class NetworkFightingGame extends Container {
       event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLTextAreaElement
     ) {
+      return;
+    }
+
+    if (event.code === "Enter" && this.gameMenuOverlay) {
+      event.preventDefault();
+      this.closeGameMenu();
       return;
     }
 

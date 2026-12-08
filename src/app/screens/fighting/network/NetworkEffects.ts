@@ -1,12 +1,13 @@
 /**
- * 纯表现层特效：命中火花、枪口闪光、死亡爆裂、拾取粒子。
- * 特效不参与任何游戏逻辑，数量有上限。
+ * Presentation-only effects: inked hit chips, muzzle bursts, death confetti
+ * and pickup marks. No game logic, hard cap on particles.
  */
 
 import { Container, Graphics } from "pixi.js";
 import { WEAPONS } from "@shared/sim/weapons";
 
-import { NETWORK_THEME } from "./NetworkTheme";
+import { INK, PAPER, RED, RED_DEEP, YELLOW } from "../../../ui/theme";
+import { bulletColor } from "./NetworkTheme";
 
 interface Particle {
   gfx: Graphics;
@@ -23,21 +24,25 @@ const MAX_PARTICLES = 160;
 export class NetworkEffects extends Container {
   private readonly particles: Particle[] = [];
 
-  public spawnHitSpark(x: number, y: number, color: number): void {
-    this.spawnBurst(x, y, color, 7, 120, 300, 0.22, 0.4, 2.2, 4.2);
+  public spawnHitSpark(x: number, y: number, _color: number): void {
+    this.spawnBurst(x, y, RED, 6, 90, 220, 0.18, 0.32, 3, 6);
+    this.spawnBurst(x, y, INK, 3, 70, 160, 0.16, 0.26, 2, 4);
   }
 
   public spawnDeathBurst(x: number, y: number, color: number): void {
-    this.spawnBurst(x, y, color, 14, 180, 430, 0.45, 0.85, 2.5, 5.5);
+    this.spawnBurst(x, y, color, 10, 140, 360, 0.4, 0.7, 4, 8);
+    this.spawnBurst(x, y, PAPER, 5, 120, 300, 0.35, 0.6, 3, 6);
+    this.spawnBurst(x, y, RED_DEEP, 4, 160, 350, 0.3, 0.5, 3, 5);
+
     const ring = new Graphics();
-    ring.circle(0, 0, 12).stroke({
-      width: 3,
-      color,
-      alpha: 0.6,
-    });
+    ring
+      .circle(0, 0, 14)
+      .stroke({ width: 4, color: RED, alpha: 1 })
+      .circle(0, 0, 22)
+      .stroke({ width: 2, color: INK, alpha: 0.55 });
     ring.position.set(x, y);
     this.addChild(ring);
-    this.pushParticle(ring, 0, 0, 0.35, 0.35, 0, 0);
+    this.pushParticle(ring, 0, 0, 0.28, 0.28, 0, 0);
   }
 
   public spawnMuzzleFlash(
@@ -47,71 +52,53 @@ export class NetworkEffects extends Container {
     weaponIndex: number,
   ): void {
     const def = WEAPONS[weaponIndex] ?? WEAPONS[0];
-    const color = def.projectileColor;
+    const color = bulletColor(weaponIndex);
     const g = new Graphics();
 
     if (def.kind === "melee") {
       const radius = Math.min(def.range, 96);
       g.arc(0, 0, radius, -0.78, 0.78).stroke({
-        width: 9,
-        color,
-        alpha: 0.55,
+        width: 10,
+        color: RED,
+        alpha: 0.95,
       });
-      g.arc(0, 0, radius - 5, -0.66, 0.66).stroke({
-        width: 2,
-        color: NETWORK_THEME.colors.white,
-        alpha: 0.35,
+      g.arc(0, 0, radius - 6, -0.66, 0.66).stroke({
+        width: 3,
+        color: PAPER,
+        alpha: 0.9,
       });
       g.position.set(x, y);
       g.rotation = aim;
       this.addChild(g);
-      this.pushParticle(g, 0, 0, 0.18, 0.18, 0, 0);
+      this.pushParticle(g, 0, 0, 0.16, 0.16, 0, 0);
       return;
     }
 
-    g.circle(0, 0, 18).fill({ color, alpha: 0.16 });
-    g.circle(0, 0, 9).fill({ color, alpha: 0.9 });
-    g.circle(0, 0, 4).fill({
-      color: NETWORK_THEME.colors.white,
-      alpha: 0.95,
-    });
-    g.moveTo(0, 0).lineTo(48, 0).stroke({
-      width: 7,
-      color,
-      alpha: 0.85,
-    });
-    g.moveTo(0, 0).lineTo(34, 0).stroke({
-      width: 2,
-      color: NETWORK_THEME.colors.white,
-      alpha: 0.75,
-    });
-    g.moveTo(0, -8).lineTo(20, -13).stroke({
-      width: 2,
-      color,
-      alpha: 0.55,
-    });
-    g.moveTo(0, 8).lineTo(20, 13).stroke({
-      width: 2,
-      color,
-      alpha: 0.55,
-    });
+    g.circle(0, 0, 9).fill({ color: YELLOW });
+    g.circle(0, 0, 9).stroke({ width: 2.5, color: INK });
+    g.rect(0, -2, 40, 4).fill({ color });
+    g.rect(0, -1, 28, 2).fill({ color: PAPER, alpha: 0.8 });
+    g.moveTo(4, -4)
+      .lineTo(20, -12)
+      .lineTo(16, -3)
+      .lineTo(30, -3)
+      .lineTo(12, 8)
+      .lineTo(16, 2)
+      .fill({ color: color, alpha: 0.9 });
 
     g.position.set(x, y);
     g.rotation = aim;
     this.addChild(g);
-    this.pushParticle(g, 0, 0, 0.16, 0.16, 0, 0);
+    this.pushParticle(g, 0, 0, 0.14, 0.14, 0, 0);
   }
 
   public spawnPickup(x: number, y: number): void {
     const g = new Graphics();
-    g.roundRect(-2, -8, 4, 16, 1).fill({
-      color: NETWORK_THEME.colors.success,
-      alpha: 0.9,
-    });
-    g.roundRect(-8, -2, 16, 4, 1).fill({
-      color: NETWORK_THEME.colors.success,
-      alpha: 0.9,
-    });
+    g.roundRect(-9, -9, 18, 18, 2)
+      .fill({ color: PAPER })
+      .stroke({ width: 2, color: INK });
+    g.rect(-2.5, -7, 5, 14).fill({ color: RED_DEEP });
+    g.rect(-7, -2.5, 14, 5).fill({ color: RED_DEEP });
     g.position.set(x, y);
     this.addChild(g);
     this.pushParticle(g, 0, -70, 0.5, 0.5, 0, Math.PI);
@@ -157,17 +144,17 @@ export class NetworkEffects extends Container {
     maxSpeed: number,
     minLife: number,
     maxLife: number,
-    minRadius: number,
-    maxRadius: number,
+    minSize: number,
+    maxSize: number,
   ): void {
     for (let i = 0; i < count; i += 1) {
       const angle = Math.random() * Math.PI * 2;
       const speed = minSpeed + Math.random() * (maxSpeed - minSpeed);
       const life = minLife + Math.random() * (maxLife - minLife);
-      const radius = minRadius + Math.random() * (maxRadius - minRadius);
+      const size = minSize + Math.random() * (maxSize - minSize);
 
       const g = new Graphics();
-      g.circle(0, 0, radius).fill({ color });
+      g.rect(-size / 2, -size / 2, size, size).fill({ color });
       g.position.set(x, y);
       this.addChild(g);
       this.pushParticle(
@@ -177,7 +164,7 @@ export class NetworkEffects extends Container {
         life,
         life,
         5,
-        (Math.random() - 0.5) * 8,
+        (Math.random() - 0.5) * 10,
       );
     }
   }

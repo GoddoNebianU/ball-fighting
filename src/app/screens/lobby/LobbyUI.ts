@@ -1,42 +1,38 @@
 import { Container, Graphics, Text, type TextStyleOptions } from "pixi.js";
 
 import { gameAudio } from "../../audio/gameAudio";
-import { PALETTE, RADIUS, drawSurface, uiText } from "../../ui/theme";
-
-export {
-  PALETTE,
-  FONT_FAMILY,
+import {
+  FONT_DISPLAY,
+  INK,
+  PAPER,
+  PAPER_DIM,
   RADIUS,
-  TYPE,
-  drawPill,
-  drawSurface,
-  mixColor,
+  RED_DEEP,
+  YELLOW,
+  uiText,
 } from "../../ui/theme";
 
-/** Kept for call sites that used the lobby-specific panel helper. */
-export function drawPanel(
-  graphics: Graphics,
-  width: number,
-  height: number,
-  options: {
-    fill?: number;
-    border?: number;
-    radius?: number;
-    alpha?: number;
-    borderAlpha?: number;
-    accent?: number;
-  } = {},
-): void {
-  drawSurface(graphics, width, height, options);
-}
+export { PALETTE, drawPill, drawSurface } from "../../ui/theme";
 
+/** Ball colours: each must survive a 2px ink outline on paper. */
 export const NAME_COLORS = [
-  0x5ee7ff, 0xff8fab, 0xffca6b, 0x87f5b3, 0xc9a2ff, 0xffa46b, 0x78e3e0,
-  0xf78fb3,
+  0xd6402c, 0x2d6fa8, 0x4f7a3a, 0xe0a01e, 0x7a4e9e, 0xc2477a, 0x2e7f7a,
+  0xc96a24,
 ] as const;
 
 export function lobbyText(value: string, style: TextStyleOptions = {}): Text {
   return uiText(value, style);
+}
+
+export function lobbyDisplay(
+  value: string,
+  style: TextStyleOptions = {},
+): Text {
+  return uiText(value, {
+    fontFamily: FONT_DISPLAY,
+    fontWeight: "900",
+    ...style,
+  });
 }
 
 export function colorForName(name: string): number {
@@ -66,10 +62,9 @@ export interface LobbyButtonOptions {
   disabled?: boolean;
 }
 
-/** The single button primitive for every menu surface. */
+/** The single button primitive: a printed paper slip with a hard shadow. */
 export class LobbyButton extends Container {
   private readonly background = new Graphics();
-  private readonly glow = new Graphics();
   private readonly caption: Text;
   private readonly options: LobbyButtonOptions;
   private readonly buttonWidth: number;
@@ -90,13 +85,13 @@ export class LobbyButton extends Container {
 
     this.caption = lobbyText(options.text, {
       fontSize: options.fontSize ?? 16,
-      fontWeight: "700",
-      fill: PALETTE.darkText,
-      letterSpacing: 0.5,
+      fontWeight: "800",
+      fill: PAPER,
+      letterSpacing: 0.4,
     });
     this.caption.anchor.set(0.5);
 
-    this.addChild(this.glow, this.background, this.caption);
+    this.addChild(this.background, this.caption);
     this.eventMode = "static";
     this.cursor = "pointer";
     this.on("pointerover", this.handlePointerOver);
@@ -160,68 +155,74 @@ export class LobbyButton extends Container {
   private draw(): void {
     const width = this.buttonWidth;
     const height = this.buttonHeight;
-    const radius = Math.min(RADIUS.control, height / 2);
-    const offset = this.pressed ? 1 : 0;
+    const radius = RADIUS.control;
     const variant = this.options.variant ?? "secondary";
+    const shift = this.pressed ? 2 : 0;
+    const shadowOffset = this.pressed ? 1 : this.hovered ? 5 : 4;
 
-    let fill: number = PALETTE.panelRaised;
-    let border: number = PALETTE.line;
-    let textColor: number = PALETTE.text;
-    let glow = false;
+    let fill: number = PAPER;
+    let border: number = INK;
+    let textColor: number = INK;
+    let ghost = false;
 
     switch (variant) {
       case "primary":
-        fill = this.hovered ? 0x83efff : PALETTE.accent;
-        border = 0xc9f9ff;
-        textColor = PALETTE.darkText;
-        glow = true;
+        fill = RED_DEEP;
+        border = this.hovered ? YELLOW : INK;
+        textColor = PAPER;
         break;
       case "danger":
-        fill = this.hovered ? 0x351722 : 0x221019;
-        border = this.hovered ? PALETTE.danger : 0x7a3040;
-        textColor = 0xffd7dc;
+        fill = this.hovered ? RED_DEEP : PAPER;
+        border = RED_DEEP;
+        textColor = this.hovered ? PAPER : RED_DEEP;
         break;
       case "ghost":
-        fill = this.hovered ? PALETTE.panelRaised : PALETTE.panel;
-        border = this.hovered ? PALETTE.lineBright : PALETTE.lineSoft;
-        textColor = this.hovered ? PALETTE.text : PALETTE.textDim;
+        ghost = true;
+        fill = PAPER;
+        border = INK;
+        textColor = this.hovered ? RED_DEEP : INK;
         break;
       case "secondary":
       default:
-        fill = this.hovered ? PALETTE.panelRaised : PALETTE.panel;
-        border = this.hovered ? PALETTE.accent : PALETTE.line;
+        fill = this.hovered ? PAPER_DIM : PAPER;
+        border = INK;
+        textColor = INK;
         break;
-    }
-
-    this.glow.clear();
-    if (glow && !this.disabledState) {
-      this.glow
-        .roundRect(4, 8, width - 8, height, radius)
-        .fill({ color: PALETTE.accent, alpha: this.hovered ? 0.2 : 0.12 });
     }
 
     const background = this.background;
     background.clear();
-    background
-      .roundRect(0, offset, width, height, radius)
-      .fill({
-        color: fill,
-        alpha: this.disabledState ? 0.38 : 0.98,
-      })
-      .stroke({
-        width: 1,
-        color: border,
-        alpha: this.disabledState ? 0.28 : 0.9,
-      });
-    background
-      .roundRect(1, offset + 1, width - 2, height - 2, Math.max(1, radius - 1))
-      .stroke({ width: 1, color: PALETTE.white, alpha: 0.05 });
+
+    if (ghost) {
+      background.rect(0, 0, width, height).fill({ color: PAPER, alpha: 0.001 });
+      if (this.hovered && !this.disabledState) {
+        background
+          .rect(0, height - 2, width, 2)
+          .fill({ color: RED_DEEP, alpha: 1 });
+      }
+    } else {
+      if (!this.disabledState) {
+        background
+          .roundRect(shadowOffset, shadowOffset, width, height, radius)
+          .fill({ color: INK, alpha: 0.92 });
+      }
+      background
+        .roundRect(0, shift, width, height, radius)
+        .fill({
+          color: fill,
+          alpha: this.disabledState ? 0.4 : 1,
+        })
+        .stroke({
+          width: 2,
+          color: border,
+          alpha: this.disabledState ? 0.4 : 1,
+        });
+    }
 
     this.caption.style.fill = textColor;
-    this.caption.position.set(width / 2, height / 2 + offset);
+    this.caption.position.set(width / 2, height / 2 + shift);
     this.caption.alpha = this.disabledState ? 0.5 : 1;
-    this.alpha = this.disabledState ? 0.72 : 1;
-    this.scale.set(this.pressed && !this.disabledState ? 0.99 : 1);
+    this.alpha = this.disabledState ? 0.65 : 1;
     this.cursor = this.disabledState ? "default" : "pointer";
   }
 }
@@ -229,11 +230,11 @@ export class LobbyButton extends Container {
 export function formatRoomStatus(status: string): string {
   switch (status) {
     case "waiting":
-      return "等待中";
+      return "等待";
     case "countdown":
-      return "倒计时";
+      return "倒数";
     case "playing":
-      return "游戏中";
+      return "对战中";
     case "finished":
       return "已结束";
     default:
@@ -244,15 +245,15 @@ export function formatRoomStatus(status: string): string {
 export function formatStatusColor(status: string): number {
   switch (status) {
     case "waiting":
-      return PALETTE.success;
+      return 0x3f632e;
     case "countdown":
-      return PALETTE.gold;
+      return 0x8a5a00;
     case "playing":
-      return PALETTE.accent;
+      return RED_DEEP;
     case "finished":
-      return PALETTE.textMuted;
+      return 0x6b5a44;
     default:
-      return PALETTE.textDim;
+      return 0x6b5a44;
   }
 }
 

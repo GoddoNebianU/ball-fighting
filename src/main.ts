@@ -12,7 +12,7 @@ setEngine(engine);
 (async () => {
   const touchDevice = isTouchDevice();
   await engine.init({
-    background: "#060a12",
+    background: "#f3e6c9",
     resolution: touchDevice
       ? Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       : undefined,

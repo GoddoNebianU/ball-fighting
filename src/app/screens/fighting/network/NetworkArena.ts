@@ -1,18 +1,15 @@
 /**
- * Arena floor. Everything is drawn, no textures: layered bands, a quiet grid,
- * a slowly rotating centre emblem and spawn pads.
+ * Arena floor: a printed paper court. Ink slab obstacles, vermilion court
+ * lines, no grid, no glow. Everything is drawn; nothing rotates forever.
  */
 
 import { Container, Graphics } from "pixi.js";
 import { ARENA, SPAWN_POINTS } from "@shared/sim/config";
 import type { Obstacle } from "@shared/sim/types";
 
-import { mixColor } from "../../../ui/theme";
-import { NETWORK_THEME } from "./NetworkTheme";
+import { INK, INK_SOFT, PAPER, PAPER_DIM, RED } from "../../../ui/theme";
 
 export class NetworkArena extends Container {
-  private readonly ambient = new Container();
-  private readonly centerGlow = new Graphics();
   private readonly obstacleLayer = new Container();
   private readonly obstacleShadow = new Graphics();
   private readonly obstacleBody = new Graphics();
@@ -22,21 +19,14 @@ export class NetworkArena extends Container {
 
     this.obstacleLayer.addChild(this.obstacleShadow, this.obstacleBody);
     this.addChild(this.buildBase());
-    this.addChild(this.buildGlow());
-    this.addChild(this.buildGrid());
     this.addChild(this.buildEmblem());
     this.addChild(this.buildSpawnPads());
     this.addChild(this.obstacleLayer);
     this.addChild(this.buildBorder());
-
-    this.ambient.addChild(this.buildOrbit());
-    this.addChildAt(this.ambient, 4);
   }
 
-  public update(now: number): void {
-    this.ambient.rotation = now * 0.00004;
-    this.centerGlow.alpha = 0.75 + Math.sin(now * 0.0008) * 0.12;
-  }
+  /** Kept for the game loop; the court itself is static. */
+  public update(_now: number): void {}
 
   /** 重绘服务器广播的随机障碍物。 */
   public setObstacles(obstacles: readonly Obstacle[]): void {
@@ -47,71 +37,33 @@ export class NetworkArena extends Container {
       const x = obstacle.x - obstacle.width / 2;
       const y = obstacle.y - obstacle.height / 2;
       const { width, height } = obstacle;
-      const radius = Math.min(10, width / 2, height / 2);
+      const radius = Math.min(3, width / 2, height / 2);
 
-      // 掩体必须读起来像实体，而不是一张 HUD 卡片：用近乎不透明的钢板、
-      // 内凹边框和低饱和高光，避开 HUD 的青色的顶部装饰线。
       this.obstacleShadow
-        .roundRect(x + 6, y + 8, width, height, radius)
-        .fill({ color: 0x000000, alpha: 0.5 });
+        .roundRect(x + 7, y + 8, width, height, radius)
+        .fill({ color: INK, alpha: 0.26 });
+
       this.obstacleBody
         .roundRect(x, y, width, height, radius)
-        .fill({ color: 0x0a1422, alpha: 0.98 })
-        .roundRect(x + 3, y + 3, width - 6, height - 6, Math.max(2, radius - 2))
-        .fill({ color: 0x17283d, alpha: 1 })
-        .roundRect(
-          x + 7,
-          y + 7,
-          width - 14,
-          height - 14,
-          Math.max(2, radius - 3),
-        )
-        .stroke({ width: 1, color: 0x000000, alpha: 0.28 })
-        .roundRect(
-          x + 8,
-          y + 8,
-          width - 16,
-          height - 16,
-          Math.max(1, radius - 4),
-        )
-        .fill({ color: 0x142438, alpha: 0.55 });
+        .fill({ color: INK_SOFT })
+        .stroke({ width: 2, color: INK, alpha: 1 });
 
-      // 顶部受光、底部压暗，让掩体有厚度。
+      // A single paper highlight along the top edge gives the slab thickness
+      // without turning it into a metal plate.
       this.obstacleBody
-        .moveTo(x + 9, y + 5)
-        .lineTo(x + width - 9, y + 5)
-        .stroke({ width: 2, color: 0x8fb8ff, alpha: 0.1 })
-        .moveTo(x + 9, y + height - 5)
-        .lineTo(x + width - 9, y + height - 5)
-        .stroke({ width: 2, color: 0x000000, alpha: 0.35 });
+        .moveTo(x + 8, y + 4)
+        .lineTo(x + width - 8, y + 4)
+        .stroke({ width: 2, color: PAPER, alpha: 0.18 });
+      this.obstacleBody
+        .roundRect(x + 6, y + 9, width - 12, height - 15, 1)
+        .stroke({ width: 1, color: PAPER, alpha: 0.07 });
 
-      // 四角铆钉/护角用低饱和钢蓝，不再使用 HUD 青色。
-      const corner = Math.min(16, width / 3, height / 3);
-      const brackets: Array<[number, number, number, number]> = [
-        [x + 10, y + 10, 1, 1],
-        [x + width - 10, y + 10, -1, 1],
-        [x + 10, y + height - 10, 1, -1],
-        [x + width - 10, y + height - 10, -1, -1],
-      ];
-      for (const [bx, by, sx, sy] of brackets) {
+      if (width >= 90 && height >= 70) {
+        const notch = Math.min(18, width * 0.16, height * 0.16);
         this.obstacleBody
-          .moveTo(bx + sx * corner, by)
-          .lineTo(bx, by)
-          .lineTo(bx, by + sy * corner)
-          .stroke({ width: 2, color: 0x3f5f82, alpha: 0.85 });
-      }
-
-      // 宽掩体加两道横向凹槽，避免大面积纯色。
-      if (height >= 60) {
-        const grooveY = y + height / 2;
-        const inset = Math.min(width * 0.22, 46);
-        this.obstacleBody
-          .moveTo(x + inset, grooveY)
-          .lineTo(x + width - inset, grooveY)
-          .stroke({ width: 2, color: 0x000000, alpha: 0.18 })
-          .moveTo(x + inset, grooveY + 2)
-          .lineTo(x + width - inset, grooveY + 2)
-          .stroke({ width: 1, color: 0x8fb8ff, alpha: 0.06 });
+          .moveTo(x + width - 10, y + 10)
+          .lineTo(x + width - 10 - notch, y + 10)
+          .stroke({ width: 3, color: RED, alpha: 0.85 });
       }
     }
   }
@@ -121,147 +73,59 @@ export class NetworkArena extends Container {
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
 
-    const bands = 24;
-    for (let i = 0; i < bands; i += 1) {
-      g.rect(
-        -halfW,
-        -halfH + (ARENA.height * i) / bands,
-        ARENA.width,
-        ARENA.height / bands + 1,
-      ).fill({
-        color: mixColor(
-          NETWORK_THEME.colors.arenaBase,
-          NETWORK_THEME.colors.arenaInner,
-          i / (bands - 1),
-        ),
-      });
-    }
-
-    g.roundRect(
-      -halfW + 18,
-      -halfH + 18,
-      ARENA.width - 36,
-      ARENA.height - 36,
-      18,
-    ).fill({ color: NETWORK_THEME.colors.arenaCenter, alpha: 0.32 });
-
-    return g;
-  }
-
-  private buildGlow(): Graphics {
-    const g = this.centerGlow;
-    for (let layer = 6; layer >= 1; layer -= 1) {
-      g.circle(0, 0, (210 * layer) / 6).fill({
-        color: NETWORK_THEME.colors.accent,
-        alpha: 0.006,
-      });
-    }
-    g.circle(0, 0, 210).stroke({
-      width: 1,
-      color: NETWORK_THEME.colors.accent,
-      alpha: 0.06,
+    g.rect(-halfW, -halfH, ARENA.width, ARENA.height).fill({ color: PAPER });
+    g.rect(-halfW + 26, -halfH + 26, ARENA.width - 52, ARENA.height - 52).fill({
+      color: PAPER_DIM,
+      alpha: 0.22,
     });
-    return g;
-  }
-
-  private buildGrid(): Graphics {
-    const g = new Graphics();
-    const halfW = ARENA.width / 2;
-    const halfH = ARENA.height / 2;
-    const step = 80;
-
-    for (let x = -halfW + step; x < halfW; x += step) {
-      const major = Math.round(x) % (step * 4) === 0;
-      g.moveTo(x, -halfH)
-        .lineTo(x, halfH)
-        .stroke({
-          width: 1,
-          color: NETWORK_THEME.colors.arenaGrid,
-          alpha: major ? 0.07 : 0.028,
-        });
-    }
-
-    for (let y = -halfH + step; y < halfH; y += step) {
-      const major = Math.round(y) % (step * 4) === 0;
-      g.moveTo(-halfW, y)
-        .lineTo(halfW, y)
-        .stroke({
-          width: 1,
-          color: NETWORK_THEME.colors.arenaGrid,
-          alpha: major ? 0.07 : 0.028,
-        });
-    }
 
     return g;
   }
 
   private buildEmblem(): Graphics {
     const g = new Graphics();
+    const halfW = ARENA.width / 2;
 
-    g.circle(0, 0, 148).stroke({
-      width: 2,
-      color: NETWORK_THEME.colors.accent,
-      alpha: 0.14,
-    });
-    g.circle(0, 0, 68).stroke({
-      width: 1.5,
-      color: NETWORK_THEME.colors.accent,
-      alpha: 0.1,
-    });
-    g.circle(0, 0, 5).fill({
-      color: NETWORK_THEME.colors.accent,
-      alpha: 0.35,
-    });
+    g.moveTo(-halfW + 40, 0)
+      .lineTo(halfW - 40, 0)
+      .stroke({ width: 2, color: INK, alpha: 0.14 });
 
-    for (let i = 0; i < 4; i += 1) {
-      const angle = (Math.PI / 2) * i + Math.PI / 4;
-      const inner = 156;
-      const outer = 172;
-      g.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner)
-        .lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer)
-        .stroke({
-          width: 3,
-          color: NETWORK_THEME.colors.accent,
-          alpha: 0.12,
+    g.circle(0, 0, 190).stroke({ width: 4, color: RED, alpha: 0.85 });
+    g.circle(0, 0, 172).stroke({ width: 1.5, color: INK, alpha: 0.2 });
+    g.circle(0, 0, 64).stroke({ width: 2, color: INK, alpha: 0.16 });
+    g.circle(0, 0, 7).fill({ color: RED, alpha: 1 });
+
+    // Court-side hash marks, like a hand-set print registration.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i += 1) {
+        const y = -60 + i * 60;
+        g.rect(side * (halfW - 64), y - 2, 26, 4).fill({
+          color: INK,
+          alpha: 0.2,
         });
+      }
     }
 
-    return g;
-  }
-
-  private buildOrbit(): Graphics {
-    const g = new Graphics();
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (Math.PI / 4) * i;
-      const radius = 214;
-      const x = Math.cos(angle) * radius;
-      const y = Math.sin(angle) * radius;
-      g.circle(x, y, i % 2 === 0 ? 2.2 : 1.4).fill({
-        color: NETWORK_THEME.colors.accent,
-        alpha: 0.16,
-      });
-    }
-    g.circle(0, 0, 214).stroke({
-      width: 1,
-      color: NETWORK_THEME.colors.accent,
-      alpha: 0.05,
-    });
     return g;
   }
 
   private buildSpawnPads(): Graphics {
     const g = new Graphics();
+    const seg = 14;
+    const gap = Math.PI / 18;
 
     for (const point of SPAWN_POINTS) {
-      g.circle(point.x, point.y, 30).fill({
-        color: NETWORK_THEME.colors.accent,
-        alpha: 0.025,
-      });
-      g.circle(point.x, point.y, 30).stroke({
-        width: 1.5,
-        color: NETWORK_THEME.colors.accent,
-        alpha: 0.16,
-      });
+      for (let i = 0; i < seg; i += 1) {
+        const start = (Math.PI * 2 * i) / seg;
+        g.moveTo(point.x + Math.cos(start) * 32, point.y + Math.sin(start) * 32)
+          .arc(point.x, point.y, 32, start, start + (Math.PI * 2) / seg - gap)
+          .stroke({
+            width: 2,
+            color: INK,
+            alpha: 0.26,
+          });
+      }
+      g.circle(point.x, point.y, 4).fill({ color: INK, alpha: 0.22 });
     }
 
     return g;
@@ -272,46 +136,30 @@ export class NetworkArena extends Container {
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
 
-    g.roundRect(
-      -halfW + 3,
-      -halfH + 3,
-      ARENA.width - 6,
-      ARENA.height - 6,
-      12,
-    ).stroke({
-      width: 6,
-      color: NETWORK_THEME.colors.arenaBorder,
-      alpha: 0.9,
-    });
+    g.rect(-halfW, -halfH, ARENA.width, 9).fill({ color: INK });
+    g.rect(-halfW, halfH - 9, ARENA.width, 9).fill({ color: INK });
+    g.rect(-halfW, -halfH, 9, ARENA.height).fill({ color: INK });
+    g.rect(halfW - 9, -halfH, 9, ARENA.height).fill({ color: INK });
 
-    g.roundRect(
-      -halfW + 10,
-      -halfH + 10,
-      ARENA.width - 20,
-      ARENA.height - 20,
-      8,
-    ).stroke({
-      width: 1,
-      color: NETWORK_THEME.colors.accent,
-      alpha: 0.18,
-    });
+    g.rect(
+      -halfW + 20,
+      -halfH + 20,
+      ARENA.width - 40,
+      ARENA.height - 40,
+    ).stroke({ width: 2, color: RED, alpha: 0.5 });
 
-    const corner = 54;
+    const corner = 58;
     const corners: Array<[number, number, number, number]> = [
-      [-halfW + 12, -halfH + 12, 1, 1],
-      [halfW - 12, -halfH + 12, -1, 1],
-      [-halfW + 12, halfH - 12, 1, -1],
-      [halfW - 12, halfH - 12, -1, -1],
+      [-halfW + 22, -halfH + 22, 1, 1],
+      [halfW - 22, -halfH + 22, -1, 1],
+      [-halfW + 22, halfH - 22, 1, -1],
+      [halfW - 22, halfH - 22, -1, -1],
     ];
     for (const [x, y, sx, sy] of corners) {
-      g.moveTo(x, y + sy * corner)
+      g.moveTo(x + sx * corner, y)
         .lineTo(x, y)
-        .lineTo(x + sx * corner, y)
-        .stroke({
-          width: 2,
-          color: NETWORK_THEME.colors.accent,
-          alpha: 0.4,
-        });
+        .lineTo(x, y + sy * corner)
+        .stroke({ width: 3, color: RED, alpha: 0.9 });
     }
 
     return g;
