@@ -19,6 +19,7 @@ import {
   type RoomListPayload,
   type RoomPlayerInfo,
   type RoomResumedPayload,
+  type RoomSettingsPayload,
   type RoomStatePayload,
   type SessionResumePayload,
 } from "@shared/net/protocol";
@@ -69,6 +70,7 @@ export class NetworkClient {
   public roomName = "";
   public maxPlayers = 6;
   public aiDifficulty: AiDifficulty = "normal";
+  public allowAiTakeover = true;
   public hostId: string | null = null;
   public playerId: string | null = null;
   public isHost = false;
@@ -191,6 +193,10 @@ export class NetworkClient {
     this.send(CLIENT_EVENTS.gameRestart, {});
   }
 
+  public updateRoomSettings(payload: RoomSettingsPayload): void {
+    this.send(CLIENT_EVENTS.roomSettings, payload);
+  }
+
   public sendChat(message: string): void {
     const text = message.trim().slice(0, 120);
     if (text.length === 0) return;
@@ -253,6 +259,7 @@ export class NetworkClient {
           payload.yourPlayerId,
           payload.isHost,
           payload.status,
+          payload.allowAiTakeover,
         );
         this.saveSession(payload.sessionToken);
         this.dispatch(event, payload);
@@ -268,7 +275,10 @@ export class NetworkClient {
           payload.yourPlayerId,
           payload.isHost,
           payload.status,
+          payload.allowAiTakeover,
         );
+        if (payload.snapshot) this.snapshot = payload.snapshot;
+        if (payload.map) this.map = payload.map;
         this.saveSession(payload.sessionToken);
         this.dispatch(event, payload);
         break;
@@ -283,6 +293,7 @@ export class NetworkClient {
           payload.yourPlayerId,
           payload.isHost,
           payload.status,
+          payload.allowAiTakeover,
         );
         if (payload.snapshot) this.snapshot = payload.snapshot;
         if (payload.map) this.map = payload.map;
@@ -295,6 +306,7 @@ export class NetworkClient {
         this.roomName = payload.roomName;
         this.maxPlayers = payload.maxPlayers;
         this.aiDifficulty = payload.aiDifficulty;
+        this.allowAiTakeover = payload.allowAiTakeover;
         this.hostId = payload.hostId;
         this.status = payload.status;
         this.players = payload.players;
@@ -393,6 +405,7 @@ export class NetworkClient {
     playerId: string,
     isHost: boolean,
     status: GameStatus,
+    allowAiTakeover: boolean,
   ): void {
     if (this.roomId !== roomId) {
       this.chatHistory = [];
@@ -404,6 +417,7 @@ export class NetworkClient {
     this.players = players;
     this.playerId = playerId;
     this.isHost = isHost;
+    this.allowAiTakeover = allowAiTakeover;
     this.hostId = players.find((p) => p.isHost)?.id ?? null;
     this.status = status;
   }
@@ -419,6 +433,7 @@ export class NetworkClient {
     this.roomId = null;
     this.roomName = "";
     this.aiDifficulty = "normal";
+    this.allowAiTakeover = true;
     this.playerId = null;
     this.isHost = false;
     this.hostId = null;

@@ -24,6 +24,7 @@ export interface CreateRoomDialogResult {
   roomName: string;
   maxPlayers: number;
   aiDifficulty: AiDifficulty;
+  allowAiTakeover: boolean;
   password?: string;
 }
 
@@ -146,6 +147,17 @@ export function createRoomDialog(
     aiSelect.value = "normal";
     card.appendChild(aiSelect);
 
+    const takeoverRow = document.createElement("label");
+    takeoverRow.className = "bf-modal-check";
+    const takeoverInput = document.createElement("input");
+    takeoverInput.type = "checkbox";
+    takeoverInput.id = "bf-room-takeover";
+    takeoverInput.checked = true;
+    const takeoverText = document.createElement("span");
+    takeoverText.textContent = "允许玩家中途加入，顶替一名 AI";
+    takeoverRow.append(takeoverInput, takeoverText);
+    card.appendChild(takeoverRow);
+
     card.appendChild(buildFieldLabel("房间密码（可选）", "bf-room-password"));
     const passwordInput = document.createElement("input");
     passwordInput.id = "bf-room-password";
@@ -156,7 +168,11 @@ export function createRoomDialog(
     passwordInput.autocomplete = "new-password";
     card.appendChild(passwordInput);
 
-    card.appendChild(buildHint("满员或开局后空位将由 AI 自动补足 · Esc 取消"));
+    card.appendChild(
+      buildHint(
+        "空位在开局时由 AI 自动补足 · 开启顶替后，对局中也能加入 · Esc 取消",
+      ),
+    );
     card.appendChild(buildActions("创建房间", "取消", api));
 
     return {
@@ -183,6 +199,7 @@ export function createRoomDialog(
           roomName: rawName.length > 0 ? rawName : fallback,
           maxPlayers,
           aiDifficulty,
+          allowAiTakeover: takeoverInput.checked,
         };
         if (passwordInput.value.length > 0) {
           result.password = passwordInput.value;
@@ -191,6 +208,101 @@ export function createRoomDialog(
       },
     };
   });
+}
+
+/** Room settings for the host. Resolves to null on cancel. */
+export function roomSettingsDialog(
+  allowAiTakeover: boolean,
+): Promise<boolean | null> {
+  return openDialog<boolean>("房间设置", (card, api) => {
+    const row = document.createElement("label");
+    row.className = "bf-modal-check";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.id = "bf-room-setting-takeover";
+    checkbox.checked = allowAiTakeover;
+    const text = document.createElement("span");
+    text.textContent = "允许玩家中途加入，顶替一名 AI";
+    row.append(checkbox, text);
+    card.appendChild(row);
+
+    card.appendChild(
+      buildHint(
+        "开启后，对局进行中其他玩家可以加入并顶替一名 AI，战绩与位置会被继承。",
+      ),
+    );
+    card.appendChild(buildActions("保存", "取消", api));
+
+    return {
+      initialFocus: checkbox,
+      submit: () => checkbox.checked,
+    };
+  });
+}
+
+/** Copy text to the clipboard, falling back to a hidden textarea. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (error) {
+    console.warn("[DomModal] 剪贴板 API 不可用", error);
+  }
+
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    return copied;
+  } catch (error) {
+    console.warn("[DomModal] 复制失败", error);
+    return false;
+  }
+}
+
+/** Invite link dialog with a copy action. */
+export function inviteDialog(url: string): Promise<void> {
+  return openDialog<void>("邀请好友", (card, api) => {
+    const input = document.createElement("input");
+    input.className = "bf-modal-input";
+    input.type = "text";
+    input.readOnly = true;
+    input.value = url;
+    input.setAttribute("aria-label", "邀请链接");
+    card.appendChild(input);
+
+    const actions = document.createElement("div");
+    actions.className = "bf-modal-actions";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "bf-modal-btn bf-modal-btn--primary";
+    copy.textContent = "复制链接";
+    copy.addEventListener("click", () => {
+      void copyText(url).then((copied) => {
+        copy.textContent = copied ? "已复制" : "请手动复制";
+      });
+    });
+    actions.appendChild(copy);
+    card.appendChild(actions);
+
+    card.appendChild(
+      buildHint("把链接发给朋友，对方打开后会自动加入这个房间。"),
+    );
+    card.appendChild(buildSingleAction("完成", api));
+
+    return {
+      initialFocus: input,
+      submit: () => undefined,
+    };
+  }).then(() => undefined);
 }
 
 /** Simple confirmation dialog. */

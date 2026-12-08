@@ -40,6 +40,7 @@ pub struct GameRoom {
     host_id: Option<String>,
     loop_running: bool,
     ai_difficulty: AiDifficulty,
+    allow_ai_takeover: bool,
     countdown_generation: u64,
     last_snapshot: Option<GameSnapshot>,
     game_over_emitted: bool,
@@ -55,6 +56,7 @@ impl GameRoom {
         password: Option<String>,
         max_players: usize,
         ai_difficulty: AiDifficulty,
+        allow_ai_takeover: bool,
     ) -> Self {
         Self {
             id,
@@ -65,6 +67,7 @@ impl GameRoom {
             host_id: None,
             loop_running: false,
             ai_difficulty,
+            allow_ai_takeover,
             countdown_generation: 0,
             last_snapshot: None,
             game_over_emitted: false,
@@ -88,6 +91,18 @@ impl GameRoom {
 
     pub fn ai_difficulty(&self) -> AiDifficulty {
         self.ai_difficulty
+    }
+
+    pub fn allow_ai_takeover(&self) -> bool {
+        self.allow_ai_takeover
+    }
+
+    pub fn set_allow_ai_takeover(&mut self, allow: bool) {
+        self.allow_ai_takeover = allow;
+    }
+
+    pub fn has_ai(&self) -> bool {
+        self.world.players.iter().any(|player| player.is_ai)
     }
 
     pub fn has_password(&self) -> bool {
@@ -151,6 +166,23 @@ impl GameRoom {
             self.set_host(&player_id);
         }
         true
+    }
+
+    /// 进行中的对局里让新玩家顶替一名 AI（优先顶替击杀最少的）。
+    pub fn takeover_ai(&mut self, player_id: String, config: RoomPlayerConfig) -> bool {
+        let Some(ai_id) = self
+            .world
+            .players
+            .iter()
+            .filter(|player| player.is_ai)
+            .min_by_key(|player| player.kills)
+            .map(|player| player.id.clone())
+        else {
+            return false;
+        };
+        self.world
+            .replace_ai_with_player(&ai_id, player_id, config.name, config.color)
+            .is_some()
     }
 
     pub fn remove_player(&mut self, player_id: &str) {

@@ -19,6 +19,7 @@ export const CLIENT_EVENTS = {
   roomLeave: "room:leave",
   roomList: "room:list",
   roomChat: "room:chat",
+  roomSettings: "room:settings",
   gameStart: "game:start",
   gameRestart: "game:restart",
   playerInput: "player:input",
@@ -63,8 +64,13 @@ export interface CreateRoomPayload {
   password?: string;
   maxPlayers: number;
   aiDifficulty?: AiDifficulty;
+  allowAiTakeover?: boolean;
   playerName: string;
   color: number;
+}
+
+export interface RoomSettingsPayload {
+  allowAiTakeover: boolean;
 }
 
 export interface JoinRoomPayload {
@@ -104,6 +110,7 @@ export interface RoomCreatedPayload {
   isHost: boolean;
   sessionToken: string;
   status: GameStatus;
+  allowAiTakeover: boolean;
 }
 
 export interface RoomJoinedPayload {
@@ -116,6 +123,9 @@ export interface RoomJoinedPayload {
   isHost: boolean;
   sessionToken: string;
   status: GameStatus;
+  allowAiTakeover: boolean;
+  snapshot?: GameSnapshot;
+  map?: GameMap;
 }
 
 export interface RoomResumedPayload {
@@ -126,6 +136,7 @@ export interface RoomResumedPayload {
   yourPlayerId: string;
   isHost: boolean;
   status: GameStatus;
+  allowAiTakeover: boolean;
   snapshot?: GameSnapshot;
   map?: GameMap;
 }
@@ -135,6 +146,7 @@ export interface RoomStatePayload {
   roomName: string;
   maxPlayers: number;
   aiDifficulty: AiDifficulty;
+  allowAiTakeover: boolean;
   hostId: string | null;
   status: GameStatus;
   players: RoomPlayerInfo[];

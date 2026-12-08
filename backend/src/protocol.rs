@@ -7,6 +7,7 @@ pub const CLIENT_ROOM_JOIN: &str = "room:join";
 pub const CLIENT_ROOM_LEAVE: &str = "room:leave";
 pub const CLIENT_ROOM_LIST: &str = "room:list";
 pub const CLIENT_ROOM_CHAT: &str = "room:chat";
+pub const CLIENT_ROOM_SETTINGS: &str = "room:settings";
 pub const CLIENT_GAME_START: &str = "game:start";
 pub const CLIENT_GAME_RESTART: &str = "game:restart";
 pub const CLIENT_PLAYER_INPUT: &str = "player:input";
@@ -39,6 +40,7 @@ pub fn is_client_event(event: &str) -> bool {
             | CLIENT_ROOM_LEAVE
             | CLIENT_ROOM_LIST
             | CLIENT_ROOM_CHAT
+            | CLIENT_ROOM_SETTINGS
             | CLIENT_GAME_START
             | CLIENT_GAME_RESTART
             | CLIENT_PLAYER_INPUT
@@ -74,6 +76,7 @@ pub struct RoomStatePayload {
     pub room_name: String,
     pub max_players: usize,
     pub ai_difficulty: AiDifficulty,
+    pub allow_ai_takeover: bool,
     pub host_id: Option<String>,
     pub status: GameStatus,
     pub players: Vec<RoomPlayerInfo>,
@@ -107,6 +110,7 @@ pub struct RoomCreatedPayload {
     pub is_host: bool,
     pub session_token: String,
     pub status: GameStatus,
+    pub allow_ai_takeover: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -121,6 +125,11 @@ pub struct RoomJoinedPayload {
     pub is_host: bool,
     pub session_token: String,
     pub status: GameStatus,
+    pub allow_ai_takeover: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<GameSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map: Option<GameMap>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -133,6 +142,7 @@ pub struct RoomResumedPayload {
     pub your_player_id: String,
     pub is_host: bool,
     pub status: GameStatus,
+    pub allow_ai_takeover: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<GameSnapshot>,
     pub map: GameMap,

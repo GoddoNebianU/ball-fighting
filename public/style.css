@@ -267,6 +267,30 @@ button:disabled {
   opacity: 0.5;
 }
 
+.bf-modal-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bf-ink);
+  cursor: pointer;
+}
+
+.bf-modal-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--bf-red-deep);
+  cursor: pointer;
+}
+
+.bf-modal-check input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--bf-red);
+  outline-offset: 3px;
+}
+
 .bf-modal-hint {
   margin: 0;
   font-size: 12px;

@@ -20,11 +20,14 @@ import { NetworkClient } from "../../multiplayer/NetworkClient";
 import {
   closeAllModals,
   confirmDialog,
+  copyText,
   createRoomDialog,
   type CreateRoomDialogResult,
+  inviteDialog,
   openHelpDialog,
   openSettingsDialog,
   promptText,
+  roomSettingsDialog,
 } from "../../ui/DomModal";
 
 import {
@@ -62,6 +65,8 @@ const TOAST_HEIGHT = 44;
 const TOAST_DURATION_MS = 2600;
 const MAX_TOASTS = 1;
 const MAX_MESSAGE_LENGTH = 120;
+const INVITE_PARAM = "room";
+const INVITE_LOOKUP_MS = 5000;
 
 const ROOM_ERROR_TEXT: Record<RoomErrorCode, string> = {
   room_full: "房间已满",
@@ -137,6 +142,8 @@ export class LobbyScreen extends Container {
   private chatPanelHeight = 0;
 
   private quickStart: QuickStartState | null = null;
+  private pendingInviteId: string | null = null;
+  private pendingInviteSince = 0;
   private actionPending: PendingAction = null;
   private pendingQuickJoin = false;
   private dialogOpen = false;
@@ -207,7 +214,9 @@ export class LobbyScreen extends Container {
     this.enteredRoomId = null;
     this.lastRoomListRequest = Number.NEGATIVE_INFINITY;
     this.lastConnectionState = "";
+    this.pendingInviteId = null;
     this.resumePending = !this.net.roomId && this.hasStoredSession();
+    const inviteId = this.readInviteParam();
 
     this.subscribe();
     this.bindLobbyKeyboard();
@@ -231,6 +240,14 @@ export class LobbyScreen extends Container {
 
     this.view = "menu";
     this.renderView();
+
+    if (inviteId) {
+      this.pendingInviteId = inviteId;
+      this.pendingInviteSince = performance.now();
+      this.net.listRooms();
+      this.toast("正在加入邀请的房间…");
+      return;
+    }
 
     if (this.resumePending) {
       this.toast("正在尝试恢复上次的房间…");
@@ -257,6 +274,7 @@ export class LobbyScreen extends Container {
     this.quickStart = null;
     this.actionPending = null;
     this.pendingQuickJoin = false;
+    this.pendingInviteId = null;
     this.resumePending = false;
     this.enteredRoomId = null;
     this.lastConnectionState = "";
@@ -447,6 +465,8 @@ export class LobbyScreen extends Container {
     if (this.quickStart) {
       this.resolveQuickStart(rooms);
     }
+
+    this.resolvePendingInvite(rooms);
   }
 
   private handleRoomState(data: unknown): void {
@@ -1669,7 +1689,7 @@ export class LobbyScreen extends Container {
 
     const rowHeight = compact ? 40 : 46;
     const rowsTop = 58;
-    const controlsHeight = this.net.isHost ? 62 : 34;
+    const controlsHeight = this.net.isHost ? 118 : 92;
     const availableRows = Math.max(
       1,
       Math.floor((height - rowsTop - controlsHeight - 34) / rowHeight),
@@ -1725,8 +1745,14 @@ export class LobbyScreen extends Container {
       panel.addChild(more);
     }
 
+    const bottomPad = 18;
+    const inviteHeight = 34;
+    const startY = height - bottomPad - 48;
+    const secondaryY = startY - 8 - 32;
+    const guestInviteY = height - bottomPad - inviteHeight;
+
     if (height > 330) {
-      const baseRulesY = height - (this.net.isHost ? 92 : 70);
+      const baseRulesY = this.net.isHost ? secondaryY - 20 : guestInviteY - 42;
       const rulesY =
         hidden > 0 ? Math.max(baseRulesY, hiddenY + 20) : baseRulesY;
       const rules = lobbyText("3 分钟 · 15 杀 · 5 种武器 · 3 秒复活", {
@@ -1747,9 +1773,39 @@ export class LobbyScreen extends Container {
         disabled: humans === 0,
         onClick: () => this.startGame(),
       });
-      startButton.position.set(18, height - 18 - 48);
-      panel.addChild(startButton);
+      startButton.position.set(18, startY);
+
+      const gap = 8;
+      const halfWidth = Math.floor((width - 36 - gap) / 2);
+      const inviteButton = new LobbyButton({
+        text: "邀请好友",
+        width: halfWidth,
+        height: 32,
+        variant: "secondary",
+        fontSize: 13,
+        onClick: () => void this.shareInvite(),
+      });
+      inviteButton.position.set(18, secondaryY);
+      const settingsButton = new LobbyButton({
+        text: this.net.allowAiTakeover ? "AI 顶替：开" : "AI 顶替：关",
+        width: width - 36 - gap - halfWidth,
+        height: 32,
+        variant: "secondary",
+        fontSize: 12,
+        onClick: () => void this.openRoomSettings(),
+      });
+      settingsButton.position.set(18 + halfWidth + gap, secondaryY);
+      panel.addChild(startButton, inviteButton, settingsButton);
     } else {
+      const inviteButton = new LobbyButton({
+        text: "邀请好友",
+        width: width - 36,
+        height: inviteHeight,
+        variant: "secondary",
+        fontSize: 14,
+        onClick: () => void this.shareInvite(),
+      });
+      inviteButton.position.set(18, guestInviteY);
       const waitHint = lobbyText(
         this.net.status === "finished" ? "等待房主开始下一局" : "等待房主开始",
         {
@@ -1757,9 +1813,9 @@ export class LobbyScreen extends Container {
           fill: 0x6b5a44,
         },
       );
-      waitHint.anchor.set(0.5);
-      waitHint.position.set(width / 2, height - 26);
-      panel.addChild(waitHint);
+      waitHint.anchor.set(0.5, 1);
+      waitHint.position.set(width / 2, guestInviteY - 8);
+      panel.addChild(inviteButton, waitHint);
     }
 
     return panel;
@@ -1951,6 +2007,7 @@ export class LobbyScreen extends Container {
         result.maxPlayers,
         result.password,
         result.aiDifficulty,
+        result.allowAiTakeover,
       ),
     );
     this.toast("正在创建房间…");
@@ -1962,32 +2019,138 @@ export class LobbyScreen extends Container {
     }
 
     this.quickStart = null;
-    let password: string | undefined;
+    const password = await this.askRoomPassword(room);
+    if (password === null) return;
+    this.attemptJoin(room, password);
+  }
 
-    if (room.hasPassword) {
-      this.dialogOpen = true;
-      let value: string | null = null;
-      try {
-        value = await promptText({
-          title: "密码房",
-          label: `加入「${truncateText(room.name, 14)}」`,
-          password: true,
-          maxLength: 32,
-          confirmText: "加入",
-        });
-      } finally {
-        this.dialogOpen = false;
-      }
+  /**
+   * 邀请链接触发的加入：不要求房间处于等待状态，
+   * 让服务端按“AI 顶替”设置决定能否中途加入。
+   */
+  private async joinInvitedRoom(room: RoomListEntry): Promise<void> {
+    if (this.actionPending || this.dialogOpen) return;
 
-      if (value === null) return;
-      password = value;
+    const password = await this.askRoomPassword(room);
+    if (password === null) return;
+    this.attemptJoin(room, password);
+  }
+
+  private attemptJoin(room: RoomListEntry, password: string): void {
+    if (this.actionPending) return;
+    this.actionPending = "join";
+    this.net.joinRoom(this.buildJoinPayload(room, password || undefined));
+    this.toast(`正在加入「${truncateText(room.name, 12)}」…`);
+  }
+
+  /** Resolves to "" when the room has no password, null when cancelled. */
+  private async askRoomPassword(room: RoomListEntry): Promise<string | null> {
+    if (!room.hasPassword) return "";
+
+    this.dialogOpen = true;
+    try {
+      return await promptText({
+        title: "密码房",
+        label: `加入「${truncateText(room.name, 14)}」`,
+        password: true,
+        maxLength: 32,
+        confirmText: "加入",
+      });
+    } finally {
+      this.dialogOpen = false;
+    }
+  }
+
+  private resolvePendingInvite(rooms: RoomListEntry[]): void {
+    const inviteId = this.pendingInviteId;
+    if (!inviteId) return;
+
+    if (this.net.roomId) {
+      this.pendingInviteId = null;
+      return;
     }
 
-    if (this.actionPending) return;
+    const room = rooms.find((entry) => entry.id === inviteId);
+    if (!room) {
+      if (performance.now() - this.pendingInviteSince > INVITE_LOOKUP_MS) {
+        this.pendingInviteId = null;
+        this.toast("邀请的房间不存在或已关闭", "error");
+      }
+      return;
+    }
 
-    this.actionPending = "join";
-    this.net.joinRoom(this.buildJoinPayload(room, password));
-    this.toast(`正在加入「${truncateText(room.name, 12)}」…`);
+    this.pendingInviteId = null;
+    void this.joinInvitedRoom(room);
+  }
+
+  private buildInviteLink(roomId: string): string {
+    const url = new URL(window.location.href);
+    url.searchParams.set(INVITE_PARAM, roomId);
+    url.hash = "";
+    return url.toString();
+  }
+
+  private readInviteParam(): string | null {
+    try {
+      const url = new URL(window.location.href);
+      const room = url.searchParams.get(INVITE_PARAM);
+      if (!room) return null;
+      url.searchParams.delete(INVITE_PARAM);
+      window.history.replaceState(window.history.state, "", url.toString());
+      return /^room_[A-Za-z0-9_-]{1,32}$/.test(room) ? room : null;
+    } catch (error) {
+      console.warn("[LobbyScreen] 无法读取邀请链接", error);
+      return null;
+    }
+  }
+
+  private async shareInvite(): Promise<void> {
+    const roomId = this.net.roomId;
+    if (!roomId) return;
+
+    const url = this.buildInviteLink(roomId);
+    const roomName = truncateText(this.net.roomName || "房间", 12);
+    const text = `来「${roomName}」打一局球球乱斗！`;
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "球球乱斗", text, url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        console.warn("[LobbyScreen] 系统分享失败，改用复制链接", error);
+      }
+    }
+
+    if (await copyText(url)) {
+      this.toast("邀请链接已复制，发给朋友即可加入");
+      return;
+    }
+
+    await inviteDialog(url);
+  }
+
+  private async openRoomSettings(): Promise<void> {
+    if (this.dialogOpen || !this.net.isHost) return;
+
+    this.dialogOpen = true;
+    let value: boolean | null = null;
+    try {
+      value = await roomSettingsDialog(this.net.allowAiTakeover);
+    } finally {
+      this.dialogOpen = false;
+    }
+
+    if (value === null || value === this.net.allowAiTakeover) return;
+
+    this.net.updateRoomSettings({ allowAiTakeover: value });
+    this.toast(
+      value
+        ? "已开启 AI 顶替：玩家可中途加入"
+        : "已关闭 AI 顶替：对局中无法加入",
+    );
   }
 
   private startGame(): void {
@@ -2102,11 +2265,13 @@ export class LobbyScreen extends Container {
     maxPlayers: number,
     password?: string,
     aiDifficulty: AiDifficulty = "normal",
+    allowAiTakeover = true,
   ): CreateRoomPayload {
     const payload: CreateRoomPayload = {
       roomName: roomName.trim().slice(0, 24) || "新房间",
       maxPlayers: Math.min(10, Math.max(2, Math.round(maxPlayers))),
       aiDifficulty,
+      allowAiTakeover,
       playerName: this.playerName,
       color: this.playerColor,
     };
@@ -2580,6 +2745,7 @@ function readRoomState(data: unknown): RoomStatePayload | null {
     roomName: data.roomName,
     maxPlayers: typeof data.maxPlayers === "number" ? data.maxPlayers : 6,
     aiDifficulty: readAiDifficulty(data.aiDifficulty),
+    allowAiTakeover: data.allowAiTakeover !== false,
     hostId: typeof data.hostId === "string" ? data.hostId : null,
     status: data.status,
     players,

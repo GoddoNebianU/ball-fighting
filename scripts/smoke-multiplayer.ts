@@ -118,6 +118,13 @@ interface RoomResumed {
   roomId: string;
   yourPlayerId: string;
 }
+interface RoomJoinedMidGame {
+  roomId: string;
+  yourPlayerId: string;
+  status: string;
+  allowAiTakeover: boolean;
+  snapshot?: Snapshot;
+}
 
 const url = process.env.WS_URL ?? "ws://localhost:3000/ws";
 const clientA = new TestClient(url);
@@ -223,6 +230,69 @@ try {
   );
   assert.ok(withBullets.bullets.length > 0, "no bullets after firing");
 
+  // Non-hosts cannot change room settings.
+  await clientB.send("room:settings", { allowAiTakeover: false });
+  const notHost = await clientB.waitFor<{ error: string }>("room:error");
+  assert.equal(notHost.error, "not_host", "non-host changed room settings");
+
+  // Turn AI takeover off, then back on, observing room state.
+  await clientA.send("room:settings", { allowAiTakeover: false });
+  await clientA.waitFor(
+    "room:state",
+    (data) => (data as { allowAiTakeover?: boolean }).allowAiTakeover === false,
+  );
+
+  const clientD = new TestClient(url);
+  await clientD.opened;
+  clientD.waitFor("session");
+  await clientD.send("room:join", {
+    roomId: created.roomId,
+    playerName: "SmokeD",
+    color: 0x88cc44,
+  });
+  const blocked = await clientD.waitFor<{ error: string }>("room:error");
+  assert.equal(
+    blocked.error,
+    "game_already_started",
+    "mid-game join allowed with takeover disabled",
+  );
+  clientD.close();
+
+  await clientA.send("room:settings", { allowAiTakeover: true });
+  await clientA.waitFor(
+    "room:state",
+    (data) => (data as { allowAiTakeover?: boolean }).allowAiTakeover === true,
+  );
+
+  // A third player joins mid-match and takes over one of the AI slots.
+  const clientC = new TestClient(url);
+  await clientC.opened;
+  clientC.waitFor("session");
+  await clientC.send("room:join", {
+    roomId: created.roomId,
+    playerName: "SmokeC",
+    color: 0xcc44ff,
+  });
+  const midJoin = await clientC.waitFor<RoomJoinedMidGame>("room:joined");
+  assert.equal(midJoin.status, "playing", "mid-game join status");
+  assert.equal(midJoin.allowAiTakeover, true, "takeover flag missing");
+  assert.ok(midJoin.snapshot, "mid-game join did not include a snapshot");
+  const takeover = midJoin.snapshot.players.find(
+    (p) => p.id === midJoin.yourPlayerId,
+  );
+  assert.ok(takeover, "mid-game joiner missing from snapshot");
+  assert.equal(takeover.isAI, false, "mid-game joiner is still an AI");
+  assert.equal(
+    midJoin.snapshot.players.filter((p) => p.isAI).length,
+    1,
+    "AI slot was not replaced",
+  );
+  await clientA.waitFor("room:state", (data) =>
+    (data as { players: Array<{ id: string }> }).players.some(
+      (p) => p.id === midJoin.yourPlayerId,
+    ),
+  );
+
   // Drop countdown pings buffered before the match started.
   clientA.clearBuffer();
   let restartedLiveMatch = false;
@@ -255,7 +325,7 @@ try {
   clientA.close();
 
   console.log(
-    "SMOKE PASS: create/join/start/AI/input/move/bullets/restart-guard/reconnect/leave",
+    "SMOKE PASS: create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
   );
   process.exit(0);
 } catch (error) {

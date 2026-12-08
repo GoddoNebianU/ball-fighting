@@ -196,6 +196,7 @@ impl AppState {
             CLIENT_ROOM_LEAVE => self.leave_room(socket_id),
             CLIENT_ROOM_LIST => self.list_rooms(socket_id),
             CLIENT_ROOM_CHAT => self.handle_chat(socket_id, &parsed.data),
+            CLIENT_ROOM_SETTINGS => self.update_room_settings(socket_id, &parsed.data),
             CLIENT_GAME_START => self.start_game(socket_id),
             CLIENT_GAME_RESTART => self.restart_game(socket_id),
             CLIENT_PLAYER_INPUT => self.handle_input(socket_id, &parsed.data),
@@ -255,6 +256,7 @@ impl AppState {
         let password = sanitize_password(data.get("password"));
         let max_players = sanitize_max_players(data.get("maxPlayers"));
         let ai_difficulty = sanitize_ai_difficulty(data.get("aiDifficulty"));
+        let allow_ai_takeover = sanitize_allow_ai_takeover(data.get("allowAiTakeover"));
         let color = sanitize_color(data.get("color"));
 
         let room_id = format!("room_{}", short_id());
@@ -265,6 +267,7 @@ impl AppState {
             password.clone(),
             max_players,
             ai_difficulty,
+            allow_ai_takeover,
         );
         if !room.add_player(
             player_id.clone(),
@@ -308,6 +311,7 @@ impl AppState {
             is_host: true,
             session_token: token,
             status: room.status(),
+            allow_ai_takeover,
         };
         st.rooms.insert(room_id.clone(), room);
         st.send_event(socket_id, SERVER_ROOM_CREATED, &payload);
@@ -325,42 +329,54 @@ impl AppState {
             st.emit_error(socket_id, "invalid_request");
             return;
         };
-        let Some(room) = st.rooms.get(room_id) else {
-            st.emit_error(socket_id, "room_not_found");
-            return;
-        };
         let Some(player_name) = sanitize_name(data.get("playerName"), MAX_PLAYER_NAME) else {
             st.emit_error(socket_id, "invalid_request");
             return;
         };
-        if !room.check_password(sanitize_password(data.get("password")).as_deref()) {
-            st.emit_error(socket_id, "wrong_password");
-            return;
-        }
-        let status = room.status();
-        if matches!(status, GameStatus::Playing | GameStatus::Countdown) {
-            st.emit_error(socket_id, "game_already_started");
-            return;
-        }
-        if room.is_full() {
-            st.emit_error(socket_id, "room_full");
-            return;
-        }
+
+        let (status, allow_ai_takeover, mid_game) = {
+            let Some(room) = st.rooms.get(room_id) else {
+                st.emit_error(socket_id, "room_not_found");
+                return;
+            };
+            if !room.check_password(sanitize_password(data.get("password")).as_deref()) {
+                st.emit_error(socket_id, "wrong_password");
+                return;
+            }
+            let status = room.status();
+            let mid_game = matches!(status, GameStatus::Playing | GameStatus::Countdown);
+            if mid_game {
+                // Mid-game joins are only possible by taking over an AI slot.
+                if !room.allow_ai_takeover() {
+                    st.emit_error(socket_id, "game_already_started");
+                    return;
+                }
+                if !room.has_ai() {
+                    st.emit_error(socket_id, "room_full");
+                    return;
+                }
+            } else if room.is_full() {
+                st.emit_error(socket_id, "room_full");
+                return;
+            }
+            (status, room.allow_ai_takeover(), mid_game)
+        };
 
         let color = sanitize_color(data.get("color"));
         let player_id = format!("player_{}", short_id());
+        let config = RoomPlayerConfig {
+            name: player_name,
+            color,
+        };
         let added = {
             let Some(room) = st.rooms.get_mut(room_id) else {
                 return;
             };
-            room.add_player(
-                player_id.clone(),
-                RoomPlayerConfig {
-                    name: player_name,
-                    color,
-                },
-                false,
-            )
+            if mid_game {
+                room.takeover_ai(player_id.clone(), config)
+            } else {
+                room.add_player(player_id.clone(), config, false)
+            }
         };
         if !added {
             st.emit_error(socket_id, "room_full");
@@ -391,6 +407,8 @@ impl AppState {
             let Some(room) = st.rooms.get(room_id) else {
                 return;
             };
+            let snapshot = matches!(status, GameStatus::Playing).then(|| room.get_snapshot());
+            let map = mid_game.then(|| room.map());
             (
                 room.player_info(&player_id),
                 RoomJoinedPayload {
@@ -402,7 +420,10 @@ impl AppState {
                     your_player_id: player_id.clone(),
                     is_host: false,
                     session_token: token,
-                    status: room.status(),
+                    status,
+                    allow_ai_takeover,
+                    snapshot,
+                    map,
                 },
             )
         };
@@ -512,6 +533,7 @@ impl AppState {
             your_player_id: session.player_id.clone(),
             is_host: room.is_host(&session.player_id),
             status,
+            allow_ai_takeover: room.allow_ai_takeover(),
             snapshot: if matches!(status, GameStatus::Playing | GameStatus::Finished) {
                 Some(snapshot.clone())
             } else {
@@ -649,6 +671,29 @@ impl AppState {
         st.broadcast_room(&binding.room_id, SERVER_CHAT_MESSAGE, &payload);
     }
 
+    fn update_room_settings(&self, socket_id: &str, data: &Value) {
+        let mut st = self.inner.lock().unwrap();
+        let Some(binding) = st.bindings.get(socket_id).cloned() else {
+            st.emit_error(socket_id, "not_in_room");
+            return;
+        };
+        let Some(room) = st.rooms.get_mut(&binding.room_id) else {
+            st.emit_error(socket_id, "not_in_room");
+            return;
+        };
+        if !room.is_host(&binding.player_id) {
+            st.emit_error(socket_id, "not_host");
+            return;
+        }
+        let Some(allow_ai_takeover) = data.get("allowAiTakeover").and_then(Value::as_bool) else {
+            st.emit_error(socket_id, "invalid_request");
+            return;
+        };
+        room.set_allow_ai_takeover(allow_ai_takeover);
+        let room_id = binding.room_id.clone();
+        st.broadcast_room_state(&room_id);
+    }
+
     fn list_rooms(&self, socket_id: &str) {
         let st = self.inner.lock().unwrap();
         let payload = RoomListPayload {
@@ -722,6 +767,10 @@ fn sanitize_max_players(value: Option<&Value>) -> usize {
         return ARENA.default_players;
     }
     (value.floor() as i64).clamp(2, ARENA.max_players as i64) as usize
+}
+
+fn sanitize_allow_ai_takeover(value: Option<&Value>) -> bool {
+    value.and_then(Value::as_bool).unwrap_or(true)
 }
 
 fn sanitize_ai_difficulty(value: Option<&Value>) -> AiDifficulty {
@@ -817,6 +866,7 @@ impl ServerState {
             room_name: room.name().to_string(),
             max_players: room.max_players(),
             ai_difficulty: room.ai_difficulty(),
+            allow_ai_takeover: room.allow_ai_takeover(),
             host_id: room.host_id().map(str::to_string),
             status: room.status(),
             players: room.players_info(),

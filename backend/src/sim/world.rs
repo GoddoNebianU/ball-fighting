@@ -176,6 +176,41 @@ impl World {
         Some(self.players.len() - 1)
     }
 
+    /// 让一名真人顶替 AI 的槽位：保留位置、血量与战绩，只替换身份。
+    /// 用于“允许中途加入”的房间，不打断进行中的对局。
+    pub fn replace_ai_with_player(
+        &mut self,
+        ai_id: &str,
+        id: String,
+        name: String,
+        color: u32,
+    ) -> Option<usize> {
+        let index = self
+            .players
+            .iter()
+            .position(|player| player.id == ai_id && player.is_ai)?;
+        if self.players.iter().any(|player| player.id == id) {
+            return None;
+        }
+        // 该 AI 在飞的子弹不能无主：否则命中结算找不到攻击者。
+        self.bullets.retain(|bullet| bullet.owner_id != ai_id);
+
+        let server_time = self.server_time;
+        let player = &mut self.players[index];
+        let difficulty = player.ai.difficulty;
+        player.id = id;
+        player.name = name;
+        player.color = color;
+        player.is_ai = false;
+        player.connected = true;
+        player.is_host = false;
+        player.input = MoveInput::default();
+        player.last_processed_seq = -1;
+        player.last_input_at = server_time;
+        player.ai = create_ai_state(difficulty);
+        Some(index)
+    }
+
     /// 每局开始时重新生成随机障碍物（倒计时阶段即广播给客户端）。
     pub fn regenerate_map(&mut self) {
         let map = generate_map_with(&mut self.rng);
