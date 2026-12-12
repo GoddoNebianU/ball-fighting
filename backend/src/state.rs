@@ -1,12 +1,14 @@
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{broadcast, mpsc::UnboundedSender};
 
+use crate::admin::{AdminAuth, GeoCache};
 use crate::protocol::*;
 use crate::rng;
 use crate::room::{GameRoom, RoomPlayerConfig, COUNTDOWN_SECONDS};
@@ -32,6 +34,8 @@ pub enum SocketMessage {
 
 pub struct SocketHandle {
     pub tx: UnboundedSender<SocketMessage>,
+    pub ip: IpAddr,
+    pub connected_at: Instant,
     pub last_seen: Instant,
     pub last_ping_at: Option<Instant>,
     pub rtt_ms: f64,
@@ -85,25 +89,40 @@ pub struct AppState {
     pub started: Instant,
     pub allowed_origins: HashSet<String>,
     pub static_root: PathBuf,
+    pub admin: AdminAuth,
+    pub admin_tx: broadcast::Sender<String>,
+    pub geo: Mutex<GeoCache>,
+    pub geo_enabled: bool,
 }
 
 impl AppState {
-    pub fn new(allowed_origins: HashSet<String>, static_root: PathBuf) -> Arc<Self> {
+    pub fn new(
+        allowed_origins: HashSet<String>,
+        static_root: PathBuf,
+        admin: AdminAuth,
+        geo_enabled: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::new(ServerState::default()),
             started: Instant::now(),
             allowed_origins,
             static_root,
+            admin,
+            admin_tx: broadcast::channel(crate::admin::SNAPSHOT_BUFFER).0,
+            geo: Mutex::new(GeoCache::default()),
+            geo_enabled,
         })
     }
 
-    pub fn register_socket(&self, socket_id: &str, tx: UnboundedSender<SocketMessage>) {
+    pub fn register_socket(&self, socket_id: &str, tx: UnboundedSender<SocketMessage>, ip: IpAddr) {
         let now = Instant::now();
         let mut st = self.inner.lock().unwrap();
         st.sockets.insert(
             socket_id.to_string(),
             SocketHandle {
                 tx,
+                ip,
+                connected_at: now,
                 last_seen: now,
                 last_ping_at: None,
                 rtt_ms: 0.0,

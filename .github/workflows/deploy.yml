@@ -124,6 +124,7 @@ jobs:
           PUBLIC_BACKEND: ${{ secrets.PUBLIC_BACKEND }}
           PUBLIC_ZONE: ${{ secrets.PUBLIC_ZONE }}
           ORIGIN_IP: ${{ secrets.ORIGIN_IP }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: bash deploy/render-config.sh
 
       - name: Configure SSH

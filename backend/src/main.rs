@@ -1,3 +1,4 @@
+mod admin;
 mod protocol;
 mod rng;
 mod room;
@@ -5,22 +6,23 @@ mod sim;
 mod state;
 
 use std::collections::HashSet;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
+use axum::extract::{ConnectInfo, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use percent_encoding::percent_decode_str;
 use tower_http::cors::{Any, CorsLayer};
 
+use crate::admin::AdminAuth;
 use crate::state::{spawn_heartbeat, AppState, SocketMessage};
 
 fn allowed_origins() -> HashSet<String> {
@@ -60,12 +62,23 @@ async fn main() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(3000);
-    let state = AppState::new(allowed_origins(), static_root());
+    let admin = AdminAuth::from_env();
+    let geo_enabled = admin::geo_enabled_from_env();
+    let state = AppState::new(allowed_origins(), static_root(), admin, geo_enabled);
     spawn_heartbeat(Arc::clone(&state));
+    if state.admin.enabled() {
+        admin::spawn_tasks(Arc::clone(&state), admin::geo_endpoint_from_env());
+    }
 
     let app = Router::new()
         .route("/ws", get(ws_handler))
         .route("/health", get(health_handler))
+        .route("/admin", get(admin::page_handler))
+        .route("/admin/", get(admin::page_handler))
+        .route("/admin/api/login", post(admin::login_handler))
+        .route("/admin/api/logout", post(admin::logout_handler))
+        .route("/admin/api/snapshot", get(admin::snapshot_handler))
+        .route("/admin/api/stream", get(admin::stream_handler))
         .fallback(get(static_handler))
         .layer(
             CorsLayer::new()
@@ -86,12 +99,25 @@ async fn main() {
     println!("✅ 服务器运行在端口 {port}");
     println!("📍 WebSocket: ws://localhost:{port}/ws");
     println!("📍 健康检查: http://localhost:{port}/health");
+    if state.admin.enabled() {
+        println!("📍 管理后台: http://localhost:{port}/admin");
+        if state.geo_enabled {
+            println!("   归属地查询: {}", admin::geo_endpoint_from_env());
+        } else {
+            println!("   归属地查询: 已关闭 (GEOIP_DISABLED)");
+        }
+    } else {
+        println!("🔒 管理后台未启用（未设置 ADMIN_PASSWORD）");
+    }
     println!("=================================");
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal(Arc::clone(&state)))
-        .await
-        .expect("server failed");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal(Arc::clone(&state)))
+    .await
+    .expect("server failed");
 
     state.destroy_all();
 }
@@ -123,12 +149,16 @@ async fn shutdown_signal(state: Arc<AppState>) {
 }
 
 async fn health_handler(State(state): State<Arc<AppState>>) -> Response {
-    let rooms = state.inner.lock().unwrap().rooms.len();
+    let (rooms, online) = {
+        let st = state.inner.lock().unwrap();
+        (st.rooms.len(), st.sockets.len())
+    };
     let payload = serde_json::json!({
         "status": "ok",
         "service": "ball-fighting-server",
         "uptime": state.started.elapsed().as_secs_f64(),
         "rooms": rooms,
+        "online": online,
         "time": unix_ms(),
     });
     Response::builder()
@@ -142,6 +172,7 @@ async fn health_handler(State(state): State<Arc<AppState>>) -> Response {
 async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Response {
     if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
@@ -149,14 +180,15 @@ async fn ws_handler(
             return StatusCode::FORBIDDEN.into_response();
         }
     }
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+    let ip = admin::client_ip(&headers, peer);
+    ws.on_upgrade(move |socket| handle_socket(socket, state, ip))
 }
 
-async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
+async fn handle_socket(socket: WebSocket, state: Arc<AppState>, ip: IpAddr) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<SocketMessage>();
     let socket_id = format!("socket_{}", uuid::Uuid::new_v4());
-    state.register_socket(&socket_id, tx);
+    state.register_socket(&socket_id, tx, ip);
 
     let writer = tokio::spawn(async move {
         while let Some(message) = rx.recv().await {

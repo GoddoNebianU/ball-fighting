@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>球球乱斗 · 后台</title>
+    <style>
+      :root {
+        --ink: #191410;
+        --ink-soft: #2a211a;
+        --paper: #f3e6c9;
+        --paper-dim: #e4d2ac;
+        --paper-muted: #c9b48d;
+        --red: #d6402c;
+        --red-deep: #a62b1e;
+        --yellow: #f0b429;
+        --olive: #7f9b57;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        min-height: 100vh;
+        background: var(--paper);
+        color: var(--ink);
+        font-family:
+          "Noto Sans SC", "Source Han Sans SC", "PingFang SC",
+          "Microsoft YaHei", system-ui, sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+      }
+
+      main {
+        position: relative;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 40px 24px 64px;
+      }
+
+      main::before,
+      main::after {
+        content: "";
+        position: absolute;
+        width: 26px;
+        height: 26px;
+        border: 0 solid var(--red);
+        pointer-events: none;
+      }
+
+      main::before {
+        top: 14px;
+        left: 2px;
+        border-top-width: 4px;
+        border-left-width: 4px;
+      }
+
+      main::after {
+        right: 2px;
+        bottom: 14px;
+        border-right-width: 4px;
+        border-bottom-width: 4px;
+      }
+
+      h1 {
+        margin: 4px 0 0;
+        font-size: clamp(30px, 5vw, 44px);
+        font-weight: 900;
+        letter-spacing: 0.02em;
+        line-height: 1.1;
+      }
+
+      .kicker {
+        margin: 0;
+        color: var(--red-deep);
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .card {
+        background: var(--paper);
+        border: 2px solid var(--ink);
+        box-shadow: 6px 6px 0 var(--ink);
+      }
+
+      .login {
+        max-width: 420px;
+        margin: 10vh auto 0;
+        padding: 28px 26px 30px;
+      }
+
+      .login h1 {
+        font-size: 32px;
+      }
+
+      .login .note {
+        margin: 10px 0 22px;
+        color: var(--ink-soft);
+      }
+
+      label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      input[type="password"] {
+        width: 100%;
+        padding: 11px 12px;
+        background: #fffaf0;
+        border: 2px solid var(--ink);
+        border-radius: 2px;
+        color: var(--ink);
+        font: inherit;
+      }
+
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 10px 18px;
+        border: 2px solid var(--ink);
+        border-radius: 2px;
+        background: var(--paper);
+        box-shadow: 3px 3px 0 var(--ink);
+        color: var(--ink);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: var(--paper-dim);
+      }
+
+      button:active {
+        transform: translate(2px, 2px);
+        box-shadow: 1px 1px 0 var(--ink);
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        color: var(--paper-muted);
+        box-shadow: none;
+        transform: none;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid var(--red-deep);
+        outline-offset: 2px;
+      }
+
+      .primary {
+        background: var(--red-deep);
+        color: var(--paper);
+        width: 100%;
+        margin-top: 16px;
+      }
+
+      .primary:hover {
+        background: #8d2419;
+      }
+
+      .ghost {
+        background: transparent;
+        box-shadow: none;
+        min-height: 40px;
+        padding: 6px 14px;
+      }
+
+      .error {
+        margin: 14px 0 0;
+        padding: 8px 10px;
+        border: 2px solid var(--red-deep);
+        background: #f8ddc9;
+        color: var(--red-deep);
+        font-weight: 700;
+      }
+
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 16px;
+        border-bottom: 3px solid var(--ink);
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .status {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--olive);
+      }
+
+      .status[data-state="down"] {
+        color: var(--red-deep);
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin: 24px 0;
+      }
+
+      .stat {
+        padding: 14px 16px 16px;
+        background: var(--ink);
+        border: 2px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--red);
+      }
+
+      .stat .label {
+        display: block;
+        color: var(--paper-muted);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+
+      .stat strong {
+        display: block;
+        margin-top: 4px;
+        color: var(--paper);
+        font-size: clamp(30px, 4vw, 42px);
+        font-weight: 900;
+        line-height: 1.05;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .stat:first-child strong {
+        color: var(--yellow);
+      }
+
+      .hint {
+        margin: 0 0 18px;
+        padding: 10px 12px;
+        border: 2px dashed var(--red-deep);
+        color: var(--red-deep);
+        font-weight: 700;
+      }
+
+      .table-wrap {
+        border: 2px solid var(--ink);
+        box-shadow: 5px 5px 0 var(--ink);
+        overflow-x: auto;
+        background: #fffaf0;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 720px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      th,
+      td {
+        padding: 10px 12px;
+        text-align: left;
+        border-bottom: 1px solid var(--paper-muted);
+        white-space: nowrap;
+      }
+
+      th {
+        background: var(--paper-dim);
+        border-bottom: 2px solid var(--ink);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      tbody tr:hover {
+        background: var(--paper);
+      }
+
+      .mono {
+        font-weight: 700;
+      }
+
+      .tag {
+        display: inline-block;
+        padding: 2px 7px;
+        border: 2px solid var(--ink);
+        border-radius: 2px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .tag.is-local {
+        border-color: var(--paper-muted);
+        color: var(--ink-soft);
+      }
+
+      .muted {
+        color: #6b5b44;
+      }
+
+      .empty {
+        margin: 0;
+        padding: 28px 16px;
+        text-align: center;
+        color: var(--ink-soft);
+      }
+
+      .empty strong {
+        display: block;
+        font-size: 18px;
+      }
+
+      footer {
+        margin-top: 22px;
+        color: #6b5b44;
+        font-size: 13px;
+      }
+
+      @media (max-width: 760px) {
+        main {
+          padding: 32px 16px 48px;
+        }
+
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        main::before,
+        main::after {
+          width: 18px;
+          height: 18px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section id="login" class="card login" hidden>
+        <p class="kicker">Ball Fighting</p>
+        <h1>后台登录</h1>
+        <p class="note">输入管理密码，查看当前在线连接和 IP 归属地。</p>
+        <form id="loginForm" autocomplete="off">
+          <label for="password">管理密码</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+          <button class="primary" type="submit">进入后台</button>
+          <p id="loginError" class="error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section id="dash" hidden>
+        <header class="topbar">
+          <div>
+            <p class="kicker">Ball Fighting</p>
+            <h1>实时在线</h1>
+          </div>
+          <div class="top-actions">
+            <span id="status" class="status" data-state="live" role="status"
+              >正在连接</span
+            >
+            <button id="logout" class="ghost" type="button">退出登录</button>
+          </div>
+        </header>
+
+        <div id="stats" class="stats">
+          <article class="stat">
+            <span class="label">在线连接</span>
+            <strong id="statOnline">0</strong>
+          </article>
+          <article class="stat">
+            <span class="label">独立 IP</span>
+            <strong id="statIps">0</strong>
+          </article>
+          <article class="stat">
+            <span class="label">房间</span>
+            <strong id="statRooms">0</strong>
+          </article>
+          <article class="stat">
+            <span class="label">运行时长</span>
+            <strong id="statUptime">0秒</strong>
+          </article>
+        </div>
+
+        <p id="geoHint" class="hint" hidden>
+          归属地查询已关闭（GEOIP_DISABLED=1）。在线列表仍会实时刷新。
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">IP</th>
+                <th scope="col">归属地</th>
+                <th scope="col">运营商</th>
+                <th scope="col">玩家</th>
+                <th scope="col">房间</th>
+                <th scope="col">在线时长</th>
+                <th scope="col">延迟</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p id="empty" class="empty" hidden>
+            <strong>当前没有玩家连接</strong>
+            有玩家打开游戏后，这里会自动刷新。
+          </p>
+        </div>
+
+        <footer>数据每 2 秒刷新一次。归属地按 IP 缓存 6 小时。</footer>
+      </section>
+    </main>
+
+    <script>
+      (function () {
+        var loginEl = document.getElementById("login");
+        var dashEl = document.getElementById("dash");
+        var form = document.getElementById("loginForm");
+        var password = document.getElementById("password");
+        var loginError = document.getElementById("loginError");
+        var statusEl = document.getElementById("status");
+        var rowsEl = document.getElementById("rows");
+        var emptyEl = document.getElementById("empty");
+        var geoHint = document.getElementById("geoHint");
+        var geoHintText = geoHint.textContent;
+        var stream = null;
+
+        function setStatus(live) {
+          statusEl.dataset.state = live ? "live" : "down";
+          statusEl.textContent = live ? "实时同步中" : "连接断开，正在重连";
+        }
+
+        function showLogin(message) {
+          if (stream) {
+            stream.close();
+            stream = null;
+          }
+          dashEl.hidden = true;
+          loginEl.hidden = false;
+          setStatus(false);
+          if (message) {
+            loginError.textContent = message;
+            loginError.hidden = false;
+          }
+          password.focus();
+        }
+
+        function showDash() {
+          loginEl.hidden = true;
+          dashEl.hidden = false;
+          loginError.hidden = true;
+          password.value = "";
+        }
+
+        function formatDuration(seconds) {
+          seconds = Math.max(0, Math.floor(seconds));
+          var days = Math.floor(seconds / 86400);
+          var hours = Math.floor((seconds % 86400) / 3600);
+          var minutes = Math.floor((seconds % 3600) / 60);
+          if (days > 0) return days + "天" + hours + "小时";
+          if (hours > 0) return hours + "小时" + minutes + "分";
+          if (minutes > 0) return minutes + "分" + (seconds % 60) + "秒";
+          return seconds + "秒";
+        }
+
+        function cell(text, className) {
+          var td = document.createElement("td");
+          td.textContent = text;
+          if (className) td.className = className;
+          return td;
+        }
+
+        function locationCell(connection) {
+          var td = document.createElement("td");
+          var tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = connection.location;
+          if (
+            connection.location === "内网" ||
+            connection.location === "未启用"
+          ) {
+            tag.className = "tag is-local";
+          }
+          td.appendChild(tag);
+          return td;
+        }
+
+        function render(snapshot) {
+          document.getElementById("statOnline").textContent = snapshot.online;
+          document.getElementById("statIps").textContent = snapshot.uniqueIps;
+          document.getElementById("statRooms").textContent = snapshot.rooms;
+          document.getElementById("statUptime").textContent = formatDuration(
+            snapshot.uptimeSecs,
+          );
+          geoHint.hidden = snapshot.geoEnabled;
+          geoHint.textContent = geoHintText;
+          rowsEl.replaceChildren();
+          for (var i = 0; i < snapshot.connections.length; i += 1) {
+            var connection = snapshot.connections[i];
+            var tr = document.createElement("tr");
+            tr.appendChild(cell(connection.ip, "mono"));
+            tr.appendChild(locationCell(connection));
+            tr.appendChild(cell(connection.isp || "无记录", "muted"));
+            tr.appendChild(cell(connection.player || "未入房"));
+            tr.appendChild(cell(connection.room || "未入房", "muted"));
+            tr.appendChild(
+              cell(formatDuration(connection.connectedSecs), "muted"),
+            );
+            tr.appendChild(
+              cell(
+                connection.rttMs > 0 ? connection.rttMs + " ms" : "待测",
+                "muted",
+              ),
+            );
+            rowsEl.appendChild(tr);
+          }
+          emptyEl.hidden = snapshot.connections.length > 0;
+        }
+
+        function fetchSnapshot() {
+          return fetch("/admin/api/snapshot", {
+            cache: "no-store",
+            credentials: "same-origin",
+          }).then(function (response) {
+            if (response.status === 401) return null;
+            if (!response.ok) {
+              throw new Error("HTTP " + response.status);
+            }
+            return response.json();
+          });
+        }
+
+        function connect() {
+          if (stream) stream.close();
+          stream = new EventSource("/admin/api/stream");
+          stream.addEventListener("snapshot", function (event) {
+            try {
+              render(JSON.parse(event.data));
+              setStatus(true);
+            } catch (error) {
+              setStatus(false);
+            }
+          });
+          stream.onerror = function () {
+            setStatus(false);
+            fetchSnapshot()
+              .then(function (snapshot) {
+                if (!snapshot) {
+                  showLogin("会话已过期，请重新登录。");
+                  return;
+                }
+                render(snapshot);
+              })
+              .catch(function () {
+                /* EventSource retries on its own. */
+              });
+          };
+        }
+
+        function enter() {
+          return fetchSnapshot()
+            .then(function (snapshot) {
+              if (!snapshot) {
+                showLogin();
+                return;
+              }
+              showDash();
+              render(snapshot);
+              connect();
+            })
+            .catch(function (error) {
+              showLogin("读取后台数据失败：" + error.message);
+            });
+        }
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          loginError.hidden = true;
+          var button = form.querySelector("button");
+          button.disabled = true;
+          fetch("/admin/api/login", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ password: password.value }),
+          })
+            .then(function (response) {
+              if (response.ok) return enter();
+              if (response.status === 401) {
+                showLogin("密码不正确。");
+              } else if (response.status === 429) {
+                showLogin("尝试次数过多，请 5 分钟后再试。");
+              } else if (response.status === 503) {
+                showLogin("后台未启用：服务器没有设置 ADMIN_PASSWORD。");
+              } else {
+                showLogin("登录失败（HTTP " + response.status + "）。");
+              }
+            })
+            .catch(function (error) {
+              showLogin("网络错误：" + error.message);
+            })
+            .then(function () {
+              button.disabled = false;
+            });
+        });
+
+        document
+          .getElementById("logout")
+          .addEventListener("click", function () {
+            fetch("/admin/api/logout", {
+              method: "POST",
+              credentials: "same-origin",
+            })
+              .catch(function () {})
+              .then(function () {
+                showLogin();
+              });
+          });
+
+        enter();
+      })();
+    </script>
+  </body>
+</html>

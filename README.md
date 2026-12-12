@@ -188,8 +188,27 @@ bun run server:build
 - `PORT`：Rust HTTP/WS 监听端口
 - `STATIC_ROOT`：同源托管前端时指向 `dist/`；由边缘托管前端时可省略
 - `ALLOWED_ORIGINS`：逗号分隔的前端 origin，必须与实际访问地址一致，否则 WebSocket 升级返回 403
+- `ADMIN_PASSWORD`：设置后开启 `/admin` 管理后台；未设置时后台登录返回 503，游戏本身不受影响
+- `GEOIP_ENDPOINT`：IP 归属地批量查询地址，默认使用 ip-api.com；自建服务需接收 JSON 字符串数组，返回带 `status`、`query`、`country`、`regionName`、`city`、`isp` 的数组
+- `GEOIP_DISABLED=1`：只关闭归属地查询，后台仍显示在线列表
 
 部署时把 `dist/` 和 release 二进制上传到目标主机，配置 systemd / Caddy 之类的常驻与反代即可。仓库里的 `deploy/` 与 `.github/workflows/deploy.yml` 是参考实现，其中的域名、目录和端口都应按自己的环境替换。
+
+### 管理后台
+
+设置 `ADMIN_PASSWORD` 后访问后端地址的 `/admin`，输入密码即可看到实时在线情况：
+
+- 会话是 12 小时 HttpOnly Cookie；同一 IP 连续输错 10 次锁定 5 分钟。
+- 页面每 2 秒接收一次在线快照：连接数、独立 IP、房间数、运行时长，以及每条连接的 IP、归属地、运营商、玩家名、房间、在线时长与 RTT。
+- 客户端 IP 优先取反代写入的 `X-Forwarded-For`；只有本机或内网反代对端才被信任，公网直连时忽略伪造的转发头。
+- 归属地只查公网地址，内存缓存 6 小时，查询失败显示“未知”，不影响在线统计。IP 会发送到所配置的 `GEOIP_ENDPOINT`；默认接口走明文 HTTP，在意的话指向自建的 HTTPS 服务，或者设置 `GEOIP_DISABLED=1` 完全关闭外发。
+
+开发时启动后台：
+
+```bash
+ADMIN_PASSWORD=dev bun run server:dev
+# 打开 http://localhost:3000/admin
+```
 
 ### 自动部署
 
@@ -199,7 +218,7 @@ bun run server:build
 - 已被更新的绿色提交取代的过期运行会跳过；
 - 构建、上传、重启与健康检查全部通过才算部署成功。
 
-需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
+需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`，以及可选的 `ADMIN_PASSWORD`（留空则不开启后台）。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
 
 ## 已知限制
 
