@@ -1,6 +1,16 @@
 :43223 {
-	root * /opt/ball-fighting/dist
-	encode zstd gzip
-	try_files {path} /index.html
-	file_server
+	# Admin console lives in the Rust binary; proxy it through the public
+	# frontend host so /admin works without the backend TLS port.
+	handle /admin* {
+		reverse_proxy 127.0.0.1:43225 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		root * /opt/ball-fighting/dist
+		encode zstd gzip
+		try_files {path} /index.html
+		file_server
+	}
 }

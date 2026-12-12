@@ -196,7 +196,7 @@ bun run server:build
 
 ### 管理后台
 
-设置 `ADMIN_PASSWORD` 后访问后端地址的 `/admin`，输入密码即可看到实时在线情况：
+设置 `ADMIN_PASSWORD` 后打开 `https://<前端域名>/admin`（参考部署里 Caddy 会把 `/admin*` 反代到后端），或后端直连的 `https://<后端域名>:<TLS_PORT>/admin`。后端只监听 `TLS_PORT`，直接访问 `https://<后端域名>/admin`（443）不会通。输入密码即可看到实时在线情况：
 
 - 会话是 12 小时 HttpOnly Cookie；同一 IP 连续输错 10 次锁定 5 分钟。
 - 页面每 2 秒接收一次在线快照：连接数、独立 IP、房间数、运行时长，以及每条连接的 IP、归属地、运营商、玩家名、房间、在线时长与 RTT。
