@@ -22,8 +22,6 @@ use tokio::sync::broadcast;
 
 use crate::state::AppState;
 
-const ADMIN_PAGE: &str = include_str!("admin_page.html");
-
 const COOKIE_NAME: &str = "bf_admin";
 const SESSION_TTL: Duration = Duration::from_secs(12 * 60 * 60);
 const LOGIN_WINDOW: Duration = Duration::from_secs(5 * 60);
@@ -440,21 +438,6 @@ fn spawn_geo_task(state: Arc<AppState>, client: reqwest::Client, endpoint: Strin
 #[derive(Deserialize)]
 pub struct LoginRequest {
     password: String,
-}
-
-pub async fn page_handler() -> Response {
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-        .header(header::CACHE_CONTROL, "no-store")
-        .header("x-frame-options", "DENY")
-        .header("referrer-policy", "no-referrer")
-        .header(
-            "content-security-policy",
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-        )
-        .body(Body::from(ADMIN_PAGE))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
 pub async fn login_handler(

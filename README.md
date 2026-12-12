@@ -171,11 +171,11 @@ bun run format         # Prettier
 
 生产由三层组成：
 
-| 角色          | 说明                                                 |
-| ------------- | ---------------------------------------------------- |
-| 静态前端      | 托管 `dist/`，未知路径回退到 `index.html`            |
-| TLS 边缘      | 终止 TLS，并把 WebSocket 反代到 Rust 服务            |
-| Rust 权威服务 | 常驻进程，只对边缘开放端口；健康检查走 `GET /health` |
+| 角色          | 说明                                                                 |
+| ------------- | -------------------------------------------------------------------- |
+| 静态前端      | 托管 `dist/`，未知路径回退到 `index.html`                            |
+| TLS 边缘      | 终止 TLS，并把 WebSocket 反代到 Rust 服务                            |
+| Rust 权威服务 | 常驻进程，只对边缘开放端口；不托管任何页面，健康检查走 `GET /health` |
 
 ```bash
 bun install --frozen-lockfile
@@ -186,7 +186,6 @@ bun run server:build
 运行时环境变量由部署环境提供，不写死在文档里：
 
 - `PORT`：Rust HTTP/WS 监听端口
-- `STATIC_ROOT`：同源托管前端时指向 `dist/`；由边缘托管前端时可省略
 - `ALLOWED_ORIGINS`：逗号分隔的前端 origin，必须与实际访问地址一致，否则 WebSocket 升级返回 403
 - `ADMIN_PASSWORD`：设置后开启 `/admin` 管理后台；未设置时后台登录返回 503，游戏本身不受影响
 - `GEOIP_ENDPOINT`：IP 归属地批量查询地址，默认使用 ip-api.com；自建服务需接收 JSON 字符串数组，返回带 `status`、`query`、`country`、`regionName`、`city`、`isp` 的数组
@@ -196,18 +195,19 @@ bun run server:build
 
 ### 管理后台
 
-设置 `ADMIN_PASSWORD` 后打开 `https://<前端域名>/admin`（参考部署里 Caddy 会把 `/admin*` 反代到后端），或后端直连的 `https://<后端域名>:<TLS_PORT>/admin`。后端只监听 `TLS_PORT`，直接访问 `https://<后端域名>/admin`（443）不会通。输入密码即可看到实时在线情况：
+设置 `ADMIN_PASSWORD` 后打开 `https://<前端域名>/admin/`（`/admin` 会 308 到带斜杠的地址）。后台页面随前端一起构建，发布在 `dist/admin/`；只有 `/admin/api/*` 由边缘反代到 Rust 服务。Rust 服务没有任何静态文件路由，直连后端端口（含 IP）只能拿到 JSON API 与 WebSocket，不会返回 HTML。输入密码即可看到实时在线情况：
 
 - 会话是 12 小时 HttpOnly Cookie；同一 IP 连续输错 10 次锁定 5 分钟。
 - 页面每 2 秒接收一次在线快照：连接数、独立 IP、房间数、运行时长，以及每条连接的 IP、归属地、运营商、玩家名、房间、在线时长与 RTT。
 - 客户端 IP 优先取反代写入的 `X-Forwarded-For`；只有本机或内网反代对端才被信任，公网直连时忽略伪造的转发头。
 - 归属地只查公网地址，内存缓存 6 小时，查询失败显示“未知”，不影响在线统计。IP 会发送到所配置的 `GEOIP_ENDPOINT`；默认接口走明文 HTTP，在意的话指向自建的 HTTPS 服务，或者设置 `GEOIP_DISABLED=1` 完全关闭外发。
 
-开发时启动后台：
+开发时启动后台（两个终端）：
 
 ```bash
-ADMIN_PASSWORD=dev bun run server:dev
-# 打开 http://localhost:3000/admin
+ADMIN_PASSWORD=dev bun run server:dev   # 终端 A：API 与 WebSocket
+bun run dev                             # 终端 B：页面，/admin/api 代理到 3000
+# 打开 http://localhost:8080/admin/
 ```
 
 ### 自动部署

@@ -7,19 +7,17 @@ mod state;
 
 use std::collections::HashSet;
 use std::net::{IpAddr, SocketAddr};
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
-use axum::http::{header, HeaderMap, StatusCode, Uri};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
-use percent_encoding::percent_decode_str;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::admin::AdminAuth;
@@ -43,12 +41,6 @@ fn allowed_origins() -> HashSet<String> {
     origins
 }
 
-fn static_root() -> PathBuf {
-    std::env::var("STATIC_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist"))
-}
-
 fn unix_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -64,7 +56,7 @@ async fn main() {
         .unwrap_or(3000);
     let admin = AdminAuth::from_env();
     let geo_enabled = admin::geo_enabled_from_env();
-    let state = AppState::new(allowed_origins(), static_root(), admin, geo_enabled);
+    let state = AppState::new(allowed_origins(), admin, geo_enabled);
     spawn_heartbeat(Arc::clone(&state));
     if state.admin.enabled() {
         admin::spawn_tasks(Arc::clone(&state), admin::geo_endpoint_from_env());
@@ -73,13 +65,10 @@ async fn main() {
     let app = Router::new()
         .route("/ws", get(ws_handler))
         .route("/health", get(health_handler))
-        .route("/admin", get(admin::page_handler))
-        .route("/admin/", get(admin::page_handler))
         .route("/admin/api/login", post(admin::login_handler))
         .route("/admin/api/logout", post(admin::logout_handler))
         .route("/admin/api/snapshot", get(admin::snapshot_handler))
         .route("/admin/api/stream", get(admin::stream_handler))
-        .fallback(get(static_handler))
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)
@@ -100,7 +89,7 @@ async fn main() {
     println!("📍 WebSocket: ws://localhost:{port}/ws");
     println!("📍 健康检查: http://localhost:{port}/health");
     if state.admin.enabled() {
-        println!("📍 管理后台: http://localhost:{port}/admin");
+        println!("📍 管理后台 API: /admin/api/*（页面由前端 /admin/ 托管）");
         if state.geo_enabled {
             println!("   归属地查询: {}", admin::geo_endpoint_from_env());
         } else {
@@ -221,70 +210,4 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, ip: IpAddr) {
 
     state.disconnect_socket(&socket_id);
     writer.abort();
-}
-
-async fn static_handler(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
-    let path = uri.path();
-    let decoded = percent_decode_str(path).decode_utf8_lossy();
-    let relative = if decoded == "/" {
-        "index.html".to_string()
-    } else {
-        decoded.trim_start_matches('/').to_string()
-    };
-
-    if relative.is_empty()
-        || relative
-            .split('/')
-            .any(|part| part == ".." || part == "." || part.is_empty())
-    {
-        return text_response(StatusCode::FORBIDDEN, "Forbidden");
-    }
-
-    let file_path = state.static_root.join(&relative);
-    if !path_is_inside(&state.static_root, &file_path) {
-        return text_response(StatusCode::FORBIDDEN, "Forbidden");
-    }
-
-    let Ok(bytes) = tokio::fs::read(&file_path).await else {
-        return text_response(StatusCode::NOT_FOUND, "Not found");
-    };
-
-    let mime = mime_guess::from_path(&file_path)
-        .first_or_octet_stream()
-        .to_string();
-    let cache_control = if relative.starts_with("assets/") {
-        "public, max-age=31536000, immutable"
-    } else if relative == "index.html" || relative.ends_with(".html") || relative.ends_with(".css")
-    {
-        "no-cache"
-    } else {
-        "public, max-age=3600"
-    };
-
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, mime)
-        .header(header::CACHE_CONTROL, cache_control)
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .body(Body::from(bytes))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
-}
-
-fn path_is_inside(root: &Path, target: &Path) -> bool {
-    let Ok(root) = std::fs::canonicalize(root) else {
-        return false;
-    };
-    let Ok(target) = std::fs::canonicalize(target) else {
-        return false;
-    };
-    target.starts_with(root)
-}
-
-fn text_response(status: StatusCode, body: &'static str) -> Response {
-    Response::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .body(Body::from(body))
-        .unwrap_or_else(|_| status.into_response())
 }

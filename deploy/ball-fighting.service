@@ -9,7 +9,6 @@ User=ball-fighting
 Group=ball-fighting
 WorkingDirectory=/opt/ball-fighting
 Environment=PORT=43225
-Environment=STATIC_ROOT=/opt/ball-fighting/dist
 EnvironmentFile=/opt/ball-fighting/deploy/generated/ball-fighting.env
 ExecStart=/opt/ball-fighting/bin/ball-fighting-server
 Restart=on-failure

@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -88,7 +87,6 @@ pub struct AppState {
     pub inner: Mutex<ServerState>,
     pub started: Instant,
     pub allowed_origins: HashSet<String>,
-    pub static_root: PathBuf,
     pub admin: AdminAuth,
     pub admin_tx: broadcast::Sender<String>,
     pub geo: Mutex<GeoCache>,
@@ -96,17 +94,11 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(
-        allowed_origins: HashSet<String>,
-        static_root: PathBuf,
-        admin: AdminAuth,
-        geo_enabled: bool,
-    ) -> Arc<Self> {
+    pub fn new(allowed_origins: HashSet<String>, admin: AdminAuth, geo_enabled: bool) -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::new(ServerState::default()),
             started: Instant::now(),
             allowed_origins,
-            static_root,
             admin,
             admin_tx: broadcast::channel(crate::admin::SNAPSHOT_BUFFER).0,
             geo: Mutex::new(GeoCache::default()),

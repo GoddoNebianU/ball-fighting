@@ -1,9 +1,27 @@
 :43223 {
-	# Admin console lives in the Rust binary; proxy it through the public
-	# frontend host so /admin works without the backend TLS port.
-	handle /admin* {
+	# The admin page ships with the SPA bundle; only its JSON API and SSE
+	# stream are proxied to the Rust server. The backend never serves HTML.
+	handle /admin/api/* {
 		reverse_proxy 127.0.0.1:43225 {
+			# Tunnel origin is always HTTPS at the edge; the Rust server uses
+			# this to mark the session cookie Secure.
 			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		}
+	}
+
+	handle /admin {
+		redir * /admin/ 308
+	}
+
+	handle /admin/* {
+		root * /opt/ball-fighting/dist
+		file_server
+		header {
+			Cache-Control "no-store"
+			Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
 		}
 	}
 

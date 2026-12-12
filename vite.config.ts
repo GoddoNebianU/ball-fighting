@@ -1,12 +1,39 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import path from "path";
 
 const backendProxy = {
   "/ws": { target: "ws://localhost:3000", ws: true },
   "/health": { target: "http://localhost:3000" },
+  "/admin/api": { target: "http://localhost:3000" },
 };
 
+// Production serves public/admin/index.html from the edge under /admin/;
+// mirror that directory entry in the dev and preview servers.
+function adminEntry(): Plugin {
+  const serveIndex = (req: { url?: string }) => {
+    if (req.url === "/admin" || req.url === "/admin/") {
+      req.url = "/admin/index.html";
+    }
+  };
+  return {
+    name: "admin-entry",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        serveIndex(req);
+        next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        serveIndex(req);
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [adminEntry()],
   server: {
     port: 8080,
     open: false,
