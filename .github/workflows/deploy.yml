@@ -219,7 +219,7 @@ jobs:
             exit 1
           fi
 
-          if ! curl -fsS http://127.0.0.1:43223/ | grep -q "球球乱斗"; then
+          if ! curl -fsS http://127.0.0.1:43223/ | grep -q 'id="pixi-container"'; then
             echo "frontend static check failed" >&2
             exit 1
           fi
@@ -248,13 +248,13 @@ jobs:
           fi
 
           for _ in $(seq 1 60); do
-            if curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q "球球乱斗"; then
+            if curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'; then
               echo "frontend tunnel healthy"
               break
             fi
             sleep 1
           done
-          if ! curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q "球球乱斗"; then
+          if ! curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'; then
             echo "frontend check failed; restore the route for $PUBLIC_FRONTEND -> http://localhost:43223" >&2
             exit 1
           fi
@@ -273,7 +273,7 @@ jobs:
         env:
           PUBLIC_FRONTEND: ${{ secrets.PUBLIC_FRONTEND }}
         run: |
-          curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q "球球乱斗"
+          curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'
 
       - name: Verify public WebSocket
         env:
