@@ -19,6 +19,12 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - English / 简体中文 UI switch that applies instantly and persists locally
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
 
+![Lobby with room actions](screenshots/lobby.png)
+
+![A match in progress, with arena and scoreboard HUD](screenshots/gameplay.png)
+
+![Twin-stick touch controls on a phone](screenshots/mobile.png)
+
 ## Gameplay
 
 Each match lasts 3 minutes. The first player to 15 kills wins; if time runs out, the player with the most kills wins, and equal kills and deaths are a draw. Players respawn at full health 3 seconds after death and are invulnerable for 1.5 seconds after respawning (firing immediately ends protection).
