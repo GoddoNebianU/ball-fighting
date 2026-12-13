@@ -12,6 +12,8 @@
 
 import { WEAPONS } from "@shared/sim/weapons";
 
+import { i18n, t, weaponShortName } from "../../../i18n";
+
 export interface TouchControlHandlers {
   onMove(x: number, y: number): void;
   onAim(angle: number): void;
@@ -30,6 +32,7 @@ interface StickCallbacks {
 
 interface StickHandle {
   reset(): void;
+  setLabel(text: string): void;
 }
 
 const MOVE_DEADZONE = 0.18;
@@ -67,7 +70,7 @@ function createStick(
   const label = createElement(
     "span",
     "bf-touch-stick-label",
-    variant === "move" ? "移动" : "瞄准",
+    variant === "move" ? t("touch.move") : t("touch.aim"),
   );
   base.append(ring, knob, label);
   parent.appendChild(base);
@@ -136,12 +139,18 @@ function createStick(
   base.addEventListener("pointerup", finish);
   base.addEventListener("pointercancel", finish);
 
-  return { reset };
+  return {
+    reset,
+    setLabel: (text: string) => {
+      label.textContent = text;
+    },
+  };
 }
 
 interface HoldHandle {
   release(): void;
   cleanup(): void;
+  setLabel(text: string): void;
 }
 
 /** 按住生效的按钮。 */
@@ -194,6 +203,9 @@ function createHoldButton(
 
   return {
     release,
+    setLabel: (text: string) => {
+      button.textContent = text;
+    },
     cleanup: () => {
       release();
       abort.abort();
@@ -205,10 +217,15 @@ export class TouchControls {
   private readonly root: HTMLDivElement;
   private readonly moveStick: StickHandle;
   private readonly aimStick: StickHandle;
+  private readonly blockButton: HoldHandle;
+  private readonly reloadButton: HoldHandle;
+  private readonly chatButton: HTMLButtonElement;
+  private readonly menuButton: HTMLButtonElement;
   private readonly weaponButtons: HTMLButtonElement[] = [];
   private readonly cleanups: Array<() => void> = [];
   private readonly holdHandles: HoldHandle[] = [];
   private readonly windowAbort = new AbortController();
+  private readonly unsubscribeLanguage: () => void;
 
   private mounted = false;
   private activeWeapon = -1;
@@ -218,7 +235,7 @@ export class TouchControls {
   constructor(private readonly handlers: TouchControlHandlers) {
     const root = createElement("div", "bf-touch-controls");
     root.setAttribute("role", "group");
-    root.setAttribute("aria-label", "触屏操作");
+    root.setAttribute("aria-label", t("touch.aria"));
     this.root = root;
 
     this.moveStick = createStick(root, "move", {
@@ -249,7 +266,7 @@ export class TouchControls {
     const block = createHoldButton(
       root,
       "bf-touch-button--block",
-      "格挡",
+      t("touch.block"),
       (active) => {
         this.handlers.onBlock(active);
       },
@@ -257,11 +274,13 @@ export class TouchControls {
     const reload = createHoldButton(
       root,
       "bf-touch-button--reload",
-      "换弹",
+      t("touch.reload"),
       (active) => {
         this.handlers.onReload(active);
       },
     );
+    this.blockButton = block;
+    this.reloadButton = reload;
     this.holdHandles.push(block, reload);
     this.cleanups.push(block.cleanup, reload.cleanup);
 
@@ -270,7 +289,7 @@ export class TouchControls {
       const button = createElement(
         "button",
         "bf-touch-weapon",
-        WEAPONS[index].shortName,
+        weaponShortName(index),
       );
       button.type = "button";
       button.dataset.weapon = String(index);
@@ -283,25 +302,30 @@ export class TouchControls {
     }
     root.appendChild(weapons);
 
-    const chat = createElement("button", "bf-touch-chat", "聊天");
+    const chat = createElement("button", "bf-touch-chat", t("touch.chat"));
     chat.type = "button";
     chat.addEventListener("pointerdown", (event) => {
       suppress(event);
       this.handlers.onChat();
     });
     root.appendChild(chat);
+    this.chatButton = chat;
 
-    const menu = createElement("button", "bf-touch-menu", "菜单");
+    const menu = createElement("button", "bf-touch-menu", t("touch.menu"));
     menu.type = "button";
     menu.addEventListener("pointerdown", (event) => {
       suppress(event);
       this.handlers.onMenu();
     });
     root.appendChild(menu);
+    this.menuButton = menu;
 
     window.addEventListener("blur", () => this.reset(), {
       signal: this.windowAbort.signal,
     });
+    this.unsubscribeLanguage = i18n.onLanguageChange(() =>
+      this.refreshLanguage(),
+    );
   }
 
   public mount(): void {
@@ -312,11 +336,25 @@ export class TouchControls {
   }
 
   public destroy(): void {
+    this.unsubscribeLanguage();
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups.length = 0;
     this.windowAbort.abort();
     this.root.remove();
     this.mounted = false;
+  }
+
+  private refreshLanguage(): void {
+    this.root.setAttribute("aria-label", t("touch.aria"));
+    this.moveStick.setLabel(t("touch.move"));
+    this.aimStick.setLabel(t("touch.aim"));
+    this.blockButton.setLabel(t("touch.block"));
+    this.reloadButton.setLabel(t("touch.reload"));
+    this.chatButton.textContent = t("touch.chat");
+    this.menuButton.textContent = t("touch.menu");
+    for (let index = 0; index < this.weaponButtons.length; index += 1) {
+      this.weaponButtons[index].textContent = weaponShortName(index);
+    }
   }
 
   /** 菜单/结算界面打开时停用并隐藏，关闭后恢复。 */

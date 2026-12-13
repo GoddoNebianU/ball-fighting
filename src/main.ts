@@ -1,4 +1,5 @@
 import { setEngine } from "./app/getEngine";
+import { applyDomTranslations, i18n } from "./app/i18n";
 import { isTouchDevice } from "./app/utils/device";
 import { LobbyScreen } from "./app/screens/lobby/LobbyScreen";
 import { userSettings } from "./app/utils/userSettings";
@@ -8,6 +9,9 @@ import { CreationEngine } from "./engine/engine";
 
 const engine = new CreationEngine();
 setEngine(engine);
+
+i18n.onLanguageChange(() => applyDomTranslations());
+applyDomTranslations();
 
 (async () => {
   const touchDevice = isTouchDevice();

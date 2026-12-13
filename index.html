@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -10,20 +10,20 @@
     <meta name="theme-color" content="#f3e6c9" />
     <meta
       name="description"
-      content="球球乱斗：服务器权威的多人俯视角竞技场。5 种武器，先到 15 杀。"
+      content="Ball Fighting: a server-authoritative top-down multiplayer arena. 5 weapons, first to 15 kills."
     />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="/style.css?v=5" />
-    <title>球球乱斗 · Ball Fighting</title>
+    <title>Ball Fighting · Multiplayer Arena</title>
   </head>
 
   <body>
-    <main id="app" aria-label="球球乱斗">
+    <main id="app" aria-label="Ball Fighting">
       <div id="pixi-container"></div>
-      <p class="sr-only">
-        球球乱斗，3 分钟一局，先到 15 杀。键盘 WASD
-        移动，鼠标瞄准，左键攻击，空格格挡。
+      <p id="bf-sr-summary" class="sr-only">
+        Ball Fighting, 3-minute matches, first to 15 kills. WASD to move, mouse
+        to aim, left click to attack, Space to block.
       </p>
     </main>
     <script type="module" src="/src/main.ts"></script>

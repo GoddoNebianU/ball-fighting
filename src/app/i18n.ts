@@ -1,0 +1,698 @@
+/**
+ * Tiny two-language dictionary for every user-facing string.
+ *
+ * English is the default. The chosen language lives in localStorage and is
+ * mirrored onto `document.documentElement.lang`, so both the UI and assistive
+ * technology agree on the current language.
+ */
+
+export const LANGUAGES = ["en", "zh"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+const STORAGE_KEY = "bf_language";
+
+const en = {
+  "meta.title": "Ball Fighting · Multiplayer Arena",
+  "meta.description":
+    "Ball Fighting: a server-authoritative top-down multiplayer arena. 5 weapons, first to 15 kills.",
+  "meta.appLabel": "Ball Fighting",
+  "meta.srSummary":
+    "Ball Fighting, 3-minute matches, first to 15 kills. WASD to move, mouse to aim, left click to attack, Space to block.",
+
+  "lang.label": "Language",
+  "lang.en": "EN",
+  "lang.zh": "中文",
+
+  "common.cancel": "Cancel",
+  "common.confirm": "OK",
+  "common.ok": "OK",
+  "common.save": "Save",
+  "common.done": "Done",
+  "common.back": "Back",
+  "common.leave": "Leave",
+  "common.join": "Join",
+
+  "status.waiting": "Waiting",
+  "status.countdown": "Countdown",
+  "status.playing": "Playing",
+  "status.finished": "Finished",
+  "status.online": "Server online",
+  "status.connecting": "Connecting to server…",
+  "status.offline": "Offline · tap to reconnect",
+  "banner.connecting": "Connecting to multiplayer server…",
+  "banner.disconnected": "Disconnected · reconnecting · tap to retry",
+
+  "lobby.titleTop": "BALL",
+  "lobby.titleBottom": "FIGHT",
+  "lobby.subtitle": "6 players · 3 min · first to 15 kills",
+  "lobby.tagline": "Fists and guns both count.",
+  "lobby.fact": "2 melee · 3 guns · random cover",
+  "lobby.hint": "Enter quick match · Esc back",
+  "lobby.nameLabel": "Your name",
+  "lobby.rename": "Rename",
+  "lobby.quickMatch": "Quick match",
+  "lobby.createRoom": "Create room",
+  "lobby.findRoom": "Find room",
+  "lobby.aiNote": "Not enough players? AI fills empty seats.",
+  "lobby.help": "How to play",
+  "lobby.settings": "Settings",
+
+  "roomList.title": "Rooms",
+  "roomList.refresh": "Refresh",
+  "roomList.loading": "Loading rooms…",
+  "roomList.meta": "{count} open · refreshes every 2s",
+  "roomList.emptyTitle": "No open rooms right now",
+  "roomList.emptyHint": "Create a room, or jump straight in.",
+  "roomList.pleaseWait": "Please wait.",
+  "roomList.escBack": "Esc back",
+  "roomList.join": "Join",
+  "roomList.full": "Full",
+  "roomList.open": "Open",
+  "roomList.inProgress": "In progress",
+  "roomList.password": "Password",
+  "roomList.showing": "Showing {visible} of {total} rooms",
+  "roomList.players": "{current}/{max} players",
+  "roomList.untitled": "Untitled room",
+  "roomList.defaultName": "{name}'s Arena",
+  "roomList.newRoom": "New room",
+
+  "waiting.metaNarrow": "{status} · 3 min · 15 kills · AI {ai}",
+  "waiting.metaWide": "3 min · first to 15 kills · 5 weapons · AI {ai}",
+  "waiting.lineup": "Lineup",
+  "waiting.openSeat": "Open seat",
+  "waiting.aiFills": "AI fills",
+  "waiting.notShown": "{count} more players not shown",
+  "waiting.rules": "3 min · 15 kills · 5 weapons · 3s respawn",
+  "waiting.start": "Start",
+  "waiting.playAgain": "Play again",
+  "waiting.waitingHost": "Waiting for host to start",
+  "waiting.waitingNext": "Waiting for host to start the next round",
+  "waiting.invite": "Invite friends",
+  "waiting.takeoverOn": "AI takeover: on",
+  "waiting.takeoverOff": "AI takeover: off",
+
+  "badge.host": "Host",
+  "badge.ai": "AI {number} · {difficulty}",
+  "badge.offline": "Offline",
+  "badge.you": "You",
+
+  "ai.easy": "Easy",
+  "ai.normal": "Normal",
+  "ai.hard": "Hard",
+
+  "chat.title": "Chat",
+  "chat.emptyTitle": "No messages yet.",
+  "chat.emptyHint": "Say hi so your teammates know you're here.",
+  "chat.placeholder": "Say something, press Enter to send",
+  "chat.waitingConnection": "Waiting for connection…",
+  "chat.send": "Send",
+  "chat.aria": "Chat message",
+  "countdown.start": "Go",
+
+  "closeReason.server_shutdown": "The server closed the room",
+  "closeReason.empty": "The room is empty and closed automatically",
+  "closeReason.default": "The room has closed",
+
+  "roomError.room_full": "This room is full",
+  "roomError.wrong_password": "Wrong room password",
+  "roomError.room_not_found": "This room does not exist or has closed",
+  "roomError.already_in_room": "You're already in a room",
+  "roomError.game_already_started": "The match has already started",
+  "roomError.not_in_room": "You're not in a room",
+  "roomError.not_host": "Only the host can start the match",
+  "roomError.invalid_request": "Invalid request, please try again",
+
+  "toast.enteringMatch": "Entering the match…",
+  "toast.lastRoundEnded":
+    "Last round ended. Waiting for the host to start a new one.",
+  "toast.joiningInvited": "Joining the invited room…",
+  "toast.restoringRoom": "Trying to restore your last room…",
+  "toast.roomCreated": 'Room "{name}" created',
+  "toast.joinedRoom": 'Joined "{name}"',
+  "toast.restoredRoom": 'Reconnected to "{name}"',
+  "toast.playerJoined": "{name} joined the room",
+  "toast.playerLeft": "A player left the room",
+  "toast.networkReconnected": "Reconnected",
+  "toast.lookingForRoom": "Looking for a joinable room…",
+  "toast.joiningRoom": 'Joining "{name}"…',
+  "toast.noRoomsCreating": "No joinable rooms. Creating a new one…",
+  "toast.creatingRoom": "Creating room…",
+  "toast.inviteMissing": "The invited room does not exist or has closed",
+  "toast.inviteCopied": "Invite link copied. Send it to a friend.",
+  "toast.takeoverOn": "AI takeover on: players can join mid-match",
+  "toast.takeoverOff": "AI takeover off: players can't join mid-match",
+  "toast.notConnectedRetry": "Not connected to the server yet. Try again.",
+  "toast.notConnected": "Not connected to the server",
+  "toast.hostOnlyStart": "Only the host can start the match",
+  "toast.needOnePlayer": "At least one player is needed to start",
+  "toast.startingGame": "Starting the match…",
+  "toast.leftRoom": "Left the room",
+  "toast.nameRequired": "Your name can't be empty",
+  "toast.nameUpdated": "Name updated",
+  "toast.roomsRefreshing": "Refreshing rooms…",
+  "toast.matchLoadFailed": "Couldn't load the match. Try again.",
+  "toast.shareTitle": "Ball Fighting",
+  "toast.shareText": 'Come play Ball Fighting in "{name}"!',
+
+  "dialogs.promptHint": "Enter to confirm · Esc to cancel",
+  "dialogs.errorRequired": "This can't be empty",
+  "dialogs.errorPassword": "Enter the password",
+  "rename.title": "Rename player",
+  "rename.label": "Player name",
+  "password.title": "Password required",
+  "password.label": 'Join "{name}"',
+  "leave.title": "Leave room",
+  "leave.message":
+    "Leaving clears your current room session. Are you sure you want to leave?",
+  "leave.stay": "Stay",
+
+  "createRoom.title": "Create room",
+  "createRoom.name": "Room name",
+  "createRoom.maxPlayers": "Max players",
+  "createRoom.playersOption": "{count} players",
+  "createRoom.aiDifficulty": "AI difficulty",
+  "createRoom.takeover": "Allow players to join mid-match by taking over an AI",
+  "createRoom.password": "Room password (optional)",
+  "createRoom.passwordPlaceholder": "Leave blank for no password",
+  "createRoom.hint":
+    "Empty seats are filled by AI at kickoff · With takeover on, players can join a live match · Esc to cancel",
+  "createRoom.create": "Create room",
+  "roomSettings.title": "Room settings",
+  "roomSettings.takeover":
+    "Allow players to join mid-match by taking over an AI",
+  "roomSettings.hint":
+    "When on, other players can join a live match and take over an AI, inheriting its score and position.",
+  "invite.title": "Invite friends",
+  "invite.linkAria": "Invite link",
+  "invite.copy": "Copy link",
+  "invite.copied": "Copied",
+  "invite.copyManually": "Copy manually",
+  "invite.hint": "Send the link to a friend. It opens straight into this room.",
+  "settings.title": "Settings",
+  "settings.sound": "Sound volume",
+  "settings.hint": "Settings are saved in this browser.",
+  "settings.language": "Language",
+  "help.title": "Controls",
+  "help.move": "Move",
+  "help.aim": "Aim",
+  "help.attack": "Attack",
+  "help.block": "Block (50% damage reduction)",
+  "help.weapons": "Switch weapon",
+  "help.reload": "Reload",
+  "help.chat": "In-match chat",
+  "help.menu": "Match menu",
+  "help.keyMove": "WASD",
+  "help.keyAim": "Mouse / right stick",
+  "help.keyAttack": "Left click / J",
+  "help.keyBlock": "Space / block",
+  "help.keyWeapons": "1–5",
+  "help.keyReload": "R",
+  "help.keyChat": "Enter / T",
+  "help.keyMenu": "Esc",
+  "help.touchHint":
+    "Phones and tablets use twin sticks: left to move, right to aim and auto-fire.",
+  "help.done": "Got it",
+
+  "hud.statusWaiting": "Waiting to start",
+  "hud.statusCountdown": "Get ready",
+  "hud.statusPlaying": "In play",
+  "hud.statusFinished": "Finished",
+  "hud.statusReconnecting": "Reconnecting",
+  "hud.scoreboard": "Kill board",
+  "hud.killsShort": "K",
+  "hud.deathsShort": "D",
+  "hud.killFeed": "Kills",
+  "hud.killFeedEntry": "{killer} knocked out {victim}",
+  "hud.killConfirm": "Knocked out {name}",
+  "hud.kd": "{kills}K · {deaths}D",
+  "hud.timerSub": "First to {limit} kills{latency}",
+  "hud.ready": "Ready",
+  "hud.respawnTitle": "Down",
+  "hud.respawnIn": "{seconds}s to respawn",
+  "hud.respawning": "Respawning…",
+  "hud.arena": "Arena",
+  "hud.roomClosed": "Room closed ({reason}). Returning to lobby…",
+  "hud.roomExpired": "Room expired. Returning to lobby…",
+  "hud.disconnected": "Disconnected. Reconnecting…",
+  "hud.waitingHost": "Waiting for the host to start…",
+  "hud.chatPlaceholder": "Say something… Enter to send · Esc to cancel",
+  "hud.chatAria": "Match chat",
+
+  "overlay.menuTitle": "Paused",
+  "overlay.menuSubtitle": "The match continues",
+  "overlay.resume": "Resume",
+  "overlay.help": "How to play",
+  "overlay.settings": "Settings",
+  "overlay.leave": "Leave room",
+  "overlay.gameOverEyebrow": "Match over",
+  "overlay.playerHeader": "Player",
+  "overlay.killsHeader": "K",
+  "overlay.deathsHeader": "D",
+  "overlay.waitingNext": "Waiting for the host",
+  "overlay.restart": "Play again",
+  "overlay.restartRequested": "Requested…",
+  "result.draw": "Draw",
+  "result.noWinner": "No winner",
+  "result.drawSubtitle": "Draw · {count} players",
+  "result.winnerSubtitle": "Winner · {count} players",
+
+  "touch.aria": "Touch controls",
+  "touch.move": "Move",
+  "touch.aim": "Aim",
+  "touch.block": "Block",
+  "touch.reload": "Reload",
+  "touch.chat": "Chat",
+  "touch.menu": "Menu",
+  "fullscreen.enter": "Full",
+  "fullscreen.exit": "Exit",
+  "fullscreen.aria": "Toggle fullscreen",
+
+  "weapon.0.name": "Light punch",
+  "weapon.0.short": "Punch",
+  "weapon.1.name": "Heavy punch",
+  "weapon.1.short": "Heavy",
+  "weapon.2.name": "Pistol",
+  "weapon.2.short": "Pistol",
+  "weapon.3.name": "Machine gun",
+  "weapon.3.short": "MG",
+  "weapon.4.name": "Sniper",
+  "weapon.4.short": "Sniper",
+};
+
+export type TranslationKey = keyof typeof en;
+
+const zh: Record<TranslationKey, string> = {
+  "meta.title": "球球乱斗 · Ball Fighting",
+  "meta.description":
+    "球球乱斗：服务器权威的多人俯视角竞技场。5 种武器，先到 15 杀。",
+  "meta.appLabel": "球球乱斗",
+  "meta.srSummary":
+    "球球乱斗，3 分钟一局，先到 15 杀。键盘 WASD 移动，鼠标瞄准，左键攻击，空格格挡。",
+
+  "lang.label": "语言",
+  "lang.en": "EN",
+  "lang.zh": "中文",
+
+  "common.cancel": "取消",
+  "common.confirm": "确定",
+  "common.ok": "确定",
+  "common.save": "保存",
+  "common.done": "完成",
+  "common.back": "返回",
+  "common.leave": "离开",
+  "common.join": "加入",
+
+  "status.waiting": "等待",
+  "status.countdown": "倒数",
+  "status.playing": "对战中",
+  "status.finished": "已结束",
+  "status.online": "服务器在线",
+  "status.connecting": "正在连接服务器…",
+  "status.offline": "掉线了 · 点击重连",
+  "banner.connecting": "正在连接多人服务器…",
+  "banner.disconnected": "网络已断开 · 正在重连 · 点击重试",
+
+  "lobby.titleTop": "球球",
+  "lobby.titleBottom": "乱斗",
+  "lobby.subtitle": "6 人 · 3 分钟 · 先到 15 杀",
+  "lobby.tagline": "拳头和枪，都算数。",
+  "lobby.fact": "近战 2 种 · 枪械 3 种 · 掩体随机",
+  "lobby.hint": "Enter 直接开打 · Esc 返回",
+  "lobby.nameLabel": "你的名号",
+  "lobby.rename": "改名",
+  "lobby.quickMatch": "直接开打",
+  "lobby.createRoom": "开一桌",
+  "lobby.findRoom": "找房间",
+  "lobby.aiNote": "人不够？空位由 AI 补足。",
+  "lobby.help": "怎么玩",
+  "lobby.settings": "设置",
+
+  "roomList.title": "房间",
+  "roomList.refresh": "刷新",
+  "roomList.loading": "正在获取房间列表…",
+  "roomList.meta": "{count} 间开着 · 每 2 秒刷新",
+  "roomList.emptyTitle": "现在没有开着的房间",
+  "roomList.emptyHint": "开一桌，或者直接开打。",
+  "roomList.pleaseWait": "请稍候。",
+  "roomList.escBack": "Esc 返回",
+  "roomList.join": "加入",
+  "roomList.full": "已满",
+  "roomList.open": "可以加入",
+  "roomList.inProgress": "进行中",
+  "roomList.password": "密码房",
+  "roomList.showing": "仅显示 {visible} / {total} 间",
+  "roomList.players": "{current}/{max} 人",
+  "roomList.untitled": "未命名房间",
+  "roomList.defaultName": "{name}的竞技场",
+  "roomList.newRoom": "新房间",
+
+  "waiting.metaNarrow": "{status} · 3 分钟 · 15 杀 · AI {ai}",
+  "waiting.metaWide": "3 分钟 · 先到 15 杀 · 5 种武器 · AI {ai}",
+  "waiting.lineup": "上场名单",
+  "waiting.openSeat": "空位",
+  "waiting.aiFills": "AI 补足",
+  "waiting.notShown": "另有 {count} 名玩家未显示",
+  "waiting.rules": "3 分钟 · 15 杀 · 5 种武器 · 3 秒复活",
+  "waiting.start": "开打",
+  "waiting.playAgain": "再来一局",
+  "waiting.waitingHost": "等待房主开始",
+  "waiting.waitingNext": "等待房主开始下一局",
+  "waiting.invite": "邀请好友",
+  "waiting.takeoverOn": "AI 顶替：开",
+  "waiting.takeoverOff": "AI 顶替：关",
+
+  "badge.host": "房主",
+  "badge.ai": "AI {number} · {difficulty}",
+  "badge.offline": "掉线",
+  "badge.you": "你",
+
+  "ai.easy": "简单",
+  "ai.normal": "普通",
+  "ai.hard": "困难",
+
+  "chat.title": "聊天",
+  "chat.emptyTitle": "还没有消息。",
+  "chat.emptyHint": "先打个招呼，队友才知道你在。",
+  "chat.placeholder": "说点什么，按 Enter 发送",
+  "chat.waitingConnection": "等待网络连接…",
+  "chat.send": "发送",
+  "chat.aria": "聊天消息",
+  "countdown.start": "开始",
+
+  "closeReason.server_shutdown": "服务器关闭了房间",
+  "closeReason.empty": "房间已空，自动关闭",
+  "closeReason.default": "房间已关闭",
+
+  "roomError.room_full": "房间已满",
+  "roomError.wrong_password": "房间密码错误",
+  "roomError.room_not_found": "房间不存在或已关闭",
+  "roomError.already_in_room": "你已经在房间中了",
+  "roomError.game_already_started": "游戏已经开始，无法加入",
+  "roomError.not_in_room": "你当前不在房间中",
+  "roomError.not_host": "只有房主可以开始游戏",
+  "roomError.invalid_request": "请求无效，请重试",
+
+  "toast.enteringMatch": "正在进入对战…",
+  "toast.lastRoundEnded": "上一局已结束，等待房主开始新一局",
+  "toast.joiningInvited": "正在加入邀请的房间…",
+  "toast.restoringRoom": "正在尝试恢复上次的房间…",
+  "toast.roomCreated": "房间「{name}」已创建",
+  "toast.joinedRoom": "已加入「{name}」",
+  "toast.restoredRoom": "已恢复「{name}」的连接",
+  "toast.playerJoined": "{name} 加入了房间",
+  "toast.playerLeft": "有玩家离开了房间",
+  "toast.networkReconnected": "网络已重新连接",
+  "toast.lookingForRoom": "正在寻找可加入的房间…",
+  "toast.joiningRoom": "正在加入「{name}」…",
+  "toast.noRoomsCreating": "没有可加入的房间，正在创建新房间…",
+  "toast.creatingRoom": "正在创建房间…",
+  "toast.inviteMissing": "邀请的房间不存在或已关闭",
+  "toast.inviteCopied": "邀请链接已复制，发给朋友即可加入",
+  "toast.takeoverOn": "已开启 AI 顶替：玩家可中途加入",
+  "toast.takeoverOff": "已关闭 AI 顶替：对局中无法加入",
+  "toast.notConnectedRetry": "尚未连接服务器，请稍后再试",
+  "toast.notConnected": "尚未连接服务器",
+  "toast.hostOnlyStart": "只有房主可以开始游戏",
+  "toast.needOnePlayer": "至少需要一名玩家才能开始",
+  "toast.startingGame": "正在开始游戏…",
+  "toast.leftRoom": "已离开房间",
+  "toast.nameRequired": "玩家名不能为空",
+  "toast.nameUpdated": "玩家名已更新",
+  "toast.roomsRefreshing": "正在刷新房间列表…",
+  "toast.matchLoadFailed": "无法加载对战界面，请重试",
+  "toast.shareTitle": "球球乱斗",
+  "toast.shareText": "来「{name}」打一局球球乱斗！",
+
+  "dialogs.promptHint": "Enter 确认 · Esc 取消",
+  "dialogs.errorRequired": "内容不能为空",
+  "dialogs.errorPassword": "请输入密码",
+  "rename.title": "修改玩家名",
+  "rename.label": "玩家名称",
+  "password.title": "密码房",
+  "password.label": "加入「{name}」",
+  "leave.title": "离开房间",
+  "leave.message": "离开后当前房间会话会被清除，确定要离开吗？",
+  "leave.stay": "留下",
+
+  "createRoom.title": "创建房间",
+  "createRoom.name": "房间名称",
+  "createRoom.maxPlayers": "最大玩家数",
+  "createRoom.playersOption": "{count} 人",
+  "createRoom.aiDifficulty": "AI 难度",
+  "createRoom.takeover": "允许玩家中途加入，顶替一名 AI",
+  "createRoom.password": "房间密码（可选）",
+  "createRoom.passwordPlaceholder": "留空表示无密码",
+  "createRoom.hint":
+    "空位在开局时由 AI 自动补足 · 开启顶替后，对局中也能加入 · Esc 取消",
+  "createRoom.create": "创建房间",
+  "roomSettings.title": "房间设置",
+  "roomSettings.takeover": "允许玩家中途加入，顶替一名 AI",
+  "roomSettings.hint":
+    "开启后，对局进行中其他玩家可以加入并顶替一名 AI，战绩与位置会被继承。",
+  "invite.title": "邀请好友",
+  "invite.linkAria": "邀请链接",
+  "invite.copy": "复制链接",
+  "invite.copied": "已复制",
+  "invite.copyManually": "请手动复制",
+  "invite.hint": "把链接发给朋友，对方打开后会自动加入这个房间。",
+  "settings.title": "设置",
+  "settings.sound": "音效音量",
+  "settings.hint": "设置会保存在本机浏览器中。",
+  "settings.language": "语言",
+  "help.title": "操作说明",
+  "help.move": "移动",
+  "help.aim": "瞄准",
+  "help.attack": "攻击",
+  "help.block": "格挡（减伤 50%）",
+  "help.weapons": "切换武器",
+  "help.reload": "换弹",
+  "help.chat": "对局内聊天",
+  "help.menu": "对局菜单",
+  "help.keyMove": "WASD",
+  "help.keyAim": "鼠标 / 右摇杆",
+  "help.keyAttack": "左键 / J",
+  "help.keyBlock": "Space / 格挡键",
+  "help.keyWeapons": "1–5",
+  "help.keyReload": "R",
+  "help.keyChat": "Enter / T",
+  "help.keyMenu": "Esc",
+  "help.touchHint": "手机与平板使用双摇杆：左移动，右瞄准并自动开火。",
+  "help.done": "知道了",
+
+  "hud.statusWaiting": "等待开始",
+  "hud.statusCountdown": "准备中",
+  "hud.statusPlaying": "对战中",
+  "hud.statusFinished": "已结束",
+  "hud.statusReconnecting": "重连中",
+  "hud.scoreboard": "击杀榜",
+  "hud.killsShort": "杀",
+  "hud.deathsShort": "死",
+  "hud.killFeed": "击杀",
+  "hud.killFeedEntry": "{killer} 击倒 {victim}",
+  "hud.killConfirm": "击倒 {name}",
+  "hud.kd": "{kills} 杀 · {deaths} 死",
+  "hud.timerSub": "先到 {limit} 杀{latency}",
+  "hud.ready": "准备开打",
+  "hud.respawnTitle": "阵亡",
+  "hud.respawnIn": "{seconds} 秒后复活",
+  "hud.respawning": "正在复活…",
+  "hud.arena": "竞技场",
+  "hud.roomClosed": "房间已关闭（{reason}），即将返回大厅…",
+  "hud.roomExpired": "房间已失效，即将返回大厅…",
+  "hud.disconnected": "连接已断开，正在尝试重连…",
+  "hud.waitingHost": "等待房主开始游戏…",
+  "hud.chatPlaceholder": "说点什么… Enter 发送 · Esc 取消",
+  "hud.chatAria": "对局聊天",
+
+  "overlay.menuTitle": "对局菜单",
+  "overlay.menuSubtitle": "对局还在继续",
+  "overlay.resume": "回到对局",
+  "overlay.help": "怎么玩",
+  "overlay.settings": "设置",
+  "overlay.leave": "离开房间",
+  "overlay.gameOverEyebrow": "本局结束",
+  "overlay.playerHeader": "玩家",
+  "overlay.killsHeader": "杀",
+  "overlay.deathsHeader": "死",
+  "overlay.waitingNext": "等房主开下一局",
+  "overlay.restart": "再来一局",
+  "overlay.restartRequested": "已请求…",
+  "result.draw": "平局",
+  "result.noWinner": "无人获胜",
+  "result.drawSubtitle": "平局 · {count} 人参赛",
+  "result.winnerSubtitle": "胜者 · {count} 人参赛",
+
+  "touch.aria": "触屏操作",
+  "touch.move": "移动",
+  "touch.aim": "瞄准",
+  "touch.block": "格挡",
+  "touch.reload": "换弹",
+  "touch.chat": "聊天",
+  "touch.menu": "菜单",
+  "fullscreen.enter": "全屏",
+  "fullscreen.exit": "退出",
+  "fullscreen.aria": "切换全屏",
+
+  "weapon.0.name": "轻拳",
+  "weapon.0.short": "轻拳",
+  "weapon.1.name": "重拳",
+  "weapon.1.short": "重拳",
+  "weapon.2.name": "手枪",
+  "weapon.2.short": "手枪",
+  "weapon.3.name": "机枪",
+  "weapon.3.short": "机枪",
+  "weapon.4.name": "狙击枪",
+  "weapon.4.short": "狙击",
+};
+
+export type TranslateParams = Record<string, string | number>;
+
+function readStoredLanguage(): Language {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "en" || stored === "zh") return stored;
+  } catch {
+    // Storage can be unavailable in private modes; default English still works.
+  }
+  return "en";
+}
+
+class I18n {
+  private current: Language = readStoredLanguage();
+  private readonly listeners = new Set<() => void>();
+
+  constructor() {
+    this.applyDocumentLanguage();
+  }
+
+  public get language(): Language {
+    return this.current;
+  }
+
+  public t(key: TranslationKey, params?: TranslateParams): string {
+    const table: Record<TranslationKey, string> =
+      this.current === "zh" ? zh : en;
+    let text = table[key] ?? en[key] ?? key;
+    if (params) {
+      for (const [name, value] of Object.entries(params)) {
+        text = text.split(`{${name}}`).join(String(value));
+      }
+    }
+    return text;
+  }
+
+  public setLanguage(language: Language): void {
+    if (language === this.current) return;
+    this.current = language;
+    try {
+      localStorage.setItem(STORAGE_KEY, language);
+    } catch {
+      // Persistence is best-effort; the live switch still applies.
+    }
+    this.applyDocumentLanguage();
+    for (const listener of this.listeners) listener();
+  }
+
+  public onLanguageChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private applyDocumentLanguage(): void {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.lang = this.current === "zh" ? "zh-CN" : "en";
+    document.title = this.t("meta.title");
+    const description = document.querySelector<HTMLMetaElement>(
+      'meta[name="description"]',
+    );
+    if (description) description.content = this.t("meta.description");
+    const app = document.getElementById("app");
+    if (app) app.setAttribute("aria-label", this.t("meta.appLabel"));
+    const summary = document.getElementById("bf-sr-summary");
+    if (summary) summary.textContent = this.t("meta.srSummary");
+  }
+}
+
+export const i18n = new I18n();
+
+export function t(key: TranslationKey, params?: TranslateParams): string {
+  return i18n.t(key, params);
+}
+
+export function weaponName(index: number): string {
+  return t(`weapon.${clampWeaponIndex(index)}.name` as TranslationKey);
+}
+
+export function weaponShortName(index: number): string {
+  return t(`weapon.${clampWeaponIndex(index)}.short` as TranslationKey);
+}
+
+export function aiDifficultyLabel(value: "easy" | "normal" | "hard"): string {
+  return t(`ai.${value}` as TranslationKey);
+}
+
+const AI_NAME_PATTERN = /^AI (\d+)·(简单|普通|困难|Easy|Normal|Hard)$/;
+
+/** Server-generated AI names carry the difficulty tier; rebuild them locally. */
+export function localizedPlayerName(name: string): string {
+  const match = AI_NAME_PATTERN.exec(name);
+  if (!match) return name;
+  const tier = match[2];
+  const difficulty =
+    tier === "简单" || tier === "Easy"
+      ? "easy"
+      : tier === "困难" || tier === "Hard"
+        ? "hard"
+        : "normal";
+  return t("badge.ai", {
+    number: match[1],
+    difficulty: aiDifficultyLabel(difficulty),
+  });
+}
+
+export function closedReasonLabel(reason: string): string {
+  const key =
+    reason === "server_shutdown" || reason === "empty"
+      ? (`closeReason.${reason}` as TranslationKey)
+      : "closeReason.default";
+  return t(key);
+}
+
+function clampWeaponIndex(index: number): number {
+  const rounded = Number.isFinite(index) ? Math.round(index) : 0;
+  return Math.min(4, Math.max(0, rounded));
+}
+
+/** Update static DOM labels that opted into the dictionary. */
+export function applyDomTranslations(root: ParentNode = document): void {
+  if (typeof document === "undefined") return;
+
+  root.querySelectorAll<HTMLElement>("[data-i18n]").forEach((element) => {
+    const key = element.dataset.i18n;
+    if (key) element.textContent = t(key as TranslationKey);
+  });
+
+  root
+    .querySelectorAll<HTMLElement>("[data-i18n-placeholder]")
+    .forEach((element) => {
+      const key = element.dataset.i18nPlaceholder;
+      if (key && element instanceof HTMLInputElement) {
+        element.placeholder = t(key as TranslationKey);
+      }
+    });
+
+  root.querySelectorAll<HTMLElement>("[data-i18n-aria]").forEach((element) => {
+    const key = element.dataset.i18nAria;
+    if (key) element.setAttribute("aria-label", t(key as TranslationKey));
+  });
+
+  root.querySelectorAll<HTMLElement>("[data-lang]").forEach((element) => {
+    element.setAttribute(
+      "aria-pressed",
+      String(element.dataset.lang === i18n.language),
+    );
+  });
+}

@@ -1,4 +1,6 @@
-# Ball Fighting · 球球乱斗
+# Ball Fighting
+
+[简体中文](README.zh-CN.md)
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PixiJS](https://img.shields.io/badge/PixiJS-8-FF6F61)](https://pixijs.com/)
@@ -7,226 +9,227 @@
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-一个服务器权威的俯视角多人竞技场。打开网页即进入联机大厅，与真人或服务器 AI 同场对战。
+A server-authoritative top-down multiplayer arena. Open the page, land in the online lobby, and fight real players or server-run AI.
 
-- 60Hz 权威模拟、30Hz 快照、60Hz 输入
-- 客户端本地预测 + 按服务器确认序号回放，高延迟下不橡皮筋
-- 全程序化美术：没有任何贴图、序列帧或音频文件，加载即玩；界面与场地共用纸、墨、朱红设计令牌
-- 合成音效、命中标记、击杀提示、屏幕震动、出生保护
-- 手机 / 平板双摇杆触屏操作，含对局内聊天
-- 邀请链接一键分享；房主可开关「AI 顶替」，允许玩家中途加入对局
+- 60Hz authoritative simulation, 30Hz snapshots, 60Hz input
+- Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
+- Fully procedural art: no textures, sprite sheets or audio files; the UI and arena share paper, ink and vermilion design tokens
+- Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
+- Twin-stick touch controls for phones and tablets, with in-match chat
+- English / 简体中文 UI switch that applies instantly and persists locally
+- One-click invite links; hosts can toggle "AI takeover" to let players join a live match
 
-## 玩法
+## Gameplay
 
-每局 3 分钟，先到 15 杀或时间结束时击杀最多者获胜；击杀、死亡相同时判平局。死亡 3 秒后满血复活，复活后 1.5 秒无敌（开火会立即解除保护）。
+Each match lasts 3 minutes. The first player to 15 kills wins; if time runs out, the player with the most kills wins, and equal kills and deaths are a draw. Players respawn at full health 3 seconds after death and are invulnerable for 1.5 seconds after respawning (firing immediately ends protection).
 
-| 武器   | 伤害 | 射速 / 冷却 | 弹药 | 特点                  |
-| ------ | ---: | ----------: | ---: | --------------------- |
-| 轻拳   |   15 |        0.7s |    ∞ | 近战，击退 190        |
-| 重拳   |   28 |        1.6s |    ∞ | 近战，击退 340        |
-| 手枪   |   15 |       0.52s |   12 | 1.3s 换弹，中距离主力 |
-| 机枪   |    3 |      0.095s |   30 | 2s 换弹，持续压制     |
-| 狙击枪 |   50 |        4.2s |    3 | 4.2s 换弹，超远射程   |
+| Weapon      | Damage | Rate / cooldown | Ammo | Notes                             |
+| ----------- | -----: | --------------: | ---: | --------------------------------- |
+| Light punch |     15 |            0.7s |    ∞ | Melee, 190 knockback              |
+| Heavy punch |     28 |            1.6s |    ∞ | Melee, 340 knockback              |
+| Pistol      |     15 |           0.52s |   12 | 1.3s reload, reliable mid-range   |
+| Machine gun |      3 |          0.095s |   30 | 2s reload, sustained pressure     |
+| Sniper      |     50 |            4.2s |    3 | 4.2s reload, extremely long range |
 
-地图 1920×1080，每局随机生成 16 块矩形掩体；子弹和近战都会被掩体阻挡，瞄准辅助线会在墙前截断。血包（回复 50）初始刷新 4 个，之后每 6 秒补充一个，最多同时存在 8 个，15 秒后消失。
+The map is 1920×1080. Every match randomly generates 16 rectangular cover blocks; bullets and melee attacks are stopped by cover, and the aiming guide is clipped at walls. Health packs (restore 50) start with 4 on the map, then refill one every 6 seconds up to 8 at once; each pack disappears after 15 seconds.
 
-创建房间时可选择 AI 难度（简单 / 普通 / 困难）。AI 会按视线和记忆选择目标、换用合适的武器、绕墙寻路、利用掩体、预判弹道并闪避子弹；难度只调整反应、瞄准误差和感知范围，不修改伤害或移速。
+When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
 
-房间默认开启「AI 顶替」：对局进行中进入房间的玩家会顶替一名 AI（优先击杀最少的那名），继承它的位置、血量与战绩。房主可在创建房间时取消勾选，或在等待房间点击「AI 顶替」随时开关。等待房间的「邀请好友」会生成 `?room=<房间号>` 链接，对方打开后自动加入同一房间；密码房会先提示输入密码。
+Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring the AI with the fewest kills) and inherits its position, health and score. The host can uncheck it when creating the room, or toggle it in the waiting room at any time. "Invite friends" in the waiting room produces a `?room=<room id>` link that joins the same room when opened; password rooms ask for the password first.
 
-## 操作
+## Controls
 
-| 按键            | 功能                                      |
-| --------------- | ----------------------------------------- |
-| `W` `A` `S` `D` | 移动                                      |
-| 鼠标            | 瞄准                                      |
-| 鼠标左键 / `J`  | 攻击（按住持续开火）                      |
-| `Space`         | 格挡                                      |
-| `1`–`5`         | 切换武器                                  |
-| `R`             | 换弹                                      |
-| `Enter` / `T`   | 对局内聊天                                |
-| `Esc`           | 对局菜单（继续 / 操作说明 / 设置 / 离开） |
+| Input            | Action                                               |
+| ---------------- | ---------------------------------------------------- |
+| `W` `A` `S` `D`  | Move                                                 |
+| Mouse            | Aim                                                  |
+| Left click / `J` | Attack (hold to keep firing)                         |
+| `Space`          | Block                                                |
+| `1`–`5`          | Switch weapon                                        |
+| `R`              | Reload                                               |
+| `Enter` / `T`    | In-match chat                                        |
+| `Esc`            | Match menu (resume / how to play / settings / leave) |
 
-大厅内点击昵称行修改昵称；底部输入框发送房间聊天。设置面板可调音效音量并保存在本机。
+Click the name row in the lobby to change your name; the input at the bottom sends room chat. The settings panel adjusts sound volume and saves it locally.
 
-### 触屏
+### Touch
 
-| 操作             | 功能                     |
-| ---------------- | ------------------------ |
-| 左摇杆           | 移动（模拟量）           |
-| 右摇杆           | 瞄准，推离中心后自动开火 |
-| 「格挡」「换弹」 | 按住生效                 |
-| 右侧武器栏       | 直接切换武器             |
-| 「聊天」         | 打开对局聊天输入         |
-| 「菜单」         | 对局菜单                 |
-| 右上角全屏按钮   | 进入 / 退出全屏          |
+| Input                   | Action                             |
+| ----------------------- | ---------------------------------- |
+| Left stick              | Move (analogue)                    |
+| Right stick             | Aim; auto-fire once pushed outward |
+| "Block" / "Reload"      | Hold to activate                   |
+| Weapon bar on the right | Switch weapon directly             |
+| "Chat"                  | Open the in-match chat input       |
+| "Menu"                  | Match menu                         |
+| Fullscreen button       | Enter / exit fullscreen            |
 
-## 视觉
+## Visuals
 
-界面不是科幻 HUD，而是一张印刷的街头拳赛海报：
+The interface is not a sci-fi HUD; it is a printed street-fight poster:
 
-- 纸底 `#F3E6C9`、墨 `#191410`、朱红 `#D6402C`，芥末黄 `#F0B429` 只给弹药和关键数字。
-- 2px 墨边、硬偏移阴影、2–4px 圆角；没有渐变、辉光、毛玻璃、胶囊标签和网格底纹。
-- 对局场地是纸色球场，HUD 反过来用墨色记分牌，保证在纸面与墨色掩体前都能读。
-- 大厅、房间列表、等待房间、HUD、结算、弹窗与触屏控件全部取自同一套令牌。
+- Paper `#F3E6C9`, ink `#191410`, vermilion `#D6402C`; mustard `#F0B429` is reserved for ammo and key numbers.
+- 2px ink borders, hard offset shadows, 2–4px radii; no gradients, glows, glass blur, pill labels or grid backdrops.
+- The arena is a paper court while the HUD inverts to an ink scoreboard so both stay readable over paper and over ink cover.
+- Lobby, room list, waiting room, HUD, results, dialogs and touch controls all draw from the same tokens.
 
-完整色板、三个 dial（ENERGY / RHYTHM / MOTION）、每项视觉决策的理由和验收项见 [DESIGN.md](DESIGN.md)。
+See [DESIGN.md](DESIGN.md) for the full palette, the three dials (ENERGY / RHYTHM / MOTION), the reasoning behind each visual decision and the acceptance checks.
 
-## 快速开始
+## Quick start
 
 ```bash
 bun install
 
-# 终端 A：Rust 权威服务器（默认 3000）
+# Terminal A: Rust authoritative server (port 3000)
 bun run server:dev
 
-# 终端 B：Vite 前端（默认 8080）
+# Terminal B: Vite frontend (port 8080)
 bun run dev
 ```
 
-打开 `http://localhost:8080`，点击「快速开始」即可加入或创建房间。空位在开局时由服务器 AI 自动补足。
+Open `http://localhost:8080` and press "Quick match" to join or create a room. The server fills empty seats with AI when the match starts.
 
-## 技术栈
+## Tech stack
 
-| 层       | 技术                                    |
-| -------- | --------------------------------------- |
-| 前端渲染 | PixiJS 8（全程序化 Graphics / Text）    |
-| 前端构建 | Vite 8                                  |
-| 前端语言 | TypeScript 7                            |
-| 后端     | Rust 1.93+、Axum、Tokio、原生 WebSocket |
-| 共享逻辑 | `shared/sim` 移动常量、武器表、协议类型 |
-| 部署     | Caddy、systemd、GitHub Actions          |
-| 包管理   | Bun（前端）、Cargo（后端）              |
+| Layer           | Technology                                               |
+| --------------- | -------------------------------------------------------- |
+| Frontend        | PixiJS 8 (fully procedural Graphics / Text)              |
+| Build           | Vite 8                                                   |
+| Language        | TypeScript 7                                             |
+| Backend         | Rust 1.93+, Axum, Tokio, native WebSocket                |
+| Shared logic    | `shared/sim` movement constants, weapons, protocol types |
+| Deployment      | Caddy, systemd, GitHub Actions                           |
+| Package manager | Bun (frontend), Cargo (backend)                          |
 
-## 项目结构
+## Project structure
 
 ```text
 .
 ├── backend/
 │   ├── Cargo.toml
 │   └── src/
-│       ├── main.rs          # Axum HTTP/WebSocket、静态托管、健康检查
-│       ├── protocol.rs      # 线上事件与 payload
-│       ├── room.rs          # 房间：60Hz 步进 + 30Hz 快照
-│       ├── state.rs         # 房间/会话/断线重连/广播/心跳/聊天节流
+│       ├── main.rs          # Axum HTTP/WebSocket, static hosting, health check
+│       ├── protocol.rs      # Wire events and payloads
+│       ├── room.rs          # Room: 60Hz step + 30Hz snapshots
+│       ├── state.rs         # Rooms/sessions/reconnect/broadcast/heartbeat/chat throttle
 │       ├── rng.rs
-│       └── sim/             # 权威模拟：移动、武器、碰撞、寻路、AI、血包
+│       └── sim/             # Authoritative simulation: movement, weapons, collision, pathfinding, AI, health packs
 ├── shared/
-│   ├── sim/                 # 客户端预测使用的常量、移动、武器、类型
-│   └── net/protocol.ts      # WebSocket 事件与 payload 类型
+│   ├── sim/                 # Constants, movement, weapons and types used by client prediction
+│   └── net/protocol.ts      # WebSocket event and payload types
 ├── src/
 │   ├── app/
-│   │   ├── audio/           # WebAudio 合成音效
-│   │   ├── multiplayer/     # WebSocket 客户端、重连、聊天历史
-│   │   ├── screens/lobby/   # 大厅、房间列表、等待房间
-│   │   ├── screens/fighting/network/  # 快照渲染、HUD、输入、预测
-│   │   └── ui/              # 统一设计令牌、DOM 弹窗
-│   ├── engine/              # PixiJS 应用、导航、缩放
+│   │   ├── audio/           # WebAudio synthesised sound effects
+│   │   ├── multiplayer/     # WebSocket client, reconnects, chat history
+│   │   ├── screens/lobby/   # Lobby, room list, waiting room
+│   │   ├── screens/fighting/network/  # Snapshot rendering, HUD, input, prediction
+│   │   └── ui/              # Design tokens, DOM dialogs, language switch
+│   ├── engine/              # PixiJS app, navigation, resizing
 │   └── main.ts
-├── deploy/                  # Caddy / systemd 生产配置
+├── deploy/                  # Caddy / systemd production config
 ├── scripts/smoke-multiplayer.ts
-├── DESIGN.md                # 视觉方向、色板、动效与验收项
+├── DESIGN.md                # Visual direction, palette, motion and acceptance checks
 └── public/
 ```
 
-## 网络与延迟
+## Networking and latency
 
 ```text
-客户端                              服务器
+Client                              Server
   |  player:input (60Hz)              |
-  | --------------------------------> |  60Hz 固定步长 World.step()
-  |                                   |  武器/子弹/格挡/血包/AI/计分
+  | --------------------------------> |  60Hz fixed-step World.step()
+  |                                   |  Weapons/bullets/blocking/health packs/AI/scoring
   |  game:snapshot (30Hz)             |
   | <-------------------------------- |
-  |  game:events（一次性特效）         |
+  |  game:events (one-shot effects)   |
   | <-------------------------------- |
 ```
 
-- 客户端只发送输入意图，坐标、伤害、弹药、得分全部由服务器计算。
-- 收到快照后从服务器位置开始，按 `lastProcessedSeq` 回放尚未确认的输入；输入按发送序号逐帧推进，不再每渲染帧重复回放。
-- 页面刷新后从快照的确认序号继续发送，避免重连后输入全被当作过期丢弃。
-- 远程实体在两个快照之间做最多 80ms 的航位推算，再平滑逼近。
-- 服务器在 500ms 没有收到新输入时把该玩家视为静止，隐藏标签页或打开菜单不会继续移动/开火。
-- 断线保留 30 秒会话：等待房间和进行中对局都可凭 token 恢复；宽限期内角色冻结且不可被伤害。
-- 房间聊天在等待房间和对局内均可用，服务端 600ms 节流。
+- The client only sends input intent; position, damage, ammo and score are all computed by the server.
+- On every snapshot the client starts from the server position and replays inputs the server has not acknowledged yet, using `lastProcessedSeq`; inputs advance one step per sent sequence instead of replaying every render frame.
+- After a page refresh the client continues from the snapshot's acknowledged sequence, so reconnects do not discard every input as stale.
+- Remote entities extrapolate for at most 80ms between snapshots, then blend toward the new position.
+- If the server receives no new input for 500ms it treats the player as standing still; hidden tabs or open menus do not keep moving or firing.
+- Disconnects keep the session for 30 seconds: both the waiting room and a live match can resume by token; the character is frozen and damage-immune during the grace period.
+- Room chat works in the waiting room and during a match; the server throttles it to one message every 600ms.
 
-## 常用脚本
+## Scripts
 
 ```bash
-bun run dev            # Vite 开发服务器（8080）
-bun run build          # 类型检查 + 构建到 dist/
-bun run typecheck      # TypeScript 检查
-bun run test           # 共享模拟单元测试
-bun run smoke          # WebSocket 端到端冒烟测试（需先启动后端）
-bun run server:dev     # Rust 服务器（3000）
-bun run server:build   # release 二进制
+bun run dev            # Vite dev server (8080)
+bun run build          # Type check + build into dist/
+bun run typecheck      # TypeScript check
+bun run test           # Shared simulation unit tests
+bun run smoke          # WebSocket end-to-end smoke test (start the backend first)
+bun run server:dev     # Rust server (3000)
+bun run server:build   # Release binary
 bun run server:check   # cargo clippy -D warnings
-bun run server:test    # Rust 单元测试
+bun run server:test    # Rust unit tests
 bun run format         # Prettier
 ```
 
-冒烟测试覆盖：创建房间 → 第二人加入 → 房主开局 → AI 补位 → 输入/移动 → 子弹生成 → 进行中禁止重开 → 房间设置权限/开关 → 中途加入顶替 AI → 关闭顶替后拒绝加入 → 断线重连 → 离开。
+The smoke test covers: create room → second player joins → host starts → AI fills seats → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
 
-## 部署
+## Deployment
 
-生产由三层组成：
+Production has three layers:
 
-| 角色          | 说明                                                                 |
-| ------------- | -------------------------------------------------------------------- |
-| 静态前端      | 托管 `dist/`，未知路径回退到 `index.html`                            |
-| TLS 边缘      | 终止 TLS，并把 WebSocket 反代到 Rust 服务                            |
-| Rust 权威服务 | 常驻进程，只对边缘开放端口；不托管任何页面，健康检查走 `GET /health` |
+| Role            | Description                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| Static frontend | Serves `dist/`; unknown paths fall back to `index.html`                                   |
+| TLS edge        | Terminates TLS and proxies WebSocket traffic to the Rust service                          |
+| Rust authority  | Long-running process; exposes only its port to the edge, no HTML, health at `GET /health` |
 
 ```bash
 bun install --frozen-lockfile
-bun run build            # 构建时注入 VITE_SERVER_URL；未设置则使用同源地址
+bun run build            # VITE_SERVER_URL is injected at build time; unset means same-origin
 bun run server:build
 ```
 
-运行时环境变量由部署环境提供，不写死在文档里：
+Runtime environment variables are supplied by the deployment environment and are not hard-coded in docs:
 
-- `PORT`：Rust HTTP/WS 监听端口
-- `ALLOWED_ORIGINS`：逗号分隔的前端 origin，必须与实际访问地址一致，否则 WebSocket 升级返回 403
-- `ADMIN_PASSWORD`：设置后开启 `/admin` 管理后台；未设置时后台登录返回 503，游戏本身不受影响
-- `GEOIP_ENDPOINT`：IP 归属地批量查询地址，默认使用 ip-api.com；自建服务需接收 JSON 字符串数组，返回带 `status`、`query`、`country`、`regionName`、`city`、`isp` 的数组
-- `GEOIP_DISABLED=1`：只关闭归属地查询，后台仍显示在线列表
+- `PORT`: Rust HTTP/WS listen port
+- `ALLOWED_ORIGINS`: comma-separated frontend origins; must match the real address or WebSocket upgrades return 403
+- `ADMIN_PASSWORD`: when set, enables the `/admin` console; when unset the admin login returns 503 and the game is unaffected
+- `GEOIP_ENDPOINT`: batch IP geolocation endpoint, defaults to ip-api.com; a self-hosted service must accept a JSON array of strings and return an array with `status`, `query`, `country`, `regionName`, `city` and `isp`
+- `GEOIP_DISABLED=1`: disables only geolocation; the console still lists live connections
 
-部署时把 `dist/` 和 release 二进制上传到目标主机，配置 systemd / Caddy 之类的常驻与反代即可。仓库里的 `deploy/` 与 `.github/workflows/deploy.yml` 是参考实现，其中的域名、目录和端口都应按自己的环境替换。
+Upload `dist/` and the release binary to the target host and configure a supervisor (systemd) and reverse proxy (Caddy) as needed. `deploy/` and `.github/workflows/deploy.yml` in this repo are reference implementations; replace the domain, directories and ports with your own.
 
-### 管理后台
+### Admin console
 
-设置 `ADMIN_PASSWORD` 后打开 `https://<前端域名>/admin/`（`/admin` 会 308 到带斜杠的地址）。后台页面随前端一起构建，发布在 `dist/admin/`；只有 `/admin/api/*` 由边缘反代到 Rust 服务。Rust 服务没有任何静态文件路由，直连后端端口（含 IP）只能拿到 JSON API 与 WebSocket，不会返回 HTML。输入密码即可看到实时在线情况：
+With `ADMIN_PASSWORD` set, open `https://<frontend host>/admin/` (`/admin` 308-redirects to the trailing-slash URL). The page is built with the frontend into `dist/admin/`; only `/admin/api/*` is proxied by the edge to the Rust service. The Rust service has no static file routes, so hitting the backend port directly (including by IP) only returns JSON APIs and WebSocket upgrade responses, never HTML. After entering the password you get live connection data:
 
-- 会话是 12 小时 HttpOnly Cookie；同一 IP 连续输错 10 次锁定 5 分钟。
-- 页面每 2 秒接收一次在线快照：连接数、独立 IP、房间数、运行时长，以及每条连接的 IP、归属地、运营商、玩家名、房间、在线时长与 RTT。
-- 客户端 IP 优先取反代写入的 `X-Forwarded-For`；只有本机或内网反代对端才被信任，公网直连时忽略伪造的转发头。
-- 归属地只查公网地址，内存缓存 6 小时，查询失败显示“未知”，不影响在线统计。IP 会发送到所配置的 `GEOIP_ENDPOINT`；默认接口走明文 HTTP，在意的话指向自建的 HTTPS 服务，或者设置 `GEOIP_DISABLED=1` 完全关闭外发。
+- Sessions are 12-hour HttpOnly cookies; 10 consecutive wrong passwords from one IP lock it for 5 minutes.
+- The page receives a live snapshot every 2 seconds: connections, unique IPs, rooms, uptime, plus each connection's IP, location, ISP, player name, room, online time and RTT.
+- Client IP prefers the `X-Forwarded-For` written by the proxy; forwarding headers are trusted only from a loopback or private-network peer, not from direct public connections.
+- Geolocation only queries public addresses, caches in memory for 6 hours, and shows "unknown" on failure without affecting live counts. IPs are sent to the configured `GEOIP_ENDPOINT`; the default endpoint uses plain HTTP, so point it at your own HTTPS service if that matters, or set `GEOIP_DISABLED=1` to disable outbound queries entirely.
 
-开发时启动后台（两个终端）：
+To run the console in development (two terminals):
 
 ```bash
-ADMIN_PASSWORD=dev bun run server:dev   # 终端 A：API 与 WebSocket
-bun run dev                             # 终端 B：页面，/admin/api 代理到 3000
-# 打开 http://localhost:8080/admin/
+ADMIN_PASSWORD=dev bun run server:dev   # Terminal A: API and WebSocket
+bun run dev                             # Terminal B: pages, /admin/api proxied to 3000
+# Open http://localhost:8080/admin/
 ```
 
-### 自动部署
+### Automatic deployment
 
-`.github/workflows/deploy.yml` 监听 CI 完成事件，只有 push 到 `master` 且 CI 全部通过时才部署：
+`.github/workflows/deploy.yml` listens for CI completion and deploys only when a push reaches `master` and CI is fully green:
 
-- 与上一次成功部署比较，只用文档改动的提交会跳过；
-- 已被更新的绿色提交取代的过期运行会跳过；
-- 构建、上传、重启与健康检查全部通过才算部署成功。
+- It diffs against the last successful deployment and skips commits that only touch docs.
+- It skips stale runs already superseded by a newer green commit.
+- Build, upload, restart and health checks must all pass before a deployment counts as successful.
 
-需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`，以及可选的 `ADMIN_PASSWORD`（留空则不开启后台）。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
+Required repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`, `PUBLIC_FRONTEND`, `PUBLIC_BACKEND`, `PUBLIC_ZONE`, `ORIGIN_IP`, plus optional `ADMIN_PASSWORD` (blank leaves the console disabled). Concrete values live only in repository settings; `deploy/render-config.sh` renders them into the ignored `deploy/generated/` at build time.
 
-## 已知限制
+## Known limitations
 
-- 快照仍是 JSON 全量广播；10 人以内足够，人数/子弹规模再大应换二进制或增量协议。
-- WebSocket 基于 TCP；无 UDP 快速通道。
-- AI 仍是规则式策略，不学习玩家习惯；难度是固定档位，不做动态匹配。
-- 玩家之间没有实体碰撞，允许重叠（子弹只命中最近的目标）。
-- 断线宽限期内角色冻结且不可被伤害。
+- Snapshots are still full JSON broadcasts; fine for up to 10 players, but larger player/bullet counts need a binary or delta protocol.
+- WebSocket runs over TCP; there is no UDP fast path.
+- AI is rule-based, does not learn player habits, and difficulty is a fixed tier rather than dynamic matchmaking.
+- Players have no physical collision and may overlap (bullets only hit the nearest target).
+- Characters are frozen and damage-immune during the disconnect grace period.
 
 ## License
 

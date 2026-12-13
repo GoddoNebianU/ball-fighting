@@ -1,5 +1,7 @@
+import { i18n, t } from "../i18n";
+
 /**
- * 移动端全屏切换按钮。
+ * Mobile fullscreen toggle.
  * 覆盖在 canvas 之上，固定在右上角；不支持 Fullscreen API 的浏览器会自动隐藏。
  */
 
@@ -65,16 +67,19 @@ export function mountFullscreenButton(): void {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "bf-fullscreen";
-  button.textContent = "全屏";
-  button.setAttribute("aria-label", "切换全屏");
+  button.textContent = t("fullscreen.enter");
+  button.setAttribute("aria-label", t("fullscreen.aria"));
   button.setAttribute("aria-pressed", "false");
 
   const sync = (): void => {
     const active = getFullscreenElement() !== null;
-    button.textContent = active ? "退出" : "全屏";
+    button.textContent = active ? t("fullscreen.exit") : t("fullscreen.enter");
+    button.setAttribute("aria-label", t("fullscreen.aria"));
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", String(active));
   };
+
+  i18n.onLanguageChange(sync);
 
   button.addEventListener("pointerdown", (event) => {
     event.preventDefault();

@@ -9,6 +9,7 @@
 
 import type { AiDifficulty } from "@shared/net/protocol";
 import { gameAudio } from "../audio/gameAudio";
+import { i18n, t, type TranslationKey } from "../i18n";
 import { userSettings } from "../utils/userSettings";
 
 export interface PromptTextOptions {
@@ -53,7 +54,7 @@ export function closeAllModals(): void {
 /** Promise-based single-line text prompt. Resolves to null on cancel. */
 export function promptText(options: PromptTextOptions): Promise<string | null> {
   const maxLength = options.maxLength ?? 24;
-  const confirmText = options.confirmText ?? "确定";
+  const confirmText = options.confirmText ?? t("common.confirm");
 
   return openDialog<string>(options.title, (card, api) => {
     if (options.label) {
@@ -71,8 +72,8 @@ export function promptText(options: PromptTextOptions): Promise<string | null> {
     input.setAttribute("aria-label", options.label ?? options.title);
     card.appendChild(input);
 
-    card.appendChild(buildHint("Enter 确认 · Esc 取消"));
-    card.appendChild(buildActions(confirmText, "取消", api));
+    card.appendChild(buildHint(t("dialogs.promptHint")));
+    card.appendChild(buildActions(confirmText, t("common.cancel"), api));
 
     return {
       initialFocus: input,
@@ -80,7 +81,7 @@ export function promptText(options: PromptTextOptions): Promise<string | null> {
         const raw = input.value;
         if (options.password) {
           if (raw.length === 0) {
-            api.setError("请输入密码");
+            api.setError(t("dialogs.errorPassword"));
             input.focus();
             return null;
           }
@@ -89,7 +90,7 @@ export function promptText(options: PromptTextOptions): Promise<string | null> {
 
         const value = raw.trim();
         if (value.length === 0) {
-          api.setError("内容不能为空");
+          api.setError(t("dialogs.errorRequired"));
           input.focus();
           return null;
         }
@@ -104,117 +105,124 @@ export function createRoomDialog(
   defaultName: string,
   defaultPlayers: number,
 ): Promise<CreateRoomDialogResult | null> {
-  return openDialog<CreateRoomDialogResult>("创建房间", (card, api) => {
-    card.appendChild(buildFieldLabel("房间名称", "bf-room-name"));
-    const nameInput = document.createElement("input");
-    nameInput.id = "bf-room-name";
-    nameInput.className = "bf-modal-input";
-    nameInput.type = "text";
-    nameInput.value = defaultName;
-    nameInput.maxLength = 24;
-    nameInput.autocomplete = "off";
-    nameInput.spellcheck = false;
-    card.appendChild(nameInput);
+  return openDialog<CreateRoomDialogResult>(
+    t("createRoom.title"),
+    (card, api) => {
+      card.appendChild(buildFieldLabel(t("createRoom.name"), "bf-room-name"));
+      const nameInput = document.createElement("input");
+      nameInput.id = "bf-room-name";
+      nameInput.className = "bf-modal-input";
+      nameInput.type = "text";
+      nameInput.value = defaultName;
+      nameInput.maxLength = 24;
+      nameInput.autocomplete = "off";
+      nameInput.spellcheck = false;
+      card.appendChild(nameInput);
 
-    card.appendChild(buildFieldLabel("最大玩家数", "bf-room-max"));
-    const maxSelect = document.createElement("select");
-    maxSelect.id = "bf-room-max";
-    maxSelect.className = "bf-modal-select";
-    for (let count = 2; count <= 10; count += 1) {
-      const option = document.createElement("option");
-      option.value = String(count);
-      option.textContent = `${count} 人`;
-      maxSelect.appendChild(option);
-    }
-    const safeDefault = Math.min(10, Math.max(2, Math.round(defaultPlayers)));
-    maxSelect.value = String(safeDefault);
-    card.appendChild(maxSelect);
+      card.appendChild(
+        buildFieldLabel(t("createRoom.maxPlayers"), "bf-room-max"),
+      );
+      const maxSelect = document.createElement("select");
+      maxSelect.id = "bf-room-max";
+      maxSelect.className = "bf-modal-select";
+      for (let count = 2; count <= 10; count += 1) {
+        const option = document.createElement("option");
+        option.value = String(count);
+        option.textContent = t("createRoom.playersOption", { count });
+        maxSelect.appendChild(option);
+      }
+      const safeDefault = Math.min(10, Math.max(2, Math.round(defaultPlayers)));
+      maxSelect.value = String(safeDefault);
+      card.appendChild(maxSelect);
 
-    card.appendChild(buildFieldLabel("AI 难度", "bf-room-ai"));
-    const aiSelect = document.createElement("select");
-    aiSelect.id = "bf-room-ai";
-    aiSelect.className = "bf-modal-select";
-    for (const [value, label] of [
-      ["easy", "简单"],
-      ["normal", "普通"],
-      ["hard", "困难"],
-    ] as const) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      aiSelect.appendChild(option);
-    }
-    aiSelect.value = "normal";
-    card.appendChild(aiSelect);
+      card.appendChild(
+        buildFieldLabel(t("createRoom.aiDifficulty"), "bf-room-ai"),
+      );
+      const aiSelect = document.createElement("select");
+      aiSelect.id = "bf-room-ai";
+      aiSelect.className = "bf-modal-select";
+      for (const [value, label] of [
+        ["easy", t("ai.easy")],
+        ["normal", t("ai.normal")],
+        ["hard", t("ai.hard")],
+      ] as const) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        aiSelect.appendChild(option);
+      }
+      aiSelect.value = "normal";
+      card.appendChild(aiSelect);
 
-    const takeoverRow = document.createElement("label");
-    takeoverRow.className = "bf-modal-check";
-    const takeoverInput = document.createElement("input");
-    takeoverInput.type = "checkbox";
-    takeoverInput.id = "bf-room-takeover";
-    takeoverInput.checked = true;
-    const takeoverText = document.createElement("span");
-    takeoverText.textContent = "允许玩家中途加入，顶替一名 AI";
-    takeoverRow.append(takeoverInput, takeoverText);
-    card.appendChild(takeoverRow);
+      const takeoverRow = document.createElement("label");
+      takeoverRow.className = "bf-modal-check";
+      const takeoverInput = document.createElement("input");
+      takeoverInput.type = "checkbox";
+      takeoverInput.id = "bf-room-takeover";
+      takeoverInput.checked = true;
+      const takeoverText = document.createElement("span");
+      takeoverText.textContent = t("createRoom.takeover");
+      takeoverRow.append(takeoverInput, takeoverText);
+      card.appendChild(takeoverRow);
 
-    card.appendChild(buildFieldLabel("房间密码（可选）", "bf-room-password"));
-    const passwordInput = document.createElement("input");
-    passwordInput.id = "bf-room-password";
-    passwordInput.className = "bf-modal-input";
-    passwordInput.type = "password";
-    passwordInput.placeholder = "留空表示无密码";
-    passwordInput.maxLength = 32;
-    passwordInput.autocomplete = "new-password";
-    card.appendChild(passwordInput);
+      card.appendChild(
+        buildFieldLabel(t("createRoom.password"), "bf-room-password"),
+      );
+      const passwordInput = document.createElement("input");
+      passwordInput.id = "bf-room-password";
+      passwordInput.className = "bf-modal-input";
+      passwordInput.type = "password";
+      passwordInput.placeholder = t("createRoom.passwordPlaceholder");
+      passwordInput.maxLength = 32;
+      passwordInput.autocomplete = "new-password";
+      card.appendChild(passwordInput);
 
-    card.appendChild(
-      buildHint(
-        "空位在开局时由 AI 自动补足 · 开启顶替后，对局中也能加入 · Esc 取消",
-      ),
-    );
-    card.appendChild(buildActions("创建房间", "取消", api));
+      card.appendChild(buildHint(t("createRoom.hint")));
+      card.appendChild(
+        buildActions(t("createRoom.create"), t("common.cancel"), api),
+      );
 
-    return {
-      initialFocus: nameInput,
-      submit: () => {
-        const rawName = nameInput.value.trim();
-        const fallback = defaultName.trim();
-        if (rawName.length === 0 && fallback.length === 0) {
-          api.setError("请输入房间名称");
-          nameInput.focus();
-          return null;
-        }
+      return {
+        initialFocus: nameInput,
+        submit: () => {
+          const rawName = nameInput.value.trim();
+          const fallback = defaultName.trim();
+          if (rawName.length === 0 && fallback.length === 0) {
+            api.setError(t("dialogs.errorRequired"));
+            nameInput.focus();
+            return null;
+          }
 
-        const parsedPlayers = Number.parseInt(maxSelect.value, 10);
-        const maxPlayers = Number.isFinite(parsedPlayers)
-          ? Math.min(10, Math.max(2, parsedPlayers))
-          : safeDefault;
+          const parsedPlayers = Number.parseInt(maxSelect.value, 10);
+          const maxPlayers = Number.isFinite(parsedPlayers)
+            ? Math.min(10, Math.max(2, parsedPlayers))
+            : safeDefault;
 
-        const aiDifficulty =
-          aiSelect.value === "easy" || aiSelect.value === "hard"
-            ? aiSelect.value
-            : "normal";
-        const result: CreateRoomDialogResult = {
-          roomName: rawName.length > 0 ? rawName : fallback,
-          maxPlayers,
-          aiDifficulty,
-          allowAiTakeover: takeoverInput.checked,
-        };
-        if (passwordInput.value.length > 0) {
-          result.password = passwordInput.value;
-        }
-        return result;
-      },
-    };
-  });
+          const aiDifficulty =
+            aiSelect.value === "easy" || aiSelect.value === "hard"
+              ? aiSelect.value
+              : "normal";
+          const result: CreateRoomDialogResult = {
+            roomName: rawName.length > 0 ? rawName : fallback,
+            maxPlayers,
+            aiDifficulty,
+            allowAiTakeover: takeoverInput.checked,
+          };
+          if (passwordInput.value.length > 0) {
+            result.password = passwordInput.value;
+          }
+          return result;
+        },
+      };
+    },
+  );
 }
 
 /** Room settings for the host. Resolves to null on cancel. */
 export function roomSettingsDialog(
   allowAiTakeover: boolean,
 ): Promise<boolean | null> {
-  return openDialog<boolean>("房间设置", (card, api) => {
+  return openDialog<boolean>(t("roomSettings.title"), (card, api) => {
     const row = document.createElement("label");
     row.className = "bf-modal-check";
     const checkbox = document.createElement("input");
@@ -222,16 +230,12 @@ export function roomSettingsDialog(
     checkbox.id = "bf-room-setting-takeover";
     checkbox.checked = allowAiTakeover;
     const text = document.createElement("span");
-    text.textContent = "允许玩家中途加入，顶替一名 AI";
+    text.textContent = t("roomSettings.takeover");
     row.append(checkbox, text);
     card.appendChild(row);
 
-    card.appendChild(
-      buildHint(
-        "开启后，对局进行中其他玩家可以加入并顶替一名 AI，战绩与位置会被继承。",
-      ),
-    );
-    card.appendChild(buildActions("保存", "取消", api));
+    card.appendChild(buildHint(t("roomSettings.hint")));
+    card.appendChild(buildActions(t("common.save"), t("common.cancel"), api));
 
     return {
       initialFocus: checkbox,
@@ -270,13 +274,13 @@ export async function copyText(text: string): Promise<boolean> {
 
 /** Invite link dialog with a copy action. */
 export function inviteDialog(url: string): Promise<void> {
-  return openDialog<void>("邀请好友", (card, api) => {
+  return openDialog<void>(t("invite.title"), (card, api) => {
     const input = document.createElement("input");
     input.className = "bf-modal-input";
     input.type = "text";
     input.readOnly = true;
     input.value = url;
-    input.setAttribute("aria-label", "邀请链接");
+    input.setAttribute("aria-label", t("invite.linkAria"));
     card.appendChild(input);
 
     const actions = document.createElement("div");
@@ -284,19 +288,19 @@ export function inviteDialog(url: string): Promise<void> {
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "bf-modal-btn bf-modal-btn--primary";
-    copy.textContent = "复制链接";
+    copy.textContent = t("invite.copy");
     copy.addEventListener("click", () => {
       void copyText(url).then((copied) => {
-        copy.textContent = copied ? "已复制" : "请手动复制";
+        copy.textContent = copied
+          ? t("invite.copied")
+          : t("invite.copyManually");
       });
     });
     actions.appendChild(copy);
     card.appendChild(actions);
 
-    card.appendChild(
-      buildHint("把链接发给朋友，对方打开后会自动加入这个房间。"),
-    );
-    card.appendChild(buildSingleAction("完成", api));
+    card.appendChild(buildHint(t("invite.hint")));
+    card.appendChild(buildSingleAction(t("common.done"), api));
 
     return {
       initialFocus: input,
@@ -309,8 +313,8 @@ export function inviteDialog(url: string): Promise<void> {
 export function confirmDialog(
   title: string,
   message: string,
-  confirmText = "确定",
-  cancelText = "取消",
+  confirmText = t("common.confirm"),
+  cancelText = t("common.cancel"),
 ): Promise<boolean> {
   return openDialog<boolean>(title, (card, api) => {
     const body = document.createElement("p");
@@ -329,12 +333,15 @@ export function confirmDialog(
 
 /** Sound settings. Changes apply immediately and persist. */
 export function openSettingsDialog(): Promise<void> {
-  return openDialog<void>("设置", (card, api) => {
+  return openDialog<void>(t("settings.title"), (card, api) => {
+    markTitle(card, "settings.title");
+
     const row = document.createElement("label");
     row.className = "bf-settings-row";
 
     const name = document.createElement("span");
-    name.textContent = "音效音量";
+    name.dataset.i18n = "settings.sound";
+    name.textContent = t("settings.sound");
 
     const output = document.createElement("output");
     const initial = Math.round(userSettings.getSfxVolume() * 100);
@@ -346,7 +353,8 @@ export function openSettingsDialog(): Promise<void> {
     slider.max = "100";
     slider.step = "1";
     slider.value = String(initial);
-    slider.setAttribute("aria-label", "音效音量");
+    slider.setAttribute("aria-label", t("settings.sound"));
+    slider.dataset.i18nAria = "settings.sound";
 
     slider.addEventListener("input", () => {
       const value = Number(slider.value) / 100;
@@ -357,8 +365,12 @@ export function openSettingsDialog(): Promise<void> {
 
     row.append(name, output, slider);
     card.appendChild(row);
-    card.appendChild(buildHint("设置会保存在本机浏览器中。"));
-    card.appendChild(buildSingleAction("完成", api));
+    card.appendChild(buildLanguageControl());
+
+    const hint = buildHint(t("settings.hint"));
+    hint.dataset.i18n = "settings.hint";
+    card.appendChild(hint);
+    card.appendChild(buildSingleAction(t("common.done"), api, "common.done"));
 
     return {
       initialFocus: slider,
@@ -369,37 +381,78 @@ export function openSettingsDialog(): Promise<void> {
 
 /** Keyboard and touch reference. */
 export function openHelpDialog(): Promise<void> {
-  return openDialog<void>("操作说明", (card, api) => {
+  return openDialog<void>(t("help.title"), (card, api) => {
+    markTitle(card, "help.title");
+
     const list = document.createElement("dl");
     list.className = "bf-help-list";
-    const rows: Array<[string, string]> = [
-      ["WASD", "移动"],
-      ["鼠标 / 右摇杆", "瞄准"],
-      ["左键 / J", "攻击"],
-      ["Space / 格挡键", "格挡（减伤 50%）"],
-      ["1–5", "切换武器"],
-      ["R", "换弹"],
-      ["Enter / T", "对局内聊天"],
-      ["Esc", "对局菜单"],
+    const rows: Array<[TranslationKey, TranslationKey]> = [
+      ["help.keyMove", "help.move"],
+      ["help.keyAim", "help.aim"],
+      ["help.keyAttack", "help.attack"],
+      ["help.keyBlock", "help.block"],
+      ["help.keyWeapons", "help.weapons"],
+      ["help.keyReload", "help.reload"],
+      ["help.keyChat", "help.chat"],
+      ["help.keyMenu", "help.menu"],
     ];
-    for (const [key, value] of rows) {
+    for (const [key, labelKey] of rows) {
       const term = document.createElement("dt");
-      term.textContent = key;
+      term.dataset.i18n = key;
+      term.textContent = t(key);
       const description = document.createElement("dd");
-      description.textContent = value;
+      description.dataset.i18n = labelKey;
+      description.textContent = t(labelKey);
       list.append(term, description);
     }
     card.appendChild(list);
-    card.appendChild(
-      buildHint("手机与平板使用双摇杆：左移动，右瞄准并自动开火。"),
-    );
-    card.appendChild(buildSingleAction("知道了", api));
+
+    const hint = buildHint(t("help.touchHint"));
+    hint.dataset.i18n = "help.touchHint";
+    card.appendChild(hint);
+    card.appendChild(buildLanguageControl());
+    card.appendChild(buildSingleAction(t("help.done"), api, "help.done"));
 
     return {
       initialFocus: card.querySelector<HTMLElement>(".bf-modal-btn--primary"),
       submit: () => undefined,
     };
   }).then(() => undefined);
+}
+
+function markTitle(card: HTMLFormElement, key: TranslationKey): void {
+  const title = card.querySelector<HTMLElement>(".bf-modal-title");
+  if (!title) return;
+  title.dataset.i18n = key;
+  title.textContent = t(key);
+  card.setAttribute("data-i18n-aria", key);
+}
+
+function buildLanguageControl(): HTMLDivElement {
+  const row = document.createElement("div");
+  row.className = "bf-modal-lang";
+
+  const label = document.createElement("span");
+  label.className = "bf-modal-lang-label";
+  label.dataset.i18n = "settings.language";
+  label.textContent = t("settings.language");
+
+  const options = document.createElement("div");
+  options.className = "bf-lang-options";
+
+  for (const language of ["en", "zh"] as const) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "bf-lang-option";
+    button.dataset.lang = language;
+    button.textContent = t(language === "en" ? "lang.en" : "lang.zh");
+    button.setAttribute("aria-pressed", String(i18n.language === language));
+    button.addEventListener("click", () => i18n.setLanguage(language));
+    options.appendChild(button);
+  }
+
+  row.append(label, options);
+  return row;
 }
 
 function openDialog<T>(
@@ -546,7 +599,11 @@ function buildHint(text: string): HTMLParagraphElement {
   return hint;
 }
 
-function buildSingleAction(text: string, api: DialogApi): HTMLDivElement {
+function buildSingleAction(
+  text: string,
+  api: DialogApi,
+  labelKey?: TranslationKey,
+): HTMLDivElement {
   const actions = document.createElement("div");
   actions.className = "bf-modal-actions";
 
@@ -554,6 +611,7 @@ function buildSingleAction(text: string, api: DialogApi): HTMLDivElement {
   confirm.type = "button";
   confirm.className = "bf-modal-btn bf-modal-btn--primary";
   confirm.textContent = text;
+  if (labelKey) confirm.dataset.i18n = labelKey;
   confirm.addEventListener("click", () => api.close());
 
   actions.appendChild(confirm);

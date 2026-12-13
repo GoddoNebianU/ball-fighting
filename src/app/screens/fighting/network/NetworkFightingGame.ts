@@ -33,6 +33,7 @@ import { getWeapon } from "@shared/sim/weapons";
 
 import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
+import { closedReasonLabel, i18n, t } from "../../../i18n";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
 import {
   confirmDialog,
@@ -110,6 +111,7 @@ export class NetworkFightingGame extends Container {
   private navigationTimer: number | null = null;
   private chatInput: HTMLDivElement | null = null;
   private chatOpen = false;
+  private unsubscribeLanguage: () => void = () => undefined;
 
   private shakeRemaining = 0;
   private shakeDuration = 0;
@@ -126,6 +128,15 @@ export class NetworkFightingGame extends Container {
     this.localPlayerId = client.playerId;
     this.input = new NetworkInputController((seq, input) => {
       this.client.sendInput(seq, input);
+    });
+    this.unsubscribeLanguage = i18n.onLanguageChange(() => {
+      if (this.disposed) return;
+      this.updateBanner();
+      for (const view of this.players.values()) view.refreshName();
+      const input = this.chatInput?.querySelector<HTMLInputElement>("input");
+      if (input) input.placeholder = t("hud.chatPlaceholder");
+      const button = this.chatInput?.querySelector<HTMLButtonElement>("button");
+      if (button) button.textContent = t("chat.send");
     });
 
     this.worldContainer.addChild(
@@ -309,6 +320,8 @@ export class NetworkFightingGame extends Container {
     this.disposed = true;
     this.activated = false;
 
+    this.unsubscribeLanguage();
+    this.unsubscribeLanguage = () => undefined;
     for (const unsubscribe of this.unsubscribers) {
       unsubscribe();
     }
@@ -591,9 +604,8 @@ export class NetworkFightingGame extends Container {
     this.roomClosed = true;
 
     this.hud.hideCountdown();
-    const reason =
-      payload.reason === "server_shutdown" ? "服务器已关闭" : "房间已结束";
-    this.hud.setBanner(`房间已关闭（${reason}），即将返回大厅…`, "warning");
+    const reason = closedReasonLabel(payload.reason);
+    this.hud.setBanner(t("hud.roomClosed", { reason }), "warning");
     this.scheduleLobbyNavigation(false, 1600);
   }
 
@@ -618,7 +630,7 @@ export class NetworkFightingGame extends Container {
 
     this.roomClosed = true;
     this.hud.hideCountdown();
-    this.hud.setBanner("房间已失效，即将返回大厅…", "warning");
+    this.hud.setBanner(t("hud.roomExpired"), "warning");
     this.scheduleLobbyNavigation(true, 1500);
   }
 
@@ -764,11 +776,11 @@ export class NetworkFightingGame extends Container {
     if (this.roomClosed) return;
 
     if (!this.client.connected) {
-      this.hud.setBanner("连接已断开，正在尝试重连…", "danger");
+      this.hud.setBanner(t("hud.disconnected"), "danger");
       return;
     }
     if (this.client.status === "waiting") {
-      this.hud.setBanner("等待房主开始游戏…", "info");
+      this.hud.setBanner(t("hud.waitingHost"), "info");
       return;
     }
     this.hud.setBanner(null);
@@ -836,8 +848,8 @@ export class NetworkFightingGame extends Container {
     input.maxLength = 120;
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.placeholder = "说点什么… Enter 发送 · Esc 取消";
-    input.setAttribute("aria-label", "对局聊天");
+    input.placeholder = t("hud.chatPlaceholder");
+    input.setAttribute("aria-label", t("hud.chatAria"));
 
     const send = (): void => {
       const value = input.value.trim();
@@ -872,7 +884,7 @@ export class NetworkFightingGame extends Container {
 
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "发送";
+    button.textContent = t("chat.send");
     button.addEventListener("click", send);
 
     bar.append(input, button);
@@ -909,10 +921,10 @@ export class NetworkFightingGame extends Container {
         this.closeGameMenu();
         this.suspendForDialog(
           confirmDialog(
-            "离开房间",
-            "离开后本局将不再保留你的位置，确定要离开吗？",
-            "离开",
-            "继续游戏",
+            t("leave.title"),
+            t("leave.message"),
+            t("common.leave"),
+            t("overlay.resume"),
           ).then((confirmed) => {
             if (confirmed && !this.disposed) this.navigateToLobby(true);
           }),
@@ -958,7 +970,7 @@ export class NetworkFightingGame extends Container {
       payload.scores.length > 0 ? payload.scores : this.snapshotScores();
 
     const overlay = new GameOverOverlay({
-      winnerName: payload.winnerName || "无人获胜",
+      winnerName: payload.winnerName,
       localId: this.localPlayerId,
       scores,
       isHost: this.client.isHost,
@@ -988,7 +1000,7 @@ export class NetworkFightingGame extends Container {
       null;
     const payload: GameOverPayload = {
       winnerId: snapshot.winnerId ?? winner?.id ?? "",
-      winnerName: snapshot.winnerName ?? winner?.name ?? "无人获胜",
+      winnerName: snapshot.winnerName ?? winner?.name ?? "",
       scores: snapshot.players.map((player) => ({
         id: player.id,
         name: player.name,

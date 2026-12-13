@@ -30,8 +30,8 @@ export interface WeaponDef {
 export const WEAPONS: readonly WeaponDef[] = [
   {
     index: 0,
-    name: "轻拳",
-    shortName: "轻拳",
+    name: "Light punch",
+    shortName: "Punch",
     kind: "melee",
     damage: 15,
     range: 78,
@@ -46,8 +46,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: 1,
-    name: "重拳",
-    shortName: "重拳",
+    name: "Heavy punch",
+    shortName: "Heavy",
     kind: "melee",
     damage: 28,
     range: 90,
@@ -62,8 +62,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: 2,
-    name: "手枪",
-    shortName: "手枪",
+    name: "Pistol",
+    shortName: "Pistol",
     kind: "projectile",
     damage: 15,
     range: 620,
@@ -78,8 +78,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: 3,
-    name: "机枪",
-    shortName: "机枪",
+    name: "Machine gun",
+    shortName: "MG",
     kind: "projectile",
     damage: 3,
     range: 640,
@@ -94,8 +94,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: 4,
-    name: "狙击枪",
-    shortName: "狙击",
+    name: "Sniper",
+    shortName: "Sniper",
     kind: "projectile",
     damage: 50,
     range: 1100,

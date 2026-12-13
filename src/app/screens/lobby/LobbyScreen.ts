@@ -15,6 +15,13 @@ import type {
 import type { GameStatus } from "@shared/sim/types";
 
 import { engine } from "../../getEngine";
+import {
+  aiDifficultyLabel,
+  i18n,
+  localizedPlayerName,
+  t,
+  type TranslationKey,
+} from "../../i18n";
 import { isTouchDevice } from "../../utils/device";
 import { NetworkClient } from "../../multiplayer/NetworkClient";
 import {
@@ -42,6 +49,7 @@ import {
   PALETTE,
   truncateText,
 } from "./LobbyUI";
+import { LANGUAGE_SWITCH_WIDTH, LanguageSwitch } from "../../ui/LanguageSwitch";
 import {
   INK,
   PAPER,
@@ -68,20 +76,20 @@ const MAX_MESSAGE_LENGTH = 120;
 const INVITE_PARAM = "room";
 const INVITE_LOOKUP_MS = 5000;
 
-const ROOM_ERROR_TEXT: Record<RoomErrorCode, string> = {
-  room_full: "房间已满",
-  wrong_password: "房间密码错误",
-  room_not_found: "房间不存在或已关闭",
-  already_in_room: "你已经在房间中了",
-  game_already_started: "游戏已经开始，无法加入",
-  not_in_room: "你当前不在房间中",
-  not_host: "只有房主可以开始游戏",
-  invalid_request: "请求无效，请重试",
+const ROOM_ERROR_KEYS: Record<RoomErrorCode, TranslationKey> = {
+  room_full: "roomError.room_full",
+  wrong_password: "roomError.wrong_password",
+  room_not_found: "roomError.room_not_found",
+  already_in_room: "roomError.already_in_room",
+  game_already_started: "roomError.game_already_started",
+  not_in_room: "roomError.not_in_room",
+  not_host: "roomError.not_host",
+  invalid_request: "roomError.invalid_request",
 };
 
-const CLOSED_REASON_TEXT: Record<string, string> = {
-  server_shutdown: "服务器关闭了房间",
-  empty: "房间已空，自动关闭",
+const CLOSED_REASON_KEYS: Record<string, TranslationKey> = {
+  server_shutdown: "closeReason.server_shutdown",
+  empty: "closeReason.empty",
 };
 
 type LobbyView = "menu" | "roomList" | "waiting";
@@ -158,6 +166,8 @@ export class LobbyScreen extends Container {
   constructor() {
     super();
 
+    i18n.onLanguageChange(() => this.handleLanguageChange());
+
     this.playerName = this.loadPlayerName();
     this.playerColor = colorForName(this.playerName);
 
@@ -230,10 +240,10 @@ export class LobbyScreen extends Container {
       this.renderView();
 
       if (this.net.status === "playing" || this.net.status === "countdown") {
-        this.toast("正在进入对战…");
+        this.toast(t("toast.enteringMatch"));
         this.scheduleNavigateToGame(80);
       } else if (this.net.status === "finished") {
-        this.toast("上一局已结束，等待房主开始新一局");
+        this.toast(t("toast.lastRoundEnded"));
       }
       return;
     }
@@ -245,12 +255,12 @@ export class LobbyScreen extends Container {
       this.pendingInviteId = inviteId;
       this.pendingInviteSince = performance.now();
       this.net.listRooms();
-      this.toast("正在加入邀请的房间…");
+      this.toast(t("toast.joiningInvited"));
       return;
     }
 
     if (this.resumePending) {
-      this.toast("正在尝试恢复上次的房间…");
+      this.toast(t("toast.restoringRoom"));
     }
   }
 
@@ -281,6 +291,23 @@ export class LobbyScreen extends Container {
     this.view = "menu";
 
     this.updateChrome();
+  }
+
+  private handleLanguageChange(): void {
+    if (!this.active) return;
+
+    this.clearToasts();
+    this.refreshChrome(this.net.connectionState);
+    if (this.countdown) {
+      this.countdown.hint.text = t("hud.ready");
+      if (this.countdown.value === 0) {
+        const start = t("countdown.start");
+        this.countdown.label.text = start;
+        this.countdown.shadowLabel.text = start;
+      }
+    }
+    this.renderView();
+    this.syncChatBarLanguage();
   }
 
   public update(_time: Ticker): void {
@@ -440,13 +467,16 @@ export class LobbyScreen extends Container {
       return;
     }
 
-    const roomName = truncateText(this.net.roomName || "房间", 18);
+    const roomName = truncateText(
+      this.net.roomName || t("roomList.untitled"),
+      18,
+    );
     if (kind === "created") {
-      this.toast(`房间「${roomName}」已创建`);
+      this.toast(t("toast.roomCreated", { name: roomName }));
     } else if (kind === "joined") {
-      this.toast(`已加入「${roomName}」`);
+      this.toast(t("toast.joinedRoom", { name: roomName }));
     } else {
-      this.toast(`已恢复「${roomName}」的连接`);
+      this.toast(t("toast.restoredRoom", { name: roomName }));
     }
   }
 
@@ -501,7 +531,11 @@ export class LobbyScreen extends Container {
     }
 
     if (player.id !== this.net.playerId) {
-      this.toast(`${truncateText(player.name, 10)} 加入了房间`);
+      this.toast(
+        t("toast.playerJoined", {
+          name: truncateText(localizedPlayerName(player.name), 10),
+        }),
+      );
     }
   }
 
@@ -515,14 +549,14 @@ export class LobbyScreen extends Container {
 
     if (this.view === "waiting") {
       this.renderView();
-      this.toast("有玩家离开了房间");
+      this.toast(t("toast.playerLeft"));
     }
   }
 
   private handleRoomClosed(data: unknown): void {
     this.cancelGameNavigation();
     const reason = readStringField(data, "reason") ?? "empty";
-    const message = CLOSED_REASON_TEXT[reason] ?? "房间已关闭";
+    const message = t(CLOSED_REASON_KEYS[reason] ?? "closeReason.default");
 
     this.enteredRoomId = null;
     this.chatMessages = [];
@@ -549,7 +583,7 @@ export class LobbyScreen extends Container {
     this.actionPending = null;
     this.quickStart = null;
 
-    this.toast(ROOM_ERROR_TEXT[payload.error], "error");
+    this.toast(t(ROOM_ERROR_KEYS[payload.error]), "error");
 
     if (payload.error === "room_not_found" && this.resumePending) {
       this.resumePending = false;
@@ -603,7 +637,7 @@ export class LobbyScreen extends Container {
         this.lastConnectionState === "disconnected" &&
         state === "connected"
       ) {
-        this.toast("网络已重新连接");
+        this.toast(t("toast.networkReconnected"));
       }
       this.lastConnectionState = state;
       this.refreshChrome(state);
@@ -621,10 +655,10 @@ export class LobbyScreen extends Container {
     this.statusDot.clear();
     this.statusDot.rect(0, 0, 7, 7).fill({ color: dotColor });
     this.statusLabel.text = connected
-      ? "服务器在线"
+      ? t("status.online")
       : connecting
-        ? "正在连接服务器…"
-        : "掉线了 · 点击重连";
+        ? t("status.connecting")
+        : t("status.offline");
     this.statusLabel.style.fill = textColor;
     this.status.cursor = connected ? "default" : "pointer";
 
@@ -634,8 +668,8 @@ export class LobbyScreen extends Container {
     if (input) {
       input.disabled = !connected;
       input.placeholder = connected
-        ? "说点什么，按 Enter 发送"
-        : "等待网络连接…";
+        ? t("chat.placeholder")
+        : t("chat.waitingConnection");
     }
   }
 
@@ -653,8 +687,8 @@ export class LobbyScreen extends Container {
     this.bannerLabel.position.set(bannerWidth / 2, 21);
     this.bannerLabel.text =
       state === "connecting"
-        ? "正在连接多人服务器…"
-        : "网络已断开 · 正在重连 · 点击重试";
+        ? t("banner.connecting")
+        : t("banner.disconnected");
     this.bannerLabel.style.fill =
       state === "connecting" ? YELLOW : PALETTE.danger;
   }
@@ -752,6 +786,16 @@ export class LobbyScreen extends Container {
     this.syncChatBar();
   }
 
+  private addLanguageSwitch(root: Container, x: number, y: number): void {
+    const language = new LanguageSwitch();
+    language.position.set(x, y);
+    root.addChild(language);
+  }
+
+  private defaultRoomName(): string {
+    return t("roomList.defaultName", { name: this.playerName });
+  }
+
   private renderMenu(): void {
     const width = this.screenWidth;
     const height = this.screenHeight;
@@ -767,7 +811,10 @@ export class LobbyScreen extends Container {
       const centerX = width / 2;
       const titleSize = short ? 34 : 48;
       const emblemRadius = short ? 0 : 38;
-      let cursor = Math.max(12, (height - (short ? 344 : 530)) / 2);
+      let cursor = Math.max(
+        short ? 44 : 12,
+        (height - (short ? 344 : 530)) / 2,
+      );
 
       if (emblemRadius > 0) {
         const emblem = this.buildEmblem(
@@ -779,12 +826,12 @@ export class LobbyScreen extends Container {
         cursor += emblemRadius * 2 + 16;
       }
 
-      const first = lobbyDisplay("球球", {
+      const first = lobbyDisplay(t("lobby.titleTop"), {
         fontSize: titleSize,
         fill: INK,
         letterSpacing: 1,
       });
-      const second = lobbyDisplay("乱斗", {
+      const second = lobbyDisplay(t("lobby.titleBottom"), {
         fontSize: titleSize,
         fill: RED_DEEP,
         letterSpacing: 1,
@@ -795,7 +842,7 @@ export class LobbyScreen extends Container {
       root.addChild(first, second);
       cursor += first.height + (short ? 2 : 6);
 
-      const subtitle = lobbyText("6 人 · 3 分钟 · 先到 15 杀", {
+      const subtitle = lobbyText(t("lobby.subtitle"), {
         fontSize: short ? 11 : 12,
         fontWeight: "600",
         fill: 0x5c4a36,
@@ -806,7 +853,7 @@ export class LobbyScreen extends Container {
       cursor += short ? 16 : 20;
 
       if (!short) {
-        const tagline = lobbyText("拳头和枪，都算数。", {
+        const tagline = lobbyText(t("lobby.tagline"), {
           fontSize: 12,
           fontWeight: "800",
           fill: RED_DEEP,
@@ -841,13 +888,13 @@ export class LobbyScreen extends Container {
       );
       root.addChild(emblem);
 
-      const first = lobbyDisplay("球球", {
+      const first = lobbyDisplay(t("lobby.titleTop"), {
         fontSize: titleSize,
         fill: INK,
         letterSpacing: 2,
       });
       first.position.set(titleX, panelY);
-      const second = lobbyDisplay("乱斗", {
+      const second = lobbyDisplay(t("lobby.titleBottom"), {
         fontSize: titleSize,
         fill: RED_DEEP,
         letterSpacing: 2,
@@ -855,7 +902,7 @@ export class LobbyScreen extends Container {
       second.position.set(titleX, panelY + first.height + 2);
       root.addChild(first, second);
 
-      const subtitle = lobbyText("6 人 · 3 分钟 · 先到 15 杀", {
+      const subtitle = lobbyText(t("lobby.subtitle"), {
         fontSize: short ? 13 : 16,
         fontWeight: "700",
         fill: 0x5c4a36,
@@ -866,14 +913,14 @@ export class LobbyScreen extends Container {
       );
       root.addChild(subtitle);
 
-      const fact = lobbyText("近战 2 种 · 枪械 3 种 · 掩体随机", {
+      const fact = lobbyText(t("lobby.fact"), {
         fontSize: 12,
         fill: 0x6b5a44,
       });
       fact.position.set(titleX, subtitle.y + subtitle.height + 8);
       root.addChild(fact);
 
-      const tagline = lobbyText("拳头和枪，都算数。", {
+      const tagline = lobbyText(t("lobby.tagline"), {
         fontSize: 15,
         fontWeight: "800",
         fill: RED_DEEP,
@@ -889,7 +936,7 @@ export class LobbyScreen extends Container {
     }
 
     if (!isTouchDevice()) {
-      const hint = lobbyText("Enter 直接开打 · Esc 返回", {
+      const hint = lobbyText(t("lobby.hint"), {
         fontSize: 11,
         fill: 0x6b5a44,
       });
@@ -897,6 +944,17 @@ export class LobbyScreen extends Container {
       hint.position.set(width - 28, height - 26);
       root.addChild(hint);
     }
+
+    const fullscreenOffset = document.documentElement.classList.contains(
+      "bf-has-fullscreen",
+    )
+      ? 52
+      : 0;
+    this.addLanguageSwitch(
+      root,
+      narrow ? 12 : width - 28 - fullscreenOffset - LANGUAGE_SWITCH_WIDTH,
+      12,
+    );
   }
 
   /**
@@ -937,7 +995,7 @@ export class LobbyScreen extends Container {
     panel.addChild(divider);
 
     const primary = new LobbyButton({
-      text: "直接开打",
+      text: t("lobby.quickMatch"),
       width: width - pad * 2,
       height: primaryHeight,
       variant: "primary",
@@ -949,7 +1007,7 @@ export class LobbyScreen extends Container {
 
     const halfWidth = (width - pad * 2 - 12) / 2;
     const createButton = new LobbyButton({
-      text: "开一桌",
+      text: t("lobby.createRoom"),
       width: halfWidth,
       height: secondaryHeight,
       variant: "secondary",
@@ -959,7 +1017,7 @@ export class LobbyScreen extends Container {
     createButton.position.set(pad, secondaryY);
 
     const listButton = new LobbyButton({
-      text: "找房间",
+      text: t("lobby.findRoom"),
       width: halfWidth,
       height: secondaryHeight,
       variant: "secondary",
@@ -969,14 +1027,14 @@ export class LobbyScreen extends Container {
     listButton.position.set(pad + halfWidth + 12, secondaryY);
     panel.addChild(createButton, listButton);
 
-    const note = lobbyText("人不够？空位由 AI 补足。", {
+    const note = lobbyText(t("lobby.aiNote"), {
       fontSize: 11,
       fill: PAPER_MUTED,
     });
     note.position.set(pad, noteY);
     panel.addChild(note);
 
-    const helpLink = lobbyText("怎么玩", {
+    const helpLink = lobbyText(t("lobby.help"), {
       fontSize: 13,
       fontWeight: "700",
       fill: PAPER_DIM,
@@ -992,12 +1050,15 @@ export class LobbyScreen extends Container {
     });
     helpLink.on("pointertap", () => void openHelpDialog());
 
-    const settingsLink = lobbyText("设置", {
+    const settingsLink = lobbyText(t("lobby.settings"), {
       fontSize: 13,
       fontWeight: "700",
       fill: PAPER_DIM,
     });
-    settingsLink.position.set(pad + 72, panelHeight - (compact ? 34 : 50));
+    settingsLink.position.set(
+      pad + helpLink.width + 18,
+      panelHeight - (compact ? 34 : 50),
+    );
     settingsLink.eventMode = "static";
     settingsLink.cursor = "pointer";
     settingsLink.on("pointerover", () => {
@@ -1094,7 +1155,7 @@ export class LobbyScreen extends Container {
     avatar.circle(9, -3, 2.8).fill({ color: PAPER });
     avatar.position.set(28, 32);
 
-    const label = lobbyText("你的名号", {
+    const label = lobbyText(t("lobby.nameLabel"), {
       fontSize: 10,
       fontWeight: "700",
       fill: 0x6b5a44,
@@ -1109,7 +1170,7 @@ export class LobbyScreen extends Container {
     });
     name.position.set(52, 28);
 
-    const edit = lobbyText("改名", {
+    const edit = lobbyText(t("lobby.rename"), {
       fontSize: 12,
       fontWeight: "700",
       fill: RED_DEEP,
@@ -1166,7 +1227,7 @@ export class LobbyScreen extends Container {
     const narrow = width < 640;
 
     const backButton = new LobbyButton({
-      text: "返回",
+      text: t("common.back"),
       width: 80,
       height: 36,
       variant: "ghost",
@@ -1180,7 +1241,7 @@ export class LobbyScreen extends Container {
     backButton.position.set(margin, 24);
 
     const refreshButton = new LobbyButton({
-      text: "刷新",
+      text: t("roomList.refresh"),
       width: 84,
       height: 36,
       variant: "secondary",
@@ -1192,9 +1253,10 @@ export class LobbyScreen extends Container {
     )
       ? 52
       : 0;
-    refreshButton.position.set(width - margin - 84 - fullscreenOffset, 24);
+    const languageX = width - margin - fullscreenOffset - LANGUAGE_SWITCH_WIDTH;
+    refreshButton.position.set(languageX - 10 - 84, 24);
 
-    const title = lobbyDisplay("房间", {
+    const title = lobbyDisplay(t("roomList.title"), {
       fontSize: narrow ? 30 : 36,
       fill: INK,
       letterSpacing: 1,
@@ -1203,8 +1265,8 @@ export class LobbyScreen extends Container {
 
     const meta = lobbyText(
       this.roomsLoaded
-        ? `${this.rooms.length} 间开着 · 每 2 秒刷新`
-        : "正在获取房间列表…",
+        ? t("roomList.meta", { count: this.rooms.length })
+        : t("roomList.loading"),
       {
         fontSize: 12,
         fill: 0x6b5a44,
@@ -1213,9 +1275,10 @@ export class LobbyScreen extends Container {
     meta.position.set(narrow ? margin : margin + 100, narrow ? 108 : 72);
 
     root.addChild(backButton, refreshButton, title, meta);
+    this.addLanguageSwitch(root, languageX, 29);
 
     if (!isTouchDevice()) {
-      const hint = lobbyText("Esc 返回", {
+      const hint = lobbyText(t("roomList.escBack"), {
         fontSize: 11,
         fill: 0x6b5a44,
       });
@@ -1255,7 +1318,7 @@ export class LobbyScreen extends Container {
       empty.addChild(emptyBg);
 
       const emptyTitle = lobbyText(
-        this.roomsLoaded ? "现在没有开着的房间" : "正在获取房间列表…",
+        this.roomsLoaded ? t("roomList.emptyTitle") : t("roomList.loading"),
         {
           fontSize: 22,
           fontWeight: "800",
@@ -1266,7 +1329,7 @@ export class LobbyScreen extends Container {
       emptyTitle.position.set(emptyWidth / 2, 58);
 
       const emptyHint = lobbyText(
-        this.roomsLoaded ? "开一桌，或者直接开打。" : "请稍候。",
+        this.roomsLoaded ? t("roomList.emptyHint") : t("roomList.pleaseWait"),
         {
           fontSize: 13,
           fill: 0x5c4a36,
@@ -1276,7 +1339,7 @@ export class LobbyScreen extends Container {
       emptyHint.position.set(emptyWidth / 2, 90);
 
       const quick = new LobbyButton({
-        text: "直接开打",
+        text: t("lobby.quickMatch"),
         width: 160,
         height: 46,
         variant: "primary",
@@ -1286,7 +1349,7 @@ export class LobbyScreen extends Container {
       quick.position.set(emptyWidth / 2 - 170, 124);
 
       const create = new LobbyButton({
-        text: "开一桌",
+        text: t("lobby.createRoom"),
         width: 160,
         height: 46,
         variant: "secondary",
@@ -1346,10 +1409,15 @@ export class LobbyScreen extends Container {
       name.position.set(22, 12);
 
       const parts = [
-        `${room.playerCount}/${room.maxPlayers} 人`,
-        room.status === "waiting" ? "可以加入" : "进行中",
+        t("roomList.players", {
+          current: room.playerCount,
+          max: room.maxPlayers,
+        }),
+        room.status === "waiting"
+          ? t("roomList.open")
+          : t("roomList.inProgress"),
       ];
-      if (room.hasPassword) parts.push("密码房");
+      if (room.hasPassword) parts.push(t("roomList.password"));
       const detail = lobbyText(parts.join(" · "), {
         fontSize: 12,
         fill: room.hasPassword ? RED_DEEP : 0x6b5a44,
@@ -1357,9 +1425,9 @@ export class LobbyScreen extends Container {
       detail.position.set(22, 38);
 
       const action = joinable
-        ? "加入"
+        ? t("roomList.join")
         : room.status === "waiting"
-          ? "已满"
+          ? t("roomList.full")
           : formatRoomStatus(room.status);
       const hint = lobbyText(action, {
         fontSize: joinable ? 15 : 12,
@@ -1410,7 +1478,10 @@ export class LobbyScreen extends Container {
 
     if (this.rooms.length > visibleRows) {
       const more = lobbyText(
-        `仅显示 ${visibleRows} / ${this.rooms.length} 间`,
+        t("roomList.showing", {
+          visible: visibleRows,
+          total: this.rooms.length,
+        }),
         {
           fontSize: 11,
           fill: 0x6b5a44,
@@ -1434,7 +1505,7 @@ export class LobbyScreen extends Container {
     const headerTop = short ? 14 : 28;
     const titleSize = short ? 24 : narrow ? 26 : 34;
     const roomName = truncateText(
-      this.net.roomName || "未命名房间",
+      this.net.roomName || t("roomList.untitled"),
       narrow ? 8 : 22,
     );
 
@@ -1470,8 +1541,11 @@ export class LobbyScreen extends Container {
     const aiLabel = formatAiDifficulty(this.net.aiDifficulty);
     const meta = lobbyText(
       narrow
-        ? `${formatRoomStatus(this.net.status)} · 3 分钟 · 15 杀 · AI ${aiLabel}`
-        : `3 分钟 · 先到 15 杀 · 5 种武器 · AI ${aiLabel}`,
+        ? t("waiting.metaNarrow", {
+            status: formatRoomStatus(this.net.status),
+            ai: aiLabel,
+          })
+        : t("waiting.metaWide", { ai: aiLabel }),
       {
         fontSize: 12,
         fill: narrow ? statusColor : 0x6b5a44,
@@ -1487,7 +1561,7 @@ export class LobbyScreen extends Container {
       ? 52
       : 0;
     const leaveButton = new LobbyButton({
-      text: "离开",
+      text: t("common.leave"),
       width: 82,
       height: 36,
       variant: "danger",
@@ -1579,7 +1653,7 @@ export class LobbyScreen extends Container {
     });
     chatPanel.addChild(chatBg);
 
-    const chatTitle = lobbyText("聊天", {
+    const chatTitle = lobbyText(t("chat.title"), {
       fontSize: 15,
       fontWeight: "800",
       fill: INK,
@@ -1597,13 +1671,13 @@ export class LobbyScreen extends Container {
     const messages = this.chatMessages.slice(-Math.min(CHAT_LINES, maxLines));
 
     if (messages.length === 0) {
-      const emptyTitle = lobbyText("还没有消息。", {
+      const emptyTitle = lobbyText(t("chat.emptyTitle"), {
         fontSize: 15,
         fontWeight: "800",
         fill: INK,
       });
       emptyTitle.anchor.set(0.5);
-      const emptyHint = lobbyText("先打个招呼，队友才知道你在。", {
+      const emptyHint = lobbyText(t("chat.emptyHint"), {
         fontSize: 12,
         fill: 0x6b5a44,
       });
@@ -1622,7 +1696,7 @@ export class LobbyScreen extends Container {
         });
         dot.position.set(20, y + 6);
 
-        const name = lobbyText(`${truncateText(message.playerName, 7)}：`, {
+        const name = lobbyText(`${truncateText(message.playerName, 7)}: `, {
           fontSize: 13,
           fontWeight: "800",
           fill: INK,
@@ -1665,7 +1739,7 @@ export class LobbyScreen extends Container {
     });
     panel.addChild(background);
 
-    const title = lobbyText("上场名单", {
+    const title = lobbyText(t("waiting.lineup"), {
       fontSize: 15,
       fontWeight: "800",
       fill: INK,
@@ -1686,6 +1760,9 @@ export class LobbyScreen extends Container {
     const headerRule = new Graphics();
     headerRule.rect(20, 46, width - 40, 2).fill({ color: INK, alpha: 0.85 });
     panel.addChild(title, count, headerRule);
+    const language = new LanguageSwitch();
+    language.position.set(20 + title.width + 14, 13);
+    panel.addChild(language);
 
     const rowHeight = compact ? 40 : 46;
     const rowsTop = 58;
@@ -1718,14 +1795,14 @@ export class LobbyScreen extends Container {
           .rect(16 + x, y + rowHeight - 5, dash, 1.5)
           .fill({ color: INK, alpha: 0.22 });
       }
-      const emptyLabel = lobbyText("空位", {
+      const emptyLabel = lobbyText(t("waiting.openSeat"), {
         fontSize: 12,
         fontWeight: "700",
         fill: 0x6b5a44,
       });
       emptyLabel.position.set(44, y + rowHeight / 2);
       emptyLabel.anchor.set(0, 0.5);
-      const autoLabel = lobbyText("AI 补足", {
+      const autoLabel = lobbyText(t("waiting.aiFills"), {
         fontSize: 11,
         fill: 0x6b5a44,
       });
@@ -1737,7 +1814,7 @@ export class LobbyScreen extends Container {
     const hidden = this.waitingPlayers.length - visiblePlayers.length;
     const hiddenY = rowsTop + availableRows * rowHeight + 2;
     if (hidden > 0) {
-      const more = lobbyText(`另有 ${hidden} 名玩家未显示`, {
+      const more = lobbyText(t("waiting.notShown", { count: hidden }), {
         fontSize: 11,
         fill: 0x6b5a44,
       });
@@ -1755,7 +1832,7 @@ export class LobbyScreen extends Container {
       const baseRulesY = this.net.isHost ? secondaryY - 20 : guestInviteY - 42;
       const rulesY =
         hidden > 0 ? Math.max(baseRulesY, hiddenY + 20) : baseRulesY;
-      const rules = lobbyText("3 分钟 · 15 杀 · 5 种武器 · 3 秒复活", {
+      const rules = lobbyText(t("waiting.rules"), {
         fontSize: 11,
         fill: 0x6b5a44,
       });
@@ -1765,7 +1842,10 @@ export class LobbyScreen extends Container {
 
     if (this.net.isHost) {
       const startButton = new LobbyButton({
-        text: this.net.status === "finished" ? "再来一局" : "开打",
+        text:
+          this.net.status === "finished"
+            ? t("waiting.playAgain")
+            : t("waiting.start"),
         width: width - 36,
         height: 48,
         variant: "primary",
@@ -1778,7 +1858,7 @@ export class LobbyScreen extends Container {
       const gap = 8;
       const halfWidth = Math.floor((width - 36 - gap) / 2);
       const inviteButton = new LobbyButton({
-        text: "邀请好友",
+        text: t("waiting.invite"),
         width: halfWidth,
         height: 32,
         variant: "secondary",
@@ -1787,7 +1867,9 @@ export class LobbyScreen extends Container {
       });
       inviteButton.position.set(18, secondaryY);
       const settingsButton = new LobbyButton({
-        text: this.net.allowAiTakeover ? "AI 顶替：开" : "AI 顶替：关",
+        text: this.net.allowAiTakeover
+          ? t("waiting.takeoverOn")
+          : t("waiting.takeoverOff"),
         width: width - 36 - gap - halfWidth,
         height: 32,
         variant: "secondary",
@@ -1798,7 +1880,7 @@ export class LobbyScreen extends Container {
       panel.addChild(startButton, inviteButton, settingsButton);
     } else {
       const inviteButton = new LobbyButton({
-        text: "邀请好友",
+        text: t("waiting.invite"),
         width: width - 36,
         height: inviteHeight,
         variant: "secondary",
@@ -1807,7 +1889,9 @@ export class LobbyScreen extends Container {
       });
       inviteButton.position.set(18, guestInviteY);
       const waitHint = lobbyText(
-        this.net.status === "finished" ? "等待房主开始下一局" : "等待房主开始",
+        this.net.status === "finished"
+          ? t("waiting.waitingNext")
+          : t("waiting.waitingHost"),
         {
           fontSize: 12,
           fill: 0x6b5a44,
@@ -1866,11 +1950,14 @@ export class LobbyScreen extends Container {
       12,
       Math.max(4, Math.floor((rowWidth - 170) / 14)),
     );
-    const name = lobbyText(truncateText(player.name, nameLimit), {
-      fontSize: 13,
-      fontWeight: isSelf ? "800" : "700",
-      fill: isSelf ? PAPER : player.connected ? INK : 0x6b5a44,
-    });
+    const name = lobbyText(
+      truncateText(localizedPlayerName(player.name), nameLimit),
+      {
+        fontSize: 13,
+        fontWeight: isSelf ? "800" : "700",
+        fill: isSelf ? PAPER : player.connected ? INK : 0x6b5a44,
+      },
+    );
     name.position.set(62, rowHeight / 2);
     name.anchor.set(0, 0.5);
 
@@ -1884,7 +1971,7 @@ export class LobbyScreen extends Container {
         row,
         rightX,
         centerY,
-        "房主",
+        t("badge.host"),
         isSelf ? PALETTE.gold : RED_DEEP,
         isSelf,
       );
@@ -1894,7 +1981,7 @@ export class LobbyScreen extends Container {
         row,
         rightX,
         centerY,
-        "掉线",
+        t("badge.offline"),
         isSelf ? PALETTE.danger : RED_DEEP,
         isSelf,
       );
@@ -1910,7 +1997,14 @@ export class LobbyScreen extends Container {
       );
     }
     if (isSelf) {
-      this.addPlayerBadge(row, rightX, centerY, "你", PALETTE.gold, true);
+      this.addPlayerBadge(
+        row,
+        rightX,
+        centerY,
+        t("badge.you"),
+        PALETTE.gold,
+        true,
+      );
     }
 
     row.position.set(16, rowsTop + index * rowHeight);
@@ -1952,7 +2046,7 @@ export class LobbyScreen extends Container {
       deadline: performance.now() + QUICK_START_TIMEOUT_MS,
     };
     this.net.listRooms();
-    this.toast("正在寻找可加入的房间…");
+    this.toast(t("toast.lookingForRoom"));
   }
 
   private resolveQuickStart(rooms: RoomListEntry[]): void {
@@ -1972,7 +2066,7 @@ export class LobbyScreen extends Container {
     this.actionPending = "join";
     this.pendingQuickJoin = true;
     this.net.joinRoom(this.buildJoinPayload(target));
-    this.toast(`正在加入「${truncateText(target.name, 12)}」…`);
+    this.toast(t("toast.joiningRoom", { name: truncateText(target.name, 12) }));
   }
 
   private createFallbackRoom(): void {
@@ -1980,10 +2074,8 @@ export class LobbyScreen extends Container {
 
     this.actionPending = "create";
     this.pendingQuickJoin = false;
-    this.net.createRoom(
-      this.buildCreatePayload(`${this.playerName}的竞技场`, 6),
-    );
-    this.toast("没有可加入的房间，正在创建新房间…");
+    this.net.createRoom(this.buildCreatePayload(this.defaultRoomName(), 6));
+    this.toast(t("toast.noRoomsCreating"));
   }
 
   private async openCreateRoom(): Promise<void> {
@@ -1993,7 +2085,7 @@ export class LobbyScreen extends Container {
     this.dialogOpen = true;
     let result: CreateRoomDialogResult | null = null;
     try {
-      result = await createRoomDialog(`${this.playerName}的竞技场`, 6);
+      result = await createRoomDialog(this.defaultRoomName(), 6);
     } finally {
       this.dialogOpen = false;
     }
@@ -2010,7 +2102,7 @@ export class LobbyScreen extends Container {
         result.allowAiTakeover,
       ),
     );
-    this.toast("正在创建房间…");
+    this.toast(t("toast.creatingRoom"));
   }
 
   private async joinRoom(room: RoomListEntry): Promise<void> {
@@ -2040,7 +2132,7 @@ export class LobbyScreen extends Container {
     if (this.actionPending) return;
     this.actionPending = "join";
     this.net.joinRoom(this.buildJoinPayload(room, password || undefined));
-    this.toast(`正在加入「${truncateText(room.name, 12)}」…`);
+    this.toast(t("toast.joiningRoom", { name: truncateText(room.name, 12) }));
   }
 
   /** Resolves to "" when the room has no password, null when cancelled. */
@@ -2050,11 +2142,13 @@ export class LobbyScreen extends Container {
     this.dialogOpen = true;
     try {
       return await promptText({
-        title: "密码房",
-        label: `加入「${truncateText(room.name, 14)}」`,
+        title: t("password.title"),
+        label: t("password.label", {
+          name: truncateText(room.name, 14),
+        }),
         password: true,
         maxLength: 32,
-        confirmText: "加入",
+        confirmText: t("common.join"),
       });
     } finally {
       this.dialogOpen = false;
@@ -2074,7 +2168,7 @@ export class LobbyScreen extends Container {
     if (!room) {
       if (performance.now() - this.pendingInviteSince > INVITE_LOOKUP_MS) {
         this.pendingInviteId = null;
-        this.toast("邀请的房间不存在或已关闭", "error");
+        this.toast(t("toast.inviteMissing"), "error");
       }
       return;
     }
@@ -2109,12 +2203,15 @@ export class LobbyScreen extends Container {
     if (!roomId) return;
 
     const url = this.buildInviteLink(roomId);
-    const roomName = truncateText(this.net.roomName || "房间", 12);
-    const text = `来「${roomName}」打一局球球乱斗！`;
+    const roomName = truncateText(
+      this.net.roomName || t("roomList.untitled"),
+      12,
+    );
+    const text = t("toast.shareText", { name: roomName });
 
     if (typeof navigator.share === "function") {
       try {
-        await navigator.share({ title: "球球乱斗", text, url });
+        await navigator.share({ title: t("toast.shareTitle"), text, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -2125,7 +2222,7 @@ export class LobbyScreen extends Container {
     }
 
     if (await copyText(url)) {
-      this.toast("邀请链接已复制，发给朋友即可加入");
+      this.toast(t("toast.inviteCopied"));
       return;
     }
 
@@ -2146,34 +2243,30 @@ export class LobbyScreen extends Container {
     if (value === null || value === this.net.allowAiTakeover) return;
 
     this.net.updateRoomSettings({ allowAiTakeover: value });
-    this.toast(
-      value
-        ? "已开启 AI 顶替：玩家可中途加入"
-        : "已关闭 AI 顶替：对局中无法加入",
-    );
+    this.toast(value ? t("toast.takeoverOn") : t("toast.takeoverOff"));
   }
 
   private startGame(): void {
     if (this.actionPending === "start") return;
 
     if (!this.net.connected) {
-      this.toast("尚未连接服务器，请稍后再试", "error");
+      this.toast(t("toast.notConnectedRetry"), "error");
       return;
     }
     if (!this.net.isHost) {
-      this.toast("只有房主可以开始游戏", "error");
+      this.toast(t("toast.hostOnlyStart"), "error");
       return;
     }
 
     const humans = this.waitingPlayers.filter((player) => !player.isAI).length;
     if (humans === 0) {
-      this.toast("至少需要一名玩家才能开始", "error");
+      this.toast(t("toast.needOnePlayer"), "error");
       return;
     }
 
     this.actionPending = "start";
     this.net.startGame();
-    this.toast("正在开始游戏…");
+    this.toast(t("toast.startingGame"));
   }
 
   private async requestLeaveRoom(): Promise<void> {
@@ -2183,10 +2276,10 @@ export class LobbyScreen extends Container {
     let confirmed = false;
     try {
       confirmed = await confirmDialog(
-        "离开房间",
-        "离开后当前房间会话会被清除，确定要离开吗？",
-        "离开",
-        "留下",
+        t("leave.title"),
+        t("leave.message"),
+        t("common.leave"),
+        t("leave.stay"),
       );
     } finally {
       this.dialogOpen = false;
@@ -2205,7 +2298,7 @@ export class LobbyScreen extends Container {
     this.clearCountdown();
     this.view = "menu";
     this.renderView();
-    this.toast("已离开房间");
+    this.toast(t("toast.leftRoom"));
   }
 
   private async editPlayerName(): Promise<void> {
@@ -2215,11 +2308,11 @@ export class LobbyScreen extends Container {
     let value: string | null = null;
     try {
       value = await promptText({
-        title: "修改玩家名",
-        label: "玩家名称",
+        title: t("rename.title"),
+        label: t("rename.label"),
         defaultValue: this.playerName,
         maxLength: PLAYER_NAME_MAX,
-        confirmText: "保存",
+        confirmText: t("common.save"),
       });
     } finally {
       this.dialogOpen = false;
@@ -2229,7 +2322,7 @@ export class LobbyScreen extends Container {
 
     const nextName = value.trim().slice(0, PLAYER_NAME_MAX);
     if (nextName.length === 0) {
-      this.toast("玩家名不能为空", "error");
+      this.toast(t("toast.nameRequired"), "error");
       return;
     }
 
@@ -2237,7 +2330,7 @@ export class LobbyScreen extends Container {
     this.playerColor = colorForName(nextName);
     this.persistPlayerName(nextName);
     this.renderView();
-    this.toast("玩家名已更新");
+    this.toast(t("toast.nameUpdated"));
   }
 
   private requestRooms(force = false, notify = false): void {
@@ -2252,7 +2345,7 @@ export class LobbyScreen extends Container {
     this.lastRoomListRequest = now;
     this.net.listRooms();
     if (notify) {
-      this.toast("正在刷新房间列表…");
+      this.toast(t("toast.roomsRefreshing"));
     }
   }
 
@@ -2268,7 +2361,7 @@ export class LobbyScreen extends Container {
     allowAiTakeover = true,
   ): CreateRoomPayload {
     const payload: CreateRoomPayload = {
-      roomName: roomName.trim().slice(0, 24) || "新房间",
+      roomName: roomName.trim().slice(0, 24) || t("roomList.newRoom"),
       maxPlayers: Math.min(10, Math.max(2, Math.round(maxPlayers))),
       aiDifficulty,
       allowAiTakeover,
@@ -2331,7 +2424,7 @@ export class LobbyScreen extends Container {
     } catch (error) {
       this.navigating = false;
       console.error("[LobbyScreen] 无法进入对战界面", error);
-      this.toast("无法加载对战界面，请重试", "error");
+      this.toast(t("toast.matchLoadFailed"), "error");
     }
   }
 
@@ -2393,14 +2486,16 @@ export class LobbyScreen extends Container {
     input.maxLength = MAX_MESSAGE_LENGTH;
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.placeholder = this.net.connected ? "说点什么…" : "等待网络连接…";
-    input.setAttribute("aria-label", "聊天消息");
+    input.placeholder = this.net.connected
+      ? t("chat.placeholder")
+      : t("chat.waitingConnection");
+    input.setAttribute("aria-label", t("chat.aria"));
 
     const send = (): void => {
       const value = input.value.trim();
       if (value.length === 0) return;
       if (!this.net.connected) {
-        this.toast("尚未连接服务器", "error");
+        this.toast(t("toast.notConnected"), "error");
         return;
       }
       this.net.sendChat(value);
@@ -2430,7 +2525,7 @@ export class LobbyScreen extends Container {
 
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "发送";
+    button.textContent = t("chat.send");
     button.addEventListener("click", send);
 
     bar.append(input, button);
@@ -2441,8 +2536,28 @@ export class LobbyScreen extends Container {
     const connected = this.net.connected;
     input.disabled = !connected;
     if (!connected) {
-      input.placeholder = "等待网络连接…";
+      input.placeholder = t("chat.waitingConnection");
     }
+  }
+
+  private syncChatBarLanguage(): void {
+    const bar = this.chatInput;
+    if (!bar) return;
+    const input = bar.querySelector<HTMLInputElement>("input");
+    if (input) {
+      input.placeholder = this.net.connected
+        ? t("chat.placeholder")
+        : t("chat.waitingConnection");
+    }
+    const button = bar.querySelector<HTMLButtonElement>("button");
+    if (button) button.textContent = t("chat.send");
+  }
+
+  private clearToasts(): void {
+    for (const entry of this.toasts) {
+      entry.node.destroy({ children: true });
+    }
+    this.toasts = [];
   }
 
   private removeChatBar(): void {
@@ -2551,7 +2666,7 @@ export class LobbyScreen extends Container {
       fill: INK,
     });
     label.anchor.set(0.5);
-    const hint = lobbyText("准备开打", {
+    const hint = lobbyText(t("hud.ready"), {
       fontSize: 14,
       fontWeight: "800",
       fill: INK,
@@ -2583,7 +2698,7 @@ export class LobbyScreen extends Container {
     if (now >= state.nextTickAt) {
       state.value = Math.max(0, state.value - 1);
       state.nextTickAt += 1000;
-      const text = state.value > 0 ? String(state.value) : "开始";
+      const text = state.value > 0 ? String(state.value) : t("countdown.start");
       state.label.text = text;
       state.shadowLabel.text = text;
     }
@@ -2635,7 +2750,7 @@ export class LobbyScreen extends Container {
       console.warn("[LobbyScreen] 无法读取本地玩家名", error);
     }
 
-    const name = `玩家${Math.floor(1000 + Math.random() * 9000)}`;
+    const name = `Player${Math.floor(1000 + Math.random() * 9000)}`;
     this.persistPlayerName(name);
     return name;
   }
@@ -2759,18 +2874,18 @@ function readAiDifficulty(value: unknown): AiDifficulty {
 function formatAiDifficulty(value: AiDifficulty): string {
   switch (value) {
     case "easy":
-      return "简单";
+      return aiDifficultyLabel("easy");
     case "hard":
-      return "困难";
+      return aiDifficultyLabel("hard");
     default:
-      return "普通";
+      return aiDifficultyLabel("normal");
   }
 }
 
 function isRoomErrorCode(value: unknown): value is RoomErrorCode {
   return (
     typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(ROOM_ERROR_TEXT, value)
+    Object.prototype.hasOwnProperty.call(ROOM_ERROR_KEYS, value)
   );
 }
 

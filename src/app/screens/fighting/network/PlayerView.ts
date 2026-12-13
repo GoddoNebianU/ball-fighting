@@ -10,6 +10,8 @@ import { ARENA } from "@shared/sim/config";
 import type { PlayerSnapshot } from "@shared/sim/types";
 import { getWeapon } from "@shared/sim/weapons";
 
+import { localizedPlayerName } from "../../../i18n";
+
 import {
   INK,
   PAPER,
@@ -82,7 +84,7 @@ export class PlayerView extends Container {
     this.walkPhase = Math.random() * Math.PI * 2;
 
     this.nameText = new Text({
-      text: snapshot.name,
+      text: localizedPlayerName(snapshot.name),
       style: {
         fontFamily: NETWORK_THEME.font.family,
         fontSize: 13,
@@ -173,7 +175,7 @@ export class PlayerView extends Container {
 
     if (this.playerName !== snapshot.name) {
       this.playerName = snapshot.name;
-      this.nameText.text = snapshot.name;
+      this.nameText.text = localizedPlayerName(snapshot.name);
     }
 
     if (this.bodyColor !== snapshot.color) {
@@ -209,6 +211,10 @@ export class PlayerView extends Container {
     this.currentAim = aim;
     this.targetAim = aim;
     this.hasSnapshot = true;
+  }
+
+  public refreshName(): void {
+    this.nameText.text = localizedPlayerName(this.playerName);
   }
 
   public update(

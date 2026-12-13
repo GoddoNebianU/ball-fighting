@@ -2,9 +2,10 @@
  * Match overlays: pause menu and game-over scorecard, printed on paper.
  */
 
-import { Container, Graphics, Text } from "pixi.js";
+import { Container, Graphics, Text, type DestroyOptions } from "pixi.js";
 
 import { gameAudio } from "../../../audio/gameAudio";
+import { i18n, localizedPlayerName, t } from "../../../i18n";
 import {
   FONT_DISPLAY,
   INK,
@@ -15,6 +16,7 @@ import {
   drawSurface,
   uiText,
 } from "../../../ui/theme";
+import { LanguageSwitch } from "../../../ui/LanguageSwitch";
 
 export interface GameOverScore {
   id: string;
@@ -198,6 +200,8 @@ export class GameMenuOverlay extends Container {
   private readonly helpButton: HudButton;
   private readonly settingsButton: HudButton;
   private readonly leaveButton: HudButton;
+  private readonly language = new LanguageSwitch();
+  private readonly unsubscribeLanguage: () => void;
 
   private viewW = 1280;
   private viewH = 720;
@@ -208,7 +212,7 @@ export class GameMenuOverlay extends Container {
     this.dim.eventMode = "static";
     this.dim.cursor = "default";
 
-    this.title = uiText("对局菜单", {
+    this.title = uiText(t("overlay.menuTitle"), {
       fontSize: 26,
       fontWeight: "900",
       fill: INK,
@@ -216,7 +220,7 @@ export class GameMenuOverlay extends Container {
     });
     this.title.anchor.set(0.5);
 
-    this.subtitle = uiText("对局还在继续", {
+    this.subtitle = uiText(t("overlay.menuSubtitle"), {
       fontSize: 12,
       fontWeight: "600",
       fill: 0x6b5a44,
@@ -224,28 +228,28 @@ export class GameMenuOverlay extends Container {
     this.subtitle.anchor.set(0.5);
 
     this.resumeButton = new HudButton(
-      "回到对局",
+      t("overlay.resume"),
       320,
       50,
       "primary",
       options.onResume,
     );
     this.helpButton = new HudButton(
-      "怎么玩",
+      t("overlay.help"),
       155,
       42,
       "secondary",
       options.onHelp,
     );
     this.settingsButton = new HudButton(
-      "设置",
+      t("overlay.settings"),
       155,
       42,
       "secondary",
       options.onSettings,
     );
     this.leaveButton = new HudButton(
-      "离开房间",
+      t("overlay.leave"),
       320,
       42,
       "danger",
@@ -261,7 +265,26 @@ export class GameMenuOverlay extends Container {
       this.helpButton,
       this.settingsButton,
       this.leaveButton,
+      this.language,
     );
+
+    this.unsubscribeLanguage = i18n.onLanguageChange(() =>
+      this.refreshLanguage(),
+    );
+  }
+
+  public override destroy(options?: DestroyOptions): void {
+    this.unsubscribeLanguage();
+    super.destroy(options);
+  }
+
+  public refreshLanguage(): void {
+    this.title.text = t("overlay.menuTitle");
+    this.subtitle.text = t("overlay.menuSubtitle");
+    this.resumeButton.setLabel(t("overlay.resume"));
+    this.helpButton.setLabel(t("overlay.help"));
+    this.settingsButton.setLabel(t("overlay.settings"));
+    this.leaveButton.setLabel(t("overlay.leave"));
   }
 
   public setViewport(width: number, height: number): void {
@@ -274,7 +297,7 @@ export class GameMenuOverlay extends Container {
     const w = this.viewW;
     const h = this.viewH;
     const panelW = Math.min(440, w - 32);
-    const panelH = 310;
+    const panelH = 350;
     const x = (w - panelW) / 2;
     const y = Math.max(16, (h - panelH) / 2);
 
@@ -297,8 +320,22 @@ export class GameMenuOverlay extends Container {
     this.resumeButton.position.set(w / 2 - 160, y + 88);
     this.helpButton.position.set(w / 2 - 160, y + 154);
     this.settingsButton.position.set(w / 2 + 5, y + 154);
-    this.leaveButton.position.set(w / 2 - 160, y + panelH - 58);
+    this.leaveButton.position.set(w / 2 - 160, y + panelH - 84);
+    this.language.position.set(x + 24, y + panelH - 40);
   }
+}
+
+function winnerLabel(name: string): string {
+  if (name === "平局") return t("result.draw");
+  if (name.length === 0) return t("result.noWinner");
+  const localized = localizedPlayerName(name);
+  return localized.length > 18 ? `${localized.slice(0, 17)}…` : localized;
+}
+
+function winnerSubtitle(name: string, count: number): string {
+  return name === "平局" || name.length === 0
+    ? t("result.drawSubtitle", { count })
+    : t("result.winnerSubtitle", { count });
 }
 
 export class GameOverOverlay extends Container {
@@ -313,6 +350,8 @@ export class GameOverOverlay extends Container {
   private readonly waitingText: Text;
   private readonly restartButton: HudButton | null;
   private readonly leaveButton: HudButton;
+  private readonly language = new LanguageSwitch();
+  private readonly unsubscribeLanguage: () => void;
   private readonly rows: Array<{
     root: Container;
     bg: Graphics;
@@ -329,7 +368,7 @@ export class GameOverOverlay extends Container {
   constructor(private readonly options: GameOverOptions) {
     super();
 
-    this.eyebrow = uiText("本局结束", {
+    this.eyebrow = uiText(t("overlay.gameOverEyebrow"), {
       fontSize: 11,
       fontWeight: "800",
       fill: 0x6b5a44,
@@ -337,11 +376,7 @@ export class GameOverOverlay extends Container {
     });
     this.eyebrow.anchor.set(0.5);
 
-    const winnerName =
-      options.winnerName.length > 18
-        ? `${options.winnerName.slice(0, 17)}…`
-        : options.winnerName;
-    this.title = uiText(winnerName, {
+    this.title = uiText(winnerLabel(options.winnerName), {
       fontSize: 38,
       fontWeight: "900",
       fill: RED_DEEP,
@@ -350,9 +385,7 @@ export class GameOverOverlay extends Container {
     this.title.anchor.set(0.5);
 
     this.subtitle = uiText(
-      options.winnerName === "平局"
-        ? `平局 · ${options.scores.length} 人参赛`
-        : `胜者 · ${options.scores.length} 人参赛`,
+      winnerSubtitle(options.winnerName, options.scores.length),
       {
         fontSize: 12,
         fontWeight: "600",
@@ -361,18 +394,18 @@ export class GameOverOverlay extends Container {
     );
     this.subtitle.anchor.set(0.5);
 
-    this.headerName = uiText("玩家", {
+    this.headerName = uiText(t("overlay.playerHeader"), {
       fontSize: 10,
       fontWeight: "800",
       fill: 0x6b5a44,
     });
-    this.headerKills = uiText("杀", {
+    this.headerKills = uiText(t("overlay.killsHeader"), {
       fontSize: 10,
       fontWeight: "800",
       fill: 0x6b5a44,
     });
     this.headerKills.anchor.set(0.5, 0);
-    this.headerDeaths = uiText("死", {
+    this.headerDeaths = uiText(t("overlay.deathsHeader"), {
       fontSize: 10,
       fontWeight: "800",
       fill: 0x6b5a44,
@@ -414,7 +447,7 @@ export class GameOverOverlay extends Container {
       this.rows.push({ root, bg, name, kills, deaths, local: false });
     }
 
-    this.waitingText = uiText("等房主开下一局", {
+    this.waitingText = uiText(t("overlay.waitingNext"), {
       fontSize: 12,
       fontWeight: "600",
       fill: 0x6b5a44,
@@ -423,17 +456,17 @@ export class GameOverOverlay extends Container {
     this.waitingText.visible = !options.isHost;
 
     this.restartButton = options.isHost
-      ? new HudButton("再来一局", 150, 44, "primary", () => {
+      ? new HudButton(t("overlay.restart"), 150, 44, "primary", () => {
           if (this.restartRequested) return;
           this.restartRequested = true;
-          this.restartButton?.setLabel("已请求…");
+          this.restartButton?.setLabel(t("overlay.restartRequested"));
           this.restartButton?.setEnabled(false);
           options.onRestart();
         })
       : null;
 
     this.leaveButton = new HudButton(
-      "离开房间",
+      t("overlay.leave"),
       150,
       44,
       "danger",
@@ -453,9 +486,37 @@ export class GameOverOverlay extends Container {
     );
     for (const row of this.rows) this.addChild(row.root);
     if (this.restartButton) this.addChild(this.restartButton);
-    this.addChild(this.leaveButton);
+    this.addChild(this.leaveButton, this.language);
 
+    this.unsubscribeLanguage = i18n.onLanguageChange(() =>
+      this.refreshLanguage(),
+    );
     this.setScores(scores);
+  }
+
+  public override destroy(options?: DestroyOptions): void {
+    this.unsubscribeLanguage();
+    super.destroy(options);
+  }
+
+  public refreshLanguage(): void {
+    const count = this.options.scores.length;
+    this.eyebrow.text = t("overlay.gameOverEyebrow");
+    this.title.text = winnerLabel(this.options.winnerName);
+    this.subtitle.text = winnerSubtitle(this.options.winnerName, count);
+    this.headerName.text = t("overlay.playerHeader");
+    this.headerKills.text = t("overlay.killsHeader");
+    this.headerDeaths.text = t("overlay.deathsHeader");
+    this.waitingText.text = t("overlay.waitingNext");
+    if (this.restartButton) {
+      this.restartButton.setLabel(
+        this.restartRequested
+          ? t("overlay.restartRequested")
+          : t("overlay.restart"),
+      );
+    }
+    this.leaveButton.setLabel(t("overlay.leave"));
+    this.setScores(this.options.scores);
   }
 
   public setViewport(width: number, height: number): void {
@@ -482,8 +543,9 @@ export class GameOverOverlay extends Container {
       }
       row.root.visible = true;
       const local = score.id === this.options.localId;
+      const localized = localizedPlayerName(score.name);
       const displayName =
-        score.name.length > 18 ? `${score.name.slice(0, 17)}…` : score.name;
+        localized.length > 18 ? `${localized.slice(0, 17)}…` : localized;
       row.name.text = `${i + 1}. ${displayName}`;
       row.name.style.fill = local ? RED_DEEP : INK;
       row.kills.text = String(score.kills);
@@ -498,7 +560,7 @@ export class GameOverOverlay extends Container {
     const rowHeight = 26;
     const visibleRows = this.rows.filter((row) => row.root.visible).length;
     const panelW = Math.min(580, w - 32);
-    const panelH = 236 + visibleRows * rowHeight;
+    const panelH = 274 + visibleRows * rowHeight;
     const x = w / 2 - panelW / 2;
     const y = Math.max(14, h / 2 - panelH / 2);
 
@@ -538,8 +600,9 @@ export class GameOverOverlay extends Container {
       row.deaths.position.set(panelW - 28, 0);
     }
 
-    const buttonY = y + panelH - 58;
+    const buttonY = y + panelH - 96;
     this.waitingText.position.set(w / 2, buttonY - 18);
+    this.language.position.set(x + 24, y + panelH - 40);
 
     if (this.restartButton) {
       this.restartButton.position.set(w / 2 - 160, buttonY);

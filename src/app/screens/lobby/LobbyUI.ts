@@ -1,6 +1,7 @@
 import { Container, Graphics, Text, type TextStyleOptions } from "pixi.js";
 
 import { gameAudio } from "../../audio/gameAudio";
+import { t } from "../../i18n";
 import {
   FONT_DISPLAY,
   INK,
@@ -230,13 +231,13 @@ export class LobbyButton extends Container {
 export function formatRoomStatus(status: string): string {
   switch (status) {
     case "waiting":
-      return "等待";
+      return t("status.waiting");
     case "countdown":
-      return "倒数";
+      return t("status.countdown");
     case "playing":
-      return "对战中";
+      return t("status.playing");
     case "finished":
-      return "已结束";
+      return t("status.finished");
     default:
       return status;
   }

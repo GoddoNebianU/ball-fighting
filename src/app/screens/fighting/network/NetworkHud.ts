@@ -6,11 +6,18 @@
  * information (room, timer, score, vitals, respawn, feed).
  */
 
-import { Container, Graphics, Text } from "pixi.js";
+import { Container, Graphics, Text, type DestroyOptions } from "pixi.js";
 import type { ChatMessagePayload } from "@shared/net/protocol";
 import type { GameSnapshot, GameStatus } from "@shared/sim/types";
 import { getWeapon } from "@shared/sim/weapons";
 
+import {
+  i18n,
+  localizedPlayerName,
+  t,
+  weaponName,
+  type TranslationKey,
+} from "../../../i18n";
 import {
   FONT_DISPLAY,
   FONT_FAMILY,
@@ -25,6 +32,10 @@ import {
   drawSurface,
   healthColor,
 } from "../../../ui/theme";
+import {
+  LANGUAGE_SWITCH_WIDTH,
+  LanguageSwitch,
+} from "../../../ui/LanguageSwitch";
 
 import { NETWORK_THEME } from "./NetworkTheme";
 
@@ -108,11 +119,11 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-const STATUS_LABEL: Record<GameStatus, string> = {
-  waiting: "等待开始",
-  countdown: "准备中",
-  playing: "对战中",
-  finished: "已结束",
+const STATUS_KEY: Record<GameStatus, TranslationKey> = {
+  waiting: "hud.statusWaiting",
+  countdown: "hud.statusCountdown",
+  playing: "hud.statusPlaying",
+  finished: "hud.statusFinished",
 };
 
 const STATUS_COLOR: Record<GameStatus, number> = {
@@ -211,6 +222,10 @@ export class NetworkHud extends Container {
   private bannerKey: string | null = null;
   private bannerTone: "danger" | "warning" | "info" = "danger";
 
+  private readonly language = new LanguageSwitch({ tone: "ink" });
+  private readonly unsubscribeLanguage: () => void;
+  private killVictim = "";
+
   private readonly chatFeed = new Container();
   private readonly chatLines: ChatLine[] = [];
   private lastScoreHeight = 0;
@@ -220,7 +235,12 @@ export class NetworkHud extends Container {
 
     this.timerText = this.makeDisplay("--:--", 30, PAPER);
     this.timerText.anchor.set(0.5, 0);
-    this.timerSub = this.makeText("等待开始", 10, PAPER_MUTED, "600");
+    this.timerSub = this.makeText(
+      t("hud.statusWaiting"),
+      10,
+      PAPER_MUTED,
+      "600",
+    );
     this.timerSub.anchor.set(0.5, 0);
 
     this.roomText = this.makeText("", 11, PAPER, "700");
@@ -232,10 +252,25 @@ export class NetworkHud extends Container {
     this.killConfirm.visible = true;
     this.killConfirm.alpha = 0;
 
-    this.scoreHeader = this.makeText("击杀榜", 9, PAPER_MUTED, "800");
-    this.scoreHeaderK = this.makeText("杀", 9, PAPER_MUTED, "700");
+    this.scoreHeader = this.makeText(
+      t("hud.scoreboard"),
+      9,
+      PAPER_MUTED,
+      "800",
+    );
+    this.scoreHeaderK = this.makeText(
+      t("hud.killsShort"),
+      9,
+      PAPER_MUTED,
+      "700",
+    );
     this.scoreHeaderK.anchor.set(0.5, 0);
-    this.scoreHeaderD = this.makeText("死", 9, PAPER_MUTED, "700");
+    this.scoreHeaderD = this.makeText(
+      t("hud.deathsShort"),
+      9,
+      PAPER_MUTED,
+      "700",
+    );
     this.scoreHeaderD.anchor.set(0.5, 0);
 
     for (let i = 0; i < SCORE_ROWS; i += 1) {
@@ -260,7 +295,7 @@ export class NetworkHud extends Container {
       });
     }
 
-    this.feedTitle = this.makeText("击杀", 10, INK, "800");
+    this.feedTitle = this.makeText(t("hud.killFeed"), 10, INK, "800");
     this.feedTitle.style.stroke = { color: PAPER, width: 3 };
     this.feedTitle.anchor.set(1, 0);
     this.feedTitle.visible = false;
@@ -305,6 +340,7 @@ export class NetworkHud extends Container {
       this.countdownLayer,
       this.respawnLayer,
       this.bannerLayer,
+      this.language,
     );
 
     for (const row of this.scoreRows) this.addChild(row.root);
@@ -319,6 +355,34 @@ export class NetworkHud extends Container {
     this.respawnLayer.visible = false;
     this.bannerLayer.visible = false;
     this.crosshair.visible = this.crosshairVisible;
+    this.unsubscribeLanguage = i18n.onLanguageChange(() =>
+      this.refreshLanguage(),
+    );
+  }
+
+  public override destroy(options?: DestroyOptions): void {
+    this.unsubscribeLanguage();
+    super.destroy(options);
+  }
+
+  public refreshLanguage(): void {
+    this.scoreHeader.text = t("hud.scoreboard");
+    this.scoreHeaderK.text = t("hud.killsShort");
+    this.scoreHeaderD.text = t("hud.deathsShort");
+    this.feedTitle.text = t("hud.killFeed");
+    this.countdownHint.text = t("hud.ready");
+    this.respawnTitle.text = t("hud.respawnTitle");
+    this.timerSub.text = t("hud.statusWaiting");
+    this.lastTimerText = "";
+    this.lastKdText = "";
+    this.lastWeaponLabel = "";
+    this.roomKey.value = "";
+    this.bannerKey = null;
+    if (this.killVictim.length > 0) {
+      this.killText.text = t("hud.killConfirm", {
+        name: truncate(localizedPlayerName(this.killVictim), 12),
+      });
+    }
   }
 
   public setViewport(width: number, height: number): void {
@@ -351,7 +415,7 @@ export class NetworkHud extends Container {
     this.updateChat(frame.now);
 
     if (!frame.snapshot) {
-      this.setTimer("--:--", "等待开始", PAPER_MUTED);
+      this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
       this.clearScores();
       this.clearFeed();
       this.clearTimerProgress();
@@ -425,7 +489,10 @@ export class NetworkHud extends Container {
 
   /** Centre-screen kill stamp. */
   public showKillConfirm(victimName: string): void {
-    this.killText.text = `击倒 ${truncate(victimName, 12)}`;
+    this.killVictim = victimName;
+    this.killText.text = t("hud.killConfirm", {
+      name: truncate(localizedPlayerName(victimName), 12),
+    });
     const width = Math.max(170, Math.ceil(this.killText.width) + 48);
     this.killStamp.clear();
     this.killStamp
@@ -503,7 +570,7 @@ export class NetworkHud extends Container {
     this.roomKey.value = "";
     this.roomKey.color = 0;
 
-    this.setTimer("--:--", "等待开始", PAPER_MUTED);
+    this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
     this.clearScores();
     this.clearFeed();
     this.clearChat();
@@ -610,7 +677,7 @@ export class NetworkHud extends Container {
   }
 
   private buildCountdown(): void {
-    this.countdownHint = this.makeText("准备开打", 14, INK, "800");
+    this.countdownHint = this.makeText(t("hud.ready"), 14, INK, "800");
     this.countdownHint.anchor.set(0.5);
     this.countdownShadow = this.makeDisplay("3", 150, RED);
     this.countdownShadow.anchor.set(0.5);
@@ -627,9 +694,19 @@ export class NetworkHud extends Container {
   }
 
   private buildRespawn(): void {
-    this.respawnTitle = this.makeText("阵亡", 30, RED_BRIGHT, "900");
+    this.respawnTitle = this.makeText(
+      t("hud.respawnTitle"),
+      30,
+      RED_BRIGHT,
+      "900",
+    );
     this.respawnTitle.anchor.set(0.5);
-    this.respawnText = this.makeText("3.0 秒后复活", 14, PAPER, "700");
+    this.respawnText = this.makeText(
+      t("hud.respawnIn", { seconds: "3.0" }),
+      14,
+      PAPER,
+      "700",
+    );
     this.respawnText.anchor.set(0.5);
 
     this.respawnLayer.addChild(
@@ -748,6 +825,10 @@ export class NetworkHud extends Container {
     this.killConfirm.position.set(w / 2, h * 0.3);
     this.bannerText.position.set(w / 2, 84);
     this.drawBanner();
+    this.language.position.set(
+      this.touchMode ? w - 12 - LANGUAGE_SWITCH_WIDTH : 16,
+      this.touchMode ? 72 : 44,
+    );
   }
 
   /** Hard-edged damage frame. No radial gradient, no glow. */
@@ -922,12 +1003,14 @@ export class NetworkHud extends Container {
   }
 
   private updateRoom(frame: HudFrame): void {
-    const statusLabel = frame.connected ? STATUS_LABEL[frame.status] : "重连中";
+    const statusLabel = frame.connected
+      ? t(STATUS_KEY[frame.status])
+      : t("hud.statusReconnecting");
     const statusColor = frame.connected
       ? STATUS_COLOR[frame.status]
       : RED_BRIGHT;
     const roomName = truncate(
-      frame.roomName || "竞技场",
+      frame.roomName || t("hud.arena"),
       this.compact ? 6 : 14,
     );
     const key = `${roomName}|${statusLabel}|${statusColor}|${this.compact}`;
@@ -965,7 +1048,7 @@ export class NetworkHud extends Container {
       latencyMs === null ? "" : ` · ${Math.min(999, latencyMs)}ms`;
     this.setTimer(
       formatTime(snapshot.timeLeftMs),
-      `先到 ${snapshot.scoreLimit} 杀${latency}`,
+      t("hud.timerSub", { limit: snapshot.scoreLimit, latency }),
       color,
     );
     this.drawTimerProgress(snapshot);
@@ -1052,7 +1135,7 @@ export class NetworkHud extends Container {
         row.deaths.style.fill = isLocal ? 0x5c4a36 : PAPER_MUTED;
       }
 
-      const displayName = truncate(player.name, 12);
+      const displayName = truncate(localizedPlayerName(player.name), 16);
       if (row.name.text !== displayName) {
         row.name.text = displayName;
         if (isLocal) row.name.style.fill = INK;
@@ -1102,7 +1185,10 @@ export class NetworkHud extends Container {
         continue;
       }
       row.visible = true;
-      const text = `${truncate(entry.killerName, 8)} 击倒 ${truncate(entry.victimName, 8)}`;
+      const text = t("hud.killFeedEntry", {
+        killer: truncate(localizedPlayerName(entry.killerName), 12),
+        victim: truncate(localizedPlayerName(entry.victimName), 12),
+      });
       if (row.text !== text) row.text = text;
       const color = i === 0 ? RED_DEEP : INK;
       if (row.style.fill !== color) row.style.fill = color;
@@ -1136,10 +1222,10 @@ export class NetworkHud extends Container {
       this.lastHpRatio = ratio;
       this.drawHp(ratio);
     }
-    this.setKdText(`${local.kills} 杀 · ${local.deaths} 死`);
+    this.setKdText(t("hud.kd", { kills: local.kills, deaths: local.deaths }));
 
     const def = getWeapon(local.weaponIndex);
-    this.setWeaponLabel(def.name);
+    this.setWeaponLabel(weaponName(local.weaponIndex));
     this.setAmmoText(
       local.ammo === -1 || def.maxAmmo === Number.POSITIVE_INFINITY
         ? "∞"
@@ -1213,7 +1299,9 @@ export class NetworkHud extends Container {
     const remaining = Math.max(0, local.respawnAt - frame.estimatedServerTime);
     this.respawnLayer.visible = true;
     this.respawnText.text =
-      remaining > 0 ? `${(remaining / 1000).toFixed(1)} 秒后复活` : "正在复活…";
+      remaining > 0
+        ? t("hud.respawnIn", { seconds: (remaining / 1000).toFixed(1) })
+        : t("hud.respawning");
   }
 
   private updateLowHealth(ratio: number, alive: boolean): void {

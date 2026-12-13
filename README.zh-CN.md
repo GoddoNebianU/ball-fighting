@@ -1,0 +1,236 @@
+# 球球乱斗 · Ball Fighting
+
+[English](README.md)
+
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PixiJS](https://img.shields.io/badge/PixiJS-8-FF6F61)](https://pixijs.com/)
+[![Rust](https://img.shields.io/badge/Rust-1.93+-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Bun](https://img.shields.io/badge/Bun-1.4-000000?logo=bun&logoColor=white)](https://bun.sh/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+一个服务器权威的俯视角多人竞技场。打开网页即进入联机大厅，与真人或服务器 AI 同场对战。
+
+- 60Hz 权威模拟、30Hz 快照、60Hz 输入
+- 客户端本地预测 + 按服务器确认序号回放，高延迟下不橡皮筋
+- 全程序化美术：没有任何贴图、序列帧或音频文件，加载即玩；界面与场地共用纸、墨、朱红设计令牌
+- 合成音效、命中标记、击杀提示、屏幕震动、出生保护
+- 手机 / 平板双摇杆触屏操作，含对局内聊天
+- 英文 / 简体中文界面切换，立即生效并保存在本机
+- 邀请链接一键分享；房主可开关「AI 顶替」，允许玩家中途加入对局
+
+## 玩法
+
+每局 3 分钟，先到 15 杀或时间结束时击杀最多者获胜；击杀、死亡相同时判平局。死亡 3 秒后满血复活，复活后 1.5 秒无敌（开火会立即解除保护）。
+
+| 武器   | 伤害 | 射速 / 冷却 | 弹药 | 特点                  |
+| ------ | ---: | ----------: | ---: | --------------------- |
+| 轻拳   |   15 |        0.7s |    ∞ | 近战，击退 190        |
+| 重拳   |   28 |        1.6s |    ∞ | 近战，击退 340        |
+| 手枪   |   15 |       0.52s |   12 | 1.3s 换弹，中距离主力 |
+| 机枪   |    3 |      0.095s |   30 | 2s 换弹，持续压制     |
+| 狙击枪 |   50 |        4.2s |    3 | 4.2s 换弹，超远射程   |
+
+地图 1920×1080，每局随机生成 16 块矩形掩体；子弹和近战都会被掩体阻挡，瞄准辅助线会在墙前截断。血包（回复 50）初始刷新 4 个，之后每 6 秒补充一个，最多同时存在 8 个，15 秒后消失。
+
+创建房间时可选择 AI 难度（简单 / 普通 / 困难）。AI 会按视线和记忆选择目标、换用合适的武器、绕墙寻路、利用掩体、预判弹道并闪避子弹；难度只调整反应、瞄准误差和感知范围，不修改伤害或移速。
+
+房间默认开启「AI 顶替」：对局进行中进入房间的玩家会顶替一名 AI（优先击杀最少的那名），继承它的位置、血量与战绩。房主可在创建房间时取消勾选，或在等待房间点击「AI 顶替」随时开关。等待房间的「邀请好友」会生成 `?room=<房间号>` 链接，对方打开后自动加入同一房间；密码房会先提示输入密码。
+
+## 操作
+
+| 按键            | 功能                                      |
+| --------------- | ----------------------------------------- |
+| `W` `A` `S` `D` | 移动                                      |
+| 鼠标            | 瞄准                                      |
+| 鼠标左键 / `J`  | 攻击（按住持续开火）                      |
+| `Space`         | 格挡                                      |
+| `1`–`5`         | 切换武器                                  |
+| `R`             | 换弹                                      |
+| `Enter` / `T`   | 对局内聊天                                |
+| `Esc`           | 对局菜单（继续 / 操作说明 / 设置 / 离开） |
+
+大厅内点击昵称行修改昵称；底部输入框发送房间聊天。设置面板可调音效音量并保存在本机。
+
+### 触屏
+
+| 操作             | 功能                     |
+| ---------------- | ------------------------ |
+| 左摇杆           | 移动（模拟量）           |
+| 右摇杆           | 瞄准，推离中心后自动开火 |
+| 「格挡」「换弹」 | 按住生效                 |
+| 右侧武器栏       | 直接切换武器             |
+| 「聊天」         | 打开对局聊天输入         |
+| 「菜单」         | 对局菜单                 |
+| 右上角全屏按钮   | 进入 / 退出全屏          |
+
+## 视觉
+
+界面不是科幻 HUD，而是一张印刷的街头拳赛海报：
+
+- 纸底 `#F3E6C9`、墨 `#191410`、朱红 `#D6402C`，芥末黄 `#F0B429` 只给弹药和关键数字。
+- 2px 墨边、硬偏移阴影、2–4px 圆角；没有渐变、辉光、毛玻璃、胶囊标签和网格底纹。
+- 对局场地是纸色球场，HUD 反过来用墨色记分牌，保证在纸面与墨色掩体前都能读。
+- 大厅、房间列表、等待房间、HUD、结算、弹窗与触屏控件全部取自同一套令牌。
+
+完整色板、三个 dial（ENERGY / RHYTHM / MOTION）、每项视觉决策的理由和验收项见 [DESIGN.md](DESIGN.md)。
+
+## 快速开始
+
+```bash
+bun install
+
+# 终端 A：Rust 权威服务器（默认 3000）
+bun run server:dev
+
+# 终端 B：Vite 前端（默认 8080）
+bun run dev
+```
+
+打开 `http://localhost:8080`，点击「直接开打」即可加入或创建房间。空位在开局时由服务器 AI 自动补足。
+
+## 技术栈
+
+| 层       | 技术                                    |
+| -------- | --------------------------------------- |
+| 前端渲染 | PixiJS 8（全程序化 Graphics / Text）    |
+| 前端构建 | Vite 8                                  |
+| 前端语言 | TypeScript 7                            |
+| 后端     | Rust 1.93+、Axum、Tokio、原生 WebSocket |
+| 共享逻辑 | `shared/sim` 移动常量、武器表、协议类型 |
+| 部署     | Caddy、systemd、GitHub Actions          |
+| 包管理   | Bun（前端）、Cargo（后端）              |
+
+## 项目结构
+
+```text
+.
+├── backend/
+│   ├── Cargo.toml
+│   └── src/
+│       ├── main.rs          # Axum HTTP/WebSocket、静态托管、健康检查
+│       ├── protocol.rs      # 线上事件与 payload
+│       ├── room.rs          # 房间：60Hz 步进 + 30Hz 快照
+│       ├── state.rs         # 房间/会话/断线重连/广播/心跳/聊天节流
+│       ├── rng.rs
+│       └── sim/             # 权威模拟：移动、武器、碰撞、寻路、AI、血包
+├── shared/
+│   ├── sim/                 # 客户端预测使用的常量、移动、武器、类型
+│   └── net/protocol.ts      # WebSocket 事件与 payload 类型
+├── src/
+│   ├── app/
+│   │   ├── audio/           # WebAudio 合成音效
+│   │   ├── multiplayer/     # WebSocket 客户端、重连、聊天历史
+│   │   ├── screens/lobby/   # 大厅、房间列表、等待房间
+│   │   ├── screens/fighting/network/  # 快照渲染、HUD、输入、预测
+│   │   └── ui/              # 统一设计令牌、DOM 弹窗、语言开关
+│   ├── engine/              # PixiJS 应用、导航、缩放
+│   └── main.ts
+├── deploy/                  # Caddy / systemd 生产配置
+├── scripts/smoke-multiplayer.ts
+├── DESIGN.md                # 视觉方向、色板、动效与验收项
+└── public/
+```
+
+## 网络与延迟
+
+```text
+客户端                              服务器
+  |  player:input (60Hz)              |
+  | --------------------------------> |  60Hz 固定步长 World.step()
+  |                                   |  武器/子弹/格挡/血包/AI/计分
+  |  game:snapshot (30Hz)             |
+  | <-------------------------------- |
+  |  game:events（一次性特效）        |
+  | <-------------------------------- |
+```
+
+- 客户端只发送输入意图，坐标、伤害、弹药、得分全部由服务器计算。
+- 收到快照后从服务器位置开始，按 `lastProcessedSeq` 回放尚未确认的输入；输入按发送序号逐帧推进，不再每渲染帧重复回放。
+- 页面刷新后从快照的确认序号继续发送，避免重连后输入全被当作过期丢弃。
+- 远程实体在两个快照之间做最多 80ms 的航位推算，再平滑逼近。
+- 服务器在 500ms 没有收到新输入时把该玩家视为静止，隐藏标签页或打开菜单不会继续移动/开火。
+- 断线保留 30 秒会话：等待房间和进行中对局都可凭 token 恢复；宽限期内角色冻结且不可被伤害。
+- 房间聊天在等待房间和对局内均可用，服务端 600ms 节流。
+
+## 常用脚本
+
+```bash
+bun run dev            # Vite 开发服务器（8080）
+bun run build          # 类型检查 + 构建到 dist/
+bun run typecheck      # TypeScript 检查
+bun run test           # 共享模拟单元测试
+bun run smoke          # WebSocket 端到端冒烟测试（需先启动后端）
+bun run server:dev     # Rust 服务器（3000）
+bun run server:build   # release 二进制
+bun run server:check   # cargo clippy -D warnings
+bun run server:test    # Rust 单元测试
+bun run format         # Prettier
+```
+
+冒烟测试覆盖：创建房间 → 第二人加入 → 房主开局 → AI 补位 → 输入/移动 → 子弹生成 → 进行中禁止重开 → 房间设置权限/开关 → 中途加入顶替 AI → 关闭顶替后拒绝加入 → 断线重连 → 离开。
+
+## 部署
+
+生产由三层组成：
+
+| 角色          | 说明                                                                 |
+| ------------- | -------------------------------------------------------------------- |
+| 静态前端      | 托管 `dist/`，未知路径回退到 `index.html`                            |
+| TLS 边缘      | 终止 TLS，并把 WebSocket 反代到 Rust 服务                            |
+| Rust 权威服务 | 常驻进程，只对边缘开放端口；不托管任何页面，健康检查走 `GET /health` |
+
+```bash
+bun install --frozen-lockfile
+bun run build            # 构建时注入 VITE_SERVER_URL；未设置则使用同源地址
+bun run server:build
+```
+
+运行时环境变量由部署环境提供，不写死在文档里：
+
+- `PORT`：Rust HTTP/WS 监听端口
+- `ALLOWED_ORIGINS`：逗号分隔的前端 origin，必须与实际访问地址一致，否则 WebSocket 升级返回 403
+- `ADMIN_PASSWORD`：设置后开启 `/admin` 管理后台；未设置时后台登录返回 503，游戏本身不受影响
+- `GEOIP_ENDPOINT`：IP 归属地批量查询地址，默认使用 ip-api.com；自建服务需接收 JSON 字符串数组，返回带 `status`、`query`、`country`、`regionName`、`city`、`isp` 的数组
+- `GEOIP_DISABLED=1`：只关闭归属地查询，后台仍显示在线列表
+
+部署时把 `dist/` 和 release 二进制上传到目标主机，配置 systemd / Caddy 之类的常驻与反代即可。仓库里的 `deploy/` 与 `.github/workflows/deploy.yml` 是参考实现，其中的域名、目录和端口都应按自己的环境替换。
+
+### 管理后台
+
+设置 `ADMIN_PASSWORD` 后打开 `https://<前端域名>/admin/`（`/admin` 会 308 到带斜杠的地址）。后台页面随前端一起构建，发布在 `dist/admin/`；只有 `/admin/api/*` 由边缘反代到 Rust 服务。Rust 服务没有任何静态文件路由，直连后端端口（含 IP）只能拿到 JSON API 与 WebSocket，不会返回 HTML。输入密码即可看到实时在线情况：
+
+- 会话是 12 小时 HttpOnly Cookie；同一 IP 连续输错 10 次锁定 5 分钟。
+- 页面每 2 秒接收一次在线快照：连接数、独立 IP、房间数、运行时长，以及每条连接的 IP、归属地、运营商、玩家名、房间、在线时长与 RTT。
+- 客户端 IP 优先取反代写入的 `X-Forwarded-For`；只有本机或内网反代对端才被信任，公网直连时忽略伪造的转发头。
+- 归属地只查公网地址，内存缓存 6 小时，查询失败显示“未知”，不影响在线统计。IP 会发送到所配置的 `GEOIP_ENDPOINT`；默认接口走明文 HTTP，在意的话指向自建的 HTTPS 服务，或者设置 `GEOIP_DISABLED=1` 完全关闭外发。
+
+开发时启动后台（两个终端）：
+
+```bash
+ADMIN_PASSWORD=dev bun run server:dev   # 终端 A：API 与 WebSocket
+bun run dev                             # 终端 B：页面，/admin/api 代理到 3000
+# 打开 http://localhost:8080/admin/
+```
+
+### 自动部署
+
+`.github/workflows/deploy.yml` 监听 CI 完成事件，只有 push 到 `master` 且 CI 全部通过时才部署：
+
+- 与上一次成功部署比较，只用文档改动的提交会跳过；
+- 已被更新的绿色提交取代的过期运行会跳过；
+- 构建、上传、重启与健康检查全部通过才算部署成功。
+
+需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`，以及可选的 `ADMIN_PASSWORD`（留空则不开启后台）。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
+
+## 已知限制
+
+- 快照仍是 JSON 全量广播；10 人以内足够，人数/子弹规模再大应换二进制或增量协议。
+- WebSocket 基于 TCP；无 UDP 快速通道。
+- AI 仍是规则式策略，不学习玩家习惯；难度是固定档位，不做动态匹配。
+- 玩家之间没有实体碰撞，允许重叠（子弹只命中最近的目标）。
+- 断线宽限期内角色冻结且不可被伤害。
+
+## License
+
+MIT
