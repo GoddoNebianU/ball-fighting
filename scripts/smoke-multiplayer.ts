@@ -102,9 +102,15 @@ interface RoomCreated {
   players: unknown[];
 }
 interface Snapshot {
+  mode: string;
+  vehicles: unknown[];
+  monsters: Array<{ ranged: boolean }>;
+  shop: { x: number; y: number };
   status: string;
   players: Array<{
     id: string;
+    skin: number;
+    team: number;
     isAI: boolean;
     isDead: boolean;
     x: number;
@@ -115,6 +121,8 @@ interface Snapshot {
   packs: unknown[];
 }
 interface RoomResumed {
+  map: { season: string };
+  snapshot: Snapshot;
   roomId: string;
   yourPlayerId: string;
 }
@@ -138,6 +146,9 @@ try {
 
   await clientA.send("room:create", {
     roomName: "Smoke Room",
+    mode: "team",
+    mapId: "winter",
+    skin: 2,
     maxPlayers: 4,
     aiDifficulty: "hard",
     playerName: "SmokeA",
@@ -155,6 +166,7 @@ try {
   await clientB.send("room:join", {
     roomId: created.roomId,
     playerName: "SmokeB",
+    skin: 3,
     color: 0xff8844,
   });
   const joined = await clientB.waitFor<{
@@ -170,7 +182,19 @@ try {
 
   await clientA.send("game:start", {});
   await clientA.waitFor("game:starting");
-  const started = await clientA.waitFor<{ snapshot: Snapshot }>("game:started");
+  const started = await clientA.waitFor<{
+    snapshot: Snapshot;
+    map: { season: string; width: number; obstacles: unknown[] };
+  }>("game:started");
+  assert.equal(started.map.season, "winter");
+  assert.equal(started.map.width, 3840);
+  assert.ok(started.map.obstacles.length);
+  assert.equal(started.snapshot.mode, "team");
+  assert.equal(started.snapshot.vehicles.length, 2);
+  assert.ok(started.snapshot.monsters.some((m) => m.ranged));
+  assert.ok(started.snapshot.monsters.some((m) => !m.ranged));
+  assert.deepEqual(started.snapshot.shop, { x: 0, y: 0 });
+  assert.equal(started.snapshot.players.filter((p) => p.team === 1).length, 2);
   assert.equal(started.snapshot.players.length, 4, "AI was not filled");
   assert.equal(
     started.snapshot.players.filter((p) => p.isAI).length,
@@ -188,6 +212,8 @@ try {
     (p) => p.id === joined.yourPlayerId,
   );
   assert.ok(before, "joined player missing from snapshot");
+  assert.equal(before.skin, 3);
+  assert.equal(before.team, 2);
   const startX = before.x;
 
   for (let seq = 1; seq <= 30; seq++) {
@@ -318,6 +344,12 @@ try {
     6000,
   );
   assert.equal(resumed.roomId, created.roomId);
+  assert.equal(resumed.map.season, "winter");
+  assert.equal(resumed.snapshot.mode, "team");
+  assert.equal(
+    resumed.snapshot.players.find((p) => p.id === joined.yourPlayerId)?.skin,
+    3,
+  );
   assert.equal(resumed.yourPlayerId, joined.yourPlayerId);
   clientB2.close();
 
@@ -325,7 +357,7 @@ try {
   clientA.close();
 
   console.log(
-    "SMOKE PASS: create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
+    "SMOKE PASS: winter/team/skin/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
   );
   process.exit(0);
 } catch (error) {

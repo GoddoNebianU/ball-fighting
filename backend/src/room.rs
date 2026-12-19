@@ -1,3 +1,4 @@
+use crate::sim::types::GameMode;
 use std::time::Instant;
 
 use crate::protocol::{
@@ -21,6 +22,7 @@ const AI_COLORS: [u32; 10] = [
 pub struct RoomPlayerConfig {
     pub name: String,
     pub color: u32,
+    pub skin: u8,
 }
 
 #[derive(Default)]
@@ -77,6 +79,16 @@ impl GameRoom {
         }
     }
 
+    pub fn configure(&mut self, mode: GameMode, season: &str) {
+        self.world.mode = mode;
+        self.world.season = season.to_owned();
+    }
+    pub fn mode(&self) -> GameMode {
+        self.world.mode
+    }
+    pub fn map_id(&self) -> String {
+        self.world.season.clone()
+    }
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -150,39 +162,45 @@ impl GameRoom {
         config: RoomPlayerConfig,
         is_host: bool,
     ) -> bool {
-        let Some(_) = self.world.add_player(AddPlayerOptions {
+        let Some(index) = self.world.add_player(AddPlayerOptions {
             id: player_id.clone(),
             name: config.name,
             color: config.color,
             is_ai: false,
-            is_host: Some(true),
+            is_host: Some(is_host),
             connected: Some(true),
             spawn_index: None,
         }) else {
             return false;
         };
 
+        self.world.players[index].skin = config.skin;
         if is_host || self.host_id.is_none() {
             self.set_host(&player_id);
         }
         true
     }
 
-    /// 进行中的对局里让新玩家顶替一名 AI（优先顶替击杀最少的）。
+    /// 进行中的对局里让新玩家顶替一名 AI（优先顶替存活且击杀最少的）。
     pub fn takeover_ai(&mut self, player_id: String, config: RoomPlayerConfig) -> bool {
         let Some(ai_id) = self
             .world
             .players
             .iter()
             .filter(|player| player.is_ai)
-            .min_by_key(|player| player.kills)
+            .min_by_key(|player| (player.is_dead, player.kills))
             .map(|player| player.id.clone())
         else {
             return false;
         };
-        self.world
-            .replace_ai_with_player(&ai_id, player_id, config.name, config.color)
-            .is_some()
+        let Some(index) =
+            self.world
+                .replace_ai_with_player(&ai_id, player_id, config.name, config.color)
+        else {
+            return false;
+        };
+        self.world.players[index].skin = config.skin;
+        true
     }
 
     pub fn remove_player(&mut self, player_id: &str) {
@@ -253,6 +271,7 @@ impl GameRoom {
                 id: player_id.to_string(),
                 name: "Unknown".to_string(),
                 color: 0xffffff,
+                skin: 0,
                 is_ai: false,
                 is_host: self.is_host(player_id),
                 connected: false,
@@ -264,6 +283,7 @@ impl GameRoom {
             id: player.id.clone(),
             name: player.name.clone(),
             color: player.color,
+            skin: player.skin,
             is_ai: player.is_ai,
             is_host: self.is_host(&player.id),
             connected: player.connected,
@@ -339,6 +359,7 @@ impl GameRoom {
                 spawn_index: None,
             });
             if let Some(index) = added {
+                self.world.players[index].skin = (i % 4) as u8;
                 self.world.players[index].ai.difficulty = self.ai_difficulty;
             }
         }
@@ -410,10 +431,7 @@ impl GameRoom {
 
         if self.world.is_finished() && !self.game_over_emitted {
             self.game_over_emitted = true;
-            let snapshot = self
-                .last_snapshot
-                .clone()
-                .unwrap_or_else(|| self.world.get_snapshot());
+            let snapshot = self.world.get_snapshot();
             self.last_snapshot = Some(snapshot.clone());
             output.snapshot = Some(snapshot);
             let events = self.world.drain_events();

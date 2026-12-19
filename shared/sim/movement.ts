@@ -10,6 +10,7 @@ import type { MoveInput, Obstacle, Vec2 } from "./types";
 export interface MovementOptions {
   speed?: number;
   blocking?: boolean;
+  driving?: boolean;
   radius?: number;
   obstacles?: readonly Obstacle[];
 }
@@ -77,7 +78,9 @@ export function stepMovement(
   options: MovementOptions = {},
 ): Vec2 {
   const speed =
-    (options.speed ?? ARENA.playerSpeed) * (options.blocking ? 0.5 : 1);
+    (options.speed ?? ARENA.playerSpeed) *
+    (options.driving ? 1.8 : 1) *
+    (options.blocking ? 0.5 : 1);
   const radius = options.radius ?? ARENA.playerRadius;
   const direction = normalizeMoveInput(input.moveX, input.moveY);
 

@@ -16,7 +16,7 @@ applyDomTranslations();
 (async () => {
   const touchDevice = isTouchDevice();
   await engine.init({
-    background: "#f3e6c9",
+    background: "#f6f6ef",
     resolution: touchDevice
       ? Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       : undefined,

@@ -68,7 +68,13 @@ export class BulletView extends Container {
     const g = this.gfx;
     g.clear();
 
-    if (this.weaponIndex === 4) {
+    if (this.weaponIndex === 6) {
+      g.roundRect(-10, -6, 19, 12, 5)
+        .fill(0x5c694d)
+        .stroke({ color: INK, width: 2 });
+      g.rect(-5, -6, 4, 12).fill(YELLOW);
+      g.circle(-14, 0, 3).fill(0xff9350);
+    } else if (this.weaponIndex === 4) {
       g.rect(-34, -1.5, 46, 3).fill({ color, alpha: 0.55 });
       g.rect(-26, -1, 34, 2).fill({ color });
       g.rect(-14, -0.5, 20, 1).fill({ color: PAPER, alpha: 0.9 });

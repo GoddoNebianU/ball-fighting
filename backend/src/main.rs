@@ -145,6 +145,7 @@ async fn health_handler(State(state): State<Arc<AppState>>) -> Response {
     let payload = serde_json::json!({
         "status": "ok",
         "service": "ball-fighting-server",
+    "revision":option_env!("BALL_REVISION").unwrap_or("dev"),
         "uptime": state.started.elapsed().as_secs_f64(),
         "rooms": rooms,
         "online": online,

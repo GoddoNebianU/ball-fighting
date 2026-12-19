@@ -6,11 +6,11 @@ body {
 }
 
 body {
-  color: #191410;
-  background: #f3e6c9;
+  color: #192f40;
+  background: #f6f6ef;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
+  touch-action: auto;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -70,21 +70,21 @@ button:disabled {
 }
 
 :root {
-  --bf-paper: #f3e6c9;
-  --bf-paper-dim: #e4d2ac;
-  --bf-paper-muted: #c9b48d;
-  --bf-ink: #191410;
-  --bf-ink-soft: #2a211a;
-  --bf-ink-deep: #120e0b;
-  --bf-red: #d6402c;
-  --bf-red-deep: #a62b1e;
-  --bf-red-bright: #ff6b4a;
+  --bf-paper: #f6f6ef;
+  --bf-paper-dim: #e0ebe7;
+  --bf-paper-muted: #c4d9d6;
+  --bf-ink: #192f40;
+  --bf-ink-soft: #263f50;
+  --bf-ink-deep: #102734;
+  --bf-red: #087565;
+  --bf-red-deep: #07584c;
+  --bf-red-bright: #ff7867;
   --bf-yellow: #f0b429;
-  --bf-muted: #6b5a44;
-  --bf-line: #191410;
-  --bf-shadow: 4px 4px 0 #191410;
-  --bf-shadow-small: 3px 3px 0 #191410;
-  --bf-radius: 4px;
+  --bf-muted: #526875;
+  --bf-line: #cbd8d4;
+  --bf-shadow: 0 3px 16px #192f4014;
+  --bf-shadow-small: 0 2px 8px #192f4010;
+  --bf-radius: 16px;
   --bf-fs-offset: 0px;
   --bf-display:
     "Arial Black", "Helvetica Neue", "Noto Sans SC", "PingFang SC",
@@ -103,7 +103,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(25, 20, 16, 0.6);
+  background: rgba(25, 47, 64, 0.6);
 }
 
 .bf-modal-card {
@@ -112,14 +112,14 @@ button:disabled {
   flex-direction: column;
   gap: 12px;
   width: min(440px, 100%);
-  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   overflow-y: auto;
   padding: 24px;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
+  background: white;
+  border: 1px solid var(--bf-line);
   border-radius: var(--bf-radius);
-  box-shadow: 8px 8px 0 var(--bf-ink);
+  box-shadow: var(--bf-shadow);
 }
 
 .bf-modal-title {
@@ -133,12 +133,20 @@ button:disabled {
   color: var(--bf-ink);
 }
 
-.bf-modal-title::before {
-  content: "";
-  flex: none;
-  width: 10px;
-  height: 10px;
-  background: var(--bf-red);
+.bf-room-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.bf-room-grid select {
+  margin-top: 8px;
+  padding-right: 28px;
+  font-size: 14px;
+}
+@media (max-width: 430px) {
+  .bf-room-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .bf-modal-label {
@@ -155,9 +163,9 @@ button:disabled {
   min-height: 44px;
   padding: 10px 13px;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 3px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   outline: none;
   font-family: inherit;
   font-size: 15px;
@@ -178,13 +186,13 @@ button:disabled {
 }
 
 .bf-modal-input::placeholder {
-  color: #6b5a44;
+  color: #526875;
 }
 
 .bf-modal-input:focus,
 .bf-modal-select:focus {
   border-color: var(--bf-red-deep);
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 2px;
 }
 
@@ -199,12 +207,12 @@ button:disabled {
   box-sizing: border-box;
   min-height: 44px;
   padding: 10px 20px;
-  border: 2px solid var(--bf-ink);
-  border-radius: 3px;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   font-family: inherit;
   font-size: 14px;
   font-weight: 800;
-  background: var(--bf-paper);
+  background: white;
   color: var(--bf-ink);
   outline: none;
   box-shadow: var(--bf-shadow-small);
@@ -219,12 +227,12 @@ button:disabled {
 }
 
 .bf-modal-btn:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 var(--bf-ink);
+  transform: translateY(1px);
+  box-shadow: var(--bf-shadow);
 }
 
 .bf-modal-btn:focus-visible {
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 2px;
 }
 
@@ -254,7 +262,7 @@ button:disabled {
 
 .bf-modal-btn--danger {
   color: var(--bf-red-deep);
-  background: var(--bf-paper);
+  background: white;
   border-color: var(--bf-red-deep);
 }
 
@@ -287,7 +295,7 @@ button:disabled {
 }
 
 .bf-modal-check input[type="checkbox"]:focus-visible {
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 3px;
 }
 
@@ -310,10 +318,10 @@ button:disabled {
   padding: 9px 12px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--bf-red-deep);
+  color: #ad4230;
   background: rgba(214, 64, 44, 0.08);
-  border: 2px solid var(--bf-red-deep);
-  border-radius: 3px;
+  border: 1px solid #ad4230;
+  border-radius: 8px;
 }
 
 .bf-modal-error[hidden] {
@@ -357,8 +365,8 @@ button:disabled {
   padding: 0;
   appearance: none;
   background: var(--bf-paper-dim);
-  border: 2px solid var(--bf-ink);
-  border-radius: 2px;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   cursor: pointer;
 }
 
@@ -367,20 +375,20 @@ button:disabled {
   width: 18px;
   height: 18px;
   background: var(--bf-red-deep);
-  border: 2px solid var(--bf-ink);
-  border-radius: 1px;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
 }
 
 .bf-settings-row input[type="range"]::-moz-range-thumb {
   width: 18px;
   height: 18px;
   background: var(--bf-red-deep);
-  border: 2px solid var(--bf-ink);
-  border-radius: 1px;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
 }
 
 .bf-settings-row input[type="range"]:focus-visible {
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 3px;
 }
 
@@ -411,9 +419,9 @@ button:disabled {
   min-height: 34px;
   padding: 4px 12px;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 2px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   font-family: inherit;
   font-size: 12px;
   font-weight: 800;
@@ -426,7 +434,7 @@ button:disabled {
 }
 
 .bf-lang-option:focus-visible {
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 2px;
 }
 
@@ -444,9 +452,9 @@ button:disabled {
   gap: 8px;
   width: min(480px, calc(100vw - 32px));
   padding: 7px;
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 3px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   box-shadow: var(--bf-shadow);
   transform: translateX(-50%);
 }
@@ -458,9 +466,9 @@ button:disabled {
   height: 38px;
   padding: 0 12px;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 2px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   outline: none;
   font-family: inherit;
   font-size: 14px;
@@ -468,12 +476,12 @@ button:disabled {
 }
 
 .bf-chat-bar input::placeholder {
-  color: #6b5a44;
+  color: #526875;
 }
 
 .bf-chat-bar input:focus {
   border-color: var(--bf-red-deep);
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 1px;
 }
 
@@ -488,8 +496,8 @@ button:disabled {
   padding: 0 16px;
   color: var(--bf-paper);
   background: var(--bf-red-deep);
-  border: 2px solid var(--bf-ink);
-  border-radius: 2px;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 800;
@@ -505,7 +513,7 @@ button:disabled {
 }
 
 .bf-chat-bar button:focus-visible {
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 2px;
 }
 
@@ -526,9 +534,9 @@ html.bf-has-fullscreen {
   height: 44px;
   padding: 0;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 3px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   box-shadow: var(--bf-shadow-small);
   font-family: inherit;
   font-size: 11px;
@@ -543,7 +551,7 @@ html.bf-has-fullscreen {
 }
 
 .bf-fullscreen:focus-visible {
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 2px;
 }
 
@@ -569,8 +577,8 @@ html.bf-has-fullscreen {
   border-radius: 50%;
   pointer-events: auto;
   touch-action: none;
-  background: rgba(243, 230, 201, 0.55);
-  border: 2px solid var(--bf-ink);
+  background: rgba(246, 246, 239, 0.55);
+  border: 1px solid var(--bf-line);
   box-shadow: var(--bf-shadow);
 }
 
@@ -593,7 +601,7 @@ html.bf-has-fullscreen {
 }
 
 .bf-touch-stick.is-active {
-  background: rgba(228, 210, 172, 0.8);
+  background: rgba(224, 235, 231, 0.8);
   border-color: var(--bf-red-deep);
 }
 
@@ -601,7 +609,7 @@ html.bf-has-fullscreen {
   position: absolute;
   inset: 20px;
   border-radius: 50%;
-  border: 2px solid rgba(25, 20, 16, 0.18);
+  border: 2px solid rgba(25, 47, 64, 0.18);
   pointer-events: none;
 }
 
@@ -615,8 +623,8 @@ html.bf-has-fullscreen {
   border-radius: 50%;
   pointer-events: none;
   background: var(--bf-red);
-  border: 2px solid var(--bf-ink);
-  box-shadow: 3px 3px 0 var(--bf-ink);
+  border: 1px solid var(--bf-line);
+  box-shadow: var(--bf-shadow);
 }
 
 .bf-touch-stick-knob::after {
@@ -624,7 +632,7 @@ html.bf-has-fullscreen {
   position: absolute;
   inset: 9px;
   border-radius: 50%;
-  border: 2px solid rgba(243, 230, 201, 0.7);
+  border: 2px solid rgba(246, 246, 239, 0.7);
 }
 
 .bf-touch-stick-label {
@@ -637,9 +645,9 @@ html.bf-has-fullscreen {
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--bf-ink);
-  background: var(--bf-paper);
+  background: white;
   border: 1.5px solid var(--bf-ink);
-  border-radius: 2px;
+  border-radius: 8px;
   pointer-events: none;
   white-space: nowrap;
 }
@@ -653,9 +661,9 @@ html.bf-has-fullscreen {
   pointer-events: auto;
   touch-action: none;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 3px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   box-shadow: var(--bf-shadow);
   font-family: inherit;
   font-size: 12px;
@@ -688,9 +696,9 @@ html.bf-has-fullscreen {
   padding: 5px;
   pointer-events: auto;
   touch-action: none;
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 3px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   box-shadow: var(--bf-shadow);
 }
 
@@ -699,9 +707,9 @@ html.bf-has-fullscreen {
   height: 44px;
   padding: 0;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 2px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   font-family: inherit;
   font-size: 11px;
   font-weight: 800;
@@ -725,9 +733,9 @@ html.bf-has-fullscreen {
   pointer-events: auto;
   touch-action: none;
   color: var(--bf-ink);
-  background: var(--bf-paper);
-  border: 2px solid var(--bf-ink);
-  border-radius: 3px;
+  background: white;
+  border: 1px solid var(--bf-line);
+  border-radius: 8px;
   box-shadow: var(--bf-shadow-small);
   font-family: inherit;
   font-size: 11px;
@@ -754,7 +762,7 @@ html.bf-has-fullscreen {
 .bf-touch-chat:focus-visible,
 .bf-touch-button:focus-visible,
 .bf-touch-weapon:focus-visible {
-  outline: 3px solid var(--bf-red);
+  outline: 3px solid #68c8b5;
   outline-offset: 2px;
 }
 
@@ -765,7 +773,7 @@ html.bf-has-fullscreen {
 
   .bf-modal-card {
     padding: 20px;
-    box-shadow: 5px 5px 0 var(--bf-ink);
+    box-shadow: var(--bf-shadow);
   }
 }
 

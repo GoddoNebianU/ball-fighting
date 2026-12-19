@@ -14,10 +14,10 @@ const STORAGE_KEY = "bf_language";
 const en = {
   "meta.title": "Ball Fighting · Multiplayer Arena",
   "meta.description":
-    "Ball Fighting: a server-authoritative top-down multiplayer arena. 5 weapons, first to 15 kills.",
+    "Battle across two islands in free-for-all, team deathmatch and demolition.",
   "meta.appLabel": "Ball Fighting",
   "meta.srSummary":
-    "Ball Fighting, 3-minute matches, first to 15 kills. WASD to move, mouse to aim, left click to attack, Space to block.",
+    "Ball Fighting. WASD to move, mouse to aim, left click to attack, Space to block.",
 
   "lang.label": "Language",
   "lang.en": "EN",
@@ -43,11 +43,37 @@ const en = {
   "banner.disconnected": "Disconnected · reconnecting · tap to retry",
 
   "lobby.titleTop": "BALL",
+  "lobby.skin": "Choose skin",
+  "skin.classic": "Classic",
+  "skin.cat": "Cat",
+  "skin.bunny": "Bunny",
+  "skin.bear": "Bear",
+  "rules.ffa":
+    "First to {kills} kills wins. If time runs out, the most kills wins.",
+  "rules.team":
+    "First team to {kills} kills wins. Teammates cannot hurt each other.",
+  "rules.bomb":
+    "Red attacks and blue defends. One life each. Hold E at A without firing to plant (3s) or defuse (5s). The fuse lasts 35s.",
+  "mode.ffa": "Free-for-all",
+  "mode.team": "Team deathmatch",
+  "mode.bomb": "Demolition",
+  "map.summer": "Summer Isle",
+  "map.winter": "Winter Isle",
+  "createRoom.mode": "Game mode",
+  "createRoom.map": "Map",
+  "help.keyUse": "E",
+  "help.use": "Enter or leave a vehicle. Hold at a site to plant or defuse.",
+  "help.keyUpgrade": "F",
+  "help.upgrade":
+    "Pick up monster drops or take a defeated rival’s gold. At the yellow diamond, spend 10 gold for +20% damage per level, up to three levels.",
+  "help.keyScores": "Tab",
+  "help.scores": "Scoreboard",
+  "weapon.5.name": "Katana",
+  "weapon.5.short": "Katana",
+  "weapon.6.name": "Grenade launcher",
+  "weapon.6.short": "Launcher",
+
   "lobby.titleBottom": "FIGHT",
-  "lobby.subtitle": "6 players · 3 min · first to 15 kills",
-  "lobby.tagline": "Fists and guns both count.",
-  "lobby.fact": "2 melee · 3 guns · random cover",
-  "lobby.hint": "Enter quick match · Esc back",
   "lobby.nameLabel": "Your name",
   "lobby.rename": "Rename",
   "lobby.quickMatch": "Quick match",
@@ -76,13 +102,10 @@ const en = {
   "roomList.defaultName": "{name}'s Arena",
   "roomList.newRoom": "New room",
 
-  "waiting.metaNarrow": "{status} · 3 min · 15 kills · AI {ai}",
-  "waiting.metaWide": "3 min · first to 15 kills · 5 weapons · AI {ai}",
   "waiting.lineup": "Lineup",
   "waiting.openSeat": "Open seat",
   "waiting.aiFills": "AI fills",
   "waiting.notShown": "{count} more players not shown",
-  "waiting.rules": "3 min · 15 kills · 5 weapons · 3s respawn",
   "waiting.start": "Start",
   "waiting.playAgain": "Play again",
   "waiting.waitingHost": "Waiting for host to start",
@@ -174,8 +197,7 @@ const en = {
   "createRoom.takeover": "Allow players to join mid-match by taking over an AI",
   "createRoom.password": "Room password (optional)",
   "createRoom.passwordPlaceholder": "Leave blank for no password",
-  "createRoom.hint":
-    "Empty seats are filled by AI at kickoff · With takeover on, players can join a live match · Esc to cancel",
+  "createRoom.hint": "Empty seats are filled by AI at kickoff.",
   "createRoom.create": "Create room",
   "roomSettings.title": "Room settings",
   "roomSettings.takeover":
@@ -205,7 +227,7 @@ const en = {
   "help.keyAim": "Mouse / right stick",
   "help.keyAttack": "Left click / J",
   "help.keyBlock": "Space / block",
-  "help.keyWeapons": "1–5",
+  "help.keyWeapons": "1–7",
   "help.keyReload": "R",
   "help.keyChat": "Enter / T",
   "help.keyMenu": "Esc",
@@ -284,10 +306,9 @@ export type TranslationKey = keyof typeof en;
 const zh: Record<TranslationKey, string> = {
   "meta.title": "球球乱斗 · Ball Fighting",
   "meta.description":
-    "球球乱斗：服务器权威的多人俯视角竞技场。5 种武器，先到 15 杀。",
+    "球球乱斗，在夏日岛和冬雪岛上体验混战、团队战与爆破模式。",
   "meta.appLabel": "球球乱斗",
-  "meta.srSummary":
-    "球球乱斗，3 分钟一局，先到 15 杀。键盘 WASD 移动，鼠标瞄准，左键攻击，空格格挡。",
+  "meta.srSummary": "球球乱斗。键盘 WASD 移动，鼠标瞄准，左键攻击，空格格挡。",
 
   "lang.label": "语言",
   "lang.en": "EN",
@@ -313,16 +334,40 @@ const zh: Record<TranslationKey, string> = {
   "banner.disconnected": "网络已断开 · 正在重连 · 点击重试",
 
   "lobby.titleTop": "球球",
+  "lobby.skin": "选择皮肤",
+  "skin.classic": "经典",
+  "skin.cat": "小猫",
+  "skin.bunny": "小兔",
+  "skin.bear": "小熊",
+  "rules.ffa": "率先击杀 {kills} 人或时间结束时击杀最多的玩家获胜。",
+  "rules.team": "全队累计击杀 {kills} 人即可获胜，队友间无伤害。",
+  "rules.bomb":
+    "每人一条命。红队进攻，蓝队防守。到 A 点停止攻击，长按 E 安装（3 秒）或拆弹（5 秒）。安装后 35 秒引爆。",
+  "mode.ffa": "混战",
+  "mode.team": "团队战",
+  "mode.bomb": "爆破",
+  "map.summer": "夏日岛",
+  "map.winter": "冬雪岛",
+  "createRoom.mode": "游戏模式",
+  "createRoom.map": "地图",
+  "help.keyUse": "E",
+  "help.use": "上下车。在爆破点长按安放或拆除炸弹。",
+  "help.keyUpgrade": "F",
+  "help.upgrade":
+    "拾取野怪掉落的金币，击杀对手可夺取其全部金币。到小地图中央的黄色菱形处升级，每次花 10 金币增加 20% 伤害，最多三级。",
+  "help.keyScores": "Tab",
+  "help.scores": "排行榜",
+  "weapon.5.name": "武士刀",
+  "weapon.5.short": "武士刀",
+  "weapon.6.name": "榴弹炮",
+  "weapon.6.short": "榴弹炮",
+
   "lobby.titleBottom": "乱斗",
-  "lobby.subtitle": "6 人 · 3 分钟 · 先到 15 杀",
-  "lobby.tagline": "拳头和枪，都算数。",
-  "lobby.fact": "近战 2 种 · 枪械 3 种 · 掩体随机",
-  "lobby.hint": "Enter 直接开打 · Esc 返回",
   "lobby.nameLabel": "你的名号",
   "lobby.rename": "改名",
-  "lobby.quickMatch": "直接开打",
-  "lobby.createRoom": "开一桌",
-  "lobby.findRoom": "找房间",
+  "lobby.quickMatch": "快速匹配",
+  "lobby.createRoom": "创建房间",
+  "lobby.findRoom": "浏览房间",
   "lobby.aiNote": "人不够？空位由 AI 补足。",
   "lobby.help": "怎么玩",
   "lobby.settings": "设置",
@@ -331,8 +376,8 @@ const zh: Record<TranslationKey, string> = {
   "roomList.refresh": "刷新",
   "roomList.loading": "正在获取房间列表…",
   "roomList.meta": "{count} 间开着 · 每 2 秒刷新",
-  "roomList.emptyTitle": "现在没有开着的房间",
-  "roomList.emptyHint": "开一桌，或者直接开打。",
+  "roomList.emptyTitle": "暂无开放房间",
+  "roomList.emptyHint": "创建房间，或者快速匹配。",
   "roomList.pleaseWait": "请稍候。",
   "roomList.escBack": "Esc 返回",
   "roomList.join": "加入",
@@ -346,13 +391,10 @@ const zh: Record<TranslationKey, string> = {
   "roomList.defaultName": "{name}的竞技场",
   "roomList.newRoom": "新房间",
 
-  "waiting.metaNarrow": "{status} · 3 分钟 · 15 杀 · AI {ai}",
-  "waiting.metaWide": "3 分钟 · 先到 15 杀 · 5 种武器 · AI {ai}",
   "waiting.lineup": "上场名单",
   "waiting.openSeat": "空位",
   "waiting.aiFills": "AI 补足",
   "waiting.notShown": "另有 {count} 名玩家未显示",
-  "waiting.rules": "3 分钟 · 15 杀 · 5 种武器 · 3 秒复活",
   "waiting.start": "开打",
   "waiting.playAgain": "再来一局",
   "waiting.waitingHost": "等待房主开始",
@@ -442,8 +484,7 @@ const zh: Record<TranslationKey, string> = {
   "createRoom.takeover": "允许玩家中途加入，顶替一名 AI",
   "createRoom.password": "房间密码（可选）",
   "createRoom.passwordPlaceholder": "留空表示无密码",
-  "createRoom.hint":
-    "空位在开局时由 AI 自动补足 · 开启顶替后，对局中也能加入 · Esc 取消",
+  "createRoom.hint": "开局时由 AI 自动补足空位。",
   "createRoom.create": "创建房间",
   "roomSettings.title": "房间设置",
   "roomSettings.takeover": "允许玩家中途加入，顶替一名 AI",
@@ -472,7 +513,7 @@ const zh: Record<TranslationKey, string> = {
   "help.keyAim": "鼠标 / 右摇杆",
   "help.keyAttack": "左键 / J",
   "help.keyBlock": "Space / 格挡键",
-  "help.keyWeapons": "1–5",
+  "help.keyWeapons": "1–7",
   "help.keyReload": "R",
   "help.keyChat": "Enter / T",
   "help.keyMenu": "Esc",
@@ -663,7 +704,7 @@ export function closedReasonLabel(reason: string): string {
 
 function clampWeaponIndex(index: number): number {
   const rounded = Number.isFinite(index) ? Math.round(index) : 0;
-  return Math.min(4, Math.max(0, rounded));
+  return Math.min(6, Math.max(0, rounded));
 }
 
 /** Update static DOM labels that opted into the dictionary. */

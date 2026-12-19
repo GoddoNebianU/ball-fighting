@@ -115,6 +115,11 @@ jobs:
           VITE_SERVER_URL: https://${{ secrets.PUBLIC_BACKEND }}:${{ env.TLS_PORT }}
         run: bun run build
 
+      - name: Stamp tested revision
+        run: |
+          git rev-parse HEAD > dist/revision.txt
+          echo "BALL_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
       - name: Build Rust release
         run: cargo build --release --locked --manifest-path backend/Cargo.toml
 
@@ -274,6 +279,13 @@ jobs:
           PUBLIC_FRONTEND: ${{ secrets.PUBLIC_FRONTEND }}
         run: |
           curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'
+          test "$(curl -fsS "https://$PUBLIC_FRONTEND/revision.txt?v=$BALL_REVISION")" = "$BALL_REVISION"
+
+      - name: Verify running backend revision
+        env:
+          PUBLIC_BACKEND: ${{ secrets.PUBLIC_BACKEND }}
+        run: |
+          curl -fsS "https://$PUBLIC_BACKEND:$TLS_PORT/health" | jq -e --arg sha "$BALL_REVISION" '.revision == $sha'
 
       - name: Verify public WebSocket
         env:

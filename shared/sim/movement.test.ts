@@ -25,6 +25,18 @@ describe("normalizeMoveInput", () => {
 });
 
 describe("stepMovement", () => {
+  test("vehicle boost matches the server and still respects cover", () => {
+    const move = input({ moveX: 1 });
+    expect(stepMovement(0, 0, move, 0.1, { driving: true }).x).toBeCloseTo(
+      ARENA.playerSpeed * 0.18,
+    );
+    expect(
+      stepMovement(0, 0, move, 0.1, {
+        driving: true,
+        obstacles: [{ x: 55, y: 0, width: 10, height: 80 }],
+      }).x,
+    ).toBe(0);
+  });
   test("moves at player speed for a 100ms step", () => {
     const next = stepMovement(0, 0, input({ moveX: 1 }), 0.1);
 

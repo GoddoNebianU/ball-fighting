@@ -68,6 +68,8 @@ export class NetworkClient {
   public connectionState: ConnectionState = "disconnected";
   public roomId: string | null = null;
   public roomName = "";
+  public mode: RoomStatePayload["mode"] = "ffa";
+  public mapId: RoomStatePayload["mapId"] = "summer";
   public maxPlayers = 6;
   public aiDifficulty: AiDifficulty = "normal";
   public allowAiTakeover = true;
@@ -251,6 +253,8 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.roomCreated: {
         const payload = data as RoomCreatedPayload;
+        this.mode = payload.mode ?? "ffa";
+        this.mapId = payload.mapId ?? "summer";
         this.applyRoom(
           payload.roomId,
           payload.roomName,
@@ -267,6 +271,8 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.roomJoined: {
         const payload = data as RoomJoinedPayload;
+        this.mode = payload.mode ?? "ffa";
+        this.mapId = payload.mapId ?? "summer";
         this.applyRoom(
           payload.roomId,
           payload.roomName,
@@ -285,6 +291,8 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.roomResumed: {
         const payload = data as RoomResumedPayload;
+        this.mode = payload.mode ?? "ffa";
+        this.mapId = payload.mapId ?? "summer";
         this.applyRoom(
           payload.roomId,
           payload.roomName,
@@ -302,6 +310,8 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.roomState: {
         const payload = data as RoomStatePayload;
+        this.mode = payload.mode ?? "ffa";
+        this.mapId = payload.mapId ?? "summer";
         this.roomId = payload.roomId;
         this.roomName = payload.roomName;
         this.maxPlayers = payload.maxPlayers;

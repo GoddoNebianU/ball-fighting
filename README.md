@@ -13,7 +13,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 - 60Hz authoritative simulation, 30Hz snapshots, 60Hz input
 - Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
-- Fully procedural art: no textures, sprite sheets or audio files; the UI and arena share paper, ink and vermilion design tokens
+- Cream, navy and teal interface with four selectable characters and two illustrated islands
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - Twin-stick touch controls for phones and tablets, with in-match chat
 - English / 简体中文 UI switch that applies instantly and persists locally
@@ -27,21 +27,29 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 ## Gameplay
 
-Each match lasts 3 minutes. The first player to 15 kills wins; if time runs out, the player with the most kills wins, and equal kills and deaths are a draw. Players respawn at full health 3 seconds after death and are invulnerable for 1.5 seconds after respawning (firing immediately ends protection).
+Hosts select the map and mode when creating a room. The base time limit is three minutes.
 
-| Weapon      | Damage | Rate / cooldown | Ammo | Notes                             |
-| ----------- | -----: | --------------: | ---: | --------------------------------- |
-| Light punch |     15 |            0.7s |    ∞ | Melee, 190 knockback              |
-| Heavy punch |     28 |            1.6s |    ∞ | Melee, 340 knockback              |
-| Pistol      |     15 |           0.52s |   12 | 1.3s reload, reliable mid-range   |
-| Machine gun |      3 |          0.095s |   30 | 2s reload, sustained pressure     |
-| Sniper      |     50 |            4.2s |    3 | 4.2s reload, extremely long range |
+- **Free-for-all** rewards the first player to 15 kills or the leader at timeout.
+- **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
+- **Demolition** gives each player one life in a single round. Red holds E at A without firing for three seconds to plant. Blue has 35 seconds to complete a five-second defuse. Red wins on detonation or elimination of blue. Before planting, blue wins by eliminating red or holding until timeout. Eliminated players spectate.
 
-The map is 1920×1080. Every match randomly generates 16 rectangular cover blocks; bullets and melee attacks are stopped by cover, and the aiming guide is clipped at walls. Health packs (restore 50) start with 4 on the map, then refill one every 6 seconds up to 8 at once; each pack disappears after 15 seconds.
+| Weapon           | Damage | Rate / cooldown | Ammo | Notes                                         |
+| ---------------- | -----: | --------------: | ---: | --------------------------------------------- |
+| Light punch      |     15 |            0.7s |    ∞ | Melee, 190 knockback                          |
+| Heavy punch      |     28 |            1.6s |    ∞ | Melee, 340 knockback                          |
+| Pistol           |     15 |           0.52s |   12 | 1.3s reload, reliable mid-range               |
+| Machine gun      |      3 |          0.095s |   30 | 2s reload, sustained pressure                 |
+| Sniper           |     50 |            4.2s |    3 | 4.2s reload, extremely long range             |
+| Katana           |     42 |           1.05s |    ∞ | Sweeping melee strike                         |
+| Grenade launcher |     55 |            1.8s |    2 | 3.2s reload, blast damage falls with distance |
+
+Summer Isle and Winter Isle have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond). Press E to enter or leave a buggy. Driving increases speed to 1.8× walking speed.
+
+Melee and ranged monsters patrol and attack nearby players. Walk over a monster drop to collect 10 gold. Defeating an opponent transfers all their unspent gold to you. At the central trading post press F to spend 10 gold per upgrade. Each level adds 20% weapon damage, up to three levels. Gold and upgrades reset each match.
 
 When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
 
-Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring the AI with the fewest kills) and inherits its position, health and score. The host can uncheck it when creating the room, or toggle it in the waiting room at any time. "Invite friends" in the waiting room produces a `?room=<room id>` link that joins the same room when opened; password rooms ask for the password first.
+Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. The host can uncheck it when creating the room, or toggle it in the waiting room at any time. "Invite friends" in the waiting room produces a `?room=<room id>` link that joins the same room when opened; password rooms ask for the password first.
 
 ## Controls
 
@@ -51,7 +59,10 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | Mouse            | Aim                                                  |
 | Left click / `J` | Attack (hold to keep firing)                         |
 | `Space`          | Block                                                |
-| `1`–`5`          | Switch weapon                                        |
+| `1`–`7`          | Switch weapon                                        |
+| E                | Enter or exit buggy, hold to plant or defuse         |
+| F                | Upgrade at the trading post                          |
+| Tab              | Hold for live standings                              |
 | `R`              | Reload                                               |
 | `Enter` / `T`    | In-match chat                                        |
 | `Esc`            | Match menu (resume / how to play / settings / leave) |
@@ -72,14 +83,7 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 
 ## Visuals
 
-The interface is not a sci-fi HUD; it is a printed street-fight poster:
-
-- Paper `#F3E6C9`, ink `#191410`, vermilion `#D6402C`; mustard `#F0B429` is reserved for ammo and key numbers.
-- 2px ink borders, hard offset shadows, 2–4px radii; no gradients, glows, glass blur, pill labels or grid backdrops.
-- The arena is a paper court while the HUD inverts to an ink scoreboard so both stay readable over paper and over ink cover.
-- Lobby, room list, waiting room, HUD, results, dialogs and touch controls all draw from the same tokens.
-
-See [DESIGN.md](DESIGN.md) for the full palette, the three dials (ENERGY / RHYTHM / MOTION), the reasoning behind each visual decision and the acceptance checks.
+The lobby groups identity, skins and matchmaking. Room listings show map and mode. Settings contain sound and language. The live leaderboard opens on demand and interaction prompts appear near their targets. See [design notes](DESIGN.md).
 
 ## Quick start
 

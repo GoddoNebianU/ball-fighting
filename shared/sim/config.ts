@@ -6,8 +6,8 @@
 
 export const ARENA = {
   /** 世界坐标以 (0, 0) 为中心，x 向右，y 向下 */
-  width: 1920,
-  height: 1080,
+  width: 3840,
+  height: 2400,
   playerRadius: 25,
   playerSpeed: 210,
   maxHealth: 200,
@@ -45,18 +45,19 @@ export interface SpawnPoint {
   y: number;
 }
 
-/** 围绕场地中心均匀分布的出生点，最多支持 ARENA.maxPlayers 人 */
-export const SPAWN_POINTS: readonly SpawnPoint[] = Array.from(
-  { length: ARENA.maxPlayers },
-  (_, index) => {
-    const angle = -Math.PI / 2 + (index * Math.PI * 2) / ARENA.maxPlayers;
-    const radius = Math.min(ARENA.width, ARENA.height) * 0.34;
-    return {
-      x: Math.cos(angle) * radius,
-      y: Math.sin(angle) * radius,
-    };
-  },
-);
+// Same order as backend/src/sim/config.rs.
+export const SPAWN_POINTS: readonly SpawnPoint[] = [
+  [-1580, 0],
+  [1580, 0],
+  [-640, 760],
+  [640, -760],
+  [-1250, -460],
+  [1250, 460],
+  [640, 760],
+  [-640, -760],
+  [-1250, 460],
+  [1250, -460],
+].map(([x, y]) => ({ x, y }));
 
 export function getSpawnPoint(index: number): SpawnPoint {
   const point =

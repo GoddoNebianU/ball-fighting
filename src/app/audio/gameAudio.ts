@@ -266,6 +266,22 @@ class GameAudio {
     gain: number,
     pan: number,
   ): void {
+    if (weapon === 6) {
+      this.tone(ctx, 155, 0.25, {
+        type: "sine",
+        gain: 0.22 * gain,
+        slideTo: 38,
+        pan,
+      });
+      this.noise(ctx, 0.12, {
+        gain: 0.12 * gain,
+        frequency: 590,
+        q: 1,
+        pan,
+        slideTo: 110,
+      });
+      return;
+    }
     if (weapon === 4) {
       this.noise(ctx, 0.34, {
         gain: 0.2 * gain,
@@ -318,6 +334,22 @@ class GameAudio {
     gain: number,
     pan: number,
   ): void {
+    if (weapon === 5) {
+      this.noise(ctx, 0.21, {
+        gain: 0.1 * gain,
+        frequency: 2800,
+        q: 2,
+        pan,
+        slideTo: 650,
+      });
+      this.tone(ctx, 1340, 0.2, {
+        type: "sine",
+        gain: 0.025 * gain,
+        slideTo: 1040,
+        pan,
+      });
+      return;
+    }
     const heavy = weapon === 1;
     this.noise(ctx, heavy ? 0.16 : 0.1, {
       gain: (heavy ? 0.12 : 0.07) * gain,

@@ -313,6 +313,7 @@ impl World {
             .enumerate()
             .filter(|(other_index, other)| {
                 *other_index != index
+                    && (ai.team == 0 || ai.team != other.team)
                     && !other.is_dead
                     && other.connected
                     && distance_sq(ai.x, ai.y, other.x, other.y) <= sight_sq
@@ -408,7 +409,11 @@ impl World {
         let mut best: Option<TargetInfo> = None;
 
         for (other_index, other) in self.players.iter().enumerate() {
-            if other_index == index || other.is_dead || !other.connected {
+            if other_index == index
+                || (ai.team != 0 && ai.team == other.team)
+                || other.is_dead
+                || !other.connected
+            {
                 continue;
             }
             let live_distance = distance(ai.x, ai.y, other.x, other.y);
@@ -1009,6 +1014,16 @@ impl World {
                 goal = Some(self.patrol_goal(index));
             }
 
+            // Plan exactly one path. A second path to the site after patrol
+            // would replace the cached destination twice on every tick.
+            let site = self.bomb.site;
+            let site_distance = distance(ai_x, ai_y, site.x, site.y);
+            let bomb_mode = self.mode == super::types::GameMode::Bomb;
+            let active =
+                bomb_mode && self.players[index].team == if self.bomb.planted { 2 } else { 1 };
+            if bomb_mode && (active || site_distance > 175.) {
+                goal = Some((site.x, site.y));
+            }
             // ---- Move towards the objective ----
             let used_cover = retreating;
             if let Some(goal) = goal {
@@ -1150,6 +1165,40 @@ impl World {
                 }
             }
 
+            // Engage nearby wildlife when no enemy player is in sight.
+            if target.as_ref().is_none_or(|t| !t.visible) {
+                if let Some(m) = self
+                    .monsters
+                    .iter()
+                    .filter(|m| {
+                        m.health > 0.
+                            && distance(ai_x, ai_y, m.x, m.y) < 460.
+                            && self.path_clear(ai_x, ai_y, m.x, m.y, ARENA.bullet_radius)
+                    })
+                    .min_by_key(|m| distance(ai_x, ai_y, m.x, m.y) as u32)
+                {
+                    input.aim = (m.y - ai_y).atan2(m.x - ai_x);
+                    input.weapon_index = if distance(ai_x, ai_y, m.x, m.y) < 110. {
+                        5
+                    } else {
+                        2
+                    };
+                    input.reload = false;
+                    input.attack = true;
+                }
+            }
+            input.upgrade = ai_x.hypot(ai_y) < 100. && self.players[index].gold >= 10;
+            input.interact = false;
+            if active
+                && (site_distance < 40.
+                    || (self.bomb.actor_id == self.players[index].id && site_distance < 100.))
+                && (self.bomb.actor_id.is_empty() || self.bomb.actor_id == self.players[index].id)
+            {
+                input.move_x = 0.;
+                input.move_y = 0.;
+                input.attack = false;
+                input.interact = true;
+            }
             self.players[index].input = input;
             self.players[index].ai = ai_state;
         }

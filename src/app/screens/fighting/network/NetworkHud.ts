@@ -1,23 +1,9 @@
-/**
- * In-match HUD: an ink scorebug printed over a paper court.
- *
- * Paper cards would vanish on the court, so the HUD inverts: ink panels,
- * paper type, vermilion state marks. Every panel earns its place with
- * information (room, timer, score, vitals, respawn, feed).
- */
-
 import { Container, Graphics, Text, type DestroyOptions } from "pixi.js";
 import type { ChatMessagePayload } from "@shared/net/protocol";
 import type { GameSnapshot, GameStatus } from "@shared/sim/types";
-import { getWeapon } from "@shared/sim/weapons";
+import { getWeapon, WEAPON_COUNT } from "@shared/sim/weapons";
 
-import {
-  i18n,
-  localizedPlayerName,
-  t,
-  weaponName,
-  type TranslationKey,
-} from "../../../i18n";
+import { i18n, localizedPlayerName, t, weaponName } from "../../../i18n";
 import {
   FONT_DISPLAY,
   FONT_FAMILY,
@@ -32,35 +18,19 @@ import {
   drawSurface,
   healthColor,
 } from "../../../ui/theme";
-import {
-  LANGUAGE_SWITCH_WIDTH,
-  LanguageSwitch,
-} from "../../../ui/LanguageSwitch";
-
 import { NETWORK_THEME } from "./NetworkTheme";
 
-const SCORE_ROWS = 10;
 const FEED_ROWS = 5;
 const CHAT_ROWS = 5;
 const SHOW_SCORE_MIN_WIDTH = 880;
-const SCORE_WIDTH = 244;
-const SCORE_ROW_H = 20;
-const SCORE_HEADER_H = 32;
-const SCORE_BOTTOM_PAD = 6;
-
 /** Ink fills sit at partial opacity so the arena stays readable behind them. */
 const PANEL_FILL_ALPHA = 0.76;
 const PANEL_FILL_ALPHA_SOFT = 0.8;
 
 const TIMER_W = 176;
 const TIMER_H = 64;
-const TIMER_W_COMPACT = 150;
+const TIMER_W_COMPACT = 126;
 const TIMER_H_COMPACT = 58;
-
-const ROOM_W = 180;
-const ROOM_H = 26;
-const ROOM_W_COMPACT = 136;
-const ROOM_H_COMPACT = 24;
 
 const VITALS_W = 250;
 const VITALS_H = 106;
@@ -68,7 +38,7 @@ const VITALS_PAD = 12;
 const VITALS_BAR_W = VITALS_W - VITALS_PAD * 2;
 const VITALS_SCALE = 0.82;
 const VITALS_SCALE_COMPACT = 0.78;
-const HP_SEGMENTS = 20;
+const HP_SEGMENTS = 10;
 const SLOT_GAP = 4;
 
 export interface AimGuide {
@@ -94,15 +64,6 @@ export interface HudFrame {
   aimGuide?: AimGuide | null;
 }
 
-interface ScoreRow {
-  root: Container;
-  bg: Graphics;
-  name: Text;
-  kills: Text;
-  deaths: Text;
-  highlighted: boolean;
-}
-
 interface ChatLine {
   node: Text;
   at: number;
@@ -119,20 +80,6 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-const STATUS_KEY: Record<GameStatus, TranslationKey> = {
-  waiting: "hud.statusWaiting",
-  countdown: "hud.statusCountdown",
-  playing: "hud.statusPlaying",
-  finished: "hud.statusFinished",
-};
-
-const STATUS_COLOR: Record<GameStatus, number> = {
-  waiting: PAPER_MUTED,
-  countdown: YELLOW,
-  playing: PAPER,
-  finished: RED_BRIGHT,
-};
-
 export class NetworkHud extends Container {
   private viewW = 1280;
   private viewH = 720;
@@ -148,34 +95,20 @@ export class NetworkHud extends Container {
   private lastTimerText = "";
   private lastTimerColor = -1;
 
-  private readonly roomPanel = new Graphics();
-  private readonly roomDot = new Graphics();
-  private readonly roomText: Text;
-  private readonly roomKey: { value: string; color: number } = {
-    value: "",
-    color: 0,
-  };
-
-  private readonly scorePanel = new Graphics();
-  private readonly scoreHeader: Text;
-  private readonly scoreHeaderK: Text;
-  private readonly scoreHeaderD: Text;
-  private readonly scoreRows: ScoreRow[] = [];
   private readonly feedTitle: Text;
   private readonly feedRows: Text[] = [];
-  private lastScoreCount = -1;
 
   private readonly vitals = new Container();
   private readonly vitalsBg = new Graphics();
   private readonly hpFill = new Graphics();
   private hpValue!: Text;
-  private kdText!: Text;
+  private walletText!: Text;
   private weaponText!: Text;
   private ammoText!: Text;
   private readonly reloadFill = new Graphics();
   private readonly slotBoxes = new Graphics();
   private lastWeaponIndex = -1;
-  private lastKdText = "";
+  private lastWalletText = "";
   private lastHpRatio = -1;
   private lastHpText = "";
   private lastAmmoText = "";
@@ -222,13 +155,11 @@ export class NetworkHud extends Container {
   private bannerKey: string | null = null;
   private bannerTone: "danger" | "warning" | "info" = "danger";
 
-  private readonly language = new LanguageSwitch({ tone: "ink" });
   private readonly unsubscribeLanguage: () => void;
   private killVictim = "";
 
   private readonly chatFeed = new Container();
   private readonly chatLines: ChatLine[] = [];
-  private lastScoreHeight = 0;
 
   constructor() {
     super();
@@ -243,57 +174,11 @@ export class NetworkHud extends Container {
     );
     this.timerSub.anchor.set(0.5, 0);
 
-    this.roomText = this.makeText("", 11, PAPER, "700");
-    this.roomText.anchor.set(0, 0.5);
-
     this.killText = this.makeText("", 20, INK, "800");
     this.killText.anchor.set(0.5);
     this.killConfirm.addChild(this.killStamp, this.killText);
     this.killConfirm.visible = true;
     this.killConfirm.alpha = 0;
-
-    this.scoreHeader = this.makeText(
-      t("hud.scoreboard"),
-      9,
-      PAPER_MUTED,
-      "800",
-    );
-    this.scoreHeaderK = this.makeText(
-      t("hud.killsShort"),
-      9,
-      PAPER_MUTED,
-      "700",
-    );
-    this.scoreHeaderK.anchor.set(0.5, 0);
-    this.scoreHeaderD = this.makeText(
-      t("hud.deathsShort"),
-      9,
-      PAPER_MUTED,
-      "700",
-    );
-    this.scoreHeaderD.anchor.set(0.5, 0);
-
-    for (let i = 0; i < SCORE_ROWS; i += 1) {
-      const root = new Container();
-      const bg = new Graphics();
-      const name = this.makeText("", 11, PAPER, "700");
-      const kills = this.makeDisplay("", 12, PAPER);
-      const deaths = this.makeDisplay("", 11, PAPER_MUTED);
-      name.anchor.set(0, 0.5);
-      kills.anchor.set(0.5, 0.5);
-      deaths.anchor.set(0.5, 0.5);
-      root.addChild(bg, name, kills, deaths);
-      root.visible = false;
-      this.addChild(root);
-      this.scoreRows.push({
-        root,
-        bg,
-        name,
-        kills,
-        deaths,
-        highlighted: false,
-      });
-    }
 
     this.feedTitle = this.makeText(t("hud.killFeed"), 10, INK, "800");
     this.feedTitle.style.stroke = { color: PAPER, width: 3 };
@@ -325,13 +210,6 @@ export class NetworkHud extends Container {
       this.timerProgress,
       this.timerText,
       this.timerSub,
-      this.roomPanel,
-      this.roomDot,
-      this.roomText,
-      this.scorePanel,
-      this.scoreHeader,
-      this.scoreHeaderK,
-      this.scoreHeaderD,
       this.vitals,
       this.chatFeed,
       this.crosshair,
@@ -340,10 +218,8 @@ export class NetworkHud extends Container {
       this.countdownLayer,
       this.respawnLayer,
       this.bannerLayer,
-      this.language,
     );
 
-    for (const row of this.scoreRows) this.addChild(row.root);
     this.addChild(this.feedTitle);
     for (const row of this.feedRows) this.addChild(row);
 
@@ -366,17 +242,13 @@ export class NetworkHud extends Container {
   }
 
   public refreshLanguage(): void {
-    this.scoreHeader.text = t("hud.scoreboard");
-    this.scoreHeaderK.text = t("hud.killsShort");
-    this.scoreHeaderD.text = t("hud.deathsShort");
     this.feedTitle.text = t("hud.killFeed");
     this.countdownHint.text = t("hud.ready");
     this.respawnTitle.text = t("hud.respawnTitle");
     this.timerSub.text = t("hud.statusWaiting");
     this.lastTimerText = "";
-    this.lastKdText = "";
+    this.lastWalletText = "";
     this.lastWeaponLabel = "";
-    this.roomKey.value = "";
     this.bannerKey = null;
     if (this.killVictim.length > 0) {
       this.killText.text = t("hud.killConfirm", {
@@ -410,13 +282,11 @@ export class NetworkHud extends Container {
     this.updateFeedback(frame.now);
     this.updateDamageDir(frame.now);
     this.updateAimGuide(frame.aimGuide ?? null);
-    this.updateRoom(frame);
     this.updateCountdownFrame(frame.now);
     this.updateChat(frame.now);
 
     if (!frame.snapshot) {
       this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
-      this.clearScores();
       this.clearFeed();
       this.clearTimerProgress();
       this.updateVitals(null, frame);
@@ -425,8 +295,7 @@ export class NetworkHud extends Container {
       return;
     }
 
-    this.updateTimer(frame.snapshot, frame.latencyMs);
-    this.updateScoreboard(frame.snapshot, frame.localId);
+    this.updateTimer(frame.snapshot, frame.latencyMs, frame.localId);
     this.updateFeed(frame.snapshot, frame.estimatedServerTime);
     this.updateVitals(frame.snapshot, frame);
     this.updateRespawn(frame);
@@ -565,13 +434,8 @@ export class NetworkHud extends Container {
     this.lastTimerColor = -1;
     this.lastTimerProgress = "";
     this.timerProgress.clear();
-    this.lastScoreCount = -1;
-    this.lastScoreHeight = 0;
-    this.roomKey.value = "";
-    this.roomKey.color = 0;
 
     this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
-    this.clearScores();
     this.clearFeed();
     this.clearChat();
     this.updateVitals(null, {
@@ -607,8 +471,8 @@ export class NetworkHud extends Container {
     drawSurface(this.vitalsBg, VITALS_W, VITALS_H, {
       fill: INK,
       border: INK,
-      radius: 3,
-      shadow: true,
+      radius: 9,
+      shadow: false,
       shadowOffset: 5,
       inner: false,
       alpha: PANEL_FILL_ALPHA,
@@ -621,11 +485,11 @@ export class NetworkHud extends Container {
     this.hpValue = this.makeDisplay("- / -", 24, PAPER);
     this.hpValue.position.set(VITALS_PAD, 4);
 
-    this.kdText = this.makeText("", 9, PAPER_MUTED, "700");
-    this.kdText.anchor.set(1, 0);
-    this.kdText.position.set(VITALS_W - VITALS_PAD, 9);
+    this.walletText = this.makeText("", 14, YELLOW, "700");
+    this.walletText.anchor.set(1, 0);
+    this.walletText.position.set(VITALS_W - VITALS_PAD, 9);
 
-    this.weaponText = this.makeText("-", 11, PAPER_DIM, "700");
+    this.weaponText = this.makeText("-", 15, PAPER_DIM, "700");
     this.weaponText.position.set(VITALS_PAD, 53);
 
     this.ammoText = this.makeDisplay("--", 28, YELLOW);
@@ -639,7 +503,7 @@ export class NetworkHud extends Container {
       this.vitalsBg,
       this.hpFill,
       this.hpValue,
-      this.kdText,
+      this.walletText,
       this.weaponText,
       this.ammoText,
       this.reloadFill,
@@ -737,67 +601,27 @@ export class NetworkHud extends Container {
     drawSurface(this.timerPanel, timerWidth, timerHeight, {
       fill: INK,
       border: INK,
-      radius: 3,
-      shadow: true,
+      radius: 9,
+      shadow: false,
       shadowOffset: 4,
       inner: false,
       alpha: PANEL_FILL_ALPHA_SOFT,
     });
     this.timerText.style.fontSize = compact ? 24 : 30;
     this.timerText.position.set(w / 2, timerY + (compact ? 5 : 6));
-    this.timerSub.style.fontSize = compact ? 9 : 10;
+    this.timerSub.style.fontSize = compact ? 10 : 12;
     this.timerSub.position.set(w / 2, timerY + (compact ? 33 : 37));
     this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 9);
 
-    const roomWidth = compact ? ROOM_W_COMPACT : ROOM_W;
-    const roomHeight = compact ? ROOM_H_COMPACT : ROOM_H;
-    this.roomPanel.position.set(16, 12);
-    drawSurface(this.roomPanel, roomWidth, roomHeight, {
-      fill: INK,
-      border: INK,
-      radius: 2,
-      shadow: true,
-      shadowOffset: 3,
-      inner: false,
-      alpha: PANEL_FILL_ALPHA_SOFT,
-    });
-    this.roomDot.position.set(26, 12 + roomHeight / 2 - 3.5);
-    this.roomText.position.set(38, 12 + roomHeight / 2);
-    this.roomPanel.visible = !this.touchMode;
-    this.roomDot.visible = !this.touchMode;
-    this.roomText.visible = !this.touchMode;
-
-    const showScores = !compact && w >= SHOW_SCORE_MIN_WIDTH;
-    this.scorePanel.visible = showScores;
-    this.scoreHeader.visible = showScores;
-    this.scoreHeaderK.visible = showScores;
-    this.scoreHeaderD.visible = showScores;
-    if (!showScores) {
-      for (const row of this.scoreRows) row.root.visible = false;
-      this.clearFeed();
-    }
-
-    this.scorePanel.position.set(w - 16 - SCORE_WIDTH, 12);
-    this.scoreHeader.position.set(w - 16 - SCORE_WIDTH + 12, 18);
-    this.scoreHeaderK.position.set(w - 16 - SCORE_WIDTH + SCORE_WIDTH - 56, 18);
-    this.scoreHeaderD.position.set(w - 16 - SCORE_WIDTH + SCORE_WIDTH - 20, 18);
-    for (let i = 0; i < this.scoreRows.length; i += 1) {
-      const row = this.scoreRows[i];
-      row.root.position.set(
-        w - 16 - SCORE_WIDTH,
-        12 + SCORE_HEADER_H + i * SCORE_ROW_H,
-      );
-      row.name.position.set(14, 10);
-      row.kills.position.set(SCORE_WIDTH - 56, 10);
-      row.deaths.position.set(SCORE_WIDTH - 20, 10);
-    }
     this.layoutFeed();
 
     this.vitals.position.set(
       compact ? 12 : 16,
-      this.touchMode ? 76 : h - 16 - VITALS_H * VITALS_SCALE,
+      this.touchMode ? (h < 560 ? 86 : 140) : h - 16 - VITALS_H * VITALS_SCALE,
     );
-    this.vitals.scale.set(compact ? VITALS_SCALE_COMPACT : VITALS_SCALE);
+    this.vitals.scale.set(
+      compact ? (h < 560 ? 0.6 : VITALS_SCALE_COMPACT) : VITALS_SCALE,
+    );
 
     this.layoutChat();
 
@@ -825,10 +649,6 @@ export class NetworkHud extends Container {
     this.killConfirm.position.set(w / 2, h * 0.3);
     this.bannerText.position.set(w / 2, 84);
     this.drawBanner();
-    this.language.position.set(
-      this.touchMode ? w - 12 - LANGUAGE_SWITCH_WIDTH : 16,
-      this.touchMode ? 72 : 44,
-    );
   }
 
   /** Hard-edged damage frame. No radial gradient, no glow. */
@@ -868,8 +688,8 @@ export class NetworkHud extends Container {
     drawSurface(this.respawnPanel, panelW, panelH, {
       fill: INK,
       border: INK,
-      radius: 3,
-      shadow: true,
+      radius: 9,
+      shadow: false,
       shadowOffset: 6,
       accent: RED,
     });
@@ -894,8 +714,8 @@ export class NetworkHud extends Container {
     drawSurface(this.bannerBg, width, height, {
       fill: INK,
       border: color,
-      radius: 3,
-      shadow: true,
+      radius: 9,
+      shadow: false,
       shadowOffset: 4,
       inner: false,
     });
@@ -1002,36 +822,6 @@ export class NetworkHud extends Container {
     g.alpha = 1;
   }
 
-  private updateRoom(frame: HudFrame): void {
-    const statusLabel = frame.connected
-      ? t(STATUS_KEY[frame.status])
-      : t("hud.statusReconnecting");
-    const statusColor = frame.connected
-      ? STATUS_COLOR[frame.status]
-      : RED_BRIGHT;
-    const roomName = truncate(
-      frame.roomName || t("hud.arena"),
-      this.compact ? 6 : 14,
-    );
-    const key = `${roomName}|${statusLabel}|${statusColor}|${this.compact}`;
-    if (key === this.roomKey.value) return;
-    this.roomKey.value = key;
-    this.roomKey.color = statusColor;
-
-    this.roomText.text = `${roomName} · ${statusLabel}`;
-    this.roomText.style.fill = statusColor === RED_BRIGHT ? RED_BRIGHT : PAPER;
-
-    this.roomDot.clear();
-    this.roomDot.rect(0, 0, 7, 7).fill({
-      color:
-        statusColor === RED_BRIGHT
-          ? RED_BRIGHT
-          : statusColor === YELLOW
-            ? YELLOW
-            : 0x7f9b57,
-    });
-  }
-
   private updateCountdownFrame(now: number): void {
     if (!this.countdownLayer.visible) return;
     const elapsed = (now - this.countdownShownAt) / 1000;
@@ -1042,7 +832,55 @@ export class NetworkHud extends Container {
     this.countdownShadow.alpha = this.countdownText.alpha;
   }
 
-  private updateTimer(snapshot: GameSnapshot, latencyMs: number | null): void {
+  private updateTimer(
+    snapshot: GameSnapshot,
+    latencyMs: number | null,
+    id: string | null,
+  ): void {
+    const zh = i18n.language === "zh";
+    const team = snapshot.players.find((p) => p.id === id)?.team;
+    const side = team === 1 ? (zh ? "红队" : "Red") : zh ? "蓝队" : "Blue";
+    if (snapshot.mode === "bomb") {
+      const b = snapshot.bomb;
+      const action = b.planted
+        ? team === 1
+          ? zh
+            ? "守住炸弹"
+            : "Guard bomb"
+          : zh
+            ? "拆除炸弹"
+            : "Defuse"
+        : team === 1
+          ? zh
+            ? "安装炸弹"
+            : "Plant"
+          : zh
+            ? "防守爆破点"
+            : "Defend";
+      this.setTimer(
+        formatTime(
+          b.planted ? b.explodesAt - snapshot.serverTime : snapshot.timeLeftMs,
+        ),
+        side + " · " + action,
+        b.planted ? 0xff9676 : PAPER,
+      );
+      this.clearTimerProgress();
+      return;
+    }
+    if (snapshot.mode === "team") {
+      this.setTimer(
+        formatTime(snapshot.timeLeftMs),
+        side +
+          "   ·   " +
+          snapshot.teamScores.join("  –  ") +
+          "    / " +
+          snapshot.scoreLimit,
+        PAPER,
+      );
+      this.clearTimerProgress();
+      return;
+    }
+
     const color = snapshot.timeLeftMs <= 30_000 ? RED_BRIGHT : PAPER;
     const latency =
       latencyMs === null ? "" : ` · ${Math.min(999, latencyMs)}ms`;
@@ -1079,82 +917,9 @@ export class NetworkHud extends Container {
     }
   }
 
-  private updateScoreboard(
-    snapshot: GameSnapshot,
-    localId: string | null,
-  ): void {
-    if (this.compact || this.viewW < SHOW_SCORE_MIN_WIDTH) {
-      for (const row of this.scoreRows) row.root.visible = false;
-      return;
-    }
-
-    const sorted = [...snapshot.players].sort((a, b) => {
-      if (b.kills !== a.kills) return b.kills - a.kills;
-      if (a.deaths !== b.deaths) return a.deaths - b.deaths;
-      return a.name.localeCompare(b.name);
-    });
-
-    if (sorted.length !== this.lastScoreCount) {
-      this.lastScoreCount = sorted.length;
-      const shown = Math.min(sorted.length, SCORE_ROWS);
-      const height = SCORE_HEADER_H + shown * SCORE_ROW_H + SCORE_BOTTOM_PAD;
-      drawSurface(this.scorePanel, SCORE_WIDTH, height, {
-        fill: INK,
-        border: INK,
-        radius: 3,
-        shadow: true,
-        shadowOffset: 5,
-        inner: false,
-        alpha: PANEL_FILL_ALPHA,
-      });
-      this.lastScoreHeight = height;
-      this.layoutFeed();
-    }
-
-    for (let i = 0; i < this.scoreRows.length; i += 1) {
-      const row = this.scoreRows[i];
-      const player = sorted[i];
-      if (!player) {
-        row.root.visible = false;
-        continue;
-      }
-
-      row.root.visible = true;
-      const targetAlpha = player.isDead ? 0.55 : 1;
-      if (row.root.alpha !== targetAlpha) row.root.alpha = targetAlpha;
-
-      const isLocal = player.id === localId;
-      if (row.highlighted !== isLocal) {
-        row.highlighted = isLocal;
-        row.bg.clear();
-        if (isLocal) {
-          row.bg.rect(8, 2, SCORE_WIDTH - 16, 18).fill({ color: PAPER });
-        }
-        row.name.style.fill = isLocal ? INK : PAPER;
-        row.kills.style.fill = isLocal ? INK : PAPER;
-        row.deaths.style.fill = isLocal ? 0x5c4a36 : PAPER_MUTED;
-      }
-
-      const displayName = truncate(localizedPlayerName(player.name), 16);
-      if (row.name.text !== displayName) {
-        row.name.text = displayName;
-        if (isLocal) row.name.style.fill = INK;
-      }
-      const kills = String(player.kills);
-      if (row.kills.text !== kills) row.kills.text = kills;
-      const deaths = String(player.deaths);
-      if (row.deaths.text !== deaths) row.deaths.text = deaths;
-      if (!isLocal && i === 0) {
-        row.kills.style.fill = YELLOW;
-      } else if (!isLocal) {
-        row.kills.style.fill = PAPER;
-      }
-    }
-  }
-
   private layoutFeed(): void {
     const w = this.viewW;
-    const top = 12 + this.lastScoreHeight + 12;
+    const top = 68;
     this.feedTitle.position.set(w - 16, top);
     for (let i = 0; i < this.feedRows.length; i += 1) {
       this.feedRows[i].position.set(w - 16, top + 19 + i * 17);
@@ -1169,7 +934,6 @@ export class NetworkHud extends Container {
       this.clearFeed();
       return;
     }
-    if (this.lastScoreHeight === 0) this.layoutFeed();
 
     const recent = [...snapshot.killFeed]
       .filter((entry) => estimatedServerTime - entry.at <= 8000)
@@ -1204,7 +968,7 @@ export class NetworkHud extends Container {
         this.lastHpRatio = -1;
         this.hpFill.clear();
       }
-      this.setKdText("");
+      this.setWalletText("");
       this.setWeaponLabel("-");
       this.setAmmoText("--");
       this.reloadFill.clear();
@@ -1217,12 +981,23 @@ export class NetworkHud extends Container {
       0,
       Math.min(1, local.health / Math.max(1, local.maxHealth)),
     );
-    this.setHpText(`${Math.ceil(local.health)} / ${local.maxHealth}`);
+    this.setHpText(
+      local.isDead && snapshot?.mode === "bomb"
+        ? i18n.language === "zh"
+          ? "观战中"
+          : "Watching"
+        : `${Math.ceil(local.health)} / ${local.maxHealth}`,
+    );
     if (ratio !== this.lastHpRatio) {
       this.lastHpRatio = ratio;
       this.drawHp(ratio);
     }
-    this.setKdText(t("hud.kd", { kills: local.kills, deaths: local.deaths }));
+    this.setWalletText(
+      local.gold +
+        (i18n.language === "zh" ? " 金币" : " gold") +
+        "  ·  Lv." +
+        local.level,
+    );
 
     const def = getWeapon(local.weaponIndex);
     this.setWeaponLabel(weaponName(local.weaponIndex));
@@ -1291,7 +1066,12 @@ export class NetworkHud extends Container {
         ? snapshot.players.find((p) => p.id === frame.localId)
         : undefined;
 
-    if (!local || !local.isDead || frame.status === "finished") {
+    if (
+      !local ||
+      !local.isDead ||
+      frame.status === "finished" ||
+      snapshot?.mode === "bomb"
+    ) {
       this.respawnLayer.visible = false;
       return;
     }
@@ -1385,8 +1165,9 @@ export class NetworkHud extends Container {
 
   private drawSlots(activeIndex: number): void {
     this.slotBoxes.clear();
-    const segmentW = (VITALS_BAR_W - SLOT_GAP * 4) / 5;
-    for (let i = 0; i < 5; i += 1) {
+    const segmentW =
+      (VITALS_BAR_W - SLOT_GAP * (WEAPON_COUNT - 1)) / WEAPON_COUNT;
+    for (let i = 0; i < WEAPON_COUNT; i += 1) {
       const x = i * (segmentW + SLOT_GAP);
       const active = i === activeIndex;
       this.slotBoxes
@@ -1403,13 +1184,6 @@ export class NetworkHud extends Container {
           .fill({ color: PAPER, alpha: 0.9 });
       }
     }
-  }
-
-  private clearScores(): void {
-    for (const row of this.scoreRows) row.root.visible = false;
-    this.lastScoreCount = -1;
-    this.lastScoreHeight = 0;
-    this.scorePanel.clear();
   }
 
   private clearFeed(): void {
@@ -1432,10 +1206,10 @@ export class NetworkHud extends Container {
     this.hpValue.text = value;
   }
 
-  private setKdText(value: string): void {
-    if (value === this.lastKdText) return;
-    this.lastKdText = value;
-    this.kdText.text = value;
+  private setWalletText(value: string): void {
+    if (value === this.lastWalletText) return;
+    this.lastWalletText = value;
+    this.walletText.text = value;
   }
 
   private clearTimerProgress(): void {

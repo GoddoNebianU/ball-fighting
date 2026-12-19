@@ -23,6 +23,7 @@ export class LocalPredictor {
   private y = 0;
   private aim = 0;
   private ready = false;
+  private driving = false;
   private obstacles: readonly Obstacle[] = [];
   private history: PredictionStep[] = [];
 
@@ -39,6 +40,7 @@ export class LocalPredictor {
   }
 
   public sync(snapshot: PlayerSnapshot): void {
+    this.driving = snapshot.driving;
     if (!this.ready || snapshot.isDead) {
       this.snapTo(snapshot);
       this.history.length = 0;
@@ -67,6 +69,7 @@ export class LocalPredictor {
       const next = stepMovement(this.x, this.y, step.input, step.dt, {
         blocking: step.input.block,
         obstacles: this.obstacles,
+        driving: this.driving,
       });
       this.x = next.x;
       this.y = next.y;
@@ -79,6 +82,7 @@ export class LocalPredictor {
     const next = stepMovement(this.x, this.y, input, dt, {
       blocking: input.block,
       obstacles: this.obstacles,
+      driving: this.driving,
     });
     this.x = next.x;
     this.y = next.y;

@@ -14,6 +14,7 @@ export interface Vec2 {
 
 /** 轴对齐矩形障碍物；x/y 为矩形中心。 */
 export interface Obstacle {
+  kind?: "house" | "pine" | "peak" | "rock" | "sea";
   x: number;
   y: number;
   width: number;
@@ -21,6 +22,7 @@ export interface Obstacle {
 }
 
 export interface GameMap {
+  season: "summer" | "winter";
   width: number;
   height: number;
   obstacles: Obstacle[];
@@ -36,6 +38,8 @@ export interface MoveInput {
   block: boolean;
   weaponIndex: number;
   reload: boolean;
+  interact?: boolean;
+  upgrade?: boolean;
 }
 
 export function createEmptyInput(): MoveInput {
@@ -70,6 +74,11 @@ export interface PlayerSnapshot {
   respawnAt: number;
   kills: number;
   deaths: number;
+  team: number;
+  level: number;
+  gold: number;
+  driving: boolean;
+  skin: number;
   state: PlayerAnimState;
   lastProcessedSeq: number;
 }
@@ -99,7 +108,28 @@ export interface KillFeedEntry {
   at: number;
 }
 
+export type GameMode = "ffa" | "team" | "bomb";
+export interface MonsterSnapshot extends Vec2 {
+  id: string;
+  aim: number;
+  ranged: boolean;
+  health: number;
+  maxHealth: number;
+}
 export interface GameSnapshot {
+  mode: GameMode;
+  teamScores: [number, number];
+  monsters: MonsterSnapshot[];
+  vehicles: Vec2[];
+  coins: Vec2[];
+  shop: Vec2;
+  bomb: {
+    site: Vec2;
+    planted: boolean;
+    explodesAt: number;
+    progress: number;
+    actorId: string;
+  };
   tick: number;
   /** 模拟时间（毫秒） */
   serverTime: number;

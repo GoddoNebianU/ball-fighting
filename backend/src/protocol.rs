@@ -61,6 +61,7 @@ pub struct RoomPlayerInfo {
     pub id: String,
     pub name: String,
     pub color: u32,
+    pub skin: u8,
     #[serde(rename = "isAI")]
     pub is_ai: bool,
     pub is_host: bool,
@@ -72,6 +73,8 @@ pub struct RoomPlayerInfo {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomStatePayload {
+    pub mode: crate::sim::types::GameMode,
+    pub map_id: String,
     pub room_id: String,
     pub room_name: String,
     pub max_players: usize,
@@ -85,6 +88,8 @@ pub struct RoomStatePayload {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomListEntry {
+    pub mode: crate::sim::types::GameMode,
+    pub map_id: String,
     pub id: String,
     pub name: String,
     pub has_password: bool,
@@ -101,6 +106,8 @@ pub struct RoomListPayload {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomCreatedPayload {
+    pub mode: crate::sim::types::GameMode,
+    pub map_id: String,
     pub room_id: String,
     pub room_name: String,
     pub has_password: bool,
@@ -116,6 +123,8 @@ pub struct RoomCreatedPayload {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomJoinedPayload {
+    pub mode: crate::sim::types::GameMode,
+    pub map_id: String,
     pub room_id: String,
     pub room_name: String,
     pub has_password: bool,
@@ -135,6 +144,8 @@ pub struct RoomJoinedPayload {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomResumedPayload {
+    pub mode: crate::sim::types::GameMode,
+    pub map_id: String,
     pub room_id: String,
     pub room_name: String,
     pub max_players: usize,

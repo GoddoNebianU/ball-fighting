@@ -44,6 +44,8 @@ import { isTouchDevice } from "../../../utils/device";
 import { BulletView } from "./BulletView";
 import { HealthPackView } from "./HealthPackView";
 import { LocalPredictor } from "./LocalPredictor";
+import { IslandEntities } from "./IslandEntities";
+import { MatchPanel } from "./MatchPanel";
 import { NetworkArena } from "./NetworkArena";
 import { NetworkEffects } from "./NetworkEffects";
 import { NetworkHud, type AimGuide } from "./NetworkHud";
@@ -72,6 +74,8 @@ export class NetworkFightingGame extends Container {
   private readonly bulletLayer = new Container();
   private readonly playerLayer = new Container();
   private readonly effectLayer = new NetworkEffects();
+  private readonly island = new IslandEntities();
+  private panel?: MatchPanel;
   private readonly arena = new NetworkArena();
   private readonly hud = new NetworkHud();
   private readonly overlayLayer = new Container();
@@ -141,6 +145,7 @@ export class NetworkFightingGame extends Container {
 
     this.worldContainer.addChild(
       this.arena,
+      this.island,
       this.packLayer,
       this.bulletLayer,
       this.playerLayer,
@@ -149,6 +154,7 @@ export class NetworkFightingGame extends Container {
     this.addChild(
       this.paperField,
       this.worldContainer,
+      this.arena.minimap,
       this.hud,
       this.overlayLayer,
     );
@@ -159,6 +165,7 @@ export class NetworkFightingGame extends Container {
     this.activated = true;
 
     this.input.attach();
+    this.panel = new MatchPanel(this.input);
     this.subscribe();
     window.addEventListener("keydown", this.handleMenuKeyDown);
     this.setupTouchControls();
@@ -211,6 +218,13 @@ export class NetworkFightingGame extends Container {
       .rect(0, 0, this.viewportW, this.viewportH)
       .fill({ color: NETWORK_THEME.colors.arenaBase });
     this.hud.setViewport(this.viewportW, this.viewportH);
+    this.arena.minimap.setViewport(this.viewportW, this.viewportH);
+    if (this.touchControls || width < 520) {
+      this.arena.minimap.position.set(10, 10);
+      this.arena.minimap.scale.set(
+        Math.min(0.62, Math.max(0.4, (width / 2 - 91) / 160)),
+      );
+    } else this.arena.minimap.position.set(16, 16);
     this.gameOverOverlay?.setViewport(this.viewportW, this.viewportH);
     this.gameMenuOverlay?.setViewport(this.viewportW, this.viewportH);
     this.input.setDefaultPointer(this.viewportW / 2, this.viewportH / 2);
@@ -272,11 +286,24 @@ export class NetworkFightingGame extends Container {
       this.lastPredictedSeq = this.input.getLastSentSeq();
     }
 
-    const focus = this.predictor.isReady()
-      ? this.predictor.getPosition()
-      : origin;
+    const spectating = localSnapshot?.isDead && snapshot?.mode === "bomb";
+    const focus = spectating
+      ? (snapshot.players.find(
+          (player) =>
+            player.team === localSnapshot.team &&
+            !player.isDead &&
+            player.connected,
+        ) ?? snapshot.bomb.site)
+      : this.predictor.isReady()
+        ? this.predictor.getPosition()
+        : origin;
     gameAudio.setListener(focus.x, focus.y);
-    this.updateCameraFocus(focus, input.aim, this.input.hasTouchAim(), dt);
+    this.updateCameraFocus(
+      focus,
+      input.aim,
+      !spectating && this.input.hasTouchAim(),
+      dt,
+    );
     const camera = this.computeCameraOffset(this.cameraFocus);
     this.updateShake(dt);
     this.worldContainer.scale.set(camera.scale);
@@ -300,7 +327,13 @@ export class NetworkFightingGame extends Container {
     );
 
     this.updateBanner();
-
+    this.arena.minimap.update(snapshot, this.localPlayerId ?? "");
+    this.panel?.update(
+      snapshot,
+      localPlayer,
+      !!this.gameMenuOverlay || this.chatOpen || !!this.gameOverOverlay,
+      this.client.roomName,
+    );
     this.hud.update(dt, {
       snapshot,
       status,
@@ -335,11 +368,13 @@ export class NetworkFightingGame extends Container {
     window.removeEventListener("keydown", this.handleMenuKeyDown);
     this.closeChat();
     this.closeGameMenu();
+    this.panel?.destroy();
     this.input.destroy();
     this.touchControls?.destroy();
     this.touchControls = null;
     this.removeGameOverOverlay();
     this.clearEntities();
+    this.island.clear();
     this.effectLayer.clear();
     this.latestSnapshot = null;
     this.gameOverPayload = null;
@@ -423,6 +458,14 @@ export class NetworkFightingGame extends Container {
     }
 
     this.localPlayerId = this.client.playerId ?? this.localPlayerId;
+    const previous = this.getLocalPlayer(this.latestSnapshot);
+    const current = this.getLocalPlayer(snapshot);
+    if (
+      previous &&
+      current &&
+      (previous.gold < current.gold || previous.level < current.level)
+    )
+      gameAudio.play("pickup");
     this.latestSnapshot = snapshot;
     this.snapshotReceivedAt = now;
     this.lastSnapshotStatus = snapshot.status;
@@ -431,6 +474,7 @@ export class NetworkFightingGame extends Container {
       this.hud.hideCountdown();
     }
 
+    this.island.sync(snapshot);
     this.syncEntities(snapshot, now);
     this.reconcilePrediction(snapshot);
 
@@ -476,7 +520,10 @@ export class NetworkFightingGame extends Container {
     this.hud.hideCountdown();
     this.touchControls?.setSuspended(true);
     gameAudio.play(
-      payload.winnerId && payload.winnerId === this.localPlayerId
+      payload.winnerId &&
+        (payload.winnerId === this.localPlayerId ||
+          payload.winnerId ===
+            "team" + this.getLocalPlayer(this.latestSnapshot)?.team)
         ? "win"
         : "lose",
     );
@@ -581,6 +628,10 @@ export class NetworkFightingGame extends Container {
         break;
       }
       case "impact": {
+        if (event.weaponIndex === 6) {
+          this.effectLayer.explosion(event.x, event.y);
+          gameAudio.play("shot", { x: event.x, y: event.y, weaponIndex: 4 });
+        }
         const color = getWeapon(event.weaponIndex).projectileColor;
         this.effectLayer.spawnHitSpark(event.x, event.y, color);
         break;
@@ -970,7 +1021,12 @@ export class NetworkFightingGame extends Container {
       payload.scores.length > 0 ? payload.scores : this.snapshotScores();
 
     const overlay = new GameOverOverlay({
-      winnerName: payload.winnerName,
+      winnerName:
+        i18n.language === "en" && payload.winnerId === "team1"
+          ? "Red team"
+          : i18n.language === "en" && payload.winnerId === "team2"
+            ? "Blue team"
+            : payload.winnerName,
       localId: this.localPlayerId,
       scores,
       isHost: this.client.isHost,
@@ -1011,7 +1067,10 @@ export class NetworkFightingGame extends Container {
     this.gameOverPayload = payload;
     this.touchControls?.setSuspended(true);
     gameAudio.play(
-      payload.winnerId && payload.winnerId === this.localPlayerId
+      payload.winnerId &&
+        (payload.winnerId === this.localPlayerId ||
+          payload.winnerId ===
+            "team" + this.getLocalPlayer(this.latestSnapshot)?.team)
         ? "win"
         : "lose",
     );
@@ -1039,12 +1098,13 @@ export class NetworkFightingGame extends Container {
 
   private applyMap(map: GameMap): void {
     this.map = map;
-    this.arena.setObstacles(map.obstacles);
+    this.arena.setMap(map);
     this.predictor.setObstacles(map.obstacles);
   }
 
   private resetDynamic(): void {
     this.clearEntities();
+    this.island.clear();
     this.effectLayer.clear();
     this.predictor.reset();
     this.latestSnapshot = null;
@@ -1193,8 +1253,8 @@ export class NetworkFightingGame extends Container {
     y: number;
     scale: number;
   } {
-    const halfW = ARENA.width / 2;
-    const halfH = ARENA.height / 2;
+    const halfW = ARENA.width / 2 + 180;
+    const halfH = ARENA.height / 2 + 180;
     const scale = this.worldScale();
     const viewW = this.viewportW / scale;
     const viewH = this.viewportH / scale;
@@ -1202,12 +1262,12 @@ export class NetworkFightingGame extends Container {
     let camX = 0;
     let camY = 0;
 
-    if (viewW < ARENA.width) {
+    if (viewW < halfW * 2) {
       const minX = -halfW + viewW / 2;
       const maxX = halfW - viewW / 2;
       camX = Math.max(minX, Math.min(maxX, focus.x));
     }
-    if (viewH < ARENA.height) {
+    if (viewH < halfH * 2) {
       const minY = -halfH + viewH / 2;
       const maxY = halfH - viewH / 2;
       camY = Math.max(minY, Math.min(maxY, focus.y));

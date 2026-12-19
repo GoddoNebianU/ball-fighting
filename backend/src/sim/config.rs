@@ -23,8 +23,8 @@ pub struct ArenaConfig {
 }
 
 pub const ARENA: ArenaConfig = ArenaConfig {
-    width: 1920.0,
-    height: 1080.0,
+    width: 3840.0,
+    height: 2400.0,
     player_radius: 25.0,
     player_speed: 210.0,
     max_health: 200.0,
@@ -53,15 +53,19 @@ pub struct SpawnPoint {
 }
 
 pub fn spawn_points() -> [SpawnPoint; 10] {
-    let mut points = [SpawnPoint { x: 0.0, y: 0.0 }; 10];
-    for (index, point) in points.iter_mut().enumerate() {
-        let angle = -std::f64::consts::FRAC_PI_2
-            + (index as f64 * std::f64::consts::TAU) / ARENA.max_players as f64;
-        let radius = ARENA.width.min(ARENA.height) * 0.34;
-        point.x = angle.cos() * radius;
-        point.y = angle.sin() * radius;
-    }
-    points
+    [
+        (-1580., 0.),
+        (1580., 0.),
+        (-640., 760.),
+        (640., -760.),
+        (-1250., -460.),
+        (1250., 460.),
+        (640., 760.),
+        (-640., -760.),
+        (-1250., 460.),
+        (1250., -460.),
+    ]
+    .map(|(x, y)| SpawnPoint { x, y })
 }
 
 pub fn get_spawn_point(index: usize) -> SpawnPoint {

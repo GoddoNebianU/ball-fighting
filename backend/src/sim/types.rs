@@ -29,6 +29,8 @@ pub struct MoveInput {
     pub block: bool,
     pub weapon_index: i32,
     pub reload: bool,
+    pub interact: bool,
+    pub upgrade: bool,
 }
 
 impl Default for MoveInput {
@@ -41,6 +43,8 @@ impl Default for MoveInput {
             block: false,
             weapon_index: 0,
             reload: false,
+            interact: false,
+            upgrade: false,
         }
     }
 }
@@ -49,6 +53,7 @@ impl Default for MoveInput {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Obstacle {
+    pub kind: &'static str,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -58,6 +63,7 @@ pub struct Obstacle {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameMap {
+    pub season: String,
     pub width: f64,
     pub height: f64,
     pub obstacles: Vec<Obstacle>,
@@ -154,8 +160,15 @@ pub struct SimPlayer {
     pub respawn_at: f64,
     pub kills: u32,
     pub deaths: u32,
+    pub team: u8,
+    pub level: u8,
+    pub gold: u32,
+    pub driving: bool,
+    pub skin: u8,
 
     pub input: MoveInput,
+    pub interacting: bool,
+    pub upgrading: bool,
     pub last_processed_seq: i64,
     pub ai: AiState,
 }
@@ -206,6 +219,11 @@ pub struct PlayerSnapshot {
     pub respawn_at: f64,
     pub kills: u32,
     pub deaths: u32,
+    pub team: u8,
+    pub level: u8,
+    pub gold: u32,
+    pub driving: bool,
+    pub skin: u8,
     pub state: PlayerAnimState,
     pub last_processed_seq: i64,
 }
@@ -244,6 +262,13 @@ pub struct KillFeedEntry {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameSnapshot {
+    pub mode: GameMode,
+    pub team_scores: [u32; 2],
+    pub monsters: Vec<Monster>,
+    pub vehicles: Vec<Point>,
+    pub coins: Vec<Point>,
+    pub shop: Point,
+    pub bomb: Bomb,
     pub tick: u64,
     pub server_time: f64,
     pub status: GameStatus,
@@ -319,6 +344,49 @@ pub enum SimEvent {
     },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GameMode {
+    #[default]
+    Ffa,
+    Team,
+    Bomb,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Monster {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    pub aim: f64,
+    pub ranged: bool,
+    pub health: f64,
+    pub max_health: f64,
+    #[serde(skip)]
+    pub home: Point,
+    #[serde(skip)]
+    pub next_attack: f64,
+    #[serde(skip)]
+    pub respawn_at: f64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bomb {
+    pub site: Point,
+    pub planted: bool,
+    pub explodes_at: f64,
+    pub progress: f64,
+    pub actor_id: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,6 +429,11 @@ mod tests {
             respawn_at: 0.0,
             kills: 0,
             deaths: 0,
+            team: 0,
+            level: 0,
+            gold: 0,
+            driving: false,
+            skin: 0,
             state: PlayerAnimState::Idle,
             last_processed_seq: -1,
         };

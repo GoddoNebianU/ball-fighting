@@ -1,103 +1,201 @@
-/**
- * 每局随机地图：轴对齐矩形障碍物。
- *
- * 生成规则固定为“避开出生点、中心徽记和彼此”，这样客户端不需要地图种子，
- * 直接使用服务器广播的矩形列表即可。
- */
-use super::config::{spawn_points, ARENA};
-use super::geometry::{circle_rect_overlap, point_rect_distance};
+//! Fixed island layouts. Coordinates are obstacle centres. The solid seaward
+//! corners use the same rectangles as prediction, navigation and ray tests.
+use super::config::ARENA;
+use super::geometry::circle_rect_overlap;
 use super::types::{GameMap, Obstacle};
 use crate::rng::Rng;
 
-const OBSTACLE_COUNT: usize = 16;
-const ARENA_MARGIN: f64 = 70.0;
-const OBSTACLE_GAP: f64 = 46.0;
-const SPAWN_CLEARANCE: f64 = 135.0;
-const CENTER_CLEARANCE: f64 = 230.0;
-const MAX_ATTEMPTS: usize = 80;
-
-fn rect_circle_clear(obstacle: &Obstacle, x: f64, y: f64, radius: f64) -> bool {
-    point_rect_distance(
-        x,
-        y,
-        obstacle.x,
-        obstacle.y,
-        obstacle.width / 2.0,
-        obstacle.height / 2.0,
-    ) >= radius
-}
-
-fn rects_overlap(a: &Obstacle, b: &Obstacle, gap: f64) -> bool {
-    (a.x - b.x).abs() < (a.width + b.width) / 2.0 + gap
-        && (a.y - b.y).abs() < (a.height + b.height) / 2.0 + gap
-}
-
 #[cfg(test)]
 pub fn generate_map() -> GameMap {
-    let mut rng = Rng::from_entropy();
-    generate_map_with(&mut rng)
+    island("summer")
 }
 
-pub fn generate_map_with(rng: &mut Rng) -> GameMap {
-    let mut obstacles: Vec<Obstacle> = Vec::with_capacity(OBSTACLE_COUNT);
-    let pads = spawn_points();
-    let half_w = ARENA.width / 2.0;
-    let half_h = ARENA.height / 2.0;
-
-    for _ in 0..OBSTACLE_COUNT {
-        for _ in 0..MAX_ATTEMPTS {
-            let wide = rng.random() < 0.5;
-            let width = if wide {
-                170.0 + rng.random() * 150.0
+pub fn island(season: &str) -> GameMap {
+    let winter = season == "winter";
+    let mut obstacles = Vec::new();
+    let mut place = |kind, x: i32, y: i32, w: i32, h: i32| {
+        obstacles.push(Obstacle {
+            kind,
+            x: x.into(),
+            y: y.into(),
+            width: w.into(),
+            height: h.into(),
+        });
+    };
+    // A stepped coastline cuts off each corner. Keep the east and west
+    // approach lanes clear for team spawns and vehicle access.
+    for a in [-1, 1] {
+        for b in [-1, 1] {
+            let lengths = if winter {
+                [520, 410, 300, 250, 100]
             } else {
-                90.0 + rng.random() * 90.0
+                [650, 470, 310, 180, 80]
             };
-            let height = if wide {
-                80.0 + rng.random() * 110.0
-            } else {
-                140.0 + rng.random() * 110.0
-            };
-            let max_x = half_w - ARENA_MARGIN - width / 2.0;
-            let max_y = half_h - ARENA_MARGIN - height / 2.0;
-            let x = (rng.random() * 2.0 - 1.0) * max_x;
-            let y = (rng.random() * 2.0 - 1.0) * max_y;
-            let candidate = Obstacle {
-                x,
-                y,
-                width,
-                height,
-            };
-
-            if point_rect_distance(
-                0.0,
-                0.0,
-                candidate.x,
-                candidate.y,
-                candidate.width / 2.0,
-                candidate.height / 2.0,
-            ) < CENTER_CLEARANCE
-            {
-                continue;
+            for (i, len) in lengths.into_iter().enumerate() {
+                place(
+                    "sea",
+                    a * (1920 - len / 2),
+                    b * (1150 - 100 * i as i32),
+                    len,
+                    100,
+                );
             }
-            if pads
-                .iter()
-                .any(|pad| !rect_circle_clear(&candidate, pad.x, pad.y, SPAWN_CLEARANCE))
-            {
-                continue;
-            }
-            if obstacles
-                .iter()
-                .any(|other| rects_overlap(&candidate, other, OBSTACLE_GAP))
-            {
-                continue;
-            }
-
-            obstacles.push(candidate);
-            break;
         }
     }
-
+    if winter {
+        // Glacier pass. A broken ridge runs north/south, with a wide
+        // central crossing and two sheltered villages at opposite ends.
+        for (x, y, w, h) in [
+            (-890, -260, 310, 300),
+            (-860, 245, 250, 310),
+            (-360, 495, 210, 270),
+            (360, -495, 210, 270),
+            (860, -245, 250, 310),
+            (890, 260, 310, 300),
+            (1040, -925, 330, 220),
+            (-1040, 925, 330, 220),
+        ] {
+            place("peak", x, y, w, h);
+        }
+        for (x, y) in [
+            (-1080, -900),
+            (-820, -990),
+            (-170, -680),
+            (-260, -1060),
+            (1080, 900),
+            (820, 990),
+            (170, 680),
+            (260, 1060),
+            (-450, -220),
+            (450, 220),
+        ] {
+            place("house", x, y, 178, 130);
+        }
+        for (x, y) in [
+            (-1630, -680),
+            (-1710, -575),
+            (-1440, 660),
+            (-1350, 775),
+            (-1280, 920),
+            (-1260, 210),
+            (-1180, -190),
+            (-560, -500),
+            (-590, -370),
+            (-95, 345),
+            (-415, 165),
+            (-65, -445),
+            (-575, 1000),
+            (-665, 1050),
+            (-175, 875),
+        ] {
+            for a in [-1, 1] {
+                place("pine", a * x, a * y, 62, 62);
+            }
+        }
+        for (x, y) in [
+            (-1390, -190),
+            (-690, 540),
+            (-80, 165),
+            (-450, 885),
+            (-1270, 660),
+        ] {
+            for a in [-1, 1] {
+                place("rock", a * x, a * y, 105, 75);
+            }
+        }
+    } else {
+        // Orchard bay. Offset buildings shelter the switchbacks along
+        // the central trail, with broader flanking routes by the beaches.
+        for (x, y, w, h) in [
+            (-1050, -920, 335, 240),
+            (-865, 300, 320, 340),
+            (960, 870, 310, 230),
+            (885, -310, 310, 320),
+            (-285, 550, 260, 210),
+            (275, -550, 260, 210),
+        ] {
+            place("peak", x, y, w, h);
+        }
+        for (x, y) in [
+            (-1350, -215),
+            (-1000, -290),
+            (-730, -355),
+            (-490, 200),
+            (-260, 210),
+            (1300, 190),
+            (1010, 295),
+            (750, 360),
+            (450, -190),
+            (220, -180),
+            (330, -938),
+            (-65, -630),
+            (-1060, 875),
+            (0, 850),
+        ] {
+            place("house", x, y, 182, 136);
+        }
+        for (x, y) in [
+            (-1710, -650),
+            (-1520, -710),
+            (-1430, -800),
+            (-1330, -870),
+            (-1490, 650),
+            (-1380, 795),
+            (-1240, 928),
+            (-1140, 115),
+            (-1250, 185),
+            (-760, -140),
+            (-645, -90),
+            (-520, -465),
+            (-420, -570),
+            (-605, 445),
+            (-510, 540),
+            (-260, -365),
+            (-345, -270),
+            (-500, 1030),
+            (-720, 1005),
+        ] {
+            place("pine", x, y, 66, 66);
+        }
+        for (x, y) in [
+            (1720, 680),
+            (1510, -670),
+            (1420, -780),
+            (1300, -850),
+            (1155, -930),
+            (1195, -120),
+            (1320, -215),
+            (680, 110),
+            (560, 55),
+            (400, 510),
+            (480, 420),
+            (290, 590),
+            (155, 180),
+            (270, 270),
+            (745, -1015),
+            (925, -800),
+            (730, -570),
+            (480, 1020),
+            (1660, 580),
+            (1430, 740),
+        ] {
+            place("pine", x, y, 66, 66);
+        }
+        for (x, y) in [
+            (-900, 75),
+            (915, 80),
+            (-385, -1040),
+            (655, 555),
+            (-245, 805),
+            (85, -325),
+            (-1585, 810),
+            (1320, 870),
+        ] {
+            place("rock", x, y, 106, 80);
+        }
+    }
     GameMap {
+        season: if winter { "winter" } else { "summer" }.into(),
         width: ARENA.width,
         height: ARENA.height,
         obstacles,
@@ -143,4 +241,55 @@ pub fn random_pack_position(
         return Some((x, y));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{config::spawn_points, geometry::point_rect_distance, nav::NavGrid};
+
+    #[test]
+    fn islands_are_navigable() {
+        for season in ["summer", "winter"] {
+            let map = island(season);
+            let nav = NavGrid::build(&map.obstacles);
+            let mut markers = vec![
+                (0., 0., 110.),
+                (-400., -840., 110.),
+                (0., 980., 45.),
+                (0., -980., 45.),
+            ];
+            for side in [-1., 1.] {
+                markers.push((side * 1300., 0., 75.));
+                markers.push((side * 260., 0., 45.));
+                for y in [-600., 600.] {
+                    markers.push((side * 900., y, 45.));
+                }
+                for i in -2..=2 {
+                    markers.push((side * 1580., i as f64 * 240., 50.));
+                }
+            }
+            for p in spawn_points() {
+                markers.push((p.x, p.y, 135.));
+            }
+            for (x, y, r) in markers {
+                for o in &map.obstacles {
+                    assert!(
+                        point_rect_distance(x, y, o.x, o.y, o.width / 2., o.height / 2.) >= r,
+                        "{season} ({x},{y}) near {o:?}"
+                    );
+                }
+                assert!(!nav.path((x, y), (0., 0.), &map.obstacles).is_empty());
+            }
+            for (i, a) in map.obstacles.iter().enumerate() {
+                for b in map.obstacles.iter().skip(i + 1) {
+                    assert!(
+                        (a.x - b.x).abs() >= (a.width + b.width) / 2.
+                            || (a.y - b.y).abs() >= (a.height + b.height) / 2.,
+                        "{season} {a:?} overlaps {b:?}"
+                    );
+                }
+            }
+        }
+    }
 }

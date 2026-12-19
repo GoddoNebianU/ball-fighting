@@ -24,6 +24,16 @@ const MAX_PARTICLES = 160;
 export class NetworkEffects extends Container {
   private readonly particles: Particle[] = [];
 
+  public explosion(x: number, y: number): void {
+    const ring = new Graphics()
+      .circle(0, 0, 155)
+      .fill({ color: 0xffb148, alpha: 0.23 })
+      .stroke({ color: 0xff8031, width: 4 });
+    ring.position.set(x, y);
+    this.addChild(ring);
+    this.pushParticle(ring, 0, 0, 0.28, 0.28, 0, 0);
+    this.spawnBurst(x, y, 0xff9637, 18, 220, 560, 0.18, 0.35, 4, 10);
+  }
   public spawnHitSpark(x: number, y: number, _color: number): void {
     this.spawnBurst(x, y, RED, 6, 90, 220, 0.18, 0.32, 3, 6);
     this.spawnBurst(x, y, INK, 3, 70, 160, 0.16, 0.26, 2, 4);

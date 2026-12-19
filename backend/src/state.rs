@@ -280,9 +280,26 @@ impl AppState {
             ai_difficulty,
             allow_ai_takeover,
         );
+        use crate::sim::types::GameMode;
+        let mode = match data.get("mode").and_then(Value::as_str) {
+            Some("team") => GameMode::Team,
+            Some("bomb") => GameMode::Bomb,
+            _ => GameMode::Ffa,
+        };
+        let season = if data.get("mapId").and_then(Value::as_str) == Some("winter") {
+            "winter"
+        } else {
+            "summer"
+        };
+        room.configure(mode, season);
         if !room.add_player(
             player_id.clone(),
             RoomPlayerConfig {
+                skin: data
+                    .get("skin")
+                    .and_then(Value::as_u64)
+                    .filter(|s| *s < 4)
+                    .unwrap_or_default() as u8,
                 name: player_name,
                 color,
             },
@@ -313,6 +330,8 @@ impl AppState {
             .insert(socket_id.to_string());
 
         let payload = RoomCreatedPayload {
+            mode: room.mode(),
+            map_id: room.map_id(),
             room_id: room_id.clone(),
             room_name: room_name.clone(),
             has_password: room.has_password(),
@@ -376,6 +395,11 @@ impl AppState {
         let color = sanitize_color(data.get("color"));
         let player_id = format!("player_{}", short_id());
         let config = RoomPlayerConfig {
+            skin: data
+                .get("skin")
+                .and_then(Value::as_u64)
+                .filter(|s| *s < 4)
+                .unwrap_or_default() as u8,
             name: player_name,
             color,
         };
@@ -423,6 +447,8 @@ impl AppState {
             (
                 room.player_info(&player_id),
                 RoomJoinedPayload {
+                    mode: room.mode(),
+                    map_id: room.map_id(),
                     room_id: room_id.to_string(),
                     room_name: room.name().to_string(),
                     has_password: room.has_password(),
@@ -537,6 +563,8 @@ impl AppState {
         let status = room.status();
         let snapshot = room.get_snapshot();
         let payload = RoomResumedPayload {
+            mode: room.mode(),
+            map_id: room.map_id(),
             room_id: room.id().to_string(),
             room_name: room.name().to_string(),
             max_players: room.max_players(),
@@ -858,6 +886,8 @@ impl ServerState {
         self.rooms
             .iter()
             .map(|(room_id, room)| RoomListEntry {
+                mode: room.mode(),
+                map_id: room.map_id(),
                 id: room_id.clone(),
                 name: room.name().to_string(),
                 has_password: room.has_password(),
@@ -873,6 +903,8 @@ impl ServerState {
             return;
         };
         let payload = RoomStatePayload {
+            mode: room.mode(),
+            map_id: room.map_id(),
             room_id: room_id.to_string(),
             room_name: room.name().to_string(),
             max_players: room.max_players(),

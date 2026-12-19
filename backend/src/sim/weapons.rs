@@ -20,7 +20,7 @@ pub struct WeaponDef {
     pub preferred_range: f64,
 }
 
-pub const WEAPONS: [WeaponDef; 5] = [
+pub const WEAPONS: [WeaponDef; 7] = [
     WeaponDef {
         index: 0,
         name: "轻拳",
@@ -90,6 +90,34 @@ pub const WEAPONS: [WeaponDef; 5] = [
         max_ammo: 3.0,
         reload_ms: 4200.0,
         preferred_range: 360.0,
+    },
+    WeaponDef {
+        index: 5,
+        name: "武士刀",
+        kind: WeaponKind::Melee,
+        damage: 42.,
+        range: 116.,
+        cooldown_ms: 1050.,
+        duration_ms: 320.,
+        knockback: 160.,
+        projectile_speed: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 90.,
+    },
+    WeaponDef {
+        index: 6,
+        name: "榴弹炮",
+        kind: WeaponKind::Projectile,
+        damage: 55.,
+        range: 760.,
+        cooldown_ms: 1800.,
+        duration_ms: 300.,
+        knockback: 260.,
+        projectile_speed: 520.,
+        max_ammo: 2.,
+        reload_ms: 3200.,
+        preferred_range: 380.,
     },
 ];
 

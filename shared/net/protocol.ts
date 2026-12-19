@@ -7,6 +7,7 @@
 
 import type {
   GameMap,
+  GameMode,
   GameSnapshot,
   GameStatus,
   MoveInput,
@@ -47,6 +48,8 @@ export const SERVER_EVENTS = {
   ping: "ping",
 } as const;
 
+export type { GameMode } from "../sim/types";
+export type MapId = "summer" | "winter";
 export type AiDifficulty = "easy" | "normal" | "hard";
 
 export type RoomErrorCode =
@@ -60,6 +63,9 @@ export type RoomErrorCode =
   | "invalid_request";
 
 export interface CreateRoomPayload {
+  mode?: GameMode;
+  mapId?: MapId;
+  skin?: number;
   roomName: string;
   password?: string;
   maxPlayers: number;
@@ -74,6 +80,7 @@ export interface RoomSettingsPayload {
 }
 
 export interface JoinRoomPayload {
+  skin?: number;
   roomId: string;
   password?: string;
   playerName: string;
@@ -81,6 +88,7 @@ export interface JoinRoomPayload {
 }
 
 export interface RoomPlayerInfo {
+  skin: number;
   id: string;
   name: string;
   color: number;
@@ -92,6 +100,8 @@ export interface RoomPlayerInfo {
 }
 
 export interface RoomListEntry {
+  mode: GameMode;
+  mapId: MapId;
   id: string;
   name: string;
   hasPassword: boolean;
@@ -101,6 +111,8 @@ export interface RoomListEntry {
 }
 
 export interface RoomCreatedPayload {
+  mode: GameMode;
+  mapId: MapId;
   roomId: string;
   roomName: string;
   hasPassword: boolean;
@@ -114,6 +126,8 @@ export interface RoomCreatedPayload {
 }
 
 export interface RoomJoinedPayload {
+  mode: GameMode;
+  mapId: MapId;
   roomId: string;
   roomName: string;
   hasPassword: boolean;
@@ -129,6 +143,8 @@ export interface RoomJoinedPayload {
 }
 
 export interface RoomResumedPayload {
+  mode: GameMode;
+  mapId: MapId;
   roomId: string;
   roomName: string;
   maxPlayers: number;
@@ -142,6 +158,8 @@ export interface RoomResumedPayload {
 }
 
 export interface RoomStatePayload {
+  mode: GameMode;
+  mapId: MapId;
   roomId: string;
   roomName: string;
   maxPlayers: number;

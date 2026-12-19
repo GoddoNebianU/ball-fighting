@@ -1,14 +1,16 @@
+mod island_rules;
+
 use super::config::{get_spawn_point, ARENA};
 use super::geometry::{
     angle_difference, distance, normalize_angle, segment_circle_hit, segment_rect_t,
 };
-use super::map::{generate_map_with, random_pack_position};
+use super::map::{island, random_pack_position};
 use super::movement::{resolve_obstacles, step_movement, MovementOptions};
 use super::nav::NavGrid;
 use super::types::{
-    AiDifficulty, AiState, BulletSnapshot, GameMap, GameSnapshot, GameStatus, KillFeedEntry,
-    MoveInput, Obstacle, PackSnapshot, PlayerAnimState, PlayerSnapshot, SimBullet, SimEvent,
-    SimPack, SimPlayer,
+    AiDifficulty, AiState, Bomb, BulletSnapshot, GameMap, GameMode, GameSnapshot, GameStatus,
+    KillFeedEntry, Monster, MoveInput, Obstacle, PackSnapshot, PlayerAnimState, PlayerSnapshot,
+    Point, SimBullet, SimEvent, SimPack, SimPlayer,
 };
 use super::weapons::{get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, WEAPONS};
 use crate::rng::Rng;
@@ -57,10 +59,19 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
         block: input.block,
         weapon_index: weapon_index.clamp(0, WEAPONS.len() as i32 - 1),
         reload: input.reload,
+        interact: input.interact,
+        upgrade: input.upgrade,
     }
 }
 
 pub struct World {
+    pub season: String,
+    pub mode: GameMode,
+    pub(crate) bomb: Bomb,
+    pub(crate) monsters: Vec<Monster>,
+    coins: Vec<Point>,
+    vehicles: Vec<Point>,
+    team_scores: [u32; 2],
     pub players: Vec<SimPlayer>,
     pub bullets: Vec<SimBullet>,
     pub packs: Vec<SimPack>,
@@ -90,6 +101,13 @@ impl World {
     /// Deterministic world used by tests and the AI benchmark.
     pub fn with_seed(max_players: usize, seed: u64) -> Self {
         Self {
+            season: "summer".into(),
+            mode: GameMode::Ffa,
+            bomb: Bomb::default(),
+            monsters: Vec::new(),
+            coins: vec![],
+            vehicles: Vec::new(),
+            team_scores: [0, 0],
             players: Vec::new(),
             bullets: Vec::new(),
             packs: Vec::new(),
@@ -138,6 +156,13 @@ impl World {
         let is_host = wants_host && self.get_host_id().is_none();
 
         let player = SimPlayer {
+            team: 0,
+            level: 0,
+            gold: 0,
+            driving: false,
+            skin: 0,
+            interacting: false,
+            upgrading: false,
             id: options.id,
             name: options.name,
             color: options.color,
@@ -211,9 +236,9 @@ impl World {
         Some(index)
     }
 
-    /// 每局开始时重新生成随机障碍物（倒计时阶段即广播给客户端）。
+    /// 加载固定岛屿（倒计时阶段即广播给客户端）。
     pub fn regenerate_map(&mut self) {
-        let map = generate_map_with(&mut self.rng);
+        let map = island(&self.season);
         self.obstacles = map.obstacles;
         self.nav = NavGrid::build(&self.obstacles);
         for player in &mut self.players {
@@ -226,6 +251,7 @@ impl World {
 
     pub fn map(&self) -> GameMap {
         GameMap {
+            season: self.season.clone(),
             width: ARENA.width,
             height: ARENA.height,
             obstacles: self.obstacles.clone(),
@@ -241,6 +267,9 @@ impl World {
     }
 
     pub fn remove_player(&mut self, player_id: &str) {
+        if let Some(p) = self.get_player(player_id).filter(|p| p.driving) {
+            self.vehicles.push(Point { x: p.x, y: p.y });
+        }
         let before = self.players.len();
         self.players.retain(|p| p.id != player_id);
         if self.players.len() == before {
@@ -318,6 +347,7 @@ impl World {
             player.protected_until = ARENA.spawn_protection_ms;
             player.last_input_at = 0.0;
         }
+        self.start_island();
         for _ in 0..ARENA.initial_health_packs {
             self.spawn_pack();
         }
@@ -336,6 +366,11 @@ impl World {
         self.bullet_serial = 0;
         self.pack_serial = 0;
         self.next_pack_at = 0.0;
+        self.coins.clear();
+        self.monsters.clear();
+        self.vehicles.clear();
+        self.team_scores = [0, 0];
+        self.bomb = Bomb::default();
 
         for player in &mut self.players {
             reset_player(player);
@@ -365,7 +400,7 @@ impl World {
                 player.push_vx = 0.0;
                 player.push_vy = 0.0;
                 player.state = PlayerAnimState::Idle;
-                if self.server_time >= player.respawn_at {
+                if self.mode != GameMode::Bomb && self.server_time >= player.respawn_at {
                     self.respawn_player(index);
                 }
                 index += 1;
@@ -393,6 +428,7 @@ impl World {
                 };
             }
 
+            self.interactions(index);
             self.update_player(index, dt);
             if self.status != GameStatus::Playing {
                 return;
@@ -400,12 +436,18 @@ impl World {
             index += 1;
         }
 
+        self.update_monsters(dt);
         self.update_bullets(dt);
         if self.status != GameStatus::Playing {
             return;
         }
+        self.collect_coins();
         self.update_packs();
-        self.check_match_end();
+        if self.mode == GameMode::Ffa {
+            self.check_match_end();
+        } else {
+            self.check_teams(dt);
+        }
     }
 
     pub fn get_snapshot(&self) -> GameSnapshot {
@@ -424,6 +466,11 @@ impl World {
                     -1.0
                 };
                 PlayerSnapshot {
+                    team: player.team,
+                    gold: player.gold,
+                    level: player.level,
+                    driving: player.driving,
+                    skin: player.skin,
                     id: player.id.clone(),
                     name: player.name.clone(),
                     color: player.color,
@@ -476,6 +523,18 @@ impl World {
             .collect();
 
         GameSnapshot {
+            mode: self.mode,
+            team_scores: self.team_scores,
+            vehicles: self.vehicles.clone(),
+            coins: self.coins.clone(),
+            monsters: self
+                .monsters
+                .iter()
+                .filter(|m| m.health > 0.)
+                .cloned()
+                .collect(),
+            shop: Point::default(),
+            bomb: self.bomb.clone(),
             tick: self.tick,
             server_time: self.server_time,
             status: self.status,
@@ -550,7 +609,7 @@ impl World {
                 &player.input,
                 dt,
                 MovementOptions {
-                    speed: Some(ARENA.player_speed),
+                    speed: Some(ARENA.player_speed * if player.driving { 1.8 } else { 1. }),
                     blocking: player.input.block,
                     radius: Some(ARENA.player_radius),
                 },
@@ -584,6 +643,8 @@ impl World {
             weapon
         };
 
+        let mut weapon = weapon;
+        weapon.damage *= 1. + 0.2 * self.players[index].level as f64;
         self.try_attack(index, weapon);
         self.update_player_state(index);
     }
@@ -657,6 +718,16 @@ impl World {
             aim: shooter_aim,
         });
 
+        for i in 0..self.monsters.len() {
+            let m = &self.monsters[i];
+            if m.health > 0.
+                && distance(shooter_x, shooter_y, m.x, m.y) <= weapon.range + ARENA.player_radius
+                && angle_difference(shooter_aim, (m.y - shooter_y).atan2(m.x - shooter_x)) <= 0.9
+                && self.path_clear(shooter_x, shooter_y, m.x, m.y, 0.)
+            {
+                self.hurt_monster(i, &shooter_id, weapon.index, weapon.damage);
+            }
+        }
         for target_index in 0..self.players.len() {
             if target_index == shooter_index {
                 continue;
@@ -724,9 +795,12 @@ impl World {
         let half_height = ARENA.height / 2.0;
         let mut index = 0;
 
-        while index < self.bullets.len() {
+        while index < self.bullets.len() && self.is_playing() {
             if self.server_time >= self.bullets[index].dies_at {
-                self.bullets.remove(index);
+                let b = self.bullets.remove(index);
+                if b.weapon_index == 6 {
+                    self.explode(&b, b.x, b.y);
+                }
                 continue;
             }
 
@@ -753,6 +827,25 @@ impl World {
                 })
                 .fold(f64::INFINITY, f64::min);
 
+            let monster_hit = self.monster_hit(index, new_x, new_y);
+            let monster_t = monster_hit.map_or(f64::INFINITY, |(_, t)| t);
+            let nearest = obstacle_t.min(player_t).min(monster_t);
+            if nearest.is_finite() && self.bullets[index].weapon_index == 6 {
+                let b = self.bullets.remove(index);
+                self.explode(
+                    &b,
+                    old_x + (new_x - old_x) * nearest,
+                    old_y + (new_y - old_y) * nearest,
+                );
+                continue;
+            }
+            if let Some((m, t)) = monster_hit {
+                if t < obstacle_t && t < player_t {
+                    let b = self.bullets.remove(index);
+                    self.hurt_monster(m, &owner_id, b.weapon_index, b.damage);
+                    continue;
+                }
+            }
             if obstacle_t.is_finite() && obstacle_t <= player_t {
                 let weapon_index = self.bullets[index].weapon_index;
                 self.events.push(SimEvent::Impact {
@@ -774,7 +867,7 @@ impl World {
                 let attacker_name = self
                     .get_player(&owner_id)
                     .map(|p| p.name.clone())
-                    .unwrap_or_default();
+                    .unwrap_or_else(|| "游猎者".into());
                 self.apply_damage(
                     &owner_id,
                     &attacker_name,
@@ -823,7 +916,11 @@ impl World {
         let mut best_t = f64::INFINITY;
 
         for (player_index, player) in self.players.iter().enumerate() {
-            if player.id == bullet.owner_id || player.is_dead || !player.connected {
+            if player.id == bullet.owner_id
+                || player.is_dead
+                || !player.connected
+                || self.friendly(&bullet.owner_id, player)
+            {
                 continue;
             }
             if !segment_circle_hit(
@@ -960,7 +1057,7 @@ impl World {
             if target.is_dead || !target.connected {
                 return;
             }
-            if target.protected_until > self.server_time {
+            if target.protected_until > self.server_time || self.friendly(attacker_id, target) {
                 return;
             }
             if !attacker_id.is_empty() && attacker_id == target.id {
@@ -1025,6 +1122,13 @@ impl World {
 
         {
             let target = &mut self.players[target_index];
+            if target.driving {
+                self.vehicles.push(Point {
+                    x: target.x,
+                    y: target.y,
+                });
+                target.driving = false;
+            }
             target.is_dead = true;
             target.deaths += 1;
             target.respawn_at = self.server_time + ARENA.respawn_ms;
@@ -1045,7 +1149,13 @@ impl World {
         let mut attacker_kills = None;
         if !attacker_id.is_empty() && attacker_id != target_id {
             if let Some(attacker_index) = self.get_player_index(attacker_id) {
-                self.players[attacker_index].kills += 1;
+                let loot = std::mem::take(&mut self.players[target_index].gold);
+                let attacker = &mut self.players[attacker_index];
+                attacker.gold += loot;
+                if attacker.team > 0 {
+                    self.team_scores[attacker.team as usize - 1] += 1;
+                }
+                attacker.kills += 1;
                 attacker_kills = Some(self.players[attacker_index].kills);
             }
         }
@@ -1075,7 +1185,9 @@ impl World {
             self.kill_feed.drain(0..excess);
         }
 
-        if attacker_kills.is_some_and(|kills| kills >= ARENA.score_limit) {
+        if self.mode == GameMode::Ffa
+            && attacker_kills.is_some_and(|kills| kills >= ARENA.score_limit)
+        {
             self.finish_match();
         }
     }
@@ -1085,6 +1197,7 @@ impl World {
         let player = &mut self.players[index];
         player.x = spawn.x;
         player.y = spawn.y;
+        island_rules::team_spawn(player, index);
         player.vx = 0.0;
         player.vy = 0.0;
         player.push_vx = 0.0;
@@ -1196,6 +1309,12 @@ impl World {
 }
 
 fn reset_player(player: &mut SimPlayer) {
+    player.team = 0;
+    player.level = 0;
+    player.gold = 0;
+    player.driving = false;
+    player.interacting = false;
+    player.upgrading = false;
     let spawn = get_spawn_point(player.spawn_index);
     player.x = spawn.x;
     player.y = spawn.y;
@@ -1261,6 +1380,194 @@ mod tests {
         world
     }
 
+    #[test]
+    fn team_damage_and_score_and_loot() {
+        let mut w = make_fixture();
+        add_human(&mut w, "ally");
+        w.mode = GameMode::Team;
+        w.start_match();
+        w.server_time = 2000.;
+        w.players[1].gold = 27;
+        w.players[0].gold = 3;
+        for index in [2, 1] {
+            w.apply_damage("attacker", "A", index, get_weapon(5), 250., 1., 0.);
+        }
+        assert!(!w.players[2].is_dead);
+        assert_eq!(w.team_scores, [1, 0]);
+        assert_eq!(w.players[0].gold, 30);
+        assert_eq!(w.players[1].gold, 0);
+        w.players[0].input.upgrade = true;
+        w.interactions(0);
+        assert_eq!(w.players[0].level, 0);
+        w.players[0].input.upgrade = false;
+        w.interactions(0);
+        place_duel(&mut w);
+        w.players[0].input.upgrade = true;
+        w.interactions(0);
+        w.interactions(0);
+        assert_eq!((w.players[0].level, w.players[0].gold), (1, 20));
+        w.team_scores = [ARENA.score_limit, 3];
+        w.step(STEP);
+        assert_eq!(w.winner_id.as_deref(), Some("team1"));
+    }
+
+    #[test]
+    fn plant_interrupt_defuse_and_fuse() {
+        for defuse in [true, false] {
+            let mut w = make_fixture();
+            w.mode = GameMode::Bomb;
+            w.start_match();
+            for p in &mut w.players {
+                p.x = w.bomb.site.x;
+                p.y = w.bomb.site.y;
+            }
+            w.players[0].input.interact = true;
+            w.check_teams(2.);
+            w.players[0].input.interact = false;
+            w.check_teams(STEP);
+            assert_eq!(w.bomb.progress, 0.);
+            w.players[0].input.interact = true;
+            w.check_teams(3.);
+            assert!(w.bomb.planted);
+            w.players[0].is_dead = true;
+            w.step(STEP);
+            assert!(w.players[0].is_dead && w.is_playing());
+            if defuse {
+                w.players[1].input.interact = true;
+                w.check_teams(5.);
+                assert_eq!(w.winner_id.as_deref(), Some("team2"));
+            } else {
+                w.server_time = w.bomb.explodes_at;
+                w.step(STEP);
+                assert_eq!(w.winner_id.as_deref(), Some("team1"));
+            }
+        }
+    }
+
+    #[test]
+    fn bots_can_plant_on_both_islands() {
+        for season in ["summer", "winter"] {
+            let mut w = World::with_seed(2, 99);
+            add_bot(&mut w, "bot", AiDifficulty::Normal);
+            add_human(&mut w, "defender");
+            w.mode = GameMode::Bomb;
+            w.season = season.into();
+            w.regenerate_map();
+            w.start_match();
+            for _ in 0..900 {
+                w.step(0.05);
+                if w.bomb.planted {
+                    break;
+                }
+            }
+            assert!(w.bomb.planted, "{season} {:?}", w.players[0]);
+        }
+    }
+
+    #[test]
+    fn bots_can_defuse_on_both_islands() {
+        for season in ["summer", "winter"] {
+            let mut w = World::with_seed(2, 99);
+            add_human(&mut w, "attacker");
+            add_bot(&mut w, "bot", AiDifficulty::Normal);
+            w.mode = GameMode::Bomb;
+            w.season = season.into();
+            w.regenerate_map();
+            w.start_match();
+            w.bomb.planted = true;
+            w.bomb.explodes_at = 35000.;
+            step_for(&mut w, 36.);
+            assert_eq!(
+                w.winner_id.as_deref(),
+                Some("team2"),
+                "{season} {:?}",
+                w.players[1]
+            );
+        }
+    }
+
+    #[test]
+    fn vehicles_drop_on_exit_and_monsters_reward_once() {
+        let mut w = make_fixture();
+        w.regenerate_map();
+        w.start_match();
+        let v = w.vehicles[0];
+        w.players[0].x = v.x;
+        w.players[0].y = v.y;
+        w.players[0].input.interact = true;
+        w.step(STEP);
+        w.step(STEP);
+        assert!(w.players[0].driving);
+        assert_eq!(w.vehicles.len(), 1);
+        w.players[0].input.interact = false;
+        w.step(STEP);
+        w.players[0].input.interact = true;
+        w.step(STEP);
+        assert_eq!(w.vehicles.len(), 2);
+        let m = &w.monsters[0];
+        w.players[0].x = m.x - 30.;
+        w.players[0].y = m.y;
+        w.server_time = 2000.;
+        w.update_monsters(STEP);
+        assert!(w.players[0].health < ARENA.max_health);
+        for _ in 0..3 {
+            w.perform_melee(0, get_weapon(5));
+        }
+        assert_eq!(w.get_snapshot().coins.len(), 1);
+        w.collect_coins();
+        assert!(w.coins.is_empty());
+        assert_eq!(w.players[0].gold, 10);
+        assert_eq!(w.get_snapshot().monsters.len(), 7);
+        assert_eq!(w.players[0].kills, 0);
+    }
+
+    #[test]
+    fn grenade_splash_respects_walls() {
+        let mut w = make_fixture();
+        add_human(&mut w, "behind");
+        w.server_time = 2000.;
+        place_duel(&mut w);
+        w.players[2].x = 280.;
+        w.players[2].y = 0.;
+        w.obstacles = vec![Obstacle {
+            kind: "rock",
+            x: 240.,
+            y: 0.,
+            width: 10.,
+            height: 100.,
+        }];
+        w.spawn_bullet(0, get_weapon(6));
+        step_for(&mut w, 0.5);
+        assert!(w.players[1].health < ARENA.max_health);
+        assert_eq!(w.players[2].health, ARENA.max_health);
+        assert!(w.events.iter().any(|e| matches!(
+            e,
+            SimEvent::Impact {
+                weapon_index: 6,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn takeover_keeps_team_and_wild_death_ends_round() {
+        let mut w = World::with_seed(2, 11);
+        add_human(&mut w, "a");
+        add_bot(&mut w, "b", AiDifficulty::Hard);
+        w.mode = GameMode::Bomb;
+        w.regenerate_map();
+        w.start_match();
+        w.replace_ai_with_player("b", "human".into(), "Player".into(), 0)
+            .unwrap();
+        assert_eq!(w.players[1].team, 2);
+        w.players[1].x = w.monsters[0].x;
+        w.players[1].y = w.monsters[0].y;
+        w.players[1].health = 1.;
+        w.server_time = 2000.;
+        w.step(STEP);
+        assert_eq!(w.winner_id.as_deref(), Some("team1"));
+        assert_eq!(w.players[0].kills, 0);
+    }
     fn place_duel(world: &mut World) {
         world.players[0].x = 0.0;
         world.players[0].y = 0.0;
@@ -1482,6 +1789,7 @@ mod tests {
         world.players[bot].y = 0.0;
         world.players[bot].ammo[2] = 0.0;
         world.players[bot].ammo[4] = 0.0;
+        world.players[bot].ammo[6] = 0.0;
         world.server_time = 1_000.0;
         world.update_ai(0.1);
         assert_eq!(world.players[bot].input.weapon_index, 3);
@@ -1495,6 +1803,7 @@ mod tests {
         world.start_match();
         world.packs.clear();
         world.obstacles = vec![Obstacle {
+            kind: "rock",
             x: 150.0,
             y: 0.0,
             width: 40.0,
@@ -1520,6 +1829,7 @@ mod tests {
         let bot = add_bot(&mut world, "bot", AiDifficulty::Normal);
         world.regenerate_map();
         world.obstacles = vec![Obstacle {
+            kind: "rock",
             x: 0.0,
             y: 0.0,
             width: 60.0,
@@ -1882,6 +2192,7 @@ mod tests {
         place_duel(&mut world);
         world.players[1].x = 600.0;
         world.obstacles = vec![Obstacle {
+            kind: "rock",
             x: 100.0,
             y: 0.0,
             width: 40.0,
@@ -1906,6 +2217,7 @@ mod tests {
         place_duel(&mut world);
         world.players[1].x = 300.0;
         world.obstacles = vec![Obstacle {
+            kind: "rock",
             x: 150.0,
             y: 0.0,
             width: 40.0,

@@ -1,6 +1,5 @@
 /**
- * Network-mode visual constants. Everything resolves to the shared printed
- * poster tokens so lobby, HUD and arena cannot drift apart.
+ * Shared colors for combat overlays and effects.
  */
 
 import {
@@ -64,8 +63,16 @@ export const NETWORK_THEME = {
   },
 } as const;
 
-/** Ink-first projectile colours: readable on the paper court. */
-export const BULLET_COLORS = [INK, RED_DEEP, INK, RED, RED_DEEP] as const;
+/** Contrasting projectile colours for grass and snow. */
+export const BULLET_COLORS = [
+  INK,
+  RED_DEEP,
+  INK,
+  RED,
+  RED_DEEP,
+  0xbfe9fa,
+  0xf59432,
+] as const;
 
 export function bulletColor(weaponIndex: number): number {
   return BULLET_COLORS[

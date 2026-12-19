@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 420">
+  <defs>
+    <path id="fir" d="M-3 0v-17h-17l10-16h-6L0-66l16 33h-6l10 16H3V0Z"/>
+    <path id="wave" d="M0 0q8 6 16 0q8 6 16 0" fill="none" stroke="#81c1be" stroke-linecap="round" stroke-width="3"/>
+    <path id="grass" d="m0 0-3-7 6 4 4-9 1 10 7-3-5 6Z" fill="#65965e"/>
+  </defs>
+  <circle cx="270" cy="222" r="198" clip-path="inset(0 0 49% 0)" fill="#dceeea"/>
+  <circle cx="375" cy="103" r="46" fill="#f8ce7b"/>
+  <path d="M77 193 166 90l26 30 65-79 123 151Z" fill="#97c5c2"/>
+  <path d="m257 41 123 151h-82Z" fill="#79b1b5"/>
+  <path d="m210 98 47-57 48 59-32-13-13 20-16-18-20 17Z" fill="#fff"/>
+  <path d="m250 200 103-85 24 18 28-27 76 94Z" fill="#80b4ab"/>
+  <path d="M66 207q67-107 160-33t181-22q42-18 87 55Z" fill="#579f91"/>
+  <g fill="#fff">
+    <path d="M50 100a14 14 0 0 1 18-14 25 25 0 0 1 48-5 18 18 0 0 1 24 19Z"/>
+    <path d="M412 131q0-17 16-16 17-35 37-3 25-3 25 19Z"/>
+    <path d="M276 134q0-12 15-11 14-29 30-1 14-3 17 12Z"/>
+  </g>
+  <g fill="none" stroke="#326b72" stroke-width="3" stroke-linecap="round">
+    <path d="M308 45q11 0 14 7 4-9 15-10M343 30q7 0 10 5 3-7 11-8"/>
+  </g>
+  <path d="M65 202h429q37 19-20 31 102 21 44 57-53 26-104 22 22 22-56 26H189q-54-5-43-23-189-18-98-71l50-13q-53-6-33-29" fill="#bde4df"/>
+  <path d="M138 211h96m116 2h113M79 229h40m329 48h61M48 257h58m20 42h51" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <use href="#wave" x="56" y="281"/><use href="#wave" x="471" y="241"/><use href="#wave" x="413" y="296"/>
+  <ellipse cx="272" cy="270" rx="175" ry="52" fill="#fff"/>
+  <ellipse cx="272" cy="264" rx="169" ry="51" fill="#f5d999"/>
+  <ellipse cx="272" cy="250" rx="156" ry="49" fill="#a7ca79"/>
+  <g fill="#36786c">
+    <use href="#fir" transform="translate(154 231) scale(1.6)"/>
+    <use href="#fir" transform="translate(192 224) scale(1.1)"/>
+    <use href="#fir" transform="translate(402 225) scale(1.4)"/>
+  </g>
+  <g fill="#235856">
+    <use href="#fir" transform="translate(127 251) scale(1.2)"/>
+    <use href="#fir" transform="translate(181 245) scale(.85)"/>
+    <use href="#fir" transform="translate(428 257) scale(1.1)"/>
+  </g>
+  <path d="M337 230v-39l24-25 38 24v40Z" fill="#fedc9b"/>
+  <path d="M337 230v-39l24-25 22 25v39Z" fill="#fff2d9"/>
+  <path d="M327 196l32-38h28l23 38h-31l-20-25-21 25Z" fill="#c96c49"/>
+  <path d="M351 230v-24h15v24m20-27h9v11h-9" fill="#445562"/>
+  <use href="#grass" x="154" y="263"/><use href="#grass" x="201" y="277"/><use href="#grass" x="369" y="258"/><use href="#grass" x="349" y="278"/>
+  <ellipse cx="270" cy="261" rx="78" ry="14" fill="#658e5c"/>
+</svg>

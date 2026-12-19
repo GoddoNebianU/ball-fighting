@@ -1,58 +1,51 @@
-/**
- * One visual language for every surface: the printed fight poster.
- *
- * Paper, ink and vermilion. Hard edges, offset shadows, no gradients, no
- * glow and no blur. Screens pull colours, type and geometry from here.
- */
-
+/** Shared colors and type for the arena and overlays. */
 import { Graphics, Text, type TextStyleOptions } from "pixi.js";
 
 export const PALETTE = {
-  bg0: 0xf3e6c9,
-  bg1: 0xe4d2ac,
-  panel: 0x191410,
-  panelRaised: 0x2a211a,
-  panelDeep: 0x120e0b,
-  line: 0x191410,
-  lineSoft: 0x3a2c20,
-  lineBright: 0xa62b1e,
-  accent: 0xd6402c,
-  accentDim: 0xa62b1e,
+  bg0: 0xf6f6ef,
+  bg1: 0xe0ebe7,
+  panel: 0x192f40,
+  panelRaised: 0x263f50,
+  panelDeep: 0x102734,
+  line: 0x192f40,
+  lineSoft: 0x385762,
+  lineBright: 0x07584c,
+  accent: 0x087565,
+  accentDim: 0x07584c,
   gold: 0xf0b429,
-  danger: 0xff6b4a,
-  success: 0x7f9b57,
-  text: 0xf3e6c9,
-  textDim: 0xc9b48d,
-  textMuted: 0x9b8668,
-  white: 0xfff8e8,
-  darkText: 0x191410,
+  danger: 0xff7867,
+  success: 0x58b696,
+  text: 0xf6f6ef,
+  textDim: 0xc4d9d6,
+  textMuted: 0x92b7b5,
+  white: 0xffffff,
+  darkText: 0x192f40,
 } as const;
 
 /** Named tokens for new code. */
-export const INK = 0x191410;
-export const INK_SOFT = 0x2a211a;
-export const INK_DEEP = 0x0e0a07;
-export const PAPER = 0xf3e6c9;
-export const PAPER_DIM = 0xe4d2ac;
-export const PAPER_MUTED = 0xc9b48d;
-export const RED = 0xd6402c;
-export const RED_DEEP = 0xa62b1e;
-export const RED_BRIGHT = 0xff6b4a;
+export const INK = 0x192f40;
+export const INK_SOFT = 0x263f50;
+export const INK_DEEP = 0x102734;
+export const PAPER = 0xf6f6ef;
+export const PAPER_DIM = 0xe0ebe7;
+export const PAPER_MUTED = 0xc4d9d6;
+export const RED = 0xd75042;
+export const RED_DEEP = 0xa83930;
+export const RED_BRIGHT = 0xff7867;
 export const YELLOW = 0xf0b429;
-export const OLIVE = 0x7f9b57;
+export const OLIVE = 0x58b696;
 
 export const FONT_FAMILY =
   '"Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif';
 
-/** Numerals and trophies shout like a fight card. No monospace. */
 export const FONT_DISPLAY =
   '"Arial Black", "Helvetica Neue", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
 
 export const RADIUS = {
-  panel: 4,
-  control: 3,
-  small: 2,
-  pill: 3,
+  panel: 10,
+  control: 8,
+  small: 5,
+  pill: 8,
 } as const;
 
 export const SPACE = {
@@ -125,7 +118,6 @@ export interface SurfaceOptions {
   alpha?: number;
   borderAlpha?: number;
   borderWidth?: number;
-  /** Square print mark in the top-left corner of the card. */
   accent?: number;
   shadow?: boolean;
   shadowOffset?: number;
@@ -137,7 +129,6 @@ export interface SurfaceOptions {
 
 const DEFAULT_SHADOW = 0x0c0907;
 
-/** Draw the standard paper/ink card: 2px ink edge, hard offset shadow. */
 export function drawSurface(
   graphics: Graphics,
   width: number,
@@ -158,7 +149,7 @@ export function drawSurface(
   if (shadow) {
     graphics.roundRect(offset, offset, w, h, radius).fill({
       color: options.shadowColor ?? DEFAULT_SHADOW,
-      alpha: options.shadowAlpha ?? 0.92,
+      alpha: options.shadowAlpha ?? 0.1,
     });
   }
 
@@ -166,12 +157,12 @@ export function drawSurface(
     .roundRect(0, 0, w, h, radius)
     .fill({ color: fill, alpha })
     .stroke({
-      width: options.borderWidth ?? 2,
+      width: options.borderWidth ?? 1,
       color: border,
       alpha: options.borderAlpha ?? 1,
     });
 
-  if (options.inner ?? true) {
+  if (options.inner ?? false) {
     graphics
       .roundRect(4, 4, w - 8, h - 8, Math.max(1, radius - 1))
       .stroke({ width: 1, color: PALETTE.white, alpha: 0.06 });
@@ -182,7 +173,6 @@ export function drawSurface(
   }
 }
 
-/** Square status tag. No capsules, no glow dot. */
 export function drawPill(
   graphics: Graphics,
   width: number,

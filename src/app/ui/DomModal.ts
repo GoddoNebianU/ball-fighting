@@ -7,7 +7,7 @@
  * restores the previously focused element and never leaves listeners behind.
  */
 
-import type { AiDifficulty } from "@shared/net/protocol";
+import type { AiDifficulty, RoomListEntry } from "@shared/net/protocol";
 import { gameAudio } from "../audio/gameAudio";
 import { i18n, t, type TranslationKey } from "../i18n";
 import { userSettings } from "../utils/userSettings";
@@ -22,6 +22,8 @@ export interface PromptTextOptions {
 }
 
 export interface CreateRoomDialogResult {
+  mode: RoomListEntry["mode"];
+  mapId: RoomListEntry["mapId"];
   roomName: string;
   maxPlayers: number;
   aiDifficulty: AiDifficulty;
@@ -118,42 +120,47 @@ export function createRoomDialog(
       nameInput.autocomplete = "off";
       nameInput.spellcheck = false;
       card.appendChild(nameInput);
-
-      card.appendChild(
-        buildFieldLabel(t("createRoom.maxPlayers"), "bf-room-max"),
-      );
-      const maxSelect = document.createElement("select");
-      maxSelect.id = "bf-room-max";
-      maxSelect.className = "bf-modal-select";
-      for (let count = 2; count <= 10; count += 1) {
-        const option = document.createElement("option");
-        option.value = String(count);
-        option.textContent = t("createRoom.playersOption", { count });
-        maxSelect.appendChild(option);
+      const grid = document.createElement("div");
+      grid.className = "bf-room-grid";
+      card.appendChild(grid);
+      function choice(
+        title: TranslationKey,
+        id: string,
+        options: [string, TranslationKey][],
+      ) {
+        const field = buildFieldLabel(t(title), id);
+        const select = document.createElement("select");
+        select.id = id;
+        select.className = "bf-modal-select";
+        for (const [value, label] of options)
+          select.add(new Option(t(label), value));
+        field.append(select);
+        grid.append(field);
+        return select;
       }
+      const mode = choice("createRoom.mode", "bf-room-mode", [
+        ["ffa", "mode.ffa"],
+        ["team", "mode.team"],
+        ["bomb", "mode.bomb"],
+      ]);
+      const map = choice("createRoom.map", "bf-room-map", [
+        ["summer", "map.summer"],
+        ["winter", "map.winter"],
+      ]);
+
+      const maxSelect = choice("createRoom.maxPlayers", "bf-room-max", []);
+      for (let count = 2; count <= 10; count++)
+        maxSelect.add(
+          new Option(t("createRoom.playersOption", { count }), String(count)),
+        );
       const safeDefault = Math.min(10, Math.max(2, Math.round(defaultPlayers)));
       maxSelect.value = String(safeDefault);
-      card.appendChild(maxSelect);
-
-      card.appendChild(
-        buildFieldLabel(t("createRoom.aiDifficulty"), "bf-room-ai"),
-      );
-      const aiSelect = document.createElement("select");
-      aiSelect.id = "bf-room-ai";
-      aiSelect.className = "bf-modal-select";
-      for (const [value, label] of [
-        ["easy", t("ai.easy")],
-        ["normal", t("ai.normal")],
-        ["hard", t("ai.hard")],
-      ] as const) {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = label;
-        aiSelect.appendChild(option);
-      }
+      const aiSelect = choice("createRoom.aiDifficulty", "bf-room-ai", [
+        ["easy", "ai.easy"],
+        ["normal", "ai.normal"],
+        ["hard", "ai.hard"],
+      ]);
       aiSelect.value = "normal";
-      card.appendChild(aiSelect);
-
       const takeoverRow = document.createElement("label");
       takeoverRow.className = "bf-modal-check";
       const takeoverInput = document.createElement("input");
@@ -203,6 +210,11 @@ export function createRoomDialog(
               ? aiSelect.value
               : "normal";
           const result: CreateRoomDialogResult = {
+            mode:
+              mode.value === "bomb" || mode.value === "team"
+                ? mode.value
+                : "ffa",
+            mapId: map.value === "winter" ? "winter" : "summer",
             roomName: rawName.length > 0 ? rawName : fallback,
             maxPlayers,
             aiDifficulty,
@@ -393,6 +405,9 @@ export function openHelpDialog(): Promise<void> {
       ["help.keyBlock", "help.block"],
       ["help.keyWeapons", "help.weapons"],
       ["help.keyReload", "help.reload"],
+      ["help.keyUse", "help.use"],
+      ["help.keyUpgrade", "help.upgrade"],
+      ["help.keyScores", "help.scores"],
       ["help.keyChat", "help.chat"],
       ["help.keyMenu", "help.menu"],
     ];

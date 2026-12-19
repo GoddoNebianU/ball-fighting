@@ -1,6 +1,6 @@
 /**
  * 网络对战输入控制器。
- * - WASD / Space / J / 鼠标左键 / 1-5 与 H U K L I / R
+ * - WASD / Space / J / 鼠标左键 / 1-7 与 H U K L I / R
  * - 鼠标屏幕坐标 -> 世界坐标，瞄准从本地预测位置指向指针
  * - 60Hz 心跳 + 输入变化立即发送，seq 从 1 单调递增
  */
@@ -16,6 +16,8 @@ const WEAPON_KEYS: Readonly<Record<string, number>> = {
   Digit3: 2,
   Digit4: 3,
   Digit5: 4,
+  Digit6: 5,
+  Digit7: 6,
   KeyH: 0,
   KeyU: 1,
   KeyK: 2,
@@ -46,6 +48,9 @@ export class NetworkInputController {
   private attackLatchUntil = 0;
   private blockKey = false;
   private reloadKey = false;
+  // Preserve short taps even if both pointer events arrive between frames.
+  private interactUntil = 0;
+  private upgradeUntil = 0;
   private weaponIndex = DEFAULT_WEAPON_INDEX;
 
   private pointerX = 0;
@@ -188,6 +193,14 @@ export class NetworkInputController {
     this.markChanged();
   }
 
+  public action(key: "KeyE" | "KeyF", active: boolean): void {
+    if (active && !this.suspended) {
+      this.keysDown.add(key);
+      if (key === "KeyE") this.interactUntil = performance.now() + 90;
+      else this.upgradeUntil = performance.now() + 90;
+    } else this.keysDown.delete(key);
+    this.markChanged();
+  }
   public setWeaponIndex(index: number): void {
     const next = Math.max(0, Math.min(WEAPON_COUNT - 1, Math.trunc(index)));
     if (next === this.weaponIndex) return;
@@ -197,6 +210,7 @@ export class NetworkInputController {
 
   public clearKeys(): void {
     this.keysDown.clear();
+    this.interactUntil = this.upgradeUntil = 0;
     this.attackKey = false;
     this.attackMouse = false;
     this.attackLatchUntil = 0;
@@ -232,6 +246,8 @@ export class NetworkInputController {
         attack: false,
         block: false,
         reload: false,
+        interact: false,
+        upgrade: false,
       };
       if (
         this.pendingImmediate &&
@@ -307,6 +323,10 @@ export class NetworkInputController {
         performance.now() < this.attackLatchUntil,
       block: this.blockKey || this.touchBlock,
       weaponIndex: this.weaponIndex,
+      interact:
+        this.keysDown.has("KeyE") || performance.now() < this.interactUntil,
+      upgrade:
+        this.keysDown.has("KeyF") || performance.now() < this.upgradeUntil,
       reload: this.reloadKey || this.touchReload,
     };
   }
@@ -318,6 +338,8 @@ export class NetworkInputController {
       a.attack !== b.attack ||
       a.block !== b.block ||
       a.weaponIndex !== b.weaponIndex ||
+      a.interact !== b.interact ||
+      a.upgrade !== b.upgrade ||
       a.reload !== b.reload
     );
   }
@@ -351,6 +373,8 @@ export class NetworkInputController {
       this.markChanged();
     }
 
+    if ((event.code === "KeyE" || event.code === "KeyF") && !event.repeat)
+      this.action(event.code, true);
     if (
       event.code === "KeyW" ||
       event.code === "KeyA" ||

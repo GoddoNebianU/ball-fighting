@@ -294,6 +294,7 @@ mod tests {
     #[test]
     fn path_goes_around_a_wall() {
         let obstacles = vec![Obstacle {
+            kind: "rock",
             x: 0.0,
             y: 0.0,
             width: 60.0,

@@ -1,0 +1,147 @@
+.match-panel {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 26;
+  font:
+    600 14px/1.4 system-ui,
+    sans-serif;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.match-panel [hidden],
+.match-panel[hidden] {
+  display: none;
+}
+.match-panel button,
+.match-board {
+  pointer-events: auto;
+  border: 0;
+  color: inherit;
+  background: #192f40ed;
+  border-radius: 10px;
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+.match-panel button {
+  padding: 10px 16px;
+}
+.match-panel button:active {
+  background: #087565;
+}
+.match-panel button:disabled {
+  color: #ffdc8d;
+}
+.match-rank {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+}
+.match-rank:before {
+  content: "Tab";
+  color: #a8e6d9;
+  margin-right: 10px;
+}
+.match-actions {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 21%;
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.match-board {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(94vw, 520px);
+  max-height: 86vh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 18px;
+  background: #192f40f7;
+  touch-action: pan-y;
+  overflow-wrap: anywhere;
+}
+.match-board table {
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+}
+.match-board :is(td, th) {
+  text-align: center;
+  padding: 7px 3px;
+  white-space: nowrap;
+}
+.match-board :is(td, th):nth-child(2) {
+  text-align: left;
+  max-width: 30vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.match-board th {
+  font-size: 12px;
+  color: #bbd1d9;
+}
+.match-board td {
+  border-top: 1px solid #ffffff20;
+}
+.match-board .mine {
+  background: #087565;
+}
+.match-board .fallen {
+  opacity: 0.6;
+}
+.match-board [data-team="1"] td:first-child {
+  border-left: 4px solid #ff795b;
+}
+.match-board [data-team="2"] td:first-child {
+  border-left: 4px solid #6ab0ff;
+}
+@media (pointer: coarse), (max-width: 720px) {
+  .match-panel {
+    font-size: 12px;
+  }
+  .match-rank:before {
+    display: none;
+  }
+  .match-rank {
+    top: 65px;
+    right: 10px;
+  }
+  .match-board {
+    padding: 10px;
+  }
+  .match-panel button {
+    padding: 8px 10px;
+  }
+  .bf-touch-controls .bf-touch-chat {
+    left: 12px;
+    top: 88px;
+  }
+  .bf-touch-controls .bf-touch-weapon {
+    height: 32px;
+    width: 48px;
+  }
+  .match-actions {
+    bottom: 30%;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .bf-touch-controls .bf-touch-chat {
+    top: 10px;
+    left: 140px;
+  }
+  .bf-touch-controls .bf-touch-weapon {
+    width: clamp(36px, 6vw, 50px);
+    font-size: 10px;
+  }
+  .match-board :is(td, th) {
+    padding: 3px;
+  }
+}
