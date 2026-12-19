@@ -5,6 +5,11 @@ import type {
 } from "pixi.js";
 import { Application, extensions, ResizePlugin } from "pixi.js";
 import "pixi.js/app";
+// The DOM lobby loads before the battle chunk. Register render pipes before
+// creating the renderer, even when production splits the game into chunks.
+import "pixi.js/graphics";
+import "pixi.js/text";
+import "pixi.js/events";
 
 import { CreationNavigationPlugin } from "./navigation/NavigationPlugin";
 import { CreationResizePlugin } from "./resize/ResizePlugin";
