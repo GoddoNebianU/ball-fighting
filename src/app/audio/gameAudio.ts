@@ -314,6 +314,22 @@ class GameAudio {
       });
       return;
     }
+    if (weapon === 1) {
+      this.noise(ctx, 0.19, {
+        gain: 0.17 * gain,
+        frequency: 1550,
+        q: 0.7,
+        pan,
+        slideTo: 280,
+      });
+      this.tone(ctx, 125, 0.16, {
+        type: "triangle",
+        gain: 0.13 * gain,
+        slideTo: 45,
+        pan,
+      });
+      return;
+    }
     if (weapon === 3) {
       this.noise(ctx, 0.045, {
         gain: 0.07 * gain,
@@ -366,23 +382,15 @@ class GameAudio {
       });
       return;
     }
-    const heavy = weapon === 1;
-    this.noise(ctx, heavy ? 0.16 : 0.1, {
-      gain: (heavy ? 0.12 : 0.07) * gain,
-      frequency: heavy ? 520 : 900,
+
+    this.noise(ctx, 0.1, {
+      gain: 0.07 * gain,
+      frequency: 900,
       q: 1.4,
       type: "bandpass",
       pan,
-      slideTo: heavy ? 180 : 420,
+      slideTo: 420,
     });
-    if (heavy) {
-      this.tone(ctx, 95, 0.14, {
-        type: "sine",
-        gain: 0.1 * gain,
-        slideTo: 52,
-        pan,
-      });
-    }
   }
 
   private tone(

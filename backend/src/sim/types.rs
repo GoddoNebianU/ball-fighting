@@ -398,7 +398,7 @@ impl Default for MoveInput {
             aim: 0.0,
             attack: false,
             block: false,
-            weapon_index: 0,
+            weapon_index: super::weapons::DEFAULT_WEAPON_INDEX,
             reload: false,
             interact: false,
             upgrade: false,

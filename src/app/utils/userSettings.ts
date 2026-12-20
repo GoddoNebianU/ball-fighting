@@ -6,6 +6,7 @@ const KEY_VOLUME_SFX = "volume-sfx";
 /** Persistent user settings. */
 class UserSettings {
   public init(): void {
+    separateFire = storage.getNumber(FIRE_KEY) === 1;
     gameAudio.setVolume(this.getSfxVolume());
   }
 
@@ -28,3 +29,13 @@ class UserSettings {
 }
 
 export const userSettings = new UserSettings();
+
+const FIRE_KEY = "bf_separate_fire";
+let separateFire = false;
+export function isSeparateFire() {
+  return separateFire;
+}
+export function setSeparateFire(enabled: boolean) {
+  separateFire = enabled;
+  storage.setNumber(FIRE_KEY, Number(enabled));
+}

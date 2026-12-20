@@ -349,16 +349,6 @@ impl GameRoom {
         Some(self.reset_for_match())
     }
 
-    pub fn restart_game(&mut self) -> Option<u64> {
-        if matches!(
-            self.world.status,
-            GameStatus::Playing | GameStatus::Countdown
-        ) {
-            return None;
-        }
-        Some(self.reset_for_match())
-    }
-
     fn reset_for_match(&mut self) -> u64 {
         self.loop_running = false;
         self.countdown_generation = self.countdown_generation.wrapping_add(1);
@@ -620,7 +610,7 @@ mod tests {
                 .any(|q| p.x == q.x && p.y == q.y));
         }
         room.world.status = GameStatus::Finished;
-        room.restart_game().unwrap();
+        room.start_game().unwrap();
         room.begin_match().unwrap();
         assert_eq!(before, roster(&room));
     }

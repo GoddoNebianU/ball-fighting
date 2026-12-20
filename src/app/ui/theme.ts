@@ -188,3 +188,34 @@ export function drawPill(
     .fill({ color, alpha: fillAlpha })
     .stroke({ width: 1.5, color, alpha: 0.95 });
 }
+
+/** Project Pixi colors and sizing into the DOM, including native dialogs. */
+export function installTheme() {
+  const style = document.documentElement.style;
+  for (const [key, color] of Object.entries({
+    paper: PAPER,
+    "paper-dim": PAPER_DIM,
+    "paper-muted": PAPER_MUTED,
+    ink: INK,
+    "ink-soft": INK_SOFT,
+    "ink-deep": INK_DEEP,
+    accent: PALETTE.accent,
+    "accent-deep": PALETTE.accentDim,
+    danger: RED_DEEP,
+    yellow: YELLOW,
+    muted: 0x526875,
+    line: 0xcbd8d4,
+  }))
+    style.setProperty("--bf-" + key, "#" + color.toString(16).padStart(6, "0"));
+  style.setProperty("--bf-font", FONT_FAMILY);
+  style.setProperty("--bf-display", FONT_DISPLAY);
+  for (const [key, value] of Object.entries({
+    radius: RADIUS.panel,
+    control: RADIUS.control,
+    gap: SPACE.md,
+    body: TYPE.body,
+    label: TYPE.label,
+    heading: TYPE.title,
+  }))
+    style.setProperty("--bf-" + key, value + "px");
+}

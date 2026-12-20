@@ -37,10 +37,11 @@ Hosts select the map and mode when creating a room. The base time limit is three
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
 - **Demolition** gives each player one life in a single round. Red holds E at A without firing for three seconds to plant. Blue has 35 seconds to complete a five-second defuse. Red wins on detonation or elimination of blue. Before planting, blue wins by eliminating red or holding until timeout. Eliminated players spectate.
 
+Players start with 120 HP and a pistol. Keys 1–6 follow the order below.
+
 | Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                   |
 | ---------------- | -----: | --------------: | ---: | ------------------------------------------------------- |
-| Light punch      |     12 |           0.42s |    ∞ | Fast jabs, light 150 knockback                          |
-| Heavy punch      |     36 |           1.45s |    ∞ | Slow heavy 480 knockback shove                          |
+| Shotgun          | 7 × 10 |           0.95s |    5 | 2.15s reload, tight spread at close range               |
 | Pistol           |     15 |            0.5s |   12 | 1.25s reload, reliable mid-range, 165 knockback         |
 | Machine gun      |      4 |          0.095s |   30 | 1.9s reload, sustained pressure, small 55 push per shot |
 | Sniper           |     70 |            3.6s |    3 | 3.6s reload, longest range, huge 560 knockback          |
@@ -48,7 +49,7 @@ Hosts select the map and mode when creating a room. The base time limit is three
 | Grenade launcher |     60 |            1.7s |    2 | 3s reload, blast damage, radial 360 knockback           |
 | Tank cannon      |     80 |            2.4s |    ∞ | Tank only; explosive 540 knockback shell                |
 
-Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Summer Isle and Winter Isle have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond).
+Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Orchard Bay and Glacier Pass have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. Monster camps and harvestable trees have fixed positions. Health packs rotate through eight stations, skipping occupied spots. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond).
 
 Twenty eldritch monsters patrol each match across five distinct kinds (Star Spawn, Deep One, Shoggoth, Nightgaunt, Elder Thing) with different health, speed, attacks, ranged patterns and coin drops. Fourteen eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Defeating an opponent transfers all their unspent gold to you.
 
@@ -73,7 +74,7 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | Mouse            | Aim (while riding, aims the crew weapon independently of the chassis)                                                     |
 | Left click / `J` | Attack (hold to keep firing; tank drivers fire the cannon, other crew their own weapon)                                   |
 | `Space`          | Block                                                                                                                     |
-| `1`–`7`          | Switch weapon                                                                                                             |
+| `1`–`6`          | Switch weapon                                                                                                             |
 | E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse                                               |
 | F                | Open the shop at the trading post                                                                                         |
 | M                | Toggle minimap                                                                                                            |
@@ -93,7 +94,7 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 | Input              | Action                                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering |
-| Right stick        | Aim; auto-fire once pushed outward (crew weapon while riding)                                                        |
+| Right stick        | Aim and fire by default. Select Fire button in Settings to aim separately and press Fire to shoot.                   |
 | "Block" / "Reload" | Hold to activate                                                                                                     |
 | Swap               | Open the weapon picker. Selecting a weapon closes it                                                                 |
 | Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls                                                     |

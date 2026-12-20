@@ -1,8 +1,5 @@
 use super::*;
-use crate::rng::Rng;
-
-const MONSTER_COUNT: usize = 20;
-const TREE_COUNT: usize = 14;
+use crate::sim::map::layout;
 const MONSTER_KINDS: [MonsterKind; 5] = [
     MonsterKind::StarSpawn,
     MonsterKind::DeepOne,
@@ -10,39 +7,6 @@ const MONSTER_KINDS: [MonsterKind; 5] = [
     MonsterKind::Nightgaunt,
     MonsterKind::ElderThing,
 ];
-
-fn find_clear_point(
-    rng: &mut Rng,
-    obstacles: &[Obstacle],
-    houses: &[House],
-    radius: f64,
-    avoid: &[(f64, f64, f64)],
-) -> Option<(f64, f64)> {
-    let margin = radius + 120.0;
-    for _ in 0..1000 {
-        let x = (rng.random() * 2.0 - 1.0) * (ARENA.width / 2.0 - margin);
-        let y = (rng.random() * 2.0 - 1.0) * (ARENA.height / 2.0 - margin);
-        if obstacles
-            .iter()
-            .any(|o| circle_rect_overlap(x, y, radius, o.x, o.y, o.width / 2.0, o.height / 2.0))
-        {
-            continue;
-        }
-        if houses.iter().any(|h| {
-            (x - h.x).abs() <= h.width / 2.0 + radius && (y - h.y).abs() <= h.height / 2.0 + radius
-        }) {
-            continue;
-        }
-        if avoid
-            .iter()
-            .any(|&(ax, ay, ar)| distance(x, y, ax, ay) < radius + ar)
-        {
-            continue;
-        }
-        return Some((x, y));
-    }
-    None
-}
 
 pub(super) fn team_spawn(p: &mut SimPlayer, index: usize) {
     if p.team == 0 {
@@ -55,7 +19,6 @@ pub(super) fn team_spawn(p: &mut SimPlayer, index: usize) {
 
 impl World {
     pub(super) fn start_island(&mut self) {
-        self.team_scores = [0, 0];
         self.bomb = Bomb {
             site: Point { x: -400., y: -840. },
             ..Bomb::default()
@@ -71,12 +34,6 @@ impl World {
                 *slot += 1;
             }
         }
-        self.coins.clear();
-        self.monsters.clear();
-        self.trees.clear();
-        self.searched_houses.clear();
-        self.vehicles.clear();
-        self.vehicle_serial = 0;
         // Empty obstacle lists are used by isolated physics fixtures.
         if self.obstacles.is_empty() {
             return;
@@ -91,24 +48,10 @@ impl World {
         ] {
             self.spawn_vehicle(kind, x, y, 0.0, 1.0);
         }
-        let mut avoid: Vec<(f64, f64, f64)> = vec![(0.0, 0.0, 280.0), (-400.0, -840.0, 560.0)];
-        for pad in crate::sim::config::spawn_points() {
-            avoid.push((pad.x, pad.y, 560.0));
-        }
-        for vehicle in &self.vehicles {
-            avoid.push((vehicle.x, vehicle.y, 80.0));
-        }
-        let mut placed_monsters = 0usize;
-        let mut attempt = 0usize;
-        while placed_monsters < MONSTER_COUNT && attempt < MONSTER_COUNT * 12 {
-            let kind = MONSTER_KINDS[attempt % MONSTER_KINDS.len()];
-            attempt += 1;
-            let radius = kind.radius() + 14.0;
-            let Some((x, y)) =
-                find_clear_point(&mut self.rng, &self.obstacles, &self.houses, radius, &avoid)
-            else {
-                continue;
-            };
+        let plan = layout(&self.season);
+        for (placed_monsters, (x, y)) in plan.monsters.into_iter().enumerate() {
+            let kind = MONSTER_KINDS[placed_monsters % MONSTER_KINDS.len()];
+            let (x, y) = (x.into(), y.into());
             self.monsters.push(Monster {
                 id: format!("wild-{placed_monsters}"),
                 kind,
@@ -120,22 +63,13 @@ impl World {
                 max_health: kind.max_health(),
                 ..Monster::default()
             });
-            avoid.push((x, y, 115.0));
-            placed_monsters += 1;
         }
-        let mut placed_trees = 0usize;
-        let mut tree_attempt = 0usize;
-        while placed_trees < TREE_COUNT && tree_attempt < TREE_COUNT * 12 {
+        for (placed_trees, (x, y)) in plan.trees.into_iter().enumerate() {
+            let (x, y) = (x.into(), y.into());
             let kind = if placed_trees.is_multiple_of(2) {
                 TreeKind::EyeTree
             } else {
                 TreeKind::TentacleTree
-            };
-            tree_attempt += 1;
-            let Some((x, y)) =
-                find_clear_point(&mut self.rng, &self.obstacles, &self.houses, 30.0, &avoid)
-            else {
-                continue;
             };
             let max_health = kind.max_health();
             self.trees.push(Tree {
@@ -147,8 +81,6 @@ impl World {
                 max_health,
                 respawn_at: 0.0,
             });
-            avoid.push((x, y, 75.0));
-            placed_trees += 1;
         }
     }
 

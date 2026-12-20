@@ -1,3 +1,4 @@
+import { element } from "../../../ui/dom";
 import type {
   GameMap,
   GameSnapshot,
@@ -17,8 +18,7 @@ function node<K extends keyof HTMLElementTagNameMap>(
   parent: HTMLElement,
   cls: string,
 ) {
-  const el = document.createElement(tag);
-  el.className = cls;
+  const el = element(tag, cls);
   parent.append(el);
   return el;
 }
@@ -158,7 +158,7 @@ export class MatchPanel {
           ? label("乘坐", "Ride")
           : usableVehicle
             ? label("驾驶", "Drive")
-            : label("搜索房子", "Search house");
+            : label("搜刮", "Loot");
       if (bomb)
         text =
           (s.bomb.planted
@@ -206,7 +206,7 @@ export class MatchPanel {
       "#",
       label("玩家", "Player"),
       label("击杀", "Kills"),
-      label("死亡", "Deaths"),
+      label("阵亡", "Deaths"),
       label("金币", "Gold"),
       label("等级", "Level"),
     ])

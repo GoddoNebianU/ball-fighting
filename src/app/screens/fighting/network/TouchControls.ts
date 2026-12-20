@@ -1,13 +1,15 @@
+import { element } from "../../../ui/dom";
 /**
  * 移动端触屏操作层。
  *
  * - 左摇杆：移动（模拟量）
- * - 右摇杆：瞄准，拖动时自动开火（双摇杆）
+ * - 右摇杆：瞄准，可选独立开火键
  * - 右侧按钮：格挡、换弹及按需打开的武器选择器
  *
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
 
+import { isSeparateFire } from "../../../utils/userSettings";
 import { WEAPONS } from "@shared/sim/weapons";
 
 import { i18n, t, weaponShortName } from "../../../i18n";
@@ -35,17 +37,6 @@ const MOVE_DEADZONE = 0.18;
 const AIM_DEADZONE = 0.12;
 const FIRE_THRESHOLD = 0.35;
 
-function createElement<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
 function suppress(event: Event): void {
   event.preventDefault();
   event.stopPropagation();
@@ -56,14 +47,11 @@ function createStick(
   variant: "move" | "aim",
   callbacks: StickCallbacks,
 ): StickHandle {
-  const base = createElement(
-    "div",
-    `bf-touch-stick bf-touch-stick--${variant}`,
-  );
+  const base = element("div", `bf-touch-stick bf-touch-stick--${variant}`);
   base.setAttribute("role", "presentation");
-  const ring = createElement("div", "bf-touch-stick-ring");
-  const knob = createElement("div", "bf-touch-stick-knob");
-  const label = createElement(
+  const ring = element("div", "bf-touch-stick-ring");
+  const knob = element("div", "bf-touch-stick-knob");
+  const label = element(
     "span",
     "bf-touch-stick-label",
     variant === "move" ? t("touch.move") : t("touch.aim"),
@@ -156,7 +144,7 @@ function createHoldButton(
   label: string,
   onHold: (active: boolean) => void,
 ): HoldHandle {
-  const button = createElement("button", `bf-touch-button ${className}`, label);
+  const button = element("button", `bf-touch-button ${className}`, label);
   button.type = "button";
   parent.appendChild(button);
 
@@ -213,13 +201,15 @@ export class TouchControls {
   private readonly root: HTMLDivElement;
   private readonly moveStick: StickHandle;
   private readonly aimStick: StickHandle;
+  private separateFire = isSeparateFire();
+  private readonly fireButton: HoldHandle;
   private readonly blockButton: HoldHandle;
   private readonly reloadButton: HoldHandle;
-  private readonly weaponToggle = createElement(
+  private readonly weaponToggle = element(
     "button",
     "bf-touch-button bf-touch-button--switch",
   );
-  private readonly weapons = createElement("div", "bf-touch-weapons");
+  private readonly weapons = element("div", "bf-touch-weapons");
   private readonly weaponButtons: HTMLButtonElement[] = [];
   private readonly cleanups: Array<() => void> = [];
   private readonly holdHandles: HoldHandle[] = [];
@@ -232,7 +222,7 @@ export class TouchControls {
   private playable = true;
 
   constructor(private readonly handlers: TouchControlHandlers) {
-    const root = createElement("div", "bf-touch-controls");
+    const root = element("div", "bf-touch-controls");
     root.setAttribute("role", "group");
     root.setAttribute("aria-label", t("touch.aria"));
     this.root = root;
@@ -254,14 +244,24 @@ export class TouchControls {
     this.aimStick = createStick(root, "aim", {
       onChange: (nx, ny, strength) => {
         if (strength <= AIM_DEADZONE) {
-          this.handlers.onAttack(false);
+          if (!this.separateFire) this.handlers.onAttack(false);
           return;
         }
         this.handlers.onAim(Math.atan2(ny, nx));
-        this.handlers.onAttack(strength >= FIRE_THRESHOLD);
+        if (!this.separateFire)
+          this.handlers.onAttack(strength >= FIRE_THRESHOLD);
       },
     });
 
+    this.fireButton = createHoldButton(
+      root,
+      "bf-touch-button--fire",
+      t("touch.fire"),
+      (active) => this.handlers.onAttack(active),
+    );
+    root.classList.toggle("separate-fire", this.separateFire);
+    this.holdHandles.push(this.fireButton);
+    this.cleanups.push(this.fireButton.cleanup);
     const block = createHoldButton(
       root,
       "bf-touch-button--block",
@@ -317,9 +317,9 @@ export class TouchControls {
       },
       { signal, capture: true },
     );
-    for (let index = 0; index < WEAPONS.length; index += 1) {
+    for (let index = 1; index < WEAPONS.length; index += 1) {
       if (WEAPONS[index].vehicleOnly) continue;
-      const button = createElement(
+      const button = element(
         "button",
         "bf-touch-weapon",
         weaponShortName(index),
@@ -362,13 +362,14 @@ export class TouchControls {
     this.root.setAttribute("aria-label", t("touch.aria"));
     this.moveStick.setLabel(t("touch.move"));
     this.aimStick.setLabel(t("touch.aim"));
+    this.fireButton.setLabel(t("touch.fire"));
     this.blockButton.setLabel(t("touch.block"));
     this.reloadButton.setLabel(t("touch.reload"));
     this.weaponToggle.textContent = i18n.language === "zh" ? "切枪" : "Swap";
     this.weaponToggle.setAttribute("aria-label", t("help.weapons"));
     this.weapons.setAttribute("aria-label", t("help.weapons"));
     for (let index = 0; index < this.weaponButtons.length; index += 1) {
-      this.weaponButtons[index].textContent = weaponShortName(index);
+      this.weaponButtons[index].textContent = weaponShortName(index + 1);
     }
   }
 
@@ -390,6 +391,10 @@ export class TouchControls {
     const hidden = this.overlaySuspended || !this.playable;
     this.root.classList.toggle("is-hidden", hidden);
     if (hidden) this.reset();
+    else {
+      this.separateFire = isSeparateFire();
+      this.root.classList.toggle("separate-fire", this.separateFire);
+    }
   }
 
   private setPickerOpen(open: boolean): void {
@@ -409,7 +414,10 @@ export class TouchControls {
     if (index === this.activeWeapon) return;
     this.activeWeapon = index;
     for (let i = 0; i < this.weaponButtons.length; i += 1) {
-      this.weaponButtons[i].setAttribute("aria-pressed", String(i === index));
+      this.weaponButtons[i].setAttribute(
+        "aria-pressed",
+        String(i + 1 === index),
+      );
     }
   }
 }

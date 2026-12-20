@@ -3,8 +3,8 @@
   inset: 0;
   z-index: 800;
   overflow: auto;
-  background: #f6f6ef;
-  color: #192f40;
+  background: var(--bf-paper);
+  color: var(--bf-ink);
   font-size: 16px;
   touch-action: pan-y;
   display: flex;
@@ -25,7 +25,7 @@
 .bf-lobby .skins {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--bf-gap);
 }
 .bf-lobby header {
   padding-right: var(--bf-fs-offset);
@@ -36,11 +36,11 @@
   font: inherit;
   color: inherit;
   background: #fff;
-  border: 1px solid #cbd8d4;
-  border-radius: 10px;
+  border: 1px solid var(--bf-line);
+  border-radius: var(--bf-control);
   min-height: 44px;
   padding: 10px 18px;
-  font-size: 15px;
+  font-size: var(--bf-label);
   font-weight: 650;
 }
 .bf-lobby button {
@@ -65,12 +65,12 @@
   opacity: 0.55;
 }
 .bf-lobby button.primary {
-  background: #087565;
+  background: var(--bf-accent);
   color: #fff;
-  border-color: #087565;
+  border-color: var(--bf-accent);
 }
 .bf-lobby button.primary:hover {
-  background: #07594e;
+  background: var(--bf-accent-deep);
 }
 .bf-lobby header button,
 .bf-lobby button.rename {
@@ -82,8 +82,8 @@
   margin-right: auto;
   padding-left: 0;
   font-weight: 500;
-  font-size: 14px;
-  color: #526875;
+  font-size: var(--bf-body);
+  color: var(--bf-muted);
   cursor: default;
 }
 .bf-lobby .status:enabled {
@@ -147,10 +147,10 @@
   border-width: 2px;
   border-color: transparent;
   background: #e6ece7;
-  border-radius: 14px;
+  border-radius: var(--bf-radius);
 }
 .bf-lobby .skins button[aria-pressed="true"] {
-  border-color: #087565;
+  border-color: var(--bf-accent);
   background: #fff;
 }
 .bf-lobby .play {
@@ -167,7 +167,7 @@
   font-weight: 950;
 }
 .bf-lobby h1 span {
-  color: #087565;
+  color: var(--bf-accent);
 }
 .bf-lobby .rename {
   font-size: 18px;
@@ -184,7 +184,7 @@
   width: 100%;
 }
 .bf-lobby .play .primary {
-  font-size: 19px;
+  font-size: var(--bf-heading);
   min-height: 62px;
 }
 .bf-lobby .primary span {
@@ -213,8 +213,8 @@
 .bf-lobby .info,
 .bf-lobby small,
 .bf-lobby .empty p {
-  font-size: 14px;
-  color: #526875;
+  font-size: var(--bf-body);
+  color: var(--bf-muted);
   line-height: 1.6;
 }
 .bf-lobby .info {
@@ -230,7 +230,7 @@
 .bf-lobby .roster,
 .bf-lobby .room-chat {
   background: white;
-  border-radius: 14px;
+  border-radius: var(--bf-radius);
   padding: 20px;
   min-width: 0;
 }
@@ -272,11 +272,11 @@
   overflow: auto;
   overflow-wrap: anywhere;
   margin-bottom: 12px;
-  font-size: 14px;
+  font-size: var(--bf-body);
   line-height: 1.8;
 }
 .bf-lobby .messages b {
-  color: #087565;
+  color: var(--bf-accent);
 }
 .bf-lobby input {
   font-weight: 400;
@@ -288,18 +288,18 @@
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  background: #192f40;
+  background: var(--bf-ink);
   color: white;
   max-width: 90%;
   width: max-content;
-  font-size: 14px;
+  font-size: var(--bf-body);
   padding: 12px 18px;
-  border-radius: 10px;
+  border-radius: var(--bf-control);
   pointer-events: none;
   z-index: 1;
 }
 .bf-lobby output.error {
-  background: #ad4230;
+  background: var(--bf-danger);
 }
 .bf-lobby .countdown:not(:empty) {
   position: fixed;
@@ -309,7 +309,7 @@
   background: #f6f6efed;
   font-size: 120px;
   font-weight: 900;
-  color: #087565;
+  color: var(--bf-accent);
 }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 560px) {
   .bf-lobby {
@@ -358,7 +358,7 @@
   .bf-lobby .actions button,
   .bf-lobby .room button {
     padding: 8px;
-    font-size: 14px;
+    font-size: var(--bf-body);
   }
   .bf-lobby h2 {
     font-size: 18px;
@@ -399,4 +399,101 @@
 }
 .bf-lobby .info + .info {
   margin-top: 6px;
+}
+
+.bf-lobby {
+  background:
+    radial-gradient(ellipse at 22% 32%, #fffdf4 0%, transparent 55%),
+    linear-gradient(165deg, var(--bf-paper) 35%, #d7efea);
+}
+.bf-lobby .icon {
+  display: inline-flex;
+  color: var(--bf-accent);
+}
+.bf-lobby header {
+  border-bottom: 1px solid #192f4015;
+  padding-bottom: 8px;
+}
+.bf-lobby .play .primary {
+  box-shadow: 0 4px 0 var(--bf-accent-deep);
+  margin-bottom: 4px;
+  justify-content: space-between;
+  padding-inline: 24px;
+}
+.bf-lobby .play .primary:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.bf-lobby .links button,
+.bf-lobby .room,
+.bf-lobby .room-chat,
+.bf-lobby .roster {
+  box-shadow: var(--bf-shadow-small);
+}
+.bf-lobby .skins {
+  padding: 6px;
+  background: #ffffffad;
+  border-radius: 16px;
+  gap: 6px;
+  box-shadow: var(--bf-shadow);
+}
+.bf-lobby .skins button {
+  background: transparent;
+}
+.bf-lobby .skins button[aria-pressed="true"] {
+  background: #d8f3ea;
+}
+.bf-lobby .person small {
+  max-width: 50%;
+}
+.bf-lobby .person + .person {
+  padding-top: 8px;
+  border-top: 1px solid var(--bf-paper-dim);
+}
+.bf-lobby .roster {
+  max-height: min(48vh, 430px);
+  overflow: auto;
+}
+.bf-lobby .actions h2 {
+  flex: 1;
+  min-width: 0;
+}
+.bf-lobby .waiting .actions:last-of-type {
+  margin-bottom: 0;
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .bf-lobby .menu {
+    width: min(1160px, 100%);
+    grid-template-columns: 1.5fr 1fr;
+    gap: 5%;
+  }
+  .bf-lobby .play {
+    gap: 18px;
+  }
+  .bf-lobby h1 {
+    font-size: clamp(60px, 6.4vw, 88px);
+  }
+  .bf-lobby .skins .avatar {
+    width: 50px;
+  }
+}
+@media (max-height: 720px) and (orientation: portrait) {
+  .bf-lobby .scene {
+    max-width: 44vh;
+  }
+  .bf-lobby .menu {
+    gap: 12px;
+  }
+}
+@media (max-width: 380px), (max-height: 420px) {
+  .bf-lobby .links button {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .bf-lobby header {
+    padding-bottom: 0;
+  }
+  .bf-lobby .scene {
+    max-width: min(100%, 76vh);
+  }
 }

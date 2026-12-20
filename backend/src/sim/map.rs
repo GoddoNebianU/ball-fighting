@@ -3,7 +3,27 @@
 use super::config::ARENA;
 use super::geometry::circle_rect_overlap;
 use super::types::{GameMap, House, Obstacle};
-use crate::rng::Rng;
+mod glacier;
+mod orchard;
+
+pub(super) struct Layout {
+    coast: [i32; 5],
+    peaks: &'static [(i32, i32, i32, i32)],
+    houses: &'static [(i32, i32)],
+    pines: &'static [(i32, i32)],
+    rocks: &'static [(i32, i32)],
+    pub monsters: [(i32, i32); 20],
+    pub trees: [(i32, i32); 14],
+    packs: [(i32, i32); 8],
+}
+
+pub(super) fn layout(season: &str) -> &'static Layout {
+    if season == "winter" {
+        &glacier::MAP
+    } else {
+        &orchard::MAP
+    }
+}
 
 const WALL_THICKNESS: f64 = 16.0;
 const DOOR_HALF_WIDTH: f64 = 54.0;
@@ -126,6 +146,7 @@ pub fn generate_map() -> GameMap {
 }
 
 pub fn island(season: &str) -> GameMap {
+    let plan = layout(season);
     let winter = season == "winter";
     let mut obstacles = Vec::new();
     let mut house_specs: Vec<(f64, f64, f64, f64)> = Vec::new();
@@ -142,12 +163,7 @@ pub fn island(season: &str) -> GameMap {
     // approach lanes clear for team spawns and vehicle access.
     for a in [-1, 1] {
         for b in [-1, 1] {
-            let lengths = if winter {
-                [520, 410, 300, 250, 100]
-            } else {
-                [650, 470, 310, 180, 80]
-            };
-            for (i, len) in lengths.into_iter().enumerate() {
+            for (i, len) in plan.coast.into_iter().enumerate() {
                 place(
                     "sea",
                     a * (1920 - len / 2),
@@ -158,156 +174,24 @@ pub fn island(season: &str) -> GameMap {
             }
         }
     }
-    if winter {
-        // Glacier pass. A broken ridge runs north/south, with a wide
-        // central crossing and two sheltered villages at opposite ends.
-        for (x, y, w, h) in [
-            (-890, -260, 310, 300),
-            (-860, 245, 250, 310),
-            (-360, 495, 210, 270),
-            (360, -495, 210, 270),
-            (860, -245, 250, 310),
-            (890, 260, 310, 300),
-            (1040, -925, 330, 220),
-            (-1040, 925, 330, 220),
-        ] {
-            place("peak", x, y, w, h);
-        }
-        for (x, y) in [
-            (-1080, -900),
-            (-820, -990),
-            (-170, -680),
-            (-260, -1060),
-            (1080, 900),
-            (820, 990),
-            (170, 680),
-            (260, 1060),
-            (-450, -220),
-            (450, 220),
-        ] {
-            house_specs.push((x as f64, y as f64, 178.0, 130.0));
-        }
-        for (x, y) in [
-            (-1630, -680),
-            (-1710, -575),
-            (-1440, 660),
-            (-1350, 775),
-            (-1280, 920),
-            (-1260, 210),
-            (-1180, -190),
-            (-560, -500),
-            (-590, -370),
-            (-95, 345),
-            (-415, 165),
-            (-65, -445),
-            (-575, 1000),
-            (-665, 1050),
-            (-175, 875),
-        ] {
-            for a in [-1, 1] {
-                place("pine", a * x, a * y, 62, 62);
-            }
-        }
-        for (x, y) in [
-            (-1390, -190),
-            (-690, 540),
-            (-80, 165),
-            (-450, 885),
-            (-1270, 660),
-        ] {
-            for a in [-1, 1] {
-                place("rock", a * x, a * y, 105, 75);
-            }
-        }
+    for &(x, y, w, h) in plan.peaks {
+        place("peak", x, y, w, h);
+    }
+    let (w, h, p, rw, rh) = if winter {
+        (178., 130., 62, 105, 75)
     } else {
-        // Orchard bay. Offset buildings shelter the switchbacks along
-        // the central trail, with broader flanking routes by the beaches.
-        for (x, y, w, h) in [
-            (-1050, -920, 335, 240),
-            (-865, 300, 320, 340),
-            (960, 870, 310, 230),
-            (885, -310, 310, 320),
-            (-285, 550, 260, 210),
-            (275, -550, 260, 210),
-        ] {
-            place("peak", x, y, w, h);
+        (182., 136., 66, 106, 80)
+    };
+    for &(x, y) in plan.houses {
+        house_specs.push((x.into(), y.into(), w, h));
+    }
+    // Glacier's two passes are rotationally symmetric.
+    for &sign in if winter { &[-1, 1][..] } else { &[1][..] } {
+        for &(x, y) in plan.pines {
+            place("pine", sign * x, sign * y, p, p);
         }
-        for (x, y) in [
-            (-1350, -215),
-            (-1000, -290),
-            (-730, -355),
-            (-490, 200),
-            (-260, 210),
-            (1300, 190),
-            (1010, 295),
-            (750, 360),
-            (450, -190),
-            (220, -180),
-            (330, -938),
-            (-65, -630),
-            (-1060, 875),
-            (0, 850),
-        ] {
-            house_specs.push((x as f64, y as f64, 182.0, 136.0));
-        }
-        for (x, y) in [
-            (-1710, -650),
-            (-1520, -710),
-            (-1430, -800),
-            (-1330, -870),
-            (-1490, 650),
-            (-1380, 795),
-            (-1240, 928),
-            (-1140, 115),
-            (-1250, 185),
-            (-760, -140),
-            (-645, -90),
-            (-520, -465),
-            (-420, -570),
-            (-605, 445),
-            (-510, 540),
-            (-260, -365),
-            (-345, -270),
-            (-500, 1030),
-            (-720, 1005),
-        ] {
-            place("pine", x, y, 66, 66);
-        }
-        for (x, y) in [
-            (1720, 680),
-            (1510, -670),
-            (1420, -780),
-            (1300, -850),
-            (1155, -930),
-            (1195, -120),
-            (1320, -215),
-            (680, 110),
-            (560, 55),
-            (400, 510),
-            (480, 420),
-            (290, 590),
-            (155, 180),
-            (270, 270),
-            (745, -1015),
-            (925, -800),
-            (730, -570),
-            (480, 1020),
-            (1660, 580),
-            (1430, 740),
-        ] {
-            place("pine", x, y, 66, 66);
-        }
-        for (x, y) in [
-            (-900, 75),
-            (915, 80),
-            (-385, -1040),
-            (655, 555),
-            (-245, 805),
-            (85, -325),
-            (-1585, 810),
-            (1320, 870),
-        ] {
-            place("rock", x, y, 106, 80);
+        for &(x, y) in plan.rocks {
+            place("rock", sign * x, sign * y, rw, rh);
         }
     }
     drop(place);
@@ -373,17 +257,18 @@ pub fn island(season: &str) -> GameMap {
     }
 }
 
-/// 血包随机落点：不在墙里、不压住玩家、不与其他血包重叠。
-pub fn random_pack_position(
+/// Rotate through authored supply stations, skipping occupied ones.
+pub fn pack_position(
+    season: &str,
+    serial: u64,
     obstacles: &[Obstacle],
     players: &[(f64, f64)],
     packs: &[(f64, f64)],
-    rng: &mut Rng,
 ) -> Option<(f64, f64)> {
-    let margin = 90.0;
-    for _ in 0..48 {
-        let x = (rng.random() * 2.0 - 1.0) * (ARENA.width / 2.0 - margin);
-        let y = (rng.random() * 2.0 - 1.0) * (ARENA.height / 2.0 - margin);
+    let stations = &layout(season).packs;
+    for offset in 0..stations.len() {
+        let (x, y) = stations[(serial as usize + offset) % stations.len()];
+        let (x, y) = (x as f64, y as f64);
         if obstacles.iter().any(|obstacle| {
             circle_rect_overlap(
                 x,
@@ -420,6 +305,22 @@ mod tests {
     use crate::sim::{config::spawn_points, geometry::point_rect_distance, nav::NavGrid};
 
     #[test]
+    fn supply_rotation_skips_players_and_existing_packs() {
+        for season in ["summer", "winter"] {
+            let map = island(season);
+            let stations = layout(season).packs.map(|(x, y)| (x as f64, y as f64));
+            assert_eq!(
+                pack_position(season, 8, &map.obstacles, &stations[..1], &stations[1..2]),
+                Some(stations[2])
+            );
+            assert_eq!(
+                pack_position(season, 0, &map.obstacles, &stations, &[]),
+                None
+            );
+        }
+    }
+
+    #[test]
     fn islands_are_navigable() {
         for season in ["summer", "winter"] {
             let map = island(season);
@@ -430,7 +331,15 @@ mod tests {
                 (0., 980., 45.),
                 (0., -980., 45.),
             ];
+            let shortcuts = if season == "winter" {
+                [(890., 245.), (1045., -950.)]
+            } else {
+                [(835., -300.), (835., -200.)]
+            };
             for side in [-1., 1.] {
+                for (x, y) in shortcuts {
+                    markers.push((side * x, side * y, 45.));
+                }
                 markers.push((side * 1300., 0., 75.));
                 markers.push((side * 260., 0., 45.));
                 for y in [-600., 600.] {
@@ -438,6 +347,27 @@ mod tests {
                 }
                 for i in -2..=2 {
                     markers.push((side * 1580., i as f64 * 240., 50.));
+                }
+            }
+            let plan = layout(season);
+            let mut placed = Vec::new();
+            for (points, radius) in [
+                (&plan.monsters[..], 52.),
+                (&plan.trees[..], 30.),
+                (&plan.packs[..], 34.),
+            ] {
+                for &(x, y) in points {
+                    let (x, y) = (x as f64, y as f64);
+                    for &(px, py, r) in &placed {
+                        assert!(super::super::geometry::distance(x, y, px, py) > r + radius);
+                    }
+                    placed.push((x, y, radius));
+                    markers.push((x, y, radius));
+                }
+            }
+            for &(x, y) in &plan.monsters {
+                for p in spawn_points() {
+                    assert!(super::super::geometry::distance(x.into(), y.into(), p.x, p.y) > 550.);
                 }
             }
             for p in spawn_points() {

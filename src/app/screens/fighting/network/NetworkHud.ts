@@ -1,9 +1,11 @@
+import { truncateText } from "../../../ui/text";
 import { Container, Graphics, Text, type DestroyOptions } from "pixi.js";
 import type { ChatMessagePayload } from "@shared/net/protocol";
 import type {
   GameSnapshot,
   GameStatus,
   PlayerSnapshot,
+  VehicleSnapshot,
 } from "@shared/sim/types";
 import { VEHICLE_SPECS, VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import { getWeapon } from "@shared/sim/weapons";
@@ -16,12 +18,10 @@ import {
   type TranslationKey,
 } from "../../../i18n";
 import {
-  FONT_DISPLAY,
   FONT_FAMILY,
   INK,
   PAPER,
   PAPER_DIM,
-  PAPER_MUTED,
   RED,
   RED_BRIGHT,
   RED_DEEP,
@@ -29,7 +29,8 @@ import {
   drawSurface,
   healthColor,
 } from "../../../ui/theme";
-import { NETWORK_THEME } from "./NetworkTheme";
+import { makeText, makeDisplay } from "./hudText";
+import { MatchTimer, TIMER_H_COMPACT } from "./MatchTimer";
 
 const FEED_ROWS = 3;
 const CHAT_ROWS = 2;
@@ -38,18 +39,12 @@ type NoticeTone = "info" | "warning" | "danger";
 const SHOW_SCORE_MIN_WIDTH = 880;
 /** Ink fills sit at partial opacity so the arena stays readable behind them. */
 const PANEL_FILL_ALPHA = 0.76;
-const PANEL_FILL_ALPHA_SOFT = 0.8;
-
-const TIMER_W = 152;
-const TIMER_H = 50;
-const TIMER_W_COMPACT = 122;
-const TIMER_H_COMPACT = 46;
-
-const VITALS_W = 250;
-const VITALS_H = 106;
+const VITALS_W = 266;
+const VITALS_H = 78;
+const VEHICLE_H = 112;
 const VITALS_PAD = 12;
 const VITALS_BAR_W = VITALS_W - VITALS_PAD * 2;
-const VITALS_SCALE = 0.78;
+const VITALS_SCALE = 0.9;
 const VITALS_SCALE_COMPACT = 0.68;
 const HP_SEGMENTS = 10;
 
@@ -66,13 +61,11 @@ export interface AimGuide {
 export interface HudFrame {
   snapshot: GameSnapshot | null;
   status: GameStatus;
-  roomName: string;
-  connected: boolean;
-  localId: string | null;
+  local: PlayerSnapshot | null;
+  vehicle: VehicleSnapshot | null;
   pointer: { x: number; y: number };
   estimatedServerTime: number;
   latencyMs: number | null;
-  transport: "websocket" | "webtransport";
   now: number;
   aimGuide?: AimGuide | null;
 }
@@ -88,17 +81,6 @@ interface NoticeEntry {
   at: number;
 }
 
-function formatTime(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-}
-
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
 export class NetworkHud extends Container {
   private viewW = 1280;
   private viewH = 720;
@@ -106,14 +88,8 @@ export class NetworkHud extends Container {
   private compact = false;
   private crosshairVisible = true;
 
-  private readonly timerText: Text;
-  private readonly timerSub: Text;
-  private readonly timerPanel = new Graphics();
-  private readonly timerProgress = new Graphics();
-  private lastTimerProgress = "";
-  private lastTimerText = "";
-  private lastTimerColor = -1;
-
+  private readonly timer = new MatchTimer();
+  private vitalsHeight = VITALS_H;
   private readonly feedRows: Text[] = [];
   private readonly notices: NoticeEntry[] = [];
 
@@ -186,24 +162,14 @@ export class NetworkHud extends Container {
   constructor() {
     super();
 
-    this.timerText = this.makeDisplay("--:--", 30, PAPER);
-    this.timerText.anchor.set(0.5, 0);
-    this.timerSub = this.makeText(
-      t("hud.statusWaiting"),
-      10,
-      PAPER_MUTED,
-      "600",
-    );
-    this.timerSub.anchor.set(0.5, 0);
-
-    this.killText = this.makeText("", 13, PAPER, "800");
+    this.killText = makeText("", 13, PAPER, "800");
     this.killText.anchor.set(0.5);
     this.killConfirm.addChild(this.killStamp, this.killText);
     this.killConfirm.visible = true;
     this.killConfirm.alpha = 0;
 
     for (let i = 0; i < FEED_ROWS; i += 1) {
-      const row = this.makeText("", 11, INK, "700");
+      const row = makeText("", 11, INK, "700");
       row.style.stroke = { color: PAPER, width: 3 };
       row.anchor.set(1, 0);
       row.visible = false;
@@ -222,10 +188,7 @@ export class NetworkHud extends Container {
       this.damageDir,
       this.lowHealth,
       this.aimLine,
-      this.timerPanel,
-      this.timerProgress,
-      this.timerText,
-      this.timerSub,
+      this.timer,
       this.vitals,
       this.chatFeed,
       this.crosshair,
@@ -259,15 +222,14 @@ export class NetworkHud extends Container {
   public refreshLanguage(): void {
     this.countdownHint.text = t("hud.ready");
     this.respawnTitle.text = t("hud.respawnTitle");
-    this.timerSub.text = t("hud.statusWaiting");
-    this.lastTimerText = "";
+    this.timer.reset();
     this.lastWalletText = "";
     this.lastWeaponLabel = "";
     this.lastVehicleText = "";
     this.bannerKey = null;
     if (this.killVictim.length > 0) {
       this.killText.text = t("hud.killConfirm", {
-        name: truncate(localizedPlayerName(this.killVictim), 12),
+        name: truncateText(localizedPlayerName(this.killVictim), 12),
       });
     }
   }
@@ -291,11 +253,7 @@ export class NetworkHud extends Container {
 
   public update(dt: number, frame: HudFrame): void {
     const playing = frame.status === "playing";
-    this.timerPanel.visible =
-      this.timerText.visible =
-      this.timerSub.visible =
-      this.timerProgress.visible =
-        playing;
+    this.timer.visible = playing;
     this.vitals.visible = playing;
     this.damageAlpha = Math.max(0, this.damageAlpha - dt * 1.9);
     this.damageFlash.alpha = this.damageAlpha;
@@ -309,26 +267,18 @@ export class NetworkHud extends Container {
     this.updateNotices(frame.now);
 
     if (!frame.snapshot) {
-      this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
-      this.clearTimerProgress();
-      this.updateVitals(null, frame);
+      this.timer.reset();
+      this.updateVitals(frame);
       this.updateLowHealth(1, false);
       this.respawnLayer.visible = false;
       return;
     }
 
-    this.updateTimer(
-      frame.snapshot,
-      frame.latencyMs,
-      frame.localId,
-      frame.transport,
-    );
-    this.updateVitals(frame.snapshot, frame);
+    this.timer.sync(frame.snapshot, frame.latencyMs, frame.local?.team);
+    this.updateVitals(frame);
     this.updateRespawn(frame);
 
-    const local =
-      frame.snapshot.players.find((player) => player.id === frame.localId) ??
-      null;
+    const { local } = frame;
     this.updateLowHealth(
       local ? local.health / Math.max(1, local.maxHealth) : 1,
       !!local && !local.isDead && frame.status === "playing",
@@ -387,7 +337,7 @@ export class NetworkHud extends Container {
     if (!this.compact && this.viewW >= SHOW_SCORE_MIN_WIDTH) return;
     this.killVictim = victimName;
     this.killText.text = t("hud.killConfirm", {
-      name: truncate(localizedPlayerName(victimName), 12),
+      name: truncateText(localizedPlayerName(victimName), 12),
     });
     const width = this.killText.width + 24;
     this.killStamp
@@ -407,7 +357,7 @@ export class NetworkHud extends Container {
   public pushChat(message: ChatMessagePayload, localId: string | null): void {
     const own = message.playerId === localId;
     const line = new Text({
-      text: `${truncate(message.playerName, 8)}：${truncate(
+      text: `${truncateText(message.playerName, 8)}：${truncateText(
         message.message,
         this.touchMode ? 18 : 42,
       )}`,
@@ -451,25 +401,14 @@ export class NetworkHud extends Container {
     this.hitmarker.alpha = 0;
     this.killUntil = 0;
     this.killConfirm.alpha = 0;
-    this.lastTimerText = "";
-    this.lastTimerColor = -1;
-    this.lastTimerProgress = "";
-    this.timerProgress.clear();
-
-    this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
+    this.timer.reset();
     this.notices.length = 0;
     this.clearFeed();
     this.clearChat();
-    this.updateVitals(null, {
+    this.updateVitals({
       snapshot: null,
-      status: "waiting",
-      roomName: "",
-      connected: true,
-      localId: null,
-      pointer: this.crosshair.position,
-      estimatedServerTime: 0,
-      latencyMs: null,
-      transport: "websocket",
+      local: null,
+      vehicle: null,
       now: performance.now(),
     });
     this.hideCountdown();
@@ -478,20 +417,8 @@ export class NetworkHud extends Container {
     this.bannerLayer.visible = false;
   }
 
-  private setTimer(text: string, sub: string, color: number): void {
-    if (text !== this.lastTimerText) {
-      this.lastTimerText = text;
-      this.timerText.text = text;
-    }
-    if (color !== this.lastTimerColor) {
-      this.lastTimerColor = color;
-      this.timerText.style.fill = color;
-    }
-    if (this.timerSub.text !== sub) this.timerSub.text = sub;
-  }
-
-  private buildVitals(): void {
-    drawSurface(this.vitalsBg, VITALS_W, VITALS_H, {
+  private drawVitalsBackground(): void {
+    drawSurface(this.vitalsBg, VITALS_W, this.vitalsHeight, {
       fill: INK,
       border: INK,
       radius: 9,
@@ -500,28 +427,32 @@ export class NetworkHud extends Container {
       inner: false,
       alpha: PANEL_FILL_ALPHA,
     });
-    this.hpFill.position.set(VITALS_PAD, 0);
-    this.hpValue = this.makeDisplay("- / -", 24, PAPER);
-    this.hpValue.position.set(VITALS_PAD, 4);
+  }
 
-    this.walletText = this.makeText("", 14, YELLOW, "700");
+  private buildVitals(): void {
+    this.drawVitalsBackground();
+    this.hpFill.position.set(VITALS_PAD, 0);
+    this.hpValue = makeDisplay("- / -", 22, PAPER);
+    this.hpValue.position.set(VITALS_PAD, 5);
+
+    this.walletText = makeText("", 14, YELLOW, "700");
     this.walletText.anchor.set(1, 0);
     this.walletText.position.set(VITALS_W - VITALS_PAD, 9);
 
-    this.weaponText = this.makeText("-", 15, PAPER_DIM, "700");
+    this.weaponText = makeText("-", 15, PAPER_DIM, "700");
     this.weaponText.position.set(VITALS_PAD, 49);
 
-    this.ammoText = this.makeDisplay("--", 22, YELLOW);
+    this.ammoText = makeDisplay("--", 22, YELLOW);
     this.ammoText.anchor.set(1, 0);
     this.ammoText.position.set(VITALS_W - VITALS_PAD, 45);
 
     this.reloadFill.position.set(VITALS_PAD, 70);
 
-    this.vehicleText = this.makeText("", 11, PAPER_DIM, "700");
+    this.vehicleText = makeText("", 13, PAPER_DIM, "700");
     this.vehicleText.position.set(VITALS_PAD, 76);
 
-    this.vehicleBar.position.set(VITALS_PAD, 92);
-    this.fuelBar.position.set(VITALS_PAD, 98);
+    this.vehicleBar.position.set(VITALS_PAD, 95);
+    this.fuelBar.position.set(VITALS_PAD, 102);
 
     this.vitals.addChild(
       this.vitalsBg,
@@ -567,11 +498,11 @@ export class NetworkHud extends Container {
   }
 
   private buildCountdown(): void {
-    this.countdownHint = this.makeText(t("hud.ready"), 14, INK, "800");
+    this.countdownHint = makeText(t("hud.ready"), 14, INK, "800");
     this.countdownHint.anchor.set(0.5);
-    this.countdownShadow = this.makeDisplay("3", 150, RED);
+    this.countdownShadow = makeDisplay("3", 150, RED);
     this.countdownShadow.anchor.set(0.5);
-    this.countdownText = this.makeDisplay("3", 150, INK);
+    this.countdownText = makeDisplay("3", 150, INK);
     this.countdownText.anchor.set(0.5);
 
     this.countdownLayer.addChild(
@@ -584,14 +515,9 @@ export class NetworkHud extends Container {
   }
 
   private buildRespawn(): void {
-    this.respawnTitle = this.makeText(
-      t("hud.respawnTitle"),
-      18,
-      RED_BRIGHT,
-      "900",
-    );
+    this.respawnTitle = makeText(t("hud.respawnTitle"), 18, RED_BRIGHT, "900");
     this.respawnTitle.anchor.set(0.5);
-    this.respawnText = this.makeText(
+    this.respawnText = makeText(
       t("hud.respawnIn", { seconds: "3.0" }),
       14,
       PAPER,
@@ -607,9 +533,25 @@ export class NetworkHud extends Container {
   }
 
   private buildBanner(): void {
-    this.bannerText = this.makeText("", 12, PAPER, "800");
+    this.bannerText = makeText("", 12, PAPER, "800");
     this.bannerText.anchor.set(0.5);
     this.bannerLayer.addChild(this.bannerBg, this.bannerText);
+  }
+
+  private positionVitals() {
+    const compact = this.compact;
+    const w = this.viewW,
+      h = this.viewH;
+    const scale = compact ? VITALS_SCALE_COMPACT : VITALS_SCALE;
+    this.vitals.scale.set(scale);
+    this.vitals.position.set(
+      compact ? 10 : 16,
+      this.touchMode
+        ? w < 520
+          ? TIMER_H_COMPACT + 16
+          : 8
+        : h - 16 - this.vitalsHeight * scale,
+    );
   }
 
   private layout(): void {
@@ -618,36 +560,9 @@ export class NetworkHud extends Container {
     const compact = this.touchMode || w < 720;
     this.compact = compact;
 
-    const timerWidth = compact ? TIMER_W_COMPACT : TIMER_W;
-    const timerHeight = compact ? TIMER_H_COMPACT : TIMER_H;
-    const timerX = w / 2 - timerWidth / 2;
-    const timerY = compact ? 8 : 10;
-    this.timerPanel.position.set(timerX, timerY);
-    drawSurface(this.timerPanel, timerWidth, timerHeight, {
-      fill: INK,
-      border: INK,
-      radius: 9,
-      shadow: false,
-      shadowOffset: 4,
-      inner: false,
-      alpha: PANEL_FILL_ALPHA_SOFT,
-    });
-    this.timerText.style.fontSize = compact ? 18 : 20;
-    this.timerText.position.set(w / 2, timerY + 2);
-    this.timerSub.style.fontSize = compact ? 10 : 12;
-    this.timerSub.position.set(w / 2, timerY + (compact ? 22 : 24));
-    this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 7);
+    this.timer.layout(w, compact);
+    this.positionVitals();
 
-    const scale = compact ? VITALS_SCALE_COMPACT : VITALS_SCALE;
-    this.vitals.scale.set(scale);
-    this.vitals.position.set(
-      compact ? 10 : 16,
-      this.touchMode
-        ? w < 520
-          ? timerY + timerHeight + 8
-          : timerY
-        : h - 16 - VITALS_H * scale,
-    );
     this.layoutChat();
 
     this.drawEdgeBands(this.damageFlash, RED_BRIGHT, 0.42);
@@ -852,98 +767,6 @@ export class NetworkHud extends Container {
     this.countdownShadow.alpha = this.countdownText.alpha;
   }
 
-  private updateTimer(
-    snapshot: GameSnapshot,
-    latencyMs: number | null,
-    id: string | null,
-    transport: "websocket" | "webtransport",
-  ): void {
-    const zh = i18n.language === "zh";
-    const team = snapshot.players.find((p) => p.id === id)?.team;
-    const side = team === 1 ? (zh ? "红队" : "Red") : zh ? "蓝队" : "Blue";
-    const link = transport === "webtransport" ? "UDP" : "WS";
-    if (snapshot.mode === "bomb") {
-      const b = snapshot.bomb;
-      const action = b.planted
-        ? team === 1
-          ? zh
-            ? "守住炸弹"
-            : "Guard bomb"
-          : zh
-            ? "拆除炸弹"
-            : "Defuse"
-        : team === 1
-          ? zh
-            ? "安装炸弹"
-            : "Plant"
-          : zh
-            ? "防守爆破点"
-            : "Defend";
-      this.setTimer(
-        formatTime(
-          b.planted ? b.explodesAt - snapshot.serverTime : snapshot.timeLeftMs,
-        ),
-        side + " · " + action + " · " + link,
-        b.planted ? 0xff9676 : PAPER,
-      );
-      this.clearTimerProgress();
-      return;
-    }
-    if (snapshot.mode === "team") {
-      this.setTimer(
-        formatTime(snapshot.timeLeftMs),
-        side +
-          "   ·   " +
-          snapshot.teamScores.join("  –  ") +
-          "    / " +
-          snapshot.scoreLimit +
-          " · " +
-          link,
-        PAPER,
-      );
-      this.clearTimerProgress();
-      return;
-    }
-
-    const color = snapshot.timeLeftMs <= 30_000 ? RED_BRIGHT : PAPER;
-    const latency =
-      latencyMs === null ? "" : ` · ${Math.min(999, latencyMs)}ms`;
-    this.setTimer(
-      formatTime(snapshot.timeLeftMs),
-      t("hud.timerSub", {
-        limit: snapshot.scoreLimit,
-        latency: `${latency} · ${link}`,
-      }),
-      color,
-    );
-    this.drawTimerProgress(snapshot);
-  }
-
-  /** 计时卡底部细线：领跑者的击杀进度，让残局阶段一目了然。 */
-  private drawTimerProgress(snapshot: GameSnapshot): void {
-    let leaderKills = 0;
-    for (const player of snapshot.players) {
-      if (player.kills > leaderKills) leaderKills = player.kills;
-    }
-    const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 32;
-    const key = `${leaderKills}|${width}`;
-    if (key === this.lastTimerProgress) return;
-    this.lastTimerProgress = key;
-
-    const ratio = Math.max(
-      0,
-      Math.min(1, leaderKills / Math.max(1, snapshot.scoreLimit)),
-    );
-    this.timerProgress.clear();
-    this.timerProgress.rect(0, 0, width, 4).fill({ color: PAPER, alpha: 0.2 });
-    if (ratio > 0) {
-      this.timerProgress.rect(0, 0, width * ratio, 4).fill({
-        color: leaderKills >= snapshot.scoreLimit ? YELLOW : RED,
-        alpha: 1,
-      });
-    }
-  }
-
   private layoutFeed(): void {
     const w = this.viewW;
     const wide = !this.compact && w >= SHOW_SCORE_MIN_WIDTH;
@@ -991,15 +814,15 @@ export class NetworkHud extends Container {
 
   private updateVehicle(
     local: PlayerSnapshot | null,
-    snapshot: GameSnapshot | null,
+    vehicle: VehicleSnapshot | null,
   ): void {
-    const vehicle = local
-      ? snapshot?.vehicles.find(
-          (entry) =>
-            entry.driverId === local.id || entry.passengerId === local.id,
-        )
-      : undefined;
     const kind = vehicle?.kind ?? local?.vehicleKind ?? null;
+    const height = vehicle ? VEHICLE_H : VITALS_H;
+    if (height !== this.vitalsHeight) {
+      this.vitalsHeight = height;
+      this.drawVitalsBackground();
+      this.positionVitals();
+    }
     if (!local || !kind || !vehicle) {
       if (this.lastVehicleText !== "") {
         this.lastVehicleText = "";
@@ -1062,9 +885,10 @@ export class NetworkHud extends Container {
     }
   }
 
-  private updateVitals(snapshot: GameSnapshot | null, frame: HudFrame): void {
-    const local = snapshot?.players.find((p) => p.id === frame.localId) ?? null;
-
+  private updateVitals(
+    frame: Pick<HudFrame, "local" | "vehicle" | "snapshot" | "now">,
+  ): void {
+    const { local, snapshot } = frame;
     if (!local) {
       this.setHpText("- / -");
       if (this.lastHpRatio !== -1) {
@@ -1138,7 +962,7 @@ export class NetworkHud extends Container {
       this.reloadVisible = false;
       this.reloadFill.clear();
     }
-    this.updateVehicle(local, snapshot);
+    this.updateVehicle(local, frame.vehicle);
   }
 
   /** 分段血条：纸色段，低血量转红。 */
@@ -1167,12 +991,7 @@ export class NetworkHud extends Container {
   }
 
   private updateRespawn(frame: HudFrame): void {
-    const snapshot = frame.snapshot;
-    const local =
-      snapshot && frame.localId
-        ? snapshot.players.find((p) => p.id === frame.localId)
-        : undefined;
-
+    const { local, snapshot } = frame;
     if (
       !local ||
       !local.isDead ||
@@ -1293,12 +1112,9 @@ export class NetworkHud extends Container {
     if (value === this.lastWalletText) return;
     this.lastWalletText = value;
     this.walletText.text = value;
-  }
-
-  private clearTimerProgress(): void {
-    if (this.lastTimerProgress === "") return;
-    this.lastTimerProgress = "";
-    this.timerProgress.clear();
+    this.walletText.scale.set(
+      Math.min(1, 126 / Math.max(1, this.walletText.getLocalBounds().width)),
+    );
   }
 
   private setAmmoText(value: string): void {
@@ -1312,27 +1128,5 @@ export class NetworkHud extends Container {
     if (value === this.lastWeaponLabel) return;
     this.lastWeaponLabel = value;
     this.weaponText.text = value;
-  }
-
-  private makeText(
-    text: string,
-    size: number,
-    color: number,
-    weight: "400" | "500" | "600" | "700" | "800" | "900" = "400",
-    family: string = NETWORK_THEME.font.family,
-  ): Text {
-    return new Text({
-      text,
-      style: {
-        fontFamily: family,
-        fontSize: size,
-        fontWeight: weight,
-        fill: color,
-      },
-    });
-  }
-
-  private makeDisplay(text: string, size: number, color: number): Text {
-    return this.makeText(text, size, color, "900", FONT_DISPLAY);
   }
 }

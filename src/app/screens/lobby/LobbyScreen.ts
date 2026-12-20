@@ -1,3 +1,17 @@
+import { renderRoomList, roomRoster } from "./RoomViews";
+import { isJoinable, quickMatchRoom } from "./matchmaking";
+import {
+  ROOM_ERROR_KEYS,
+  readStringField,
+  readPlayerPayload,
+  readRoomList,
+  readRoomState,
+  readRoomError,
+  readChatMessage,
+  readCountdown,
+} from "./lobbyMessages";
+import { button, element } from "../../ui/dom";
+import { truncateText } from "../../ui/text";
 import type { Ticker } from "pixi.js";
 import { Container } from "pixi.js";
 
@@ -6,14 +20,10 @@ import type {
   ChatMessagePayload,
   CreateRoomPayload,
   JoinRoomPayload,
-  RoomErrorCode,
-  RoomErrorPayload,
   RoomListEntry,
   RoomPlayerInfo,
-  RoomStatePayload,
 } from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
-import type { GameStatus } from "@shared/sim/types";
 
 import { engine } from "../../getEngine";
 import {
@@ -38,7 +48,7 @@ import {
   roomSettingsDialog,
 } from "../../ui/DomModal";
 
-import { avatar, button, element, skins, truncateText } from "./LobbyUI";
+import { avatar, icon, skins } from "./LobbyUI";
 import "./lobby.css";
 
 const STORAGE_NAME_KEY = "bf_player_name";
@@ -51,17 +61,6 @@ const TOAST_DURATION_MS = 2600;
 const MAX_MESSAGE_LENGTH = 120;
 const INVITE_PARAM = "room";
 const INVITE_LOOKUP_MS = 5000;
-
-const ROOM_ERROR_KEYS: Record<RoomErrorCode, TranslationKey> = {
-  room_full: "roomError.room_full",
-  wrong_password: "roomError.wrong_password",
-  room_not_found: "roomError.room_not_found",
-  already_in_room: "roomError.already_in_room",
-  game_already_started: "roomError.game_already_started",
-  not_in_room: "roomError.not_in_room",
-  not_host: "roomError.not_host",
-  invalid_request: "roomError.invalid_request",
-};
 
 const CLOSED_REASON_KEYS: Record<string, TranslationKey> = {
   server_shutdown: "closeReason.server_shutdown",
@@ -547,10 +546,21 @@ export class LobbyScreen extends Container {
       button(t("lobby.help"), openHelpDialog),
       button(t("lobby.settings"), openSettingsDialog),
     );
+    header.children[1].prepend(icon("help"));
+    header.children[2].prepend(icon("settings"));
     const content = element("section", this.view);
     this.root.replaceChildren(header, content, this.notice, this.countdown);
     if (this.view === "menu") this.renderMenu(content);
-    else if (this.view === "roomList") this.renderRoomList(content);
+    else if (this.view === "roomList")
+      renderRoomList(content, this.rooms, this.roomsLoaded, {
+        back: () => {
+          this.view = "menu";
+          this.renderView();
+        },
+        create: () => this.openCreateRoom(),
+        quickMatch: () => this.startQuickMatch(),
+        join: (room) => this.joinRoom(room),
+      });
     else this.renderWaitingRoom(content);
   }
 
@@ -585,10 +595,7 @@ export class LobbyScreen extends Container {
       "rename",
     );
     player.title = t("lobby.rename");
-    const pencil = element("span");
-    pencil.innerHTML =
-      '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg>';
-    player.append(pencil);
+    player.append(icon("edit"));
     const quick = button(
       t("lobby.quickMatch"),
       () => this.startQuickMatch(),
@@ -600,75 +607,10 @@ export class LobbyScreen extends Container {
       button(t("lobby.findRoom"), () => this.openRoomList()),
       button(t("lobby.createRoom"), () => this.openCreateRoom()),
     );
+    links.children[0].prepend(icon("rooms"));
+    links.children[1].prepend(icon("create"));
     actions.append(title, player, quick, links);
     content.append(hero, actions);
-  }
-
-  private renderRoomList(content: HTMLElement): void {
-    const row = element("div", "actions");
-    row.append(
-      button("← " + t("common.back"), () => {
-        this.view = "menu";
-        this.renderView();
-      }),
-      element("h2", "", t("roomList.title")),
-      button(t("lobby.createRoom"), () => this.openCreateRoom(), "primary"),
-    );
-    content.append(row);
-    if (!this.rooms.length) {
-      const empty = element("div", "empty");
-      empty.append(
-        element(
-          "h3",
-          "",
-          t(this.roomsLoaded ? "roomList.emptyTitle" : "roomList.loading"),
-        ),
-      );
-      if (this.roomsLoaded)
-        empty.append(
-          element("p", "", t("roomList.emptyHint")),
-          button(t("lobby.quickMatch"), () => this.startQuickMatch()),
-        );
-      content.append(empty);
-      return;
-    }
-    for (const room of this.rooms) {
-      const line = element("div", "room");
-      const title = element("div");
-      title.append(
-        element("b", "", room.name),
-        element(
-          "small",
-          "",
-          [
-            t(`mode.${room.mode}`),
-            t(`map.${room.mapId}`),
-            room.hasPassword ? t("roomList.password") : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      );
-      const join = button(
-        t(
-          room.canTakeOverAi
-            ? "roomList.takeOverAi"
-            : this.isJoinable(room)
-              ? "common.join"
-              : room.status === "waiting"
-                ? "roomList.full"
-                : "roomList.inProgress",
-        ),
-        () => this.joinRoom(room),
-      );
-      join.disabled = !this.isJoinable(room);
-      line.append(
-        title,
-        element("span", "", room.playerCount + "/" + room.maxPlayers),
-        join,
-      );
-      content.append(line);
-    }
   }
 
   private renderWaitingRoom(content: HTMLElement): void {
@@ -693,41 +635,12 @@ export class LobbyScreen extends Container {
       ].join(" · "),
     );
     const panel = element("div", "panel");
-    const roster = element("div", "roster");
-    roster.append(
-      element(
-        "h3",
-        "",
-        t("waiting.lineup") +
-          "  " +
-          this.waitingPlayers.length +
-          "/" +
-          net.maxPlayers,
-      ),
+    const roster = roomRoster(
+      this.waitingPlayers,
+      net.playerId,
+      net.maxPlayers,
     );
-    for (const player of this.waitingPlayers) {
-      const row = element("div", "person");
-      const badges = [
-        player.team === 1
-          ? t("roomSettings.red")
-          : player.team === 2
-            ? t("roomSettings.blue")
-            : "",
-        player.isHost ? t("badge.host") : "",
-        player.id === net.playerId ? t("badge.you") : "",
-        !player.connected && !player.isAI ? t("badge.offline") : "",
-      ];
-      row.append(
-        avatar(player.skin, player.color),
-        element("b", "", localizedPlayerName(player.name)),
-        element("small", "", badges.filter(Boolean).join(" · ")),
-      );
-      roster.append(row);
-    }
-    if (this.waitingPlayers.length < net.maxPlayers)
-      roster.append(element("small", "", t("lobby.aiNote")));
     const chat = element("div", "room-chat");
-    this.messages.replaceChildren();
     this.renderMessages();
     this.chat.placeholder = t("chat.placeholder");
     this.chat.setAttribute("aria-label", t("chat.aria"));
@@ -766,8 +679,8 @@ export class LobbyScreen extends Container {
       bar,
       info,
       element("p", "info", t(`rules.${net.mode}`, { kills: ARENA.scoreLimit })),
-      panel,
       actions,
+      panel,
     );
     this.messages.scrollTop = this.messages.scrollHeight;
   }
@@ -837,14 +750,7 @@ export class LobbyScreen extends Container {
   }
 
   private resolveQuickStart(rooms: RoomListEntry[]): void {
-    const open = rooms.filter(
-      (room) => !room.hasPassword && this.isJoinable(room),
-    );
-    const target =
-      open.find((room) => room.status === "waiting") ??
-      open.find((room) => room.canTakeOverAi) ??
-      open[0];
-
+    const target = quickMatchRoom(rooms);
     this.quickStart = null;
     if (!target) {
       this.toast(t("toast.noRoomsCreating"));
@@ -888,7 +794,7 @@ export class LobbyScreen extends Container {
   }
 
   private async joinRoom(room: RoomListEntry): Promise<void> {
-    if (this.actionPending || this.dialogOpen || !this.isJoinable(room)) {
+    if (this.actionPending || this.dialogOpen || !isJoinable(room)) {
       return;
     }
 
@@ -1126,13 +1032,6 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private isJoinable(room: RoomListEntry): boolean {
-    return (
-      room.canTakeOverAi ||
-      (room.status === "waiting" && room.playerCount < room.maxPlayers)
-    );
-  }
-
   private buildCreatePayload(
     roomName: string,
     maxPlayers: number,
@@ -1245,141 +1144,4 @@ export class LobbyScreen extends Container {
       return false;
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isGameStatus(value: unknown): value is GameStatus {
-  return (
-    value === "waiting" ||
-    value === "countdown" ||
-    value === "playing" ||
-    value === "finished"
-  );
-}
-
-function readStringField(data: unknown, key: string): string | null {
-  if (!isRecord(data)) return null;
-  const value = data[key];
-  return typeof value === "string" ? value : null;
-}
-
-function toRoomPlayer(value: unknown): RoomPlayerInfo | null {
-  if (!isRecord(value)) return null;
-  if (typeof value.id !== "string" || typeof value.name !== "string") {
-    return null;
-  }
-
-  return {
-    id: value.id,
-    name: value.name,
-    team: value.team === 1 || value.team === 2 ? value.team : 0,
-    skin: typeof value.skin === "number" ? value.skin : 0,
-    color: typeof value.color === "number" ? value.color : 0xffffff,
-    isAI: value.isAI === true,
-    isHost: value.isHost === true,
-    connected: value.connected !== false,
-    kills: typeof value.kills === "number" ? value.kills : 0,
-    deaths: typeof value.deaths === "number" ? value.deaths : 0,
-  };
-}
-
-function readPlayerPayload(data: unknown): RoomPlayerInfo | null {
-  if (!isRecord(data)) return null;
-  return toRoomPlayer(data.player) ?? toRoomPlayer(data.playerInfo);
-}
-
-function readRoomList(data: unknown): RoomListEntry[] | null {
-  if (!isRecord(data) || !Array.isArray(data.rooms)) return null;
-
-  const rooms: RoomListEntry[] = [];
-  for (const value of data.rooms) {
-    if (!isRecord(value)) continue;
-    if (typeof value.id !== "string" || typeof value.name !== "string") {
-      continue;
-    }
-    if (!isGameStatus(value.status)) continue;
-
-    rooms.push({
-      id: value.id,
-      name: value.name,
-      hasPassword: value.hasPassword === true,
-      canTakeOverAi: value.canTakeOverAi === true,
-      playerCount:
-        typeof value.playerCount === "number" ? value.playerCount : 0,
-      mapId: value.mapId === "winter" ? "winter" : "summer",
-      mode: value.mode === "team" || value.mode === "bomb" ? value.mode : "ffa",
-      maxPlayers: typeof value.maxPlayers === "number" ? value.maxPlayers : 6,
-      status: value.status,
-    });
-  }
-
-  return rooms;
-}
-
-function readRoomState(data: unknown): RoomStatePayload | null {
-  if (!isRecord(data)) return null;
-  if (
-    typeof data.roomId !== "string" ||
-    typeof data.roomName !== "string" ||
-    !isGameStatus(data.status) ||
-    !Array.isArray(data.players)
-  ) {
-    return null;
-  }
-
-  const players = data.players
-    .map(toRoomPlayer)
-    .filter((player): player is RoomPlayerInfo => player !== null);
-
-  return {
-    roomId: data.roomId,
-    roomName: data.roomName,
-    mapId: data.mapId === "winter" ? "winter" : "summer",
-    mode: data.mode === "team" || data.mode === "bomb" ? data.mode : "ffa",
-    maxPlayers: typeof data.maxPlayers === "number" ? data.maxPlayers : 6,
-    aiDifficulty: readAiDifficulty(data.aiDifficulty),
-    allowAiTakeover: data.allowAiTakeover !== false,
-    hostId: typeof data.hostId === "string" ? data.hostId : null,
-    status: data.status,
-    players,
-  };
-}
-
-function readAiDifficulty(value: unknown): AiDifficulty {
-  return value === "easy" || value === "hard" ? value : "normal";
-}
-
-function isRoomErrorCode(value: unknown): value is RoomErrorCode {
-  return (
-    typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(ROOM_ERROR_KEYS, value)
-  );
-}
-
-function readRoomError(data: unknown): RoomErrorPayload | null {
-  if (!isRecord(data) || !isRoomErrorCode(data.error)) return null;
-  return { error: data.error };
-}
-
-function readChatMessage(data: unknown): ChatMessagePayload | null {
-  if (!isRecord(data)) return null;
-  if (typeof data.playerName !== "string" || typeof data.message !== "string") {
-    return null;
-  }
-
-  return {
-    roomId: typeof data.roomId === "string" ? data.roomId : "",
-    playerId: typeof data.playerId === "string" ? data.playerId : "",
-    playerName: data.playerName,
-    message: data.message,
-    timestamp: typeof data.timestamp === "number" ? data.timestamp : Date.now(),
-  };
-}
-
-function readCountdown(data: unknown): number {
-  if (!isRecord(data)) return 3;
-  return typeof data.countdown === "number" ? data.countdown : 3;
 }

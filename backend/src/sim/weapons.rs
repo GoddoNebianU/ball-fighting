@@ -24,7 +24,7 @@ pub struct WeaponDef {
 pub const WEAPONS: [WeaponDef; 9] = [
     WeaponDef {
         index: 0,
-        name: "轻拳",
+        name: "野怪",
         kind: WeaponKind::Melee,
         damage: 12.0,
         range: 82.0,
@@ -39,17 +39,17 @@ pub const WEAPONS: [WeaponDef; 9] = [
     },
     WeaponDef {
         index: 1,
-        name: "重拳",
-        kind: WeaponKind::Melee,
-        damage: 36.0,
-        range: 96.0,
-        cooldown_ms: 1450.0,
-        duration_ms: 520.0,
-        knockback: 480.0,
-        projectile_speed: 0.0,
-        max_ammo: f64::INFINITY,
-        reload_ms: 0.0,
-        preferred_range: 65.0,
+        name: "霰弹枪",
+        kind: WeaponKind::Projectile,
+        damage: 10.0,
+        range: 390.0,
+        cooldown_ms: 950.0,
+        duration_ms: 180.0,
+        knockback: 48.0,
+        projectile_speed: 950.0,
+        max_ammo: 5.0,
+        reload_ms: 2150.0,
+        preferred_range: 115.0,
         vehicle_only: false,
     },
     WeaponDef {
@@ -159,7 +159,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
     },
 ];
 
-pub const PLAYER_WEAPON_COUNT: usize = 7;
+pub const PLAYER_WEAPON_COUNT: usize = 6;
 pub const VEHICLE_WEAPON_INDEX: i32 = 7;
 pub const VEHICLE_RAM_WEAPON_INDEX: i32 = 8;
 pub const WEAPON_COUNT: usize = WEAPONS.len();
@@ -190,7 +190,7 @@ mod tests {
                 weapon.name
             );
         }
-        assert_eq!(PLAYER_WEAPON_COUNT, 7);
+        assert_eq!(PLAYER_WEAPON_COUNT, 6);
         assert!(WEAPONS[VEHICLE_WEAPON_INDEX as usize].vehicle_only);
     }
 }

@@ -1,3 +1,4 @@
+import { installTheme, PAPER } from "./app/ui/theme";
 import { setEngine } from "./app/getEngine";
 import { applyDomTranslations, i18n } from "./app/i18n";
 import { isTouchDevice } from "./app/utils/device";
@@ -7,6 +8,7 @@ import { mountFullscreenButton } from "./app/ui/FullscreenButton";
 import { gameAudio } from "./app/audio/gameAudio";
 import { CreationEngine } from "./engine/engine";
 
+installTheme();
 const engine = new CreationEngine();
 setEngine(engine);
 
@@ -16,7 +18,7 @@ applyDomTranslations();
 (async () => {
   const touchDevice = isTouchDevice();
   await engine.init({
-    background: "#f6f6ef",
+    background: PAPER,
     resolution: touchDevice
       ? Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       : undefined,

@@ -1,0 +1,127 @@
+<!doctype html>
+<!-- Serve with Vite and open /scripts/smoke-touch.html in a browser. -->
+<meta charset="utf-8" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="stylesheet" href="/style.css" />
+<pre id="report">Testing touch controls…</pre>
+<script type="module">
+  import { installTheme } from "/src/app/ui/theme.ts";
+  installTheme();
+  import { TouchControls } from "/src/app/screens/fighting/network/TouchControls.ts";
+  import {
+    isSeparateFire,
+    setSeparateFire,
+    userSettings,
+  } from "/src/app/utils/userSettings.ts";
+
+  const report = document.querySelector("#report");
+  function check(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+  function press(el, type, id) {
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(
+      new PointerEvent("pointer" + type, {
+        pointerId: id,
+        pointerType: "touch",
+        clientX: r.right - 4,
+        clientY: r.y + r.height / 2,
+      }),
+    );
+  }
+  function test() {
+    userSettings.init();
+    const previous = isSeparateFire();
+    const shots = [],
+      aims = [];
+    setSeparateFire(true);
+    const controls = new TouchControls({
+      onMove() {},
+      onAttack: (v) => shots.push(v),
+      onAim: (v) => aims.push(v),
+    });
+    try {
+      controls.mount();
+      const fire = document.querySelector(".bf-touch-button--fire"),
+        aim = document.querySelector(".bf-touch-stick--aim");
+      const buttons = Array.from(
+        document.querySelectorAll(".bf-touch-button,.bf-touch-stick"),
+      );
+      for (const [i, el] of buttons.entries()) {
+        const r = el.getBoundingClientRect();
+        check(
+          r.width >= 44 &&
+            r.height >= 44 &&
+            r.left >= 0 &&
+            r.top >= 0 &&
+            r.right <= innerWidth &&
+            r.bottom <= innerHeight,
+          el.className + " bounds",
+        );
+        for (const other of buttons.slice(i + 1)) {
+          const b = other.getBoundingClientRect();
+          check(
+            r.right <= b.left ||
+              r.left >= b.right ||
+              r.bottom <= b.top ||
+              r.top >= b.bottom,
+            el.className + " overlaps " + other.className,
+          );
+        }
+      }
+      press(aim, "down", 1);
+      check(aims.length === 1 && !shots.length, "aim must not fire");
+      press(fire, "down", 2);
+      press(aim, "up", 1);
+      check(shots.join() === "true", "releasing aim ended fire");
+      press(fire, "up", 2);
+      check(shots.join() === "true,false", "release");
+      press(fire, "down", 3);
+      controls.setSuspended(true);
+      check(shots.at(-1) === false, "suspension must release fire");
+      setSeparateFire(false);
+      controls.setSuspended(false);
+      shots.length = 0;
+      press(aim, "down", 1);
+      press(aim, "up", 1);
+      check(!fire.offsetWidth && shots.join() === "true,false", "auto fire");
+    } finally {
+      controls.destroy();
+      setSeparateFire(previous);
+    }
+  }
+  if (window === parent) {
+    report.textContent = "";
+    for (const [w, h] of [
+      [320, 568],
+      [390, 844],
+      [568, 320],
+      [844, 390],
+      [1024, 768],
+    ]) {
+      const frame = document.createElement("iframe");
+      frame.width = w;
+      frame.height = h;
+      frame.src = location.pathname + "?test";
+      await new Promise((resolve) => {
+        frame.onload = resolve;
+        document.body.append(frame);
+      });
+      report.textContent +=
+        w +
+        "×" +
+        h +
+        " " +
+        frame.contentDocument.querySelector("#report").textContent +
+        "\n";
+      frame.remove();
+    }
+  } else {
+    try {
+      test();
+      report.textContent = "PASS";
+    } catch (error) {
+      report.textContent = "FAIL " + error.message;
+    }
+  }
+</script>

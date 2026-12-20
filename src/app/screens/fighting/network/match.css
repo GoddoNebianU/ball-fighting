@@ -3,9 +3,7 @@
   inset: 0;
   pointer-events: none;
   z-index: 26;
-  font:
-    600 14px/1.4 system-ui,
-    sans-serif;
+  font: 600 14px/1.4 var(--bf-font);
   color: white;
   font-variant-numeric: tabular-nums;
 }
@@ -19,7 +17,7 @@
   border: 0;
   color: inherit;
   background: #192f40ed;
-  border-radius: 10px;
+  border-radius: var(--bf-control);
   font: inherit;
   cursor: pointer;
   touch-action: none;
@@ -28,7 +26,7 @@
   padding: 10px 16px;
 }
 .match-panel button:active {
-  background: #087565;
+  background: var(--bf-accent);
 }
 .match-panel button:disabled {
   color: #ffdc8d;
@@ -50,15 +48,13 @@ body:has(.match-panel) .bf-fullscreen {
   width: min(390px, 94vw);
   max-height: 90dvh;
   box-sizing: border-box;
-  color: #192f40;
-  background: #fafaf6;
+  color: var(--bf-ink);
+  background: white;
   border: none;
-  border-radius: 18px;
+  border-radius: var(--bf-radius);
   padding: 0;
   box-shadow: 0 14px 60px #071e3259;
-  font:
-    600 15px/1.4 system-ui,
-    sans-serif;
+  font: 600 15px/1.4 var(--bf-font);
 }
 .match-menu::backdrop {
   background: #10283957;
@@ -71,7 +67,7 @@ body:has(.match-panel) .bf-fullscreen {
   gap: 8px;
 }
 .match-menu strong {
-  font-size: 19px;
+  font-size: var(--bf-heading);
 }
 .match-menu button {
   min-height: 44px;
@@ -80,15 +76,15 @@ body:has(.match-panel) .bf-fullscreen {
   justify-content: space-between;
   padding: 9px 12px;
   cursor: pointer;
-  border: 1px solid #dbe4e3;
-  border-radius: 10px;
+  border: 1px solid var(--bf-line);
+  border-radius: var(--bf-control);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--bf-body);
   color: inherit;
   background: white;
 }
 .match-menu button:hover {
-  border-color: #087565;
+  border-color: var(--bf-accent);
 }
 .match-menu button:focus-visible {
   outline: 2px solid #0f9886;
@@ -99,7 +95,7 @@ body:has(.match-panel) .bf-fullscreen {
   grid-column: 1/-1;
 }
 .match-menu .resume {
-  background: #087565;
+  background: var(--bf-accent);
   color: white;
 }
 .match-menu .host {
@@ -107,7 +103,7 @@ body:has(.match-panel) .bf-fullscreen {
   color: #095e56;
 }
 .match-menu .leave {
-  color: #ae402c;
+  color: var(--bf-danger);
 }
 .match-menu .leave:nth-child(odd) {
   grid-column: 1/-1;
@@ -118,7 +114,7 @@ body:has(.match-panel) .bf-fullscreen {
 }
 .match-menu small {
   text-align: right;
-  color: #526775;
+  color: var(--bf-muted);
 }
 @media (pointer: coarse) {
   .match-menu kbd {
@@ -192,7 +188,7 @@ body:has(.match-panel) .bf-fullscreen {
   border-top: 1px solid #ffffff20;
 }
 .match-board .mine {
-  background: #087565;
+  background: var(--bf-accent);
 }
 .match-board .fallen {
   opacity: 0.6;
@@ -242,13 +238,13 @@ body:has(.match-panel) .bf-fullscreen {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--bf-gap);
 }
 .shop-head strong {
-  font-size: 19px;
+  font-size: var(--bf-heading);
 }
 .shop-gold {
-  font-size: 14px;
+  font-size: var(--bf-body);
   font-weight: 800;
   color: #8a5a00;
   white-space: nowrap;
@@ -267,8 +263,8 @@ body:has(.match-panel) .bf-fullscreen {
   justify-content: space-between;
   gap: 10px;
   padding: 9px 10px;
-  border: 1px solid #dbe4e3;
-  border-radius: 10px;
+  border: 1px solid var(--bf-line);
+  border-radius: var(--bf-control);
   background: #fff;
 }
 .shop-item-info {
@@ -282,9 +278,9 @@ body:has(.match-panel) .bf-fullscreen {
   font-size: 13px;
 }
 .shop-menu .shop-item-info small {
-  font-size: 11px;
-  line-height: 1.35;
-  color: #526775;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bf-muted);
   text-align: left;
 }
 .shop-item-side {
@@ -295,22 +291,22 @@ body:has(.match-panel) .bf-fullscreen {
   flex-shrink: 0;
 }
 .shop-item-status {
-  font-size: 10px;
-  color: #526775;
+  font-size: 12px;
+  color: var(--bf-muted);
   white-space: nowrap;
 }
 .shop-price {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   color: #8a5a00;
   white-space: nowrap;
 }
 .shop-menu .shop-item-side button {
-  min-height: 32px;
+  min-height: 40px;
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
-  background: #087565;
+  border-radius: var(--bf-control);
+  background: var(--bf-accent);
   color: #fff;
   font-size: 12px;
   cursor: pointer;
@@ -331,9 +327,9 @@ body:has(.match-panel) .bf-fullscreen {
   padding: 8px 18px;
   border: 0;
   border-radius: 9px;
-  background: #087565;
+  background: var(--bf-accent);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--bf-body);
   cursor: pointer;
   justify-content: center;
 }
@@ -344,8 +340,5 @@ body:has(.match-panel) .bf-fullscreen {
   }
   .shop-item {
     padding: 6px 8px;
-  }
-  .shop-item-info small {
-    display: none;
   }
 }

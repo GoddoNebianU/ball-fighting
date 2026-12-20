@@ -4,18 +4,18 @@
 .bf-team-list label {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 100px;
-  gap: 12px;
+  gap: var(--bf-gap);
   align-items: center;
   padding: 5px 0;
   border-top: 1px solid var(--bf-line);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--bf-body);
   overflow-wrap: anywhere;
 }
 .bf-team-list select {
   border-left-width: 5px;
   padding-right: 26px;
-  font-size: 14px;
+  font-size: var(--bf-body);
 }
 .bf-team-list select:has(option[value="1"]:checked) {
   border-left-color: #c7442d;

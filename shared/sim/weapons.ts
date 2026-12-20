@@ -32,8 +32,8 @@ export interface WeaponDef {
 export const WEAPONS: readonly WeaponDef[] = [
   {
     index: 0,
-    name: "Light punch",
-    shortName: "Punch",
+    name: "Monster",
+    shortName: "Monster",
     kind: "melee",
     damage: 12,
     range: 82,
@@ -48,19 +48,19 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: 1,
-    name: "Heavy punch",
-    shortName: "Heavy",
-    kind: "melee",
-    damage: 36,
-    range: 96,
-    cooldownMs: 1450,
-    durationMs: 520,
-    knockback: 480,
-    projectileSpeed: 0,
+    name: "Shotgun",
+    shortName: "Shotgun",
+    kind: "projectile",
+    damage: 10,
+    range: 390,
+    cooldownMs: 950,
+    durationMs: 180,
+    knockback: 48,
+    projectileSpeed: 950,
     projectileColor: 0xff9955,
-    maxAmmo: Number.POSITIVE_INFINITY,
-    reloadMs: 0,
-    preferredRange: 65,
+    maxAmmo: 5,
+    reloadMs: 2150,
+    preferredRange: 115,
   },
   {
     index: 2,
@@ -179,7 +179,7 @@ export const WEAPONS: readonly WeaponDef[] = [
 ];
 
 /** Personal weapons selectable by players (excludes the vehicle-mounted cannon). */
-export const PLAYER_WEAPON_COUNT = 7;
+export const PLAYER_WEAPON_COUNT = 6;
 export const VEHICLE_RAM_WEAPON_INDEX = 8;
 export const WEAPON_COUNT = WEAPONS.length;
 

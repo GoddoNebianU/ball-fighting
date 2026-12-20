@@ -216,8 +216,9 @@ impl AppState {
             CLIENT_ROOM_CHAT => self.handle_chat(socket_id, &parsed.data),
             CLIENT_ROOM_SETTINGS => self.update_room_settings(socket_id, &parsed.data),
             CLIENT_SHOP_BUY => self.handle_shop_buy(socket_id, &parsed.data),
-            CLIENT_GAME_START => self.start_game(socket_id),
-            CLIENT_GAME_RESTART => self.restart_game(socket_id),
+            CLIENT_GAME_START | CLIENT_GAME_RESTART => {
+                self.start_game(socket_id, parsed.event == CLIENT_GAME_RESTART)
+            }
             CLIENT_PLAYER_INPUT => self.handle_input(socket_id, &parsed.data),
             CLIENT_SESSION_RESUME => self.resume_session(socket_id, &parsed.data),
             _ => {}
@@ -603,7 +604,7 @@ impl AppState {
         st.send_snapshot(socket_id, &snapshot);
     }
 
-    fn start_game(self: &Arc<Self>, socket_id: &str) {
+    fn start_game(self: &Arc<Self>, socket_id: &str, restart: bool) {
         let mut st = self.inner.lock().unwrap();
         let Some(binding) = st.bindings.get(socket_id).cloned() else {
             st.emit_error(socket_id, "not_in_room");
@@ -618,40 +619,10 @@ impl AppState {
             return;
         }
         let Some(generation) = room.start_game() else {
-            return;
-        };
-        let room_id = binding.room_id.clone();
-        let map = room.map();
-        st.broadcast_room_list();
-        st.broadcast_room(
-            &room_id,
-            SERVER_GAME_STARTING,
-            &GameStartingPayload {
-                countdown: COUNTDOWN_SECONDS,
-                map,
-            },
-        );
-        st.broadcast_room_state(&room_id);
-        drop(st);
-        spawn_countdown(Arc::clone(self), room_id, generation);
-    }
-
-    fn restart_game(self: &Arc<Self>, socket_id: &str) {
-        let mut st = self.inner.lock().unwrap();
-        let Some(binding) = st.bindings.get(socket_id).cloned() else {
-            st.emit_error(socket_id, "not_in_room");
-            return;
-        };
-        let Some(room) = st.rooms.get_mut(&binding.room_id) else {
-            st.emit_error(socket_id, "not_in_room");
-            return;
-        };
-        if !room.is_host(&binding.player_id) {
-            st.emit_error(socket_id, "not_host");
-            return;
-        }
-        let Some(generation) = room.restart_game() else {
-            st.emit_error(socket_id, "invalid_request");
+            // Duplicate starts are ignored, rejected restarts require a reply.
+            if restart {
+                st.emit_error(socket_id, "invalid_request");
+            }
             return;
         };
         let room_id = binding.room_id.clone();

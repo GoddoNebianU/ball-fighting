@@ -40,7 +40,8 @@ export class PlayerView extends Container {
   private readonly car = new Graphics();
   private readonly tankTurret = new Graphics();
   private readonly teamMark = new Graphics();
-  private readonly body = new Graphics();
+  private readonly body = new Container();
+  private readonly fur = new Graphics();
   private readonly weapon = new Graphics();
   private readonly blockArc = new Graphics();
   private readonly attackArc = new Graphics();
@@ -97,7 +98,7 @@ export class PlayerView extends Container {
     this.nameText.anchor.set(0.5);
     this.nameText.y = -60;
 
-    this.body.addChild(this.eyes);
+    this.body.addChild(this.fur, this.eyes);
     this.visual.addChild(this.body, this.weapon, this.blockArc, this.attackArc);
 
     this.flash
@@ -377,7 +378,7 @@ export class PlayerView extends Container {
       .ellipse(2, 6, r * 0.92, r * 0.55)
       .fill({ color: INK, alpha: 0.18 });
 
-    const g = this.body.clear();
+    const g = this.fur.clear();
     this.eyes.clear();
     const color = this.bodyColor;
     const edge = { color: INK, width: 2.5 };
@@ -441,14 +442,7 @@ export class PlayerView extends Container {
       brass = 0xe4b763;
     const part = (x: number, y: number, w: number, h: number, c: number) =>
       g.roundRect(x, y, w, h, 1.4).fill(c).stroke(edge);
-    if (this.weaponIndex < 2) {
-      const r = this.weaponIndex === 0 ? 8 : 11;
-      part(18, -6, 10, 12, 0x753f30);
-      g.circle(29, 0, r)
-        .fill(this.weaponIndex === 0 ? 0xffeee1 : 0xd65741)
-        .stroke(edge);
-      g.ellipse(25, 5, 4, 5).fill(0xffd5aa).stroke(edge);
-    } else if (this.weaponIndex === 5) {
+    if (this.weaponIndex === 5) {
       part(14, -3, 21, 6, 0x363134);
       for (let x = 16; x < 34; x += 4)
         g.moveTo(x, -2)
@@ -467,6 +461,14 @@ export class PlayerView extends Container {
     } else {
       part(18, 0, 8, 14, wood);
       switch (this.weaponIndex) {
+        case 1:
+          part(12, -6, 22, 12, wood);
+          part(28, -7, 14, 14, steel);
+          part(42, -5, 28, 5, steel);
+          part(42, 0, 28, 5, steel);
+          part(44, -6, 13, 12, wood);
+          part(64, -6, 3, 12, brass);
+          break;
         case 2:
           part(15, -5, 30, 10, steel);
           part(39, -7, 3, 3, 0x26343a);
@@ -501,7 +503,7 @@ export class PlayerView extends Container {
       }
       g.rect(17, -4, 20, 1.6).fill({ color: PAPER, alpha: 0.45 });
     }
-    if (this.weaponIndex >= 2)
+    if (this.weaponIndex >= 1)
       g.circle(20, 8, 5).fill(this.bodyColor).stroke(edge);
     this.isMeleeWeapon = def.kind === "melee";
     if (this.isMeleeWeapon) {

@@ -22,7 +22,11 @@ import {
   t,
   type TranslationKey,
 } from "../i18n";
-import { userSettings } from "../utils/userSettings";
+import {
+  isSeparateFire,
+  setSeparateFire,
+  userSettings,
+} from "../utils/userSettings";
 
 export interface PromptTextOptions {
   title: string;
@@ -86,7 +90,6 @@ export function promptText(options: PromptTextOptions): Promise<string | null> {
     input.setAttribute("aria-label", options.label ?? options.title);
     card.appendChild(input);
 
-    card.appendChild(buildHint(t("dialogs.promptHint")));
     card.appendChild(buildActions(confirmText, t("common.cancel"), api));
 
     return {
@@ -191,7 +194,7 @@ export function createRoomDialog(
       passwordInput.id = "bf-room-password";
       passwordInput.className = "bf-modal-input";
       passwordInput.type = "password";
-      passwordInput.placeholder = t("createRoom.passwordPlaceholder");
+
       passwordInput.maxLength = 32;
       passwordInput.autocomplete = "new-password";
       card.appendChild(passwordInput);
@@ -417,7 +420,6 @@ export function inviteDialog(url: string): Promise<void> {
     actions.appendChild(copy);
     card.appendChild(actions);
 
-    card.appendChild(buildHint(t("invite.hint")));
     card.appendChild(buildSingleAction(t("common.done"), api));
 
     return {
@@ -485,9 +487,33 @@ export function openSettingsDialog(): Promise<void> {
     card.appendChild(row);
     card.appendChild(buildLanguageControl());
 
-    const hint = buildHint(t("settings.hint"));
-    hint.dataset.i18n = "settings.hint";
-    card.appendChild(hint);
+    const fire = document.createElement("div");
+    fire.className = "bf-modal-lang";
+    const label = document.createElement("span");
+    label.dataset.i18n = "settings.fire";
+    label.textContent = t("settings.fire");
+    const options = document.createElement("div");
+    options.className = "bf-lang-options";
+    for (const key of ["settings.stick", "settings.button"] as const) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "bf-lang-option";
+      button.dataset.i18n = key;
+      button.textContent = t(key);
+      const separate = key === "settings.button";
+      button.setAttribute(
+        "aria-pressed",
+        String(isSeparateFire() === separate),
+      );
+      button.onclick = () => {
+        setSeparateFire(separate);
+        for (const option of options.children)
+          option.setAttribute("aria-pressed", String(option === button));
+      };
+      options.append(button);
+    }
+    fire.append(label, options);
+    card.append(fire);
     card.appendChild(buildSingleAction(t("common.done"), api, "common.done"));
 
     return {
@@ -532,7 +558,6 @@ export function openHelpDialog(): Promise<void> {
     const hint = buildHint(t("help.touchHint"));
     hint.dataset.i18n = "help.touchHint";
     card.appendChild(hint);
-    card.appendChild(buildLanguageControl());
     card.appendChild(buildSingleAction(t("help.done"), api, "help.done"));
 
     return {

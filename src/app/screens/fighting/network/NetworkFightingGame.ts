@@ -1,3 +1,4 @@
+import { SnapshotIndex } from "./SnapshotIndex";
 /**
  * 服务器权威的多人对战渲染层。
  *
@@ -30,7 +31,6 @@ import type {
   GameStatus,
   PlayerSnapshot,
   SimEvent,
-  VehicleSnapshot,
 } from "@shared/sim/types";
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import { VEHICLE_RAM_WEAPON_INDEX, getWeapon } from "@shared/sim/weapons";
@@ -104,7 +104,10 @@ export class NetworkFightingGame extends Container {
   private viewportW = 1280;
   private viewportH = 720;
   private lastFrameAt = 0;
-  private latestSnapshot: GameSnapshot | null = null;
+  private readonly index = new SnapshotIndex();
+  private get latestSnapshot() {
+    return this.index.snapshot;
+  }
   private map: GameMap | null = null;
   private snapshotReceivedAt = 0;
   private lastSnapshotStatus: GameStatus | null = null;
@@ -265,7 +268,7 @@ export class NetworkFightingGame extends Container {
     this.localPlayerId = this.client.playerId ?? this.localPlayerId;
     const status = this.client.status;
     const snapshot = this.latestSnapshot;
-    const localSnapshot = this.getLocalPlayer(snapshot);
+    const localSnapshot = this.index.player(this.localPlayerId);
 
     const origin = this.predictor.isReady()
       ? this.predictor.getPosition()
@@ -342,12 +345,11 @@ export class NetworkFightingGame extends Container {
 
     this.updateViews(dt, now, camera.scale);
 
-    const localPlayer = this.getLocalPlayer(snapshot);
-    this.touchControls?.setWeaponIndex(localPlayer?.weaponIndex ?? -1);
+    this.touchControls?.setWeaponIndex(localSnapshot?.weaponIndex ?? -1);
     this.touchControls?.setPlayable(
       status === "playing" &&
-        !!localPlayer &&
-        !localPlayer.isDead &&
+        !!localSnapshot &&
+        !localSnapshot.isDead &&
         !this.panel?.rankVisible,
     );
 
@@ -363,7 +365,7 @@ export class NetworkFightingGame extends Container {
     );
     this.panel?.update(
       snapshot,
-      localPlayer,
+      localSnapshot,
       covered || this.chatOpen,
       this.client.roomName,
       this.map,
@@ -371,13 +373,11 @@ export class NetworkFightingGame extends Container {
     this.hud.update(dt, {
       snapshot,
       status,
-      roomName: this.client.roomName,
-      connected: this.client.connected,
-      localId: this.localPlayerId,
+      local: localSnapshot ?? null,
+      vehicle: localSnapshot ? this.index.vehicleFor(localSnapshot.id) : null,
       pointer: this.input.getPointer(),
       estimatedServerTime: this.estimatedServerTime(now),
       latencyMs: this.client.latencyMs,
-      transport: this.client.transport,
       now,
       aimGuide,
     });
@@ -414,7 +414,7 @@ export class NetworkFightingGame extends Container {
     this.clearEntities();
     this.island.clear();
     this.effectLayer.clear();
-    this.latestSnapshot = null;
+
     this.gameOverPayload = null;
 
     this.destroy({ children: true });
@@ -506,15 +506,16 @@ export class NetworkFightingGame extends Container {
     }
 
     this.localPlayerId = this.client.playerId ?? this.localPlayerId;
-    const previous = this.getLocalPlayer(this.latestSnapshot);
-    const current = this.getLocalPlayer(snapshot);
+    const previous = this.index.player(this.localPlayerId);
+    this.index.replace(snapshot);
+    const current = this.index.player(this.localPlayerId);
     if (
       previous &&
       current &&
       (previous.gold < current.gold || previous.level < current.level)
     )
       gameAudio.play("pickup");
-    this.latestSnapshot = snapshot;
+
     this.snapshotReceivedAt = now;
     this.lastSnapshotStatus = snapshot.status;
 
@@ -524,7 +525,7 @@ export class NetworkFightingGame extends Container {
 
     this.island.sync(snapshot);
     this.syncEntities(snapshot, now);
-    this.reconcilePrediction(snapshot);
+    this.reconcilePrediction(current);
 
     if (snapshot.status === "finished") {
       this.ensureGameOverFromSnapshot(snapshot);
@@ -565,15 +566,19 @@ export class NetworkFightingGame extends Container {
     this.closeChat();
     this.shopPanel?.close();
     if (this.dialogOpen) closeAllModals();
-    this.gameOverPayload = payload;
     this.lastSnapshotStatus = "finished";
     this.hud.hideCountdown();
+    this.presentResult(payload);
+  }
+
+  private presentResult(payload: GameOverPayload): void {
+    this.gameOverPayload = payload;
     this.touchControls?.setSuspended(true);
     gameAudio.play(
       payload.winnerId &&
         (payload.winnerId === this.localPlayerId ||
           payload.winnerId ===
-            "team" + this.getLocalPlayer(this.latestSnapshot)?.team)
+            "team" + this.index.player(this.localPlayerId)?.team)
         ? "win"
         : "lose",
     );
@@ -598,10 +603,8 @@ export class NetworkFightingGame extends Container {
         this.effectLayer.spawnHitSpark(event.x, event.y, color);
 
         if (hitLocal) {
-          const local = this.getLocalPlayer(this.latestSnapshot);
-          const attacker = this.latestSnapshot?.players.find(
-            (player) => player.id === event.attackerId,
-          );
+          const local = this.index.player(this.localPlayerId);
+          const attacker = this.index.player(event.attackerId);
           const angle =
             local && attacker
               ? Math.atan2(attacker.y - local.y, attacker.x - local.x)
@@ -624,9 +627,7 @@ export class NetworkFightingGame extends Container {
         break;
       }
       case "death": {
-        const victim = this.latestSnapshot?.players.find(
-          (player) => player.id === event.playerId,
-        );
+        const victim = this.index.player(event.playerId);
         this.effectLayer.spawnDeathBurst(
           event.x,
           event.y,
@@ -728,9 +729,8 @@ export class NetworkFightingGame extends Container {
         break;
       case "vehicle_out_of_fuel": {
         const owner =
-          this.latestSnapshot?.players.find(
-            (player) => player.id === event.playerId,
-          ) ?? this.client.players.find((p) => p.id === event.playerId);
+          this.index.player(event.playerId) ??
+          this.client.players.find((p) => p.id === event.playerId);
         this.hud.pushNotice(
           t("hud.vehicleOutOfFuel", {
             name: owner ? localizedPlayerName(owner.name) : event.playerId,
@@ -868,9 +868,7 @@ export class NetworkFightingGame extends Container {
       payload.playerName ||
       this.client.players.find((player) => player.id === payload.playerId)
         ?.name ||
-      this.latestSnapshot?.players.find(
-        (player) => player.id === payload.playerId,
-      )?.name ||
+      this.index.player(payload.playerId)?.name ||
       "";
     if (!name) return;
     this.hud.pushNotice(
@@ -901,9 +899,7 @@ export class NetworkFightingGame extends Container {
   }
 
   private syncEntities(snapshot: GameSnapshot, now: number): void {
-    const playerIds = new Set<string>();
     for (const player of snapshot.players) {
-      playerIds.add(player.id);
       const isLocal = player.id === this.localPlayerId;
       let view = this.players.get(player.id);
       if (!view) {
@@ -915,11 +911,11 @@ export class NetworkFightingGame extends Container {
         player,
         isLocal,
         snapshot.serverTime,
-        this.getPlayerVehicle(snapshot, player.id),
+        this.index.vehicleFor(player.id),
       );
     }
     for (const [id, view] of this.players) {
-      if (!playerIds.has(id)) {
+      if (!this.index.player(id)) {
         view.removeFromParent();
         view.destroy({ children: true });
         this.players.delete(id);
@@ -964,14 +960,13 @@ export class NetworkFightingGame extends Container {
     }
   }
 
-  private reconcilePrediction(snapshot: GameSnapshot): void {
-    const local = this.getLocalPlayer(snapshot);
+  private reconcilePrediction(local: PlayerSnapshot | undefined): void {
     if (!local) {
       this.predictor.reset();
       return;
     }
     this.input.syncSeq(local.lastProcessedSeq);
-    this.predictor.sync(local, this.getPlayerVehicle(snapshot, local.id));
+    this.predictor.sync(local, this.index.vehicleFor(local.id));
   }
 
   private updateViews(dt: number, now: number, cameraScale: number): void {
@@ -1055,7 +1050,7 @@ export class NetworkFightingGame extends Container {
   private nearShop(): boolean {
     const snapshot = this.latestSnapshot;
     if (!snapshot || snapshot.status !== "playing") return false;
-    const local = this.getLocalPlayer(snapshot);
+    const local = this.index.player(this.localPlayerId);
     if (!local || local.isDead) return false;
     return (
       Math.hypot(local.x - snapshot.shop.x, local.y - snapshot.shop.y) <= 100
@@ -1350,30 +1345,12 @@ export class NetworkFightingGame extends Container {
       return;
     }
 
-    const winner =
-      snapshot.players.find((player) => player.id === snapshot.winnerId) ??
-      null;
-    const payload: GameOverPayload = {
-      winnerId: snapshot.winnerId ?? winner?.id ?? "",
+    const winner = this.index.player(snapshot.winnerId ?? null);
+    this.presentResult({
+      winnerId: snapshot.winnerId ?? "",
       winnerName: snapshot.winnerName ?? winner?.name ?? "",
-      scores: snapshot.players.map((player) => ({
-        id: player.id,
-        name: player.name,
-        kills: player.kills,
-        deaths: player.deaths,
-      })),
-    };
-    this.gameOverPayload = payload;
-    this.touchControls?.setSuspended(true);
-    gameAudio.play(
-      payload.winnerId &&
-        (payload.winnerId === this.localPlayerId ||
-          payload.winnerId ===
-            "team" + this.getLocalPlayer(this.latestSnapshot)?.team)
-        ? "win"
-        : "lose",
-    );
-    this.showGameOver(payload);
+      scores: this.snapshotScores(),
+    });
   }
 
   private snapshotScores(): GameOverScore[] {
@@ -1407,7 +1384,7 @@ export class NetworkFightingGame extends Container {
     this.island.clear();
     this.effectLayer.clear();
     this.predictor.reset();
-    this.latestSnapshot = null;
+
     this.snapshotReceivedAt = 0;
     this.lastLocalShotPreviewAt = 0;
     this.lastAttackInput = false;
@@ -1423,6 +1400,7 @@ export class NetworkFightingGame extends Container {
   }
 
   private clearEntities(): void {
+    this.index.replace(null);
     for (const view of this.players.values()) {
       view.removeFromParent();
       view.destroy({ children: true });
@@ -1440,25 +1418,6 @@ export class NetworkFightingGame extends Container {
       view.destroy({ children: true });
     }
     this.packs.clear();
-  }
-
-  private getLocalPlayer(
-    snapshot: GameSnapshot | null,
-  ): PlayerSnapshot | undefined {
-    if (!snapshot || !this.localPlayerId) return undefined;
-    return snapshot.players.find((player) => player.id === this.localPlayerId);
-  }
-
-  private getPlayerVehicle(
-    snapshot: GameSnapshot,
-    playerId: string,
-  ): VehicleSnapshot | null {
-    for (const vehicle of snapshot.vehicles) {
-      if (vehicle.driverId === playerId || vehicle.passengerId === playerId) {
-        return vehicle;
-      }
-    }
-    return null;
   }
 
   private estimatedServerTime(now: number): number {
@@ -1580,7 +1539,7 @@ export class NetworkFightingGame extends Container {
   }
 
   private applyCameraNow(): void {
-    const local = this.getLocalPlayer(this.latestSnapshot);
+    const local = this.index.player(this.localPlayerId);
     const focus = this.predictor.isReady()
       ? this.predictor.getPosition()
       : local

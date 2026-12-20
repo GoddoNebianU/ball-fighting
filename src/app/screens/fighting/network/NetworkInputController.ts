@@ -1,6 +1,6 @@
 /**
  * 网络对战输入控制器。
- * - WASD / Space / J / 鼠标左键 / 1-7 与 H U K L I / R
+ * - WASD / Space / J / 鼠标左键 / 1-6 与 U K L I / R
  * - 鼠标屏幕坐标 -> 世界坐标，瞄准从本地预测位置指向指针
  * - 60Hz 心跳 + 输入变化立即发送，seq 从 1 单调递增
  */
@@ -11,14 +11,12 @@ import { DEFAULT_WEAPON_INDEX, PLAYER_WEAPON_COUNT } from "@shared/sim/weapons";
 const SEND_INTERVAL_SECONDS = 1 / 60;
 
 const WEAPON_KEYS: Readonly<Record<string, number>> = {
-  Digit1: 0,
-  Digit2: 1,
-  Digit3: 2,
-  Digit4: 3,
-  Digit5: 4,
-  Digit6: 5,
-  Digit7: 6,
-  KeyH: 0,
+  Digit1: 1,
+  Digit2: 2,
+  Digit3: 3,
+  Digit4: 4,
+  Digit5: 5,
+  Digit6: 6,
   KeyU: 1,
   KeyK: 2,
   KeyL: 3,
@@ -200,10 +198,7 @@ export class NetworkInputController {
     this.markChanged();
   }
   public setWeaponIndex(index: number): void {
-    const next = Math.max(
-      0,
-      Math.min(PLAYER_WEAPON_COUNT - 1, Math.trunc(index)),
-    );
+    const next = Math.max(1, Math.min(PLAYER_WEAPON_COUNT, Math.trunc(index)));
     if (next === this.weaponIndex) return;
     this.weaponIndex = next;
     this.markChanged();

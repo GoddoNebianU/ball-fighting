@@ -1,8 +1,13 @@
+mod defense;
+mod navigation;
+mod perception;
+mod weapons;
 use super::config::ARENA;
 use super::geometry::{angle_difference, distance, distance_sq, normalize_angle};
 use super::types::{AiDifficulty, AiState, MoveInput};
 use super::weapons::{get_weapon, WeaponDef, WeaponKind, WEAPONS};
 use super::world::World;
+use weapons::{fire_tolerance, intercept_time};
 
 /// How long a bot keeps chasing a target it can no longer see.
 const TARGET_MEMORY_MS: f64 = 3_500.0;
@@ -13,10 +18,6 @@ const STRAFE_MIN_MS: f64 = 450.0;
 const STRAFE_MAX_MS: f64 = 1_100.0;
 const WEAPON_SWITCH_MIN_MS: f64 = 520.0;
 const WEAPON_SWITCH_MAX_MS: f64 = 900.0;
-const STEER_DISTANCE: f64 = 150.0;
-const PATH_REPLAN_MS: f64 = 450.0;
-const PATH_GOAL_TOLERANCE: f64 = 80.0;
-const WAYPOINT_RADIUS: f64 = 28.0;
 const STUCK_WINDOW_MS: f64 = 650.0;
 const STUCK_DISTANCE: f64 = 14.0;
 const UNSTUCK_MS: f64 = 320.0;
@@ -96,7 +97,6 @@ impl AiProfile {
 #[derive(Clone, Debug)]
 struct TargetInfo {
     index: usize,
-    id: String,
     x: f64,
     y: f64,
     vx: f64,
@@ -155,622 +155,7 @@ fn hash_unit(id: &str, salt: u64) -> f64 {
     unit * 2.0 - 1.0
 }
 
-/// Flight time to the first intercept point, solving
-/// `|target + velocity * t| = projectile_speed * t`.
-fn intercept_time(rel_x: f64, rel_y: f64, vx: f64, vy: f64, speed: f64) -> f64 {
-    let a = vx * vx + vy * vy - speed * speed;
-    let b = 2.0 * (rel_x * vx + rel_y * vy);
-    let c = rel_x * rel_x + rel_y * rel_y;
-    if a.abs() < 1e-6 {
-        if b.abs() < 1e-6 {
-            return 0.0;
-        }
-        let t = -c / b;
-        return if t.is_finite() && t > 0.0 { t } else { 0.0 };
-    }
-    let discriminant = b * b - 4.0 * a * c;
-    if discriminant < 0.0 {
-        return 0.0;
-    }
-    let root = discriminant.sqrt();
-    let near = (-b - root) / (2.0 * a);
-    let far = (-b + root) / (2.0 * a);
-    let mut best = f64::INFINITY;
-    for t in [near, far] {
-        if t.is_finite() && t > 0.0 && t < best {
-            best = t;
-        }
-    }
-    if best.is_finite() {
-        best
-    } else {
-        0.0
-    }
-}
-
-fn weapon_spread(weapon: WeaponDef) -> f64 {
-    match weapon.index {
-        3 => 1.35,
-        4 => 0.45,
-        _ => 1.0,
-    }
-}
-
-fn weapon_hit_probability(weapon: WeaponDef, distance: f64, sigma: f64) -> f64 {
-    if weapon.kind == WeaponKind::Melee {
-        return 1.0;
-    }
-    let hit_radius = (ARENA.player_radius + ARENA.bullet_radius).max(1.0);
-    let lateral = distance * (sigma * weapon_spread(weapon)).max(0.004);
-    (-0.5 * (lateral / hit_radius).powi(2))
-        .exp()
-        .clamp(0.02, 1.0)
-}
-
-/// Rough expected value of a weapon at a given distance: probability of
-/// landing the shots needed to kill, divided by the time that takes.
-fn weapon_score(
-    weapon: WeaponDef,
-    ammo: f64,
-    distance: f64,
-    target_hp: f64,
-    sigma: f64,
-    current_and_reloading: bool,
-) -> f64 {
-    if distance > weapon.range + ARENA.player_radius {
-        return 0.0;
-    }
-    let finite = weapon.max_ammo.is_finite() && weapon.max_ammo > 0.0;
-    if finite && ammo <= 0.0 {
-        return 0.0;
-    }
-    if weapon.damage <= 0.0 {
-        return 0.0;
-    }
-
-    let shots = (target_hp / weapon.damage).ceil().max(1.0);
-    let reloads = if finite {
-        ((shots - 1.0) / weapon.max_ammo).floor().max(0.0)
-    } else {
-        0.0
-    };
-    let time_to_kill = ((shots - 1.0) * weapon.cooldown_ms / 1000.0
-        + reloads * weapon.reload_ms / 1000.0)
-        .max(0.2);
-    let hit = weapon_hit_probability(weapon, distance, sigma);
-    // Cap exposure to three shots so a 67-round machine-gun burst does not
-    // dominate the score through exponent underflow.
-    let kill_chance = hit.powf(shots.min(3.0));
-    let mut score = kill_chance / time_to_kill;
-    if weapon.kind == WeaponKind::Melee {
-        score *= 1.8;
-    }
-    if finite {
-        score *= (ammo / weapon.max_ammo).sqrt().clamp(0.35, 1.0);
-    }
-    if current_and_reloading {
-        score *= 0.35;
-    }
-    score
-}
-
-fn fire_tolerance(weapon: WeaponDef, distance: f64, profile: &AiProfile) -> f64 {
-    if weapon.kind == WeaponKind::Melee {
-        return 0.55;
-    }
-    let hit_radius = (ARENA.player_radius + ARENA.bullet_radius).max(1.0);
-    ((hit_radius / distance.max(1.0)).atan() * profile.fire_tolerance).clamp(0.012, 0.6)
-}
-
 impl World {
-    fn steer_around_obstacles(&self, x: f64, y: f64, dx: f64, dy: f64) -> (f64, f64) {
-        let length = (dx * dx + dy * dy).sqrt();
-        if length < 1.0 {
-            return (0.0, 0.0);
-        }
-        let nx = dx / length;
-        let ny = dy / length;
-        for angle in [
-            0.0_f64, 0.42, -0.42, 0.84, -0.84, 1.26, -1.26, 1.68, -1.68, 2.1, -2.1,
-        ] {
-            let cos = angle.cos();
-            let sin = angle.sin();
-            let rx = nx * cos - ny * sin;
-            let ry = nx * sin + ny * cos;
-            if self.path_clear(
-                x,
-                y,
-                x + rx * STEER_DISTANCE,
-                y + ry * STEER_DISTANCE,
-                ARENA.player_radius + 5.0,
-            ) {
-                return (rx, ry);
-            }
-        }
-        (nx, ny)
-    }
-
-    fn patrol_goal(&self, index: usize) -> (f64, f64) {
-        let player = &self.players[index];
-        let phase = index as f64 * 2.399_963_229_728_653;
-        let radius = 260.0 + (index % 4) as f64 * 70.0;
-        let target = (phase.cos() * radius, phase.sin() * radius);
-        if distance(player.x, player.y, target.0, target.1) < 140.0 {
-            (
-                player.x + (phase + 1.7).cos() * 240.0,
-                player.y + (phase + 1.7).sin() * 240.0,
-            )
-        } else {
-            target
-        }
-    }
-
-    fn count_visible_enemies(&self, index: usize, profile: &AiProfile) -> usize {
-        let ai = &self.players[index];
-        let sight_sq = profile.sight_range * profile.sight_range;
-        self.players
-            .iter()
-            .enumerate()
-            .filter(|(other_index, other)| {
-                *other_index != index
-                    && (ai.team == 0 || ai.team != other.team)
-                    && !other.is_dead
-                    && other.connected
-                    && distance_sq(ai.x, ai.y, other.x, other.y) <= sight_sq
-                    && self.path_clear(ai.x, ai.y, other.x, other.y, ARENA.bullet_radius)
-            })
-            .count()
-    }
-
-    fn refresh_target(
-        &self,
-        index: usize,
-        ai_state: &mut AiState,
-        profile: &AiProfile,
-        now: f64,
-    ) -> Option<TargetInfo> {
-        let id = ai_state.target_id.clone()?;
-        let Some(target_index) = self.players.iter().position(|p| p.id == id) else {
-            ai_state.target_id = None;
-            ai_state.target_visible = false;
-            return None;
-        };
-        let target = &self.players[target_index];
-        if target.is_dead || !target.connected {
-            ai_state.target_id = None;
-            ai_state.target_visible = false;
-            return None;
-        }
-
-        let live_distance = distance(
-            self.players[index].x,
-            self.players[index].y,
-            target.x,
-            target.y,
-        );
-        let visible = live_distance <= profile.sight_range
-            && self.path_clear(
-                self.players[index].x,
-                self.players[index].y,
-                target.x,
-                target.y,
-                ARENA.bullet_radius,
-            );
-        if visible {
-            if !ai_state.target_visible {
-                ai_state.reaction_until = ai_state
-                    .reaction_until
-                    .max(now + profile.reaction_min_ms * 0.7);
-            }
-            ai_state.target_visible = true;
-            ai_state.last_seen_x = target.x;
-            ai_state.last_seen_y = target.y;
-            ai_state.last_seen_at = now;
-        } else {
-            ai_state.target_visible = false;
-        }
-
-        if !visible && now - ai_state.last_seen_at > TARGET_MEMORY_MS {
-            ai_state.target_id = None;
-            return None;
-        }
-
-        let (x, y, vx, vy) = if visible {
-            (target.x, target.y, target.vx, target.vy)
-        } else {
-            (ai_state.last_seen_x, ai_state.last_seen_y, 0.0, 0.0)
-        };
-
-        Some(TargetInfo {
-            index: target_index,
-            id: target.id.clone(),
-            x,
-            y,
-            vx,
-            vy,
-            health: target.health,
-            protected: target.protected_until > now,
-            visible,
-            distance: distance(self.players[index].x, self.players[index].y, x, y),
-            score: ai_state.target_score,
-            weapon_index: target.weapon_index,
-        })
-    }
-
-    fn find_best_target(
-        &self,
-        index: usize,
-        profile: &AiProfile,
-        ai_state: &AiState,
-        now: f64,
-        leader_id: Option<&str>,
-    ) -> Option<TargetInfo> {
-        let ai = &self.players[index];
-        let mut best: Option<TargetInfo> = None;
-
-        for (other_index, other) in self.players.iter().enumerate() {
-            if other_index == index
-                || (ai.team != 0 && ai.team == other.team)
-                || other.is_dead
-                || !other.connected
-            {
-                continue;
-            }
-            let live_distance = distance(ai.x, ai.y, other.x, other.y);
-            let visible = live_distance <= profile.sight_range
-                && self.path_clear(ai.x, ai.y, other.x, other.y, ARENA.bullet_radius);
-            let remembered = ai_state.target_id.as_deref() == Some(other.id.as_str())
-                && now - ai_state.last_seen_at <= TARGET_MEMORY_MS;
-            if !visible && !remembered {
-                continue;
-            }
-
-            let (x, y, vx, vy) = if visible {
-                (other.x, other.y, other.vx, other.vy)
-            } else {
-                (ai_state.last_seen_x, ai_state.last_seen_y, 0.0, 0.0)
-            };
-            let d = distance(ai.x, ai.y, x, y);
-            let health_ratio = other.health / other.max_health.max(1.0);
-            let protected = other.protected_until > now;
-            let focus = self
-                .players
-                .iter()
-                .filter(|ally| {
-                    ally.is_ai
-                        && ally.id != other.id
-                        && ally.ai.target_id.as_deref() == Some(other.id.as_str())
-                })
-                .count() as f64;
-            let aimed_at_me = {
-                let to_me = (ai.y - other.y).atan2(ai.x - other.x);
-                angle_difference(other.aim, to_me) < 0.45
-            };
-
-            let proximity = (1.0 - d / profile.sight_range.max(1.0)).clamp(0.0, 1.0);
-            let mut score = 0.5 * proximity + 0.3 * (1.0 - health_ratio);
-            if visible {
-                score += 0.2;
-            } else {
-                score += 0.04;
-            }
-            if protected {
-                score -= 0.5;
-            }
-            if aimed_at_me && visible {
-                score += 0.12;
-            }
-            if other.reload_end_at > now {
-                score += 0.08;
-            }
-            if leader_id == Some(other.id.as_str()) {
-                score += 0.15;
-            }
-            score -= focus * 0.12;
-            if ai_state.target_id.as_deref() == Some(other.id.as_str()) {
-                score += 0.18;
-            }
-            score += hash_unit(&other.id, index as u64 * 7_919 + 31) * profile.target_noise;
-            let score = score.min(2.0);
-
-            if best.as_ref().is_none_or(|current| score > current.score) {
-                best = Some(TargetInfo {
-                    index: other_index,
-                    id: other.id.clone(),
-                    x,
-                    y,
-                    vx,
-                    vy,
-                    health: other.health,
-                    protected,
-                    visible,
-                    distance: d,
-                    score,
-                    weapon_index: other.weapon_index,
-                });
-            }
-        }
-
-        best
-    }
-
-    fn find_best_pack(
-        &self,
-        index: usize,
-        profile: &AiProfile,
-        target: Option<&TargetInfo>,
-    ) -> Option<PackInfo> {
-        let ai = &self.players[index];
-        if ai.health >= ai.max_health - 1.0 {
-            return None;
-        }
-        let deficit = 1.0 - ai.health / ai.max_health.max(1.0);
-        let mut best: Option<(PackInfo, f64)> = None;
-
-        for pack in &self.packs {
-            let d = distance(ai.x, ai.y, pack.x, pack.y);
-            if d > profile.pack_range {
-                continue;
-            }
-            let mut score = deficit * 0.6 + (1.0 - d / profile.pack_range).clamp(0.0, 1.0) * 0.4;
-            // Grabbing a pack that expires in a second is usually a mistake.
-            if pack.expires_at - self.server_time > 1_200.0 {
-                score += 0.05;
-            }
-            if let Some(target) = target {
-                let enemy_to_pack = distance(target.x, target.y, pack.x, pack.y);
-                if enemy_to_pack < 160.0 {
-                    score -= 0.25;
-                }
-            }
-            if best
-                .as_ref()
-                .is_none_or(|(_, best_score)| score > *best_score)
-            {
-                best = Some((
-                    PackInfo {
-                        x: pack.x,
-                        y: pack.y,
-                    },
-                    score,
-                ));
-            }
-        }
-
-        best.filter(|(_, score)| *score > 0.05)
-            .map(|(pack, _)| pack)
-    }
-
-    fn find_cover(
-        &self,
-        index: usize,
-        threat: (f64, f64),
-        now: f64,
-        ai_state: &mut AiState,
-    ) -> Option<(f64, f64)> {
-        if now < ai_state.cover_until {
-            return Some((ai_state.cover_x, ai_state.cover_y));
-        }
-        let ai = &self.players[index];
-        let padding = ARENA.player_radius + 20.0;
-        let mut best: Option<(f64, f64, f64)> = None;
-
-        for obstacle in &self.obstacles {
-            let hw = obstacle.width / 2.0;
-            let hh = obstacle.height / 2.0;
-            for (sx, sy) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
-                let x = obstacle.x + sx * (hw + padding);
-                let y = obstacle.y + sy * (hh + padding);
-                let d = distance(ai.x, ai.y, x, y);
-                if d > COVER_SEARCH_RANGE || !self.ai_walkable(x, y) {
-                    continue;
-                }
-                // The point must actually break line of sight from the threat.
-                if self.path_clear(threat.0, threat.1, x, y, ARENA.bullet_radius) {
-                    continue;
-                }
-                let enemy_distance = distance(threat.0, threat.1, x, y);
-                let score = d - enemy_distance * 0.25;
-                if best
-                    .as_ref()
-                    .is_none_or(|(_, _, best_score)| score < *best_score)
-                {
-                    best = Some((x, y, score));
-                }
-            }
-        }
-
-        let chosen = best.map(|(x, y, _)| (x, y)).or_else(|| {
-            let dx = ai.x - threat.0;
-            let dy = ai.y - threat.1;
-            let length = (dx * dx + dy * dy).sqrt().max(1.0);
-            let x = ai.x + dx / length * 160.0;
-            let y = ai.y + dy / length * 160.0;
-            self.ai_walkable(x, y).then_some((x, y))
-        });
-
-        if let Some((x, y)) = chosen {
-            ai_state.cover_x = x;
-            ai_state.cover_y = y;
-            ai_state.cover_until = now + COVER_HOLD_MS;
-        }
-        chosen
-    }
-
-    fn find_incoming_threat(&self, index: usize) -> Option<IncomingThreat> {
-        let ai = &self.players[index];
-        let mut best: Option<IncomingThreat> = None;
-        let mut best_time = f64::INFINITY;
-
-        for bullet in &self.bullets {
-            if bullet.owner_id == ai.id {
-                continue;
-            }
-            let speed = (bullet.vx * bullet.vx + bullet.vy * bullet.vy).sqrt();
-            if speed < 1.0 {
-                continue;
-            }
-            let dir_x = bullet.vx / speed;
-            let dir_y = bullet.vy / speed;
-            let rel_x = ai.x - bullet.x;
-            let rel_y = ai.y - bullet.y;
-            let along = rel_x * dir_x + rel_y * dir_y;
-            if !(0.0..=DODGE_LOOKAHEAD).contains(&along) {
-                continue;
-            }
-            let cross = rel_x * dir_y - rel_y * dir_x;
-            let hit_radius = ARENA.player_radius + bullet.radius;
-            if cross.abs() > hit_radius + 10.0 {
-                continue;
-            }
-            let time = along / speed;
-            if time < best_time {
-                best_time = time;
-                best = Some(IncomingThreat {
-                    id: bullet.id.clone(),
-                    dir_x,
-                    dir_y,
-                    cross,
-                    time,
-                });
-            }
-        }
-
-        best
-    }
-
-    fn ai_walkable(&self, x: f64, y: f64) -> bool {
-        self.nav.is_walkable(x, y)
-    }
-
-    fn move_towards(
-        &self,
-        index: usize,
-        goal: (f64, f64),
-        ai_state: &mut AiState,
-        now: f64,
-        input: &mut MoveInput,
-    ) {
-        let ai = &self.players[index];
-        let padding = (ARENA.player_radius - 1.0).max(1.0);
-        if self.path_clear(ai.x, ai.y, goal.0, goal.1, padding) {
-            ai_state.path.clear();
-            ai_state.path_goal = None;
-            let (sx, sy) = self.steer_around_obstacles(ai.x, ai.y, goal.0 - ai.x, goal.1 - ai.y);
-            set_move(input, sx, sy);
-            return;
-        }
-
-        let needs_plan = ai_state.path.is_empty()
-            || ai_state
-                .path_goal
-                .is_none_or(|old| distance(old.0, old.1, goal.0, goal.1) > PATH_GOAL_TOLERANCE)
-            || now >= ai_state.path_at + PATH_REPLAN_MS;
-        if needs_plan {
-            ai_state.path = self.nav.path((ai.x, ai.y), goal, &self.obstacles);
-            ai_state.path_index = 0;
-            ai_state.path_at = now;
-            ai_state.path_goal = Some(goal);
-        }
-
-        while ai_state.path_index < ai_state.path.len() {
-            let waypoint = ai_state.path[ai_state.path_index];
-            if distance(ai.x, ai.y, waypoint.0, waypoint.1) <= WAYPOINT_RADIUS {
-                ai_state.path_index += 1;
-            } else {
-                break;
-            }
-        }
-
-        let waypoint = ai_state
-            .path
-            .get(ai_state.path_index)
-            .copied()
-            .unwrap_or(goal);
-        let (sx, sy) =
-            self.steer_around_obstacles(ai.x, ai.y, waypoint.0 - ai.x, waypoint.1 - ai.y);
-        set_move(input, sx, sy);
-    }
-
-    fn set_strafe_move(
-        &self,
-        index: usize,
-        target: &TargetInfo,
-        ai_state: &AiState,
-        input: &mut MoveInput,
-    ) {
-        let ai = &self.players[index];
-        let dx = target.x - ai.x;
-        let dy = target.y - ai.y;
-        let length = (dx * dx + dy * dy).sqrt().max(f64::EPSILON);
-        let dir = ai_state.strafe_dir as f64;
-        let (sx, sy) = self.steer_around_obstacles(
-            ai.x,
-            ai.y,
-            -dy / length * dir * STEER_DISTANCE,
-            dx / length * dir * STEER_DISTANCE,
-        );
-        set_move(input, sx, sy);
-    }
-
-    fn best_weapon_index(
-        &self,
-        index: usize,
-        target: Option<&TargetInfo>,
-        profile: &AiProfile,
-        now: f64,
-    ) -> i32 {
-        let player = &self.players[index];
-        let Some(target) = target else {
-            return player.weapon_index;
-        };
-        let mut best_index = player.weapon_index;
-        let mut best_score = f64::NEG_INFINITY;
-        for (weapon_index, weapon) in WEAPONS.iter().enumerate() {
-            if weapon.vehicle_only {
-                continue;
-            }
-            let ammo = player.ammo.get(weapon_index).copied().unwrap_or(0.0);
-            let mut score = weapon_score(
-                *weapon,
-                ammo,
-                target.distance,
-                target.health.max(1.0),
-                profile.aim_sigma,
-                player.weapon_index == weapon_index as i32 && player.reload_end_at > now,
-            );
-            if player.weapon_index == weapon_index as i32 {
-                score *= 1.12;
-            }
-            if score > best_score {
-                best_score = score;
-                best_index = weapon_index as i32;
-            }
-        }
-
-        if best_score <= 0.0 {
-            // Everything is out of range or empty: close the gap with the
-            // fastest melee option instead of standing still with an empty gun.
-            return 1;
-        }
-        best_index
-    }
-
-    fn match_context(&self, index: usize) -> (u32, u32, f64, Option<String>) {
-        let me = &self.players[index];
-        let my_kills = me.kills;
-        let mut leader_kills = 0u32;
-        let mut leader_id = None;
-        for player in &self.players {
-            if player.id != me.id && player.kills > leader_kills {
-                leader_kills = player.kills;
-                leader_id = Some(player.id.clone());
-            }
-        }
-        let time_left = (ARENA.match_duration_ms - self.server_time).max(0.0);
-        (my_kills, leader_kills, time_left, leader_id)
-    }
-
     pub fn update_ai(&mut self, delta_seconds: f64) {
         let dt = delta_seconds.clamp(0.0, 0.25);
         let now = self.server_time;
@@ -786,18 +171,21 @@ impl World {
             }
 
             let profile = AiProfile::for_difficulty(self.players[index].ai.difficulty);
-            let (ai_x, ai_y, health, max_health, ammo, mut ai_state, mut input) = {
+            // Target scoring reads the previous lock from every bot, including
+            // this one. Move the navigation buffer without hiding that lock.
+            let path = std::mem::take(&mut self.players[index].ai.path);
+            let (ai_x, ai_y, health, max_health, mut ai_state, mut input) = {
                 let ai = &self.players[index];
                 (
                     ai.x,
                     ai.y,
                     ai.health,
                     ai.max_health,
-                    ai.ammo.clone(),
                     ai.ai.clone(),
                     ai.input,
                 )
             };
+            ai_state.path = path;
             clear_action_input(&mut input);
             if ai_state.stuck_since == 0.0 {
                 ai_state.stuck_x = ai_x;
@@ -813,7 +201,7 @@ impl World {
             let mut target = self.refresh_target(index, &mut ai_state, &profile, now);
             if now >= ai_state.decision_at {
                 let focus_leader = if leader_kills > my_kills {
-                    leader_id.as_deref()
+                    leader_id
                 } else {
                     None
                 };
@@ -826,7 +214,8 @@ impl World {
                 };
                 let switch = match (&best, &target) {
                     (Some(candidate), Some(current)) => {
-                        candidate.id != current.id && candidate.score > current_score + advantage
+                        candidate.index != current.index
+                            && candidate.score > current_score + advantage
                     }
                     (Some(_), None) => true,
                     _ => false,
@@ -834,7 +223,7 @@ impl World {
 
                 if switch {
                     if let Some(candidate) = best {
-                        ai_state.target_id = Some(candidate.id.clone());
+                        ai_state.target_id = Some(self.players[candidate.index].id.clone());
                         ai_state.target_score = candidate.score;
                         ai_state.target_visible = candidate.visible;
                         if candidate.visible {
@@ -854,7 +243,9 @@ impl World {
                         target = Some(candidate);
                     }
                 } else if let Some(candidate) = best {
-                    if candidate.id == ai_state.target_id.as_deref().unwrap_or_default() {
+                    if self.players[candidate.index].id
+                        == ai_state.target_id.as_deref().unwrap_or_default()
+                    {
                         ai_state.target_score = candidate.score;
                         ai_state.target_visible = candidate.visible;
                     }
@@ -879,14 +270,15 @@ impl World {
             if let Some(current_target) = target.as_ref() {
                 let current_weapon_index = self.players[index].weapon_index;
                 let current_weapon = get_weapon(current_weapon_index);
-                let current_ammo = ammo
+                let current_ammo = self.players[index]
+                    .ammo
                     .get(current_weapon_index as usize)
                     .copied()
                     .unwrap_or(0.0);
                 let current_usable = current_ammo > 0.0
                     && current_target.distance <= current_weapon.range + ARENA.player_radius;
                 if now >= ai_state.weapon_switch_at || !current_usable {
-                    let best = self.best_weapon_index(index, target.as_ref(), &profile, now);
+                    let best = self.best_weapon_index(index, current_target, &profile, now);
                     input.weapon_index = best;
                     if best != current_weapon_index || now >= ai_state.weapon_switch_at {
                         ai_state.weapon_switch_at = now
@@ -899,7 +291,8 @@ impl World {
             let switching = input.weapon_index != self.players[index].weapon_index;
             let reloading = !switching && self.players[index].reload_end_at > now;
             let weapon = get_weapon(input.weapon_index);
-            let current_ammo = ammo
+            let current_ammo = self.players[index]
+                .ammo
                 .get(input.weapon_index as usize)
                 .copied()
                 .unwrap_or(0.0);
@@ -1059,60 +452,9 @@ impl World {
                 }
             }
 
-            // ---- Dodge or block the soonest bullet ----
-            let mut dodging = false;
-            if let Some(threat) = self.find_incoming_threat(index) {
-                if ai_state.dodge_threat_id.as_deref() != Some(threat.id.as_str()) {
-                    ai_state.dodge_threat_id = Some(threat.id.clone());
-                    ai_state.dodge_react_at = now + profile.reaction_min_ms * 0.35;
-                    ai_state.dodge_will = self.rng.random() < profile.dodge_chance;
-                    ai_state.block_will = self.rng.random() < profile.block_chance;
-                }
-                if now >= ai_state.dodge_react_at {
-                    let time = threat.time.max(0.02);
-                    let need = ARENA.player_radius + ARENA.bullet_radius + 8.0;
-                    let available = ARENA.player_speed * time;
-                    let first_side = if threat.cross >= 0.0 { 1.0 } else { -1.0 };
-                    let mut chosen = None;
-                    for side in [first_side, -first_side] {
-                        let dx = -threat.dir_y * side;
-                        let dy = threat.dir_x * side;
-                        let probe = (available.min(need + 24.0)).max(12.0);
-                        if self.path_clear(
-                            ai_x,
-                            ai_y,
-                            ai_x + dx * probe,
-                            ai_y + dy * probe,
-                            ARENA.player_radius - 1.0,
-                        ) {
-                            chosen = Some((dx, dy));
-                            break;
-                        }
-                    }
-                    if let Some((dx, dy)) = chosen {
-                        if ai_state.dodge_will && available >= need * 0.75 {
-                            set_move(&mut input, dx, dy);
-                            input.block = false;
-                            dodging = true;
-                        }
-                    }
-                    if !dodging && ai_state.block_will && time < 0.28 {
-                        if now >= ai_state.block_until {
-                            ai_state.block_until = now + (time * 1000.0).max(120.0);
-                        }
-                        input.block = true;
-                    }
-                }
-            } else {
-                ai_state.dodge_threat_id = None;
-            }
+            let dodging = self.respond_to_threat(index, &profile, &mut ai_state, &mut input);
 
             // ---- Reload discipline ----
-            let weapon = get_weapon(input.weapon_index);
-            let current_ammo = ammo
-                .get(input.weapon_index as usize)
-                .copied()
-                .unwrap_or(0.0);
             if weapon.reload_ms > 0.0
                 && current_ammo < weapon.max_ammo
                 && self.players[index].reload_end_at <= now

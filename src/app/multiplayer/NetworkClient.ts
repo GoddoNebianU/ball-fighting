@@ -351,60 +351,16 @@ export class NetworkClient {
         // The session id is not used by the client; identity is the token.
         break;
       }
-      case SERVER_EVENTS.roomCreated: {
-        const payload = data as RoomCreatedPayload;
-        this.mode = payload.mode ?? "ffa";
-        this.mapId = payload.mapId ?? "summer";
-        this.applyRoom(
-          payload.roomId,
-          payload.roomName,
-          payload.maxPlayers,
-          payload.players,
-          payload.yourPlayerId,
-          payload.isHost,
-          payload.status,
-          payload.allowAiTakeover,
-        );
-        this.saveSession(payload.sessionToken);
-        this.dispatch(event, payload);
-        break;
-      }
-      case SERVER_EVENTS.roomJoined: {
-        const payload = data as RoomJoinedPayload;
-        this.mode = payload.mode ?? "ffa";
-        this.mapId = payload.mapId ?? "summer";
-        this.applyRoom(
-          payload.roomId,
-          payload.roomName,
-          payload.maxPlayers,
-          payload.players,
-          payload.yourPlayerId,
-          payload.isHost,
-          payload.status,
-          payload.allowAiTakeover,
-        );
-        if (payload.snapshot) this.snapshot = payload.snapshot;
-        if (payload.map) this.map = payload.map;
-        this.saveSession(payload.sessionToken);
-        this.dispatch(event, payload);
-        break;
-      }
+      case SERVER_EVENTS.roomCreated:
+      case SERVER_EVENTS.roomJoined:
       case SERVER_EVENTS.roomResumed: {
-        const payload = data as RoomResumedPayload;
-        this.mode = payload.mode ?? "ffa";
-        this.mapId = payload.mapId ?? "summer";
-        this.applyRoom(
-          payload.roomId,
-          payload.roomName,
-          payload.maxPlayers,
-          payload.players,
-          payload.yourPlayerId,
-          payload.isHost,
-          payload.status,
-          payload.allowAiTakeover,
-        );
-        if (payload.snapshot) this.snapshot = payload.snapshot;
-        if (payload.map) this.map = payload.map;
+        const payload = data as
+          RoomCreatedPayload | RoomJoinedPayload | RoomResumedPayload;
+        this.applyRoom(payload);
+        if ("snapshot" in payload && payload.snapshot)
+          this.snapshot = payload.snapshot;
+        if ("map" in payload && payload.map) this.map = payload.map;
+        if ("sessionToken" in payload) this.saveSession(payload.sessionToken);
         this.dispatch(event, payload);
         break;
       }
@@ -506,18 +462,24 @@ export class NetworkClient {
   }
 
   private applyRoom(
-    roomId: string,
-    roomName: string,
-    maxPlayers: number,
-    players: RoomPlayerInfo[],
-    playerId: string,
-    isHost: boolean,
-    status: GameStatus,
-    allowAiTakeover: boolean,
+    payload: RoomCreatedPayload | RoomJoinedPayload | RoomResumedPayload,
   ): void {
+    const {
+      roomId,
+      roomName,
+      maxPlayers,
+      players,
+      yourPlayerId: playerId,
+      isHost,
+      status,
+      allowAiTakeover,
+    } = payload;
+    this.mode = payload.mode ?? "ffa";
+    this.mapId = payload.mapId ?? "summer";
     if (this.roomId !== roomId) {
       this.chatHistory = [];
       this.map = null;
+      this.snapshot = null;
     }
     this.roomId = roomId;
     this.roomName = roomName;

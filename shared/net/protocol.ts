@@ -119,52 +119,31 @@ export interface RoomListEntry {
   status: GameStatus;
 }
 
-export interface RoomCreatedPayload {
+interface RoomEntry {
   mode: GameMode;
   mapId: MapId;
   roomId: string;
   roomName: string;
-  hasPassword: boolean;
   maxPlayers: number;
   players: RoomPlayerInfo[];
   yourPlayerId: string;
   isHost: boolean;
-  sessionToken: string;
   status: GameStatus;
   allowAiTakeover: boolean;
 }
 
-export interface RoomJoinedPayload {
-  mode: GameMode;
-  mapId: MapId;
-  roomId: string;
-  roomName: string;
+export interface RoomCreatedPayload extends RoomEntry {
   hasPassword: boolean;
-  maxPlayers: number;
-  players: RoomPlayerInfo[];
-  yourPlayerId: string;
-  isHost: boolean;
   sessionToken: string;
-  status: GameStatus;
-  allowAiTakeover: boolean;
+}
+
+export interface RoomResumedPayload extends RoomEntry {
   snapshot?: GameSnapshot;
   map?: GameMap;
 }
 
-export interface RoomResumedPayload {
-  mode: GameMode;
-  mapId: MapId;
-  roomId: string;
-  roomName: string;
-  maxPlayers: number;
-  players: RoomPlayerInfo[];
-  yourPlayerId: string;
-  isHost: boolean;
-  status: GameStatus;
-  allowAiTakeover: boolean;
-  snapshot?: GameSnapshot;
-  map?: GameMap;
-}
+export interface RoomJoinedPayload
+  extends RoomCreatedPayload, RoomResumedPayload {}
 
 export interface RoomStatePayload {
   mode: GameMode;
