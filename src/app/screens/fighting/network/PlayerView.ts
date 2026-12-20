@@ -296,11 +296,11 @@ export class PlayerView extends Container {
   }
 
   /**
-   * 相机拉远后名字/血条会缩得很小；按反比放大，让头顶信息在屏幕上
-   * 保持可读，同时不改变球体本身的大小。
+   * 不同屏幕的相机缩放不同；按反比缩放名字/血条，让头顶信息在屏幕上
+   * 保持稳定的可读尺寸，同时不改变球体本身的大小。
    */
   public setCameraScale(scale: number): void {
-    const k = Math.max(1, Math.min(1.7, 1 / Math.max(0.0001, scale)));
+    const k = Math.max(0.25, Math.min(1.7, 1 / Math.max(0.0001, scale)));
     if (Math.abs(k - this.uiScale) < 0.01) return;
     this.uiScale = k;
     this.nameText.scale.set(k);

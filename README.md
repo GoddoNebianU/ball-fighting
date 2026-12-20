@@ -14,6 +14,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - 60Hz authoritative simulation, 30Hz binary snapshots, 60Hz input
 - Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
 - Cream, navy and teal interface with four selectable characters and two illustrated islands
+- Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
 - Trading-post shop with damage, health, healing and four distinct durable vehicles

@@ -67,10 +67,9 @@ import { NETWORK_THEME } from "./NetworkTheme";
 import { PlayerView } from "./PlayerView";
 import { ShopPanel } from "./ShopPanel";
 import { TouchControls } from "./TouchControls";
+import { cameraScaleForViewport } from "./camera";
 
 const MAX_FRAME_DT = 0.05;
-/** 竖屏相机取景的世界宽度：保证两侧都能看到 AI 的有效交战距离。 */
-const PORTRAIT_VIEW_WIDTH = 780;
 /** 相机朝准星方向的前瞻距离（触屏）。 */
 const TOUCH_CAMERA_LEAD = 130;
 
@@ -1442,22 +1441,9 @@ export class NetworkFightingGame extends Container {
     return this.latestSnapshot.serverTime + (now - this.snapshotReceivedAt);
   }
 
-  /**
-   * 竖屏取景与横屏不同：16:9 的场地放进竖屏只剩一条窄缝，因此按固定
-   * 世界宽度取景，保证玩家横向能看见 AI 的交战距离；横屏仍使用适配缩放。
-   */
+  /** 不同尺寸/宽高比/像素密度的屏幕必须看到相同的世界面积。 */
   private worldScale(): number {
-    const fit = Math.min(
-      this.viewportW / ARENA.width,
-      this.viewportH / ARENA.height,
-    );
-    if (this.viewportH > this.viewportW * 1.1) {
-      return Math.min(
-        0.9,
-        Math.max(0.42, this.viewportW / PORTRAIT_VIEW_WIDTH),
-      );
-    }
-    return Math.min(3, Math.max(0.82, fit));
+    return cameraScaleForViewport(this.viewportW, this.viewportH);
   }
 
   /** 触屏相机朝瞄准方向前瞻，扩大实际能看到的交战距离。 */

@@ -25,8 +25,10 @@ export class CreationNavigationPlugin {
 
     app.navigation = new Navigation();
     app.navigation.init(app);
+    // Use logical screen pixels so devicePixelRatio only affects sharpness,
+    // never layout or the visible world area.
     this._onResize = () =>
-      app.navigation.resize(app.renderer.width, app.renderer.height);
+      app.navigation.resize(app.screen.width, app.screen.height);
     app.renderer.on("resize", this._onResize);
     app.resize();
   }
