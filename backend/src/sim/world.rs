@@ -10,9 +10,9 @@ use super::movement::{resolve_obstacles, step_movement, MovementOptions};
 use super::nav::NavGrid;
 use super::types::{
     AiDifficulty, AiState, Bomb, BulletSnapshot, GameMap, GameMode, GameSnapshot, GameStatus,
-    KillFeedEntry, Monster, MoveInput, Obstacle, PackSnapshot, PlayerAnimState, PlayerSnapshot,
-    Point, SimBullet, SimEvent, SimPack, SimPlayer, Vehicle, VehicleKind, VehicleSeat,
-    VehicleSnapshot,
+    House, KillFeedEntry, Monster, MonsterKind, MoveInput, Obstacle, PackSnapshot, PlayerAnimState,
+    PlayerSnapshot, Point, SimBullet, SimEvent, SimPack, SimPlayer, Tree, TreeKind, TreeSnapshot,
+    Vehicle, VehicleKind, VehicleSeat, VehicleSnapshot,
 };
 use super::weapons::{
     get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, PLAYER_WEAPON_COUNT,
@@ -74,6 +74,9 @@ pub struct World {
     pub mode: GameMode,
     pub(crate) bomb: Bomb,
     pub(crate) monsters: Vec<Monster>,
+    pub(crate) trees: Vec<Tree>,
+    pub(crate) houses: Vec<House>,
+    pub(crate) searched_houses: Vec<String>,
     coins: Vec<Point>,
     pub(crate) vehicles: Vec<Vehicle>,
     team_scores: [u32; 2],
@@ -111,6 +114,9 @@ impl World {
             mode: GameMode::Ffa,
             bomb: Bomb::default(),
             monsters: Vec::new(),
+            trees: Vec::new(),
+            houses: Vec::new(),
+            searched_houses: Vec::new(),
             coins: vec![],
             vehicles: Vec::new(),
             team_scores: [0, 0],
@@ -262,6 +268,7 @@ impl World {
     pub fn regenerate_map(&mut self) {
         let map = island(&self.season);
         self.obstacles = map.obstacles;
+        self.houses = map.houses;
         self.nav = NavGrid::build(&self.obstacles);
         for player in &mut self.players {
             player.ai.path.clear();
@@ -277,6 +284,7 @@ impl World {
             width: ARENA.width,
             height: ARENA.height,
             obstacles: self.obstacles.clone(),
+            houses: self.houses.clone(),
         }
     }
 
@@ -357,6 +365,7 @@ impl World {
     fn spawn_vehicle(&mut self, kind: VehicleKind, x: f64, y: f64, aim: f64, fuel: f64) -> String {
         self.vehicle_serial += 1;
         let id = format!("v{}", self.vehicle_serial);
+        let max_health = kind.max_health();
         self.vehicles.push(Vehicle {
             id: id.clone(),
             kind,
@@ -364,10 +373,71 @@ impl World {
             y,
             aim,
             fuel,
+            health: max_health,
+            max_health,
             driver_id: None,
             passenger_id: None,
         });
         id
+    }
+
+    /// Durability damage. At zero the vehicle explodes, ejects every occupant
+    /// and is removed from the world.
+    fn damage_vehicle(&mut self, vehicle_id: &str, amount: f64) {
+        let Some(vi) = self.vehicles.iter().position(|v| v.id == vehicle_id) else {
+            return;
+        };
+        self.vehicles[vi].health -= amount;
+        if self.vehicles[vi].health > 0.0 {
+            return;
+        }
+        let (kind, vx, vy, driver_id, passenger_id) = {
+            let vehicle = &self.vehicles[vi];
+            (
+                vehicle.kind,
+                vehicle.x,
+                vehicle.y,
+                vehicle.driver_id.clone(),
+                vehicle.passenger_id.clone(),
+            )
+        };
+        let (x, y) = self.nearest_free_position(vx, vy, ARENA.player_radius + 12.0);
+        let mut occupant_ids = Vec::new();
+        let mut player_name = String::new();
+        for occupant in [driver_id.as_deref(), passenger_id.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(index) = self.get_player_index(occupant) {
+                occupant_ids.push(occupant.to_string());
+                let player = &mut self.players[index];
+                if player_name.is_empty() {
+                    player_name = player.name.clone();
+                }
+                player.x = x;
+                player.y = y;
+                player.vx = 0.0;
+                player.vy = 0.0;
+                player.push_vx = 0.0;
+                player.push_vy = 0.0;
+                player.driving = false;
+                player.vehicle_id = None;
+                player.vehicle_kind = None;
+                player.vehicle_seat = None;
+                player.vehicle_fuel = 0.0;
+            } else if player_name.is_empty() {
+                player_name = occupant.to_string();
+            }
+        }
+        self.vehicles.remove(vi);
+        self.events.push(SimEvent::VehicleDestroyed {
+            vehicle_id: vehicle_id.to_string(),
+            kind,
+            x,
+            y,
+            occupant_ids,
+            player_name,
+        });
     }
 
     /// Purchase an item from the central shop. The server validates position,
@@ -594,13 +664,13 @@ impl World {
         }
     }
 
-    fn handle_vehicle_interact(&mut self, player_index: usize) {
+    fn handle_vehicle_interact(&mut self, player_index: usize) -> bool {
         if self.players[player_index].is_dead || !self.players[player_index].connected {
-            return;
+            return false;
         }
         if self.players[player_index].vehicle_id.is_some() {
             self.leave_vehicle(player_index, false);
-            return;
+            return true;
         }
         let (px, py) = {
             let player = &self.players[player_index];
@@ -624,7 +694,7 @@ impl World {
             })
             .map(|(index, _)| index);
         let Some(vehicle_index) = candidate else {
-            return;
+            return false;
         };
         let driver_taken = self.vehicles[vehicle_index].driver_id.is_some();
         let seat = if !driver_taken {
@@ -633,6 +703,7 @@ impl World {
             VehicleSeat::Passenger
         };
         self.enter_vehicle(player_index, vehicle_index, seat);
+        true
     }
 
     fn tick_vehicles(&mut self, dt: f64) {
@@ -788,6 +859,8 @@ impl World {
         self.next_pack_at = 0.0;
         self.coins.clear();
         self.monsters.clear();
+        self.trees.clear();
+        self.searched_houses.clear();
         self.vehicles.clear();
         self.team_scores = [0, 0];
         self.bomb = Bomb::default();
@@ -859,6 +932,7 @@ impl World {
             return;
         }
         self.tick_vehicles(dt);
+        self.update_trees();
 
         self.update_monsters(dt);
         self.update_bullets(dt);
@@ -960,14 +1034,31 @@ impl World {
                 y: vehicle.y,
                 aim: vehicle.aim,
                 fuel: vehicle.fuel,
+                health: vehicle.health,
+                max_health: vehicle.max_health,
                 driver_id: vehicle.driver_id.clone(),
                 passenger_id: vehicle.passenger_id.clone(),
+            })
+            .collect();
+        let trees = self
+            .trees
+            .iter()
+            .filter(|tree| tree.health > 0.0)
+            .map(|tree| TreeSnapshot {
+                id: tree.id.clone(),
+                kind: tree.kind,
+                x: tree.x,
+                y: tree.y,
+                health: tree.health,
+                max_health: tree.max_health,
             })
             .collect();
         GameSnapshot {
             mode: self.mode,
             team_scores: self.team_scores,
             vehicles,
+            trees,
+            searched_houses: self.searched_houses.clone(),
             coins: self.coins.clone(),
             monsters: self
                 .monsters
@@ -1261,11 +1352,22 @@ impl World {
         for i in 0..self.monsters.len() {
             let m = &self.monsters[i];
             if m.health > 0.
-                && distance(shooter_x, shooter_y, m.x, m.y) <= weapon.range + ARENA.player_radius
+                && distance(shooter_x, shooter_y, m.x, m.y) <= weapon.range + m.kind.radius()
                 && angle_difference(shooter_aim, (m.y - shooter_y).atan2(m.x - shooter_x)) <= 0.9
                 && self.path_clear(shooter_x, shooter_y, m.x, m.y, 0.)
             {
                 self.hurt_monster(i, &shooter_id, weapon.index, weapon.damage);
+            }
+        }
+        for i in 0..self.trees.len() {
+            let tree = &self.trees[i];
+            if tree.health > 0.
+                && distance(shooter_x, shooter_y, tree.x, tree.y) <= weapon.range + 26.0
+                && angle_difference(shooter_aim, (tree.y - shooter_y).atan2(tree.x - shooter_x))
+                    <= 0.9
+                && self.path_clear(shooter_x, shooter_y, tree.x, tree.y, 0.)
+            {
+                self.hurt_tree(i, &shooter_id, &shooter_name, weapon.index, weapon.damage);
             }
         }
         for target_index in 0..self.players.len() {
@@ -1369,7 +1471,9 @@ impl World {
 
             let monster_hit = self.monster_hit(index, new_x, new_y);
             let monster_t = monster_hit.map_or(f64::INFINITY, |(_, t)| t);
-            let nearest = obstacle_t.min(player_t).min(monster_t);
+            let tree_hit = self.tree_hit(index, new_x, new_y);
+            let tree_t = tree_hit.map_or(f64::INFINITY, |(_, t)| t);
+            let nearest = obstacle_t.min(player_t).min(monster_t).min(tree_t);
             if nearest.is_finite() && matches!(self.bullets[index].weapon_index, 6 | 7) {
                 let b = self.bullets.remove(index);
                 self.explode(
@@ -1380,9 +1484,26 @@ impl World {
                 continue;
             }
             if let Some((m, t)) = monster_hit {
-                if t < obstacle_t && t < player_t {
+                if t < obstacle_t && t < player_t && t < tree_t {
                     let b = self.bullets.remove(index);
                     self.hurt_monster(m, &owner_id, b.weapon_index, b.damage);
+                    continue;
+                }
+            }
+            if let Some((tree_index, t)) = tree_hit {
+                if t < obstacle_t && t < player_t && t < monster_t {
+                    let b = self.bullets.remove(index);
+                    let attacker_name = self
+                        .get_player(&owner_id)
+                        .map(|player| player.name.clone())
+                        .unwrap_or_default();
+                    self.hurt_tree(
+                        tree_index,
+                        &owner_id,
+                        &attacker_name,
+                        b.weapon_index,
+                        b.damage,
+                    );
                     continue;
                 }
             }
@@ -1611,6 +1732,7 @@ impl World {
 
         let blocked = self.players[target_index].input.block;
         let target_vehicle = self.players[target_index].vehicle_kind;
+        let target_vehicle_id = self.players[target_index].vehicle_id.clone();
         let vehicle_damage = target_vehicle.map_or(1.0, VehicleKind::damage_taken_multiplier);
         let amount = (damage * if blocked { 0.5 } else { 1.0 } * vehicle_damage)
             .round()
@@ -1658,6 +1780,9 @@ impl World {
             }
         }
 
+        if let Some(vehicle_id) = target_vehicle_id {
+            self.damage_vehicle(&vehicle_id, amount);
+        }
         if self.players[target_index].health > 0.0 {
             return;
         }
@@ -2052,21 +2177,126 @@ mod tests {
         w.step(STEP);
         assert!(!w.players[0].driving);
         assert!(w.vehicles[0].driver_id.is_none());
-        let m = &w.monsters[0];
-        w.players[0].x = m.x - 30.;
-        w.players[0].y = m.y;
+        let index = w
+            .monsters
+            .iter()
+            .position(|m| !m.kind.ranged() && m.max_health <= 60.0)
+            .expect("melee monster");
+        let mkind = w.monsters[index].kind;
+        let mx = w.monsters[index].x;
+        let my = w.monsters[index].y;
+        let monster_count = w.monsters.len();
+        w.players[0].x = mx - 20.;
+        w.players[0].y = my;
         w.server_time = 2000.;
         w.update_monsters(STEP);
         assert!(w.players[0].health < ARENA.max_health);
         for _ in 0..3 {
             w.perform_melee(0, get_weapon(5));
         }
-        assert_eq!(w.get_snapshot().coins.len(), 1);
+        let drops = mkind.coin_drops();
+        assert_eq!(w.get_snapshot().coins.len(), drops);
         w.collect_coins();
         assert!(w.coins.is_empty());
-        assert_eq!(w.players[0].gold, 10);
-        assert_eq!(w.get_snapshot().monsters.len(), 7);
+        assert_eq!(w.players[0].gold as usize, drops * 10);
+        assert_eq!(w.get_snapshot().monsters.len(), monster_count - 1);
         assert_eq!(w.players[0].kills, 0);
+    }
+
+    #[test]
+    fn monsters_spawn_all_eldritch_kinds() {
+        let mut w = make_fixture();
+        w.regenerate_map();
+        w.start_match();
+        assert_eq!(w.monsters.len(), 20, "monster count {}", w.monsters.len());
+        for kind in [
+            MonsterKind::StarSpawn,
+            MonsterKind::DeepOne,
+            MonsterKind::Shoggoth,
+            MonsterKind::Nightgaunt,
+            MonsterKind::ElderThing,
+        ] {
+            assert!(w.monsters.iter().any(|m| m.kind == kind), "{kind:?}");
+        }
+        assert_eq!(w.trees.len(), 14, "tree count {}", w.trees.len());
+    }
+
+    #[test]
+    fn vehicle_durability_reaches_zero_in_explosion() {
+        let mut w = make_fixture();
+        w.regenerate_map();
+        w.start_match();
+        w.players[0].x = 0.0;
+        w.players[0].y = 0.0;
+        w.players[0].gold = 100;
+        w.players[0].protected_until = 0.0;
+        w.monsters.clear();
+        assert!(w.buy_shop_item("attacker", "buggy"));
+        let vehicle_id = w.players[0].vehicle_id.clone().unwrap();
+        let vi = w
+            .vehicles
+            .iter()
+            .position(|vehicle| vehicle.id == vehicle_id)
+            .unwrap();
+        w.vehicles[vi].health = 5.0;
+        w.apply_damage("target", "Target", 0, get_weapon(2), 15.0, 1.0, 0.0);
+        assert!(!w.players[0].driving);
+        assert!(w.players[0].vehicle_id.is_none());
+        assert!(w.vehicles.iter().all(|vehicle| vehicle.id != vehicle_id));
+        assert!(w.events.iter().any(|event| matches!(
+            event,
+            SimEvent::VehicleDestroyed { vehicle_id: id, occupant_ids, .. }
+                if id == &vehicle_id && occupant_ids.contains(&"attacker".to_string())
+        )));
+    }
+
+    #[test]
+    fn houses_can_be_searched_once_for_gold() {
+        let mut w = make_fixture();
+        w.regenerate_map();
+        w.start_match();
+        let house = w.houses[0].clone();
+        w.players[0].x = house.x;
+        w.players[0].y = house.y;
+        w.players[0].gold = 0;
+        w.players[0].input.interact = true;
+        w.interactions(0);
+        assert!(w.searched_houses.contains(&house.id));
+        let gold = w.players[0].gold;
+        assert!((10..=18).contains(&gold));
+        assert!(w.events.iter().any(|event| matches!(
+            event,
+            SimEvent::HouseSearched { gold: reward, .. } if *reward == gold
+        )));
+        w.players[0].input.interact = false;
+        w.interactions(0);
+        w.players[0].input.interact = true;
+        w.interactions(0);
+        assert_eq!(w.players[0].gold, gold);
+    }
+
+    #[test]
+    fn chopping_trees_drops_coins_and_respawns() {
+        let mut w = make_fixture();
+        w.regenerate_map();
+        w.start_match();
+        let tree = w.trees[0].clone();
+        w.players[0].x = tree.x - 40.0;
+        w.players[0].y = tree.y;
+        w.players[0].aim = 0.0;
+        let before = w.coins.len();
+        for _ in 0..6 {
+            w.perform_melee(0, get_weapon(5));
+        }
+        assert_eq!(w.coins.len(), before + 2);
+        assert!(w.events.iter().any(|event| matches!(
+            event,
+            SimEvent::TreeChopped { player_id, .. } if player_id == "attacker"
+        )));
+        assert!(w.trees[0].health <= 0.0);
+        w.server_time = w.trees[0].respawn_at + 1.0;
+        w.update_trees();
+        assert!(w.trees[0].health > 0.0);
     }
 
     #[test]
@@ -2944,6 +3174,8 @@ mod tests {
         world.players[0].x = 0.0;
         world.players[0].y = 0.0;
         world.players[0].gold = 100;
+        world.monsters.clear();
+        world.trees.clear();
         world.obstacles = vec![Obstacle {
             kind: "rock",
             x: 100.0,

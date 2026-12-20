@@ -16,7 +16,8 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Cream, navy and teal interface with four selectable characters and two illustrated islands
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
-- Trading-post shop with damage, health, healing and four distinct vehicles
+- Trading-post shop with damage, health, healing and four distinct durable vehicles
+- Eldritch monsters, choppable trees, enterable houses and searchable chests
 - Twin-stick touch controls for phones and tablets, with in-match chat
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
@@ -46,9 +47,9 @@ Hosts select the map and mode when creating a room. The base time limit is three
 | Grenade launcher |     60 |            1.7s |    2 | 3s reload, blast damage, radial 360 knockback           |
 | Tank cannon      |     80 |            2.4s |    ∞ | Tank only; explosive 540 knockback shell                |
 
-Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Summer Isle and Winter Isle have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond).
+Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Summer Isle and Winter Isle have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond).
 
-Melee and ranged monsters patrol and attack nearby players. Walk over a monster drop to collect 10 gold. Defeating an opponent transfers all their unspent gold to you.
+Twenty eldritch monsters patrol each match across five distinct kinds (Star Spawn, Deep One, Shoggoth, Nightgaunt, Elder Thing) with different health, speed, attacks, ranged patterns and coin drops. Fourteen eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Defeating an opponent transfers all their unspent gold to you.
 
 At the yellow trading post press F to open the shop menu. It has seven purchases: damage boost (+20% per level, max 3, 10 gold), max-health boost (+25 health, max 2, 15 gold), first aid (restore 60 health, 8 gold), and four vehicles with distinct roles:
 
@@ -57,7 +58,7 @@ At the yellow trading post press F to open the shop menu. It has seven purchases
 - **Tank (30 gold)** — slow 1.25× armored vehicle (takes 55% damage, resists knockback); the driver fires a vehicle cannon with Attack instead of using personal weapons.
 - **Helicopter (35 gold)** — two-seat flying vehicle that ignores terrain obstacles. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
 
-Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Killing the last crew drops the vehicle. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
+Every vehicle has its own durability shown in the HUD while riding. Incoming hits also damage the vehicle; when durability reaches zero the vehicle explodes, ejects or destroys its crew, and disappears. Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Killing the last crew drops the vehicle. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
 When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
 
@@ -72,7 +73,7 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | Left click / `J` | Attack (hold to keep firing)                                                |
 | `Space`          | Block                                                                       |
 | `1`–`7`          | Switch weapon                                                               |
-| E                | Enter/exit a vehicle or take a free passenger seat; hold to plant or defuse |
+| E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse |
 | F                | Open the shop at the trading post                                           |
 | M                | Toggle minimap                                                              |
 | Tab              | Hold for live standings                                                     |

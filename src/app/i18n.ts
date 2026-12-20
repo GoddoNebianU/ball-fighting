@@ -80,6 +80,12 @@ const en = {
   "vehicle.horse": "Horse",
   "vehicle.heli": "Helicopter",
 
+  "monster.starSpawn": "Star Spawn",
+  "monster.deepOne": "Deep One",
+  "monster.shoggoth": "Shoggoth",
+  "monster.nightgaunt": "Nightgaunt",
+  "monster.elderThing": "Elder Thing",
+
   "shop.title": "Trading post",
   "shop.gold": "{gold} gold",
   "shop.buy": "Buy",
@@ -300,6 +306,9 @@ const en = {
   "hud.bombPlanted": "{name} planted the bomb",
   "hud.bombDefused": "{name} defused the bomb",
   "hud.vehicleOutOfFuel": "{name}'s helicopter ran out of fuel and landed",
+  "hud.vehicleDestroyed": "{name}'s {vehicle} exploded",
+  "hud.houseSearched": "{name} found {gold} gold in a house",
+  "hud.treeChopped": "{name} chopped down a tree",
   "hud.fuel": "Fuel {seconds}s",
   "hud.refueling": "Refueling…",
 
@@ -413,6 +422,12 @@ const zh: Record<TranslationKey, string> = {
   "vehicle.tank": "坦克",
   "vehicle.horse": "战马",
   "vehicle.heli": "直升机",
+
+  "monster.starSpawn": "星之精",
+  "monster.deepOne": "深潜者",
+  "monster.shoggoth": "修格斯",
+  "monster.nightgaunt": "夜魇",
+  "monster.elderThing": "古老者",
 
   "shop.title": "交易点",
   "shop.gold": "{gold} 金币",
@@ -627,6 +642,9 @@ const zh: Record<TranslationKey, string> = {
   "hud.bombPlanted": "{name} 安装了炸弹",
   "hud.bombDefused": "{name} 拆除了炸弹",
   "hud.vehicleOutOfFuel": "{name} 的直升机燃料耗尽，已迫降",
+  "hud.vehicleDestroyed": "{name} 的{vehicle}爆炸了",
+  "hud.houseSearched": "{name} 在房子里搜到 {gold} 金币",
+  "hud.treeChopped": "{name} 砍倒了一棵树",
   "hud.fuel": "燃料 {seconds}s",
   "hud.refueling": "加油中…",
 
@@ -769,9 +787,18 @@ export function aiDifficultyLabel(value: "easy" | "normal" | "hard"): string {
 }
 
 const AI_NAME_PATTERN = /^AI (\d+)·(简单|普通|困难|Easy|Normal|Hard)$/;
+const MONSTER_NAME_KEYS: Record<string, TranslationKey> = {
+  星之精: "monster.starSpawn",
+  深潜者: "monster.deepOne",
+  修格斯: "monster.shoggoth",
+  夜魇: "monster.nightgaunt",
+  古老者: "monster.elderThing",
+};
 
 /** Server-generated AI names carry the difficulty tier; rebuild them locally. */
 export function localizedPlayerName(name: string): string {
+  const monsterKey = MONSTER_NAME_KEYS[name];
+  if (monsterKey) return t(monsterKey);
   const match = AI_NAME_PATTERN.exec(name);
   if (!match) return name;
   const tier = match[2];

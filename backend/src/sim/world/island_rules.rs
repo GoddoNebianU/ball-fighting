@@ -1,4 +1,48 @@
 use super::*;
+use crate::rng::Rng;
+
+const MONSTER_COUNT: usize = 20;
+const TREE_COUNT: usize = 14;
+const MONSTER_KINDS: [MonsterKind; 5] = [
+    MonsterKind::StarSpawn,
+    MonsterKind::DeepOne,
+    MonsterKind::Shoggoth,
+    MonsterKind::Nightgaunt,
+    MonsterKind::ElderThing,
+];
+
+fn find_clear_point(
+    rng: &mut Rng,
+    obstacles: &[Obstacle],
+    houses: &[House],
+    radius: f64,
+    avoid: &[(f64, f64, f64)],
+) -> Option<(f64, f64)> {
+    let margin = radius + 120.0;
+    for _ in 0..1000 {
+        let x = (rng.random() * 2.0 - 1.0) * (ARENA.width / 2.0 - margin);
+        let y = (rng.random() * 2.0 - 1.0) * (ARENA.height / 2.0 - margin);
+        if obstacles
+            .iter()
+            .any(|o| circle_rect_overlap(x, y, radius, o.x, o.y, o.width / 2.0, o.height / 2.0))
+        {
+            continue;
+        }
+        if houses.iter().any(|h| {
+            (x - h.x).abs() <= h.width / 2.0 + radius && (y - h.y).abs() <= h.height / 2.0 + radius
+        }) {
+            continue;
+        }
+        if avoid
+            .iter()
+            .any(|&(ax, ay, ar)| distance(x, y, ax, ay) < radius + ar)
+        {
+            continue;
+        }
+        return Some((x, y));
+    }
+    None
+}
 
 pub(super) fn team_spawn(p: &mut SimPlayer, index: usize) {
     if p.team == 0 {
@@ -29,6 +73,8 @@ impl World {
         }
         self.coins.clear();
         self.monsters.clear();
+        self.trees.clear();
+        self.searched_houses.clear();
         self.vehicles.clear();
         self.vehicle_serial = 0;
         // Empty obstacle lists are used by isolated physics fixtures.
@@ -45,29 +91,64 @@ impl World {
         ] {
             self.spawn_vehicle(kind, x, y, 0.0, 1.0);
         }
-        for (i, (x, y)) in [
-            (-900., 600.),
-            (-900., -600.),
-            (900., -600.),
-            (900., 600.),
-            (-260., 0.),
-            (260., 0.),
-            (0., -980.),
-            (0., 980.),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let mut avoid: Vec<(f64, f64, f64)> = vec![(0.0, 0.0, 280.0), (-400.0, -840.0, 560.0)];
+        for pad in crate::sim::config::spawn_points() {
+            avoid.push((pad.x, pad.y, 560.0));
+        }
+        for vehicle in &self.vehicles {
+            avoid.push((vehicle.x, vehicle.y, 80.0));
+        }
+        let mut placed_monsters = 0usize;
+        let mut attempt = 0usize;
+        while placed_monsters < MONSTER_COUNT && attempt < MONSTER_COUNT * 12 {
+            let kind = MONSTER_KINDS[attempt % MONSTER_KINDS.len()];
+            attempt += 1;
+            let radius = kind.radius() + 14.0;
+            let Some((x, y)) =
+                find_clear_point(&mut self.rng, &self.obstacles, &self.houses, radius, &avoid)
+            else {
+                continue;
+            };
             self.monsters.push(Monster {
-                id: format!("wild-{i}"),
+                id: format!("wild-{placed_monsters}"),
+                kind,
+                ranged: kind.ranged(),
                 home: Point { x, y },
                 x,
                 y,
-                ranged: i % 2 == 1,
-                health: 60.,
-                max_health: 60.,
+                health: kind.max_health(),
+                max_health: kind.max_health(),
                 ..Monster::default()
             });
+            avoid.push((x, y, 115.0));
+            placed_monsters += 1;
+        }
+        let mut placed_trees = 0usize;
+        let mut tree_attempt = 0usize;
+        while placed_trees < TREE_COUNT && tree_attempt < TREE_COUNT * 12 {
+            let kind = if placed_trees.is_multiple_of(2) {
+                TreeKind::EyeTree
+            } else {
+                TreeKind::TentacleTree
+            };
+            tree_attempt += 1;
+            let Some((x, y)) =
+                find_clear_point(&mut self.rng, &self.obstacles, &self.houses, 30.0, &avoid)
+            else {
+                continue;
+            };
+            let max_health = kind.max_health();
+            self.trees.push(Tree {
+                id: format!("tree-{placed_trees}"),
+                kind,
+                x,
+                y,
+                health: max_health,
+                max_health,
+                respawn_at: 0.0,
+            });
+            avoid.push((x, y, 75.0));
+            placed_trees += 1;
         }
     }
 
@@ -102,10 +183,100 @@ impl World {
         let bomb_priority = self.mode == GameMode::Bomb
             && team == if self.bomb.planted { 2 } else { 1 }
             && distance(x, y, self.bomb.site.x, self.bomb.site.y) <= 100.;
-        if interact && !was_interacting && !bomb_priority {
-            self.handle_vehicle_interact(index);
+        if interact && !was_interacting && !bomb_priority && !self.handle_vehicle_interact(index) {
+            self.try_search_house(index);
         }
         self.players[index].interacting = interact;
+    }
+
+    fn try_search_house(&mut self, index: usize) {
+        let (px, py) = {
+            let p = &self.players[index];
+            (p.x, p.y)
+        };
+        let Some(house) = self
+            .houses
+            .iter()
+            .find(|house| {
+                !self.searched_houses.contains(&house.id)
+                    && (px - house.x).abs() <= house.width / 2.0 - 8.0
+                    && (py - house.y).abs() <= house.height / 2.0 - 8.0
+            })
+            .cloned()
+        else {
+            return;
+        };
+        self.searched_houses.push(house.id.clone());
+        let gold = 10 + (self.rng.random() * 9.0) as u32;
+        let (player_id, player_name) = {
+            let player = &mut self.players[index];
+            player.gold += gold;
+            (player.id.clone(), player.name.clone())
+        };
+        self.events.push(SimEvent::HouseSearched {
+            player_id,
+            player_name,
+            house_id: house.id,
+            gold,
+            x: house.x,
+            y: house.y,
+        });
+    }
+
+    pub(super) fn update_trees(&mut self) {
+        let now = self.server_time;
+        for tree in &mut self.trees {
+            if tree.health <= 0.0 && now >= tree.respawn_at {
+                tree.health = tree.max_health;
+            }
+        }
+    }
+
+    pub(super) fn hurt_tree(
+        &mut self,
+        index: usize,
+        owner_id: &str,
+        owner_name: &str,
+        weapon_index: i32,
+        damage: f64,
+    ) {
+        let (tree_id, x, y, alive) = {
+            let tree = &self.trees[index];
+            (tree.id.clone(), tree.x, tree.y, tree.health > 0.0)
+        };
+        if !alive {
+            return;
+        }
+        let remaining = {
+            let tree = &mut self.trees[index];
+            tree.health = (tree.health - damage).max(0.0);
+            tree.health
+        };
+        self.events.push(SimEvent::Damage {
+            target_id: tree_id,
+            attacker_id: owner_id.to_string(),
+            amount: damage,
+            weapon_index,
+            x,
+            y,
+        });
+        if remaining <= 0.0 {
+            self.trees[index].respawn_at = self.server_time + 40_000.0;
+            self.coins.push(Point {
+                x: x - 10.0,
+                y: y + 4.0,
+            });
+            self.coins.push(Point {
+                x: x + 10.0,
+                y: y - 4.0,
+            });
+            self.events.push(SimEvent::TreeChopped {
+                player_id: owner_id.to_string(),
+                player_name: owner_name.to_string(),
+                x,
+                y,
+            });
+        }
     }
 
     fn team_win(&mut self, team: u8) {
@@ -198,17 +369,21 @@ impl World {
     pub(super) fn update_monsters(&mut self, dt: f64) {
         let now = self.server_time;
         for i in 0..self.monsters.len() {
-            let m = &mut self.monsters[i];
-            if m.health <= 0. {
-                if now < m.respawn_at {
+            let kind = self.monsters[i].kind;
+            if self.monsters[i].health <= 0. {
+                if now < self.monsters[i].respawn_at {
                     continue;
                 }
+                let m = &mut self.monsters[i];
                 m.x = m.home.x;
                 m.y = m.home.y;
                 m.health = m.max_health;
                 m.next_attack = now + 1000.;
             }
-            let (x, y, home, ranged) = (m.x, m.y, m.home, m.ranged);
+            let (x, y, home, id) = {
+                let m = &self.monsters[i];
+                (m.x, m.y, m.home, m.id.clone())
+            };
             let prey = self
                 .players
                 .iter()
@@ -226,31 +401,36 @@ impl World {
             let (_, gx, gy) =
                 prey.unwrap_or((0, home.x + 100. * phase.cos(), home.y + 80. * phase.sin()));
             let aim = (gy - y).atan2(gx - x);
-            let m = &mut self.monsters[i];
-            m.aim = aim;
+            self.monsters[i].aim = aim;
             let d = distance(x, y, gx, gy);
             if let Some((target, _, _)) = prey {
-                if d <= if ranged { 390. } else { 60. } {
-                    if now < m.next_attack {
+                if d <= kind.attack_range() {
+                    if now < self.monsters[i].next_attack {
                         continue;
                     }
-                    m.next_attack = now + if ranged { 1800. } else { 1050. };
-                    if ranged {
-                        self.bullets.push(SimBullet {
-                            id: format!("b{}", self.bullet_serial),
-                            owner_id: m.id.clone(),
+                    self.monsters[i].next_attack = now + kind.attack_cooldown();
+                    if kind.ranged() {
+                        self.events.push(SimEvent::Shot {
+                            player_id: id.clone(),
                             weapon_index: 2,
                             x,
                             y,
-                            vx: aim.cos() * 410.,
-                            vy: aim.sin() * 410.,
-                            damage: 12.,
+                            aim,
+                        });
+                        self.bullets.push(SimBullet {
+                            id: format!("b{}", self.bullet_serial),
+                            owner_id: id,
+                            weapon_index: 2,
+                            x,
+                            y,
+                            vx: aim.cos() * kind.projectile_speed(),
+                            vy: aim.sin() * kind.projectile_speed(),
+                            damage: kind.damage(),
                             radius: 5.,
-                            dies_at: now + 1200.,
+                            dies_at: now + 1500.,
                         });
                         self.bullet_serial += 1;
                     } else {
-                        let id = m.id.clone();
                         self.events.push(SimEvent::Melee {
                             player_id: id.clone(),
                             weapon_index: 0,
@@ -260,43 +440,64 @@ impl World {
                         });
                         self.apply_damage(
                             &id,
-                            "山兽",
+                            kind.name(),
                             target,
                             get_weapon(0),
-                            16.,
+                            kind.damage(),
                             aim.cos(),
                             aim.sin(),
                         );
+                        if self.status != GameStatus::Playing {
+                            return;
+                        }
                     }
                     continue;
                 }
             }
-            let step = d.min(dt * if prey.is_some() { 145. } else { 55. });
-            (m.x, m.y) = resolve_obstacles(
+            let step = d.min(
+                dt * if prey.is_some() {
+                    kind.speed()
+                } else {
+                    kind.speed() * 0.45
+                },
+            );
+            let (mx, my) = resolve_obstacles(
                 x,
                 y,
                 step * aim.cos(),
                 step * aim.sin(),
-                ARENA.player_radius,
+                kind.radius(),
                 &self.obstacles,
             );
+            self.monsters[i].x = mx;
+            self.monsters[i].y = my;
         }
     }
 
     pub(super) fn hurt_monster(&mut self, i: usize, owner: &str, weapon_index: i32, damage: f64) {
-        let m = &mut self.monsters[i];
-        m.health -= damage;
+        let (kind, id, x, y) = {
+            let m = &self.monsters[i];
+            (m.kind, m.id.clone(), m.x, m.y)
+        };
+        self.monsters[i].health -= damage;
         self.events.push(SimEvent::Damage {
-            target_id: m.id.clone(),
+            target_id: id,
             attacker_id: owner.to_string(),
             amount: damage,
             weapon_index,
-            x: m.x,
-            y: m.y,
+            x,
+            y,
         });
-        if m.health <= 0. {
-            m.respawn_at = self.server_time + 18000.;
-            self.coins.push(Point { x: m.x, y: m.y });
+        if self.monsters[i].health <= 0. {
+            self.monsters[i].respawn_at = self.server_time + kind.respawn_ms();
+            let drops = kind.coin_drops();
+            for drop in 0..drops {
+                let angle = drop as f64 * std::f64::consts::TAU / drops.max(1) as f64;
+                self.coins.push(Point {
+                    x: x + angle.cos() * 12.0,
+                    y: y + angle.sin() * 12.0,
+                });
+            }
         }
     }
 
@@ -315,6 +516,27 @@ impl World {
             }
         });
     }
+    pub(super) fn tree_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
+        let b = &self.bullets[index];
+        if b.owner_id.starts_with("wild-") {
+            return None;
+        }
+        let (dx, dy) = (x - b.x, y - b.y);
+        self.trees
+            .iter()
+            .enumerate()
+            .filter(|(_, tree)| {
+                tree.health > 0.
+                    && segment_circle_hit(b.x, b.y, x, y, tree.x, tree.y, 26.0 + b.radius)
+            })
+            .map(|(i, tree)| {
+                let t = ((tree.x - b.x) * dx + (tree.y - b.y) * dy)
+                    / (dx * dx + dy * dy).max(f64::EPSILON);
+                (i, t.clamp(0., 1.))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     pub(super) fn monster_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
         let b = &self.bullets[index];
         if b.owner_id.starts_with("wild-") {
@@ -326,7 +548,7 @@ impl World {
             .enumerate()
             .filter(|(_, m)| {
                 m.health > 0.
-                    && segment_circle_hit(b.x, b.y, x, y, m.x, m.y, ARENA.player_radius + b.radius)
+                    && segment_circle_hit(b.x, b.y, x, y, m.x, m.y, m.kind.radius() + b.radius)
             })
             .map(|(i, m)| {
                 let t =
@@ -359,6 +581,13 @@ impl World {
             let damage = blast(m.x, m.y);
             if m.health > 0. && damage > 0. && self.path_clear(x, y, m.x, m.y, 0.) {
                 self.hurt_monster(i, &b.owner_id, weapon_index, damage);
+            }
+        }
+        for i in 0..self.trees.len() {
+            let tree = &self.trees[i];
+            let damage = blast(tree.x, tree.y);
+            if tree.health > 0. && damage > 0. && self.path_clear(x, y, tree.x, tree.y, 0.) {
+                self.hurt_tree(i, &b.owner_id, &name, weapon_index, damage);
             }
         }
         for i in 0..self.players.len() {

@@ -36,7 +36,13 @@ export class IslandMinimap extends Container {
         H / 2 + (o.y - o.height / 2) * this.ratio,
         o.width * this.ratio,
         o.height * this.ratio,
-      ).fill(o.kind === "sea" ? sea : o.kind === "house" ? 0x835442 : 0x506864);
+      ).fill(
+        o.kind === "sea"
+          ? sea
+          : o.kind === "house" || o.kind === "wall"
+            ? 0x835442
+            : 0x506864,
+      );
     }
     g.rect(0, 0, W, H).stroke({ width: 1, color: 0xffffff, alpha: 0.6 });
   }

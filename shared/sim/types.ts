@@ -21,13 +21,30 @@ export interface VehicleSnapshot extends Vec2 {
   aim: number;
   /** 0..1; only helicopters consume and refill fuel. */
   fuel: number;
+  health: number;
+  maxHealth: number;
   driverId: string | null;
   passengerId: string | null;
 }
 
+export interface TreeSnapshot extends Vec2 {
+  id: string;
+  kind: TreeKind;
+  health: number;
+  maxHealth: number;
+}
+
 /** 轴对齐矩形障碍物；x/y 为矩形中心。 */
 export interface Obstacle {
-  kind?: "house" | "pine" | "peak" | "rock" | "sea";
+  kind?: "wall" | "house" | "pine" | "peak" | "rock" | "sea";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface HouseDef {
+  id: string;
   x: number;
   y: number;
   width: number;
@@ -39,7 +56,13 @@ export interface GameMap {
   width: number;
   height: number;
   obstacles: Obstacle[];
+  houses: HouseDef[];
 }
+
+export type TreeKind = "eye_tree" | "tentacle_tree";
+
+export type MonsterKind =
+  "star_spawn" | "deep_one" | "shoggoth" | "nightgaunt" | "elder_thing";
 
 export interface MoveInput {
   /** -1 / 0 / 1，允许模拟量 */
@@ -130,6 +153,7 @@ export type GameMode = "ffa" | "team" | "bomb";
 export interface MonsterSnapshot extends Vec2 {
   id: string;
   aim: number;
+  kind: MonsterKind;
   ranged: boolean;
   health: number;
   maxHealth: number;
@@ -139,6 +163,8 @@ export interface GameSnapshot {
   teamScores: [number, number];
   monsters: MonsterSnapshot[];
   vehicles: VehicleSnapshot[];
+  trees: TreeSnapshot[];
+  searchedHouses: string[];
   coins: Vec2[];
   shop: Vec2;
   bomb: {
@@ -238,6 +264,31 @@ export type SimEvent =
   | {
       type: "vehicle_out_of_fuel";
       playerId: string;
+    }
+  | {
+      type: "vehicle_destroyed";
+      vehicleId: string;
+      kind: VehicleKind;
+      x: number;
+      y: number;
+      occupantIds: string[];
+      playerName: string;
+    }
+  | {
+      type: "house_searched";
+      playerId: string;
+      playerName: string;
+      houseId: string;
+      gold: number;
+      x: number;
+      y: number;
+    }
+  | {
+      type: "tree_chopped";
+      playerId: string;
+      playerName: string;
+      x: number;
+      y: number;
     }
   | {
       type: "match_over";

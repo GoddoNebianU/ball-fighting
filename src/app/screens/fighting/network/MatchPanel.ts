@@ -1,4 +1,9 @@
-import type { GameSnapshot, PlayerSnapshot, Vec2 } from "@shared/sim/types";
+import type {
+  GameMap,
+  GameSnapshot,
+  PlayerSnapshot,
+  Vec2,
+} from "@shared/sim/types";
 import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { i18n, localizedPlayerName, t } from "../../../i18n";
 import type { NetworkInputController } from "./NetworkInputController";
@@ -100,6 +105,7 @@ export class MatchPanel {
     p: PlayerSnapshot | undefined,
     paused: boolean,
     room: string,
+    map: GameMap | null = null,
   ) {
     this.root.hidden = paused;
     set(this.toggle, this.open ? "×" : "☰");
@@ -126,13 +132,23 @@ export class MatchPanel {
               (v.driverId === null ||
                 (VEHICLE_SPECS[v.kind].seats > 1 &&
                   v.passengerId === null &&
-                  v.driverId !== p.id)),
+                  v.driverId !== p.id)) &&
+              (v.kind !== "heli" || v.fuel >= 0.999),
           )
         : undefined;
     const car = !atSite && (inVehicle || usableVehicle !== undefined);
+    const searchableHouse =
+      !atSite && !inVehicle && !usableVehicle
+        ? map?.houses.find(
+            (house) =>
+              !s.searchedHouses.includes(house.id) &&
+              Math.abs(p.x - house.x) <= house.width / 2 - 8 &&
+              Math.abs(p.y - house.y) <= house.height / 2 - 8,
+          )
+        : undefined;
     const nearShop = near(s.shop, 100);
     this.actions.hidden = p.isDead || this.open;
-    this.use.hidden = !bomb && !car;
+    this.use.hidden = !bomb && !car && !searchableHouse;
     this.buy.hidden = !nearShop;
     if (!this.use.hidden) {
       let text = inVehicle
@@ -140,7 +156,9 @@ export class MatchPanel {
         : usableVehicle?.driverId !== null &&
             usableVehicle?.driverId !== undefined
           ? label("乘坐", "Ride")
-          : label("驾驶", "Drive");
+          : usableVehicle
+            ? label("驾驶", "Drive")
+            : label("搜索房子", "Search house");
       if (bomb)
         text =
           (s.bomb.planted

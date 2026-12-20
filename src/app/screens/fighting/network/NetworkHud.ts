@@ -46,7 +46,7 @@ const TIMER_W_COMPACT = 122;
 const TIMER_H_COMPACT = 46;
 
 const VITALS_W = 250;
-const VITALS_H = 98;
+const VITALS_H = 106;
 const VITALS_PAD = 12;
 const VITALS_BAR_W = VITALS_W - VITALS_PAD * 2;
 const VITALS_SCALE = 0.78;
@@ -127,12 +127,14 @@ export class NetworkHud extends Container {
   private readonly reloadFill = new Graphics();
   private vehicleText!: Text;
   private readonly vehicleBar = new Graphics();
+  private readonly fuelBar = new Graphics();
   private lastWalletText = "";
   private lastHpRatio = -1;
   private lastHpText = "";
   private lastAmmoText = "";
   private lastWeaponLabel = "";
   private lastVehicleText = "";
+  private lastVehicleHealth = -1;
   private lastVehicleFuel = -1;
   private lastReloading = false;
   private reloadVisible = false;
@@ -516,9 +518,10 @@ export class NetworkHud extends Container {
     this.reloadFill.position.set(VITALS_PAD, 70);
 
     this.vehicleText = this.makeText("", 11, PAPER_DIM, "700");
-    this.vehicleText.position.set(VITALS_PAD, 74);
+    this.vehicleText.position.set(VITALS_PAD, 76);
 
-    this.vehicleBar.position.set(VITALS_PAD, 91);
+    this.vehicleBar.position.set(VITALS_PAD, 92);
+    this.fuelBar.position.set(VITALS_PAD, 98);
 
     this.vitals.addChild(
       this.vitalsBg,
@@ -530,6 +533,7 @@ export class NetworkHud extends Container {
       this.reloadFill,
       this.vehicleText,
       this.vehicleBar,
+      this.fuelBar,
     );
   }
 
@@ -985,22 +989,41 @@ export class NetworkHud extends Container {
     }
   }
 
-  private updateVehicle(local: PlayerSnapshot | null): void {
-    const kind = local?.vehicleKind ?? null;
-    if (!local || !kind) {
+  private updateVehicle(
+    local: PlayerSnapshot | null,
+    snapshot: GameSnapshot | null,
+  ): void {
+    const vehicle = local
+      ? snapshot?.vehicles.find(
+          (entry) =>
+            entry.driverId === local.id || entry.passengerId === local.id,
+        )
+      : undefined;
+    const kind = vehicle?.kind ?? local?.vehicleKind ?? null;
+    if (!local || !kind || !vehicle) {
       if (this.lastVehicleText !== "") {
         this.lastVehicleText = "";
         this.vehicleText.text = "";
       }
-      if (this.lastVehicleFuel !== -1) {
-        this.lastVehicleFuel = -1;
+      if (this.lastVehicleHealth !== -1) {
+        this.lastVehicleHealth = -1;
         this.vehicleBar.clear();
       }
+      if (this.lastVehicleFuel !== -1) {
+        this.lastVehicleFuel = -1;
+        this.fuelBar.clear();
+      }
       this.vehicleBar.visible = false;
+      this.fuelBar.visible = false;
       return;
     }
-    let text = t(`vehicle.${kind}` as TranslationKey);
     const isHeli = kind === "heli";
+    const durability = Math.max(
+      0,
+      Math.min(1, vehicle.health / Math.max(1, vehicle.maxHealth)),
+    );
+    let text = t(`vehicle.${kind}` as TranslationKey);
+    text += "  ·  " + Math.round(durability * 100) + "%";
     if (isHeli) {
       const seconds = Math.max(
         0,
@@ -1012,23 +1035,31 @@ export class NetworkHud extends Container {
       this.lastVehicleText = text;
       this.vehicleText.text = text;
     }
-    if (!isHeli) {
-      if (this.lastVehicleFuel !== -1) {
-        this.lastVehicleFuel = -1;
-        this.vehicleBar.clear();
-      }
-      this.vehicleBar.visible = false;
-      return;
-    }
-    const ratio = Math.max(0, Math.min(1, local.vehicleFuel));
-    if (Math.abs(ratio - this.lastVehicleFuel) > 0.002) {
-      this.lastVehicleFuel = ratio;
+    if (Math.abs(durability - this.lastVehicleHealth) > 0.002) {
+      this.lastVehicleHealth = durability;
       this.vehicleBar.clear();
       this.vehicleBar
-        .rect(0, 0, VITALS_BAR_W * ratio, 4)
-        .fill({ color: ratio > 0.25 ? YELLOW : RED_BRIGHT });
+        .rect(0, 0, VITALS_BAR_W * durability, 4)
+        .fill({ color: healthColor(durability) });
     }
     this.vehicleBar.visible = true;
+    if (isHeli) {
+      const fuel = Math.max(0, Math.min(1, local.vehicleFuel));
+      if (Math.abs(fuel - this.lastVehicleFuel) > 0.002) {
+        this.lastVehicleFuel = fuel;
+        this.fuelBar.clear();
+        this.fuelBar
+          .rect(0, 0, VITALS_BAR_W * fuel, 4)
+          .fill({ color: fuel > 0.25 ? YELLOW : RED_BRIGHT });
+      }
+      this.fuelBar.visible = true;
+    } else {
+      if (this.lastVehicleFuel !== -1) {
+        this.lastVehicleFuel = -1;
+        this.fuelBar.clear();
+      }
+      this.fuelBar.visible = false;
+    }
   }
 
   private updateVitals(snapshot: GameSnapshot | null, frame: HudFrame): void {
@@ -1045,7 +1076,7 @@ export class NetworkHud extends Container {
       this.setAmmoText("--");
       this.reloadFill.clear();
       this.lastReloading = false;
-      this.updateVehicle(null);
+      this.updateVehicle(null, null);
       return;
     }
 
@@ -1107,7 +1138,7 @@ export class NetworkHud extends Container {
       this.reloadVisible = false;
       this.reloadFill.clear();
     }
-    this.updateVehicle(local);
+    this.updateVehicle(local, snapshot);
   }
 
   /** 分段血条：纸色段，低血量转红。 */

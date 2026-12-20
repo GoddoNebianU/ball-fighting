@@ -13,15 +13,18 @@ import type {
   KillFeedEntry,
   MonsterSnapshot,
   PackSnapshot,
+  MonsterKind,
   PlayerAnimState,
   PlayerSnapshot,
+  TreeKind,
+  TreeSnapshot,
   Vec2,
   VehicleKind,
   VehicleSeat,
   VehicleSnapshot,
 } from "../sim/types";
 
-export const SNAPSHOT_CODEC_VERSION = 2;
+export const SNAPSHOT_CODEC_VERSION = 3;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "bomb"];
 const VEHICLE_KINDS: readonly VehicleKind[] = [
@@ -30,6 +33,14 @@ const VEHICLE_KINDS: readonly VehicleKind[] = [
   "horse",
   "heli",
 ];
+const MONSTER_KINDS: readonly MonsterKind[] = [
+  "star_spawn",
+  "deep_one",
+  "shoggoth",
+  "nightgaunt",
+  "elder_thing",
+];
+const TREE_KINDS: readonly TreeKind[] = ["eye_tree", "tentacle_tree"];
 const VEHICLE_SEATS: readonly VehicleSeat[] = ["driver", "passenger"];
 const STATUSES: readonly GameStatus[] = [
   "waiting",
@@ -147,9 +158,32 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
   const y = reader.f32();
   const aim = reader.f32();
   const fuel = reader.f32();
+  const health = reader.f32();
+  const maxHealth = reader.f32();
   const driverId = reader.optionalString() ?? null;
   const passengerId = reader.optionalString() ?? null;
-  return { id, kind, x, y, aim, fuel, driverId, passengerId };
+  return {
+    id,
+    kind,
+    x,
+    y,
+    aim,
+    fuel,
+    health,
+    maxHealth,
+    driverId,
+    passengerId,
+  };
+}
+
+function readTree(reader: SnapshotReader): TreeSnapshot {
+  const id = reader.string();
+  const kind = readEnum(TREE_KINDS, reader.u8() - 1, "tree kind");
+  const x = reader.f32();
+  const y = reader.f32();
+  const health = reader.f32();
+  const maxHealth = reader.f32();
+  return { id, kind, x, y, health, maxHealth };
 }
 
 function readMonster(reader: SnapshotReader): MonsterSnapshot {
@@ -159,8 +193,9 @@ function readMonster(reader: SnapshotReader): MonsterSnapshot {
   const aim = reader.f32();
   const health = reader.f32();
   const maxHealth = reader.f32();
-  const ranged = reader.u8() === 1;
-  return { id, x, y, aim, ranged, health, maxHealth };
+  const kind = readEnum(MONSTER_KINDS, reader.u8() - 1, "monster kind");
+  const ranged = kind === "star_spawn" || kind === "elder_thing";
+  return { id, x, y, aim, kind, ranged, health, maxHealth };
 }
 
 function readPlayer(reader: SnapshotReader): PlayerSnapshot {
@@ -294,6 +329,14 @@ export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
   for (let i = 0, count = reader.u16(); i < count; i += 1) {
     vehicles.push(readVehicle(reader));
   }
+  const trees: TreeSnapshot[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    trees.push(readTree(reader));
+  }
+  const searchedHouses: string[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    searchedHouses.push(reader.string());
+  }
   const monsters: MonsterSnapshot[] = [];
   for (let i = 0, count = reader.u16(); i < count; i += 1) {
     monsters.push(readMonster(reader));
@@ -325,6 +368,8 @@ export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
     teamScores,
     monsters,
     vehicles,
+    trees,
+    searchedHouses,
     coins,
     shop,
     bomb,

@@ -5,11 +5,12 @@
 //! shared fixture test when the layout changes.
 
 use crate::sim::types::{
-    Bomb, BulletSnapshot, GameMode, GameSnapshot, GameStatus, KillFeedEntry, Monster, PackSnapshot,
-    PlayerAnimState, PlayerSnapshot, Point, VehicleKind, VehicleSeat, VehicleSnapshot,
+    Bomb, BulletSnapshot, GameMode, GameSnapshot, GameStatus, KillFeedEntry, Monster, MonsterKind,
+    PackSnapshot, PlayerAnimState, PlayerSnapshot, Point, TreeKind, TreeSnapshot, VehicleKind,
+    VehicleSeat, VehicleSnapshot,
 };
 
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 
 struct Writer {
     buf: Vec<u8>,
@@ -122,6 +123,23 @@ fn vehicle_seat_code(seat: Option<VehicleSeat>) -> u8 {
     }
 }
 
+fn monster_kind_code(kind: MonsterKind) -> u8 {
+    match kind {
+        MonsterKind::StarSpawn => 1,
+        MonsterKind::DeepOne => 2,
+        MonsterKind::Shoggoth => 3,
+        MonsterKind::Nightgaunt => 4,
+        MonsterKind::ElderThing => 5,
+    }
+}
+
+fn tree_kind_code(kind: TreeKind) -> u8 {
+    match kind {
+        TreeKind::EyeTree => 1,
+        TreeKind::TentacleTree => 2,
+    }
+}
+
 fn write_vehicle(writer: &mut Writer, vehicle: &VehicleSnapshot) {
     writer.string(&vehicle.id);
     writer.u8(vehicle_kind_code(Some(vehicle.kind)));
@@ -129,8 +147,19 @@ fn write_vehicle(writer: &mut Writer, vehicle: &VehicleSnapshot) {
     writer.f32(vehicle.y);
     writer.f32(vehicle.aim);
     writer.f32(vehicle.fuel);
+    writer.f32(vehicle.health);
+    writer.f32(vehicle.max_health);
     writer.optional_string(&vehicle.driver_id);
     writer.optional_string(&vehicle.passenger_id);
+}
+
+fn write_tree(writer: &mut Writer, tree: &TreeSnapshot) {
+    writer.string(&tree.id);
+    writer.u8(tree_kind_code(tree.kind));
+    writer.f32(tree.x);
+    writer.f32(tree.y);
+    writer.f32(tree.health);
+    writer.f32(tree.max_health);
 }
 
 fn write_monster(writer: &mut Writer, monster: &Monster) {
@@ -140,7 +169,7 @@ fn write_monster(writer: &mut Writer, monster: &Monster) {
     writer.f32(monster.aim);
     writer.f32(monster.health);
     writer.f32(monster.max_health);
-    writer.u8(u8::from(monster.ranged));
+    writer.u8(monster_kind_code(monster.kind));
 }
 
 fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
@@ -248,6 +277,16 @@ pub fn encode_snapshot(snapshot: &GameSnapshot) -> Vec<u8> {
         write_vehicle(&mut writer, vehicle);
     }
 
+    writer.u16(snapshot.trees.len().min(u16::MAX as usize) as u16);
+    for tree in snapshot.trees.iter().take(u16::MAX as usize) {
+        write_tree(&mut writer, tree);
+    }
+
+    writer.u16(snapshot.searched_houses.len().min(u16::MAX as usize) as u16);
+    for house in snapshot.searched_houses.iter().take(u16::MAX as usize) {
+        writer.string(house);
+    }
+
     writer.u16(snapshot.monsters.len().min(u16::MAX as usize) as u16);
     for monster in snapshot.monsters.iter().take(u16::MAX as usize) {
         write_monster(&mut writer, monster);
@@ -291,6 +330,7 @@ mod tests {
                 x: 1.5,
                 y: -2.25,
                 aim: 0.5,
+                kind: MonsterKind::StarSpawn,
                 ranged: true,
                 health: 40.0,
                 max_health: 60.0,
@@ -303,9 +343,20 @@ mod tests {
                 y: 0.0,
                 aim: 0.25,
                 fuel: 0.8,
+                health: 210.0,
+                max_health: 360.0,
                 driver_id: None,
                 passenger_id: None,
             }],
+            trees: vec![TreeSnapshot {
+                id: "tree-0".to_string(),
+                kind: TreeKind::EyeTree,
+                x: 20.0,
+                y: 30.0,
+                health: 70.0,
+                max_health: 70.0,
+            }],
+            searched_houses: vec!["house-0".to_string()],
             coins: vec![Point { x: 12.5, y: -7.5 }],
             shop: Point { x: 0.0, y: 0.0 },
             bomb: Bomb {
@@ -392,7 +443,7 @@ mod tests {
             .collect::<String>();
         assert_eq!(
             hex,
-            "020102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803ecdcc4c3f00000100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
+            "030102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803ecdcc4c3f000052430000b443000001000600747265652d30010000a0410000f04100008c4200008c4201000700686f7573652d300100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
         );
     }
 }

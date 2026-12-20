@@ -81,6 +81,145 @@ impl VehicleKind {
             _ => 0.0,
         }
     }
+
+    /// Structural durability; reaching zero explodes and removes the vehicle.
+    pub fn max_health(self) -> f64 {
+        match self {
+            Self::Buggy => 160.0,
+            Self::Tank => 360.0,
+            Self::Horse => 90.0,
+            Self::Heli => 120.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MonsterKind {
+    #[default]
+    StarSpawn,
+    DeepOne,
+    Shoggoth,
+    Nightgaunt,
+    ElderThing,
+}
+
+impl MonsterKind {
+    pub fn ranged(self) -> bool {
+        matches!(self, Self::StarSpawn | Self::ElderThing)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::StarSpawn => "星之精",
+            Self::DeepOne => "深潜者",
+            Self::Shoggoth => "修格斯",
+            Self::Nightgaunt => "夜魇",
+            Self::ElderThing => "古老者",
+        }
+    }
+
+    pub fn radius(self) -> f64 {
+        match self {
+            Self::Shoggoth => 38.0,
+            Self::ElderThing => 31.0,
+            _ => 25.0,
+        }
+    }
+
+    pub fn max_health(self) -> f64 {
+        match self {
+            Self::StarSpawn => 60.0,
+            Self::DeepOne => 48.0,
+            Self::Shoggoth => 160.0,
+            Self::Nightgaunt => 36.0,
+            Self::ElderThing => 95.0,
+        }
+    }
+
+    pub fn speed(self) -> f64 {
+        match self {
+            Self::StarSpawn => 105.0,
+            Self::DeepOne => 175.0,
+            Self::Shoggoth => 55.0,
+            Self::Nightgaunt => 215.0,
+            Self::ElderThing => 78.0,
+        }
+    }
+
+    pub fn damage(self) -> f64 {
+        match self {
+            Self::StarSpawn => 12.0,
+            Self::DeepOne => 14.0,
+            Self::Shoggoth => 26.0,
+            Self::Nightgaunt => 11.0,
+            Self::ElderThing => 16.0,
+        }
+    }
+
+    pub fn attack_range(self) -> f64 {
+        match self {
+            Self::StarSpawn => 380.0,
+            Self::DeepOne => 62.0,
+            Self::Shoggoth => 74.0,
+            Self::Nightgaunt => 58.0,
+            Self::ElderThing => 360.0,
+        }
+    }
+
+    pub fn attack_cooldown(self) -> f64 {
+        match self {
+            Self::StarSpawn => 1700.0,
+            Self::DeepOne => 850.0,
+            Self::Shoggoth => 1500.0,
+            Self::Nightgaunt => 700.0,
+            Self::ElderThing => 2300.0,
+        }
+    }
+
+    pub fn respawn_ms(self) -> f64 {
+        match self {
+            Self::StarSpawn => 18000.0,
+            Self::DeepOne => 16000.0,
+            Self::Shoggoth => 22000.0,
+            Self::Nightgaunt => 15000.0,
+            Self::ElderThing => 20000.0,
+        }
+    }
+
+    pub fn projectile_speed(self) -> f64 {
+        match self {
+            Self::ElderThing => 360.0,
+            _ => 410.0,
+        }
+    }
+
+    pub fn coin_drops(self) -> usize {
+        match self {
+            Self::StarSpawn => 2,
+            Self::DeepOne => 1,
+            Self::Shoggoth => 4,
+            Self::Nightgaunt => 1,
+            Self::ElderThing => 3,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TreeKind {
+    #[default]
+    EyeTree,
+    TentacleTree,
+}
+
+impl TreeKind {
+    pub fn max_health(self) -> f64 {
+        match self {
+            Self::EyeTree => 70.0,
+            Self::TentacleTree => 95.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,11 +272,22 @@ pub struct Obstacle {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct House {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GameMap {
     pub season: String,
     pub width: f64,
     pub height: f64,
     pub obstacles: Vec<Obstacle>,
+    pub houses: Vec<House>,
 }
 
 /// AI difficulty tier. Chosen when the room is created and applied to every
@@ -318,8 +468,32 @@ pub struct Vehicle {
     pub y: f64,
     pub aim: f64,
     pub fuel: f64,
+    pub health: f64,
+    pub max_health: f64,
     pub driver_id: Option<String>,
     pub passenger_id: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Tree {
+    pub id: String,
+    pub kind: TreeKind,
+    pub x: f64,
+    pub y: f64,
+    pub health: f64,
+    pub max_health: f64,
+    pub respawn_at: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TreeSnapshot {
+    pub id: String,
+    pub kind: TreeKind,
+    pub x: f64,
+    pub y: f64,
+    pub health: f64,
+    pub max_health: f64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -331,6 +505,8 @@ pub struct VehicleSnapshot {
     pub y: f64,
     pub aim: f64,
     pub fuel: f64,
+    pub health: f64,
+    pub max_health: f64,
     pub driver_id: Option<String>,
     pub passenger_id: Option<String>,
 }
@@ -373,6 +549,8 @@ pub struct GameSnapshot {
     pub team_scores: [u32; 2],
     pub monsters: Vec<Monster>,
     pub vehicles: Vec<VehicleSnapshot>,
+    pub trees: Vec<TreeSnapshot>,
+    pub searched_houses: Vec<String>,
     pub coins: Vec<Point>,
     pub shop: Point,
     pub bomb: Bomb,
@@ -457,6 +635,31 @@ pub enum SimEvent {
     #[serde(rename_all = "camelCase")]
     VehicleOutOfFuel { player_id: String },
     #[serde(rename_all = "camelCase")]
+    VehicleDestroyed {
+        vehicle_id: String,
+        kind: VehicleKind,
+        x: f64,
+        y: f64,
+        occupant_ids: Vec<String>,
+        player_name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    HouseSearched {
+        player_id: String,
+        player_name: String,
+        house_id: String,
+        gold: u32,
+        x: f64,
+        y: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    TreeChopped {
+        player_id: String,
+        player_name: String,
+        x: f64,
+        y: f64,
+    },
+    #[serde(rename_all = "camelCase")]
     MatchOver {
         winner_id: String,
         winner_name: String,
@@ -485,6 +688,7 @@ pub struct Monster {
     pub x: f64,
     pub y: f64,
     pub aim: f64,
+    pub kind: MonsterKind,
     pub ranged: bool,
     pub health: f64,
     pub max_health: f64,

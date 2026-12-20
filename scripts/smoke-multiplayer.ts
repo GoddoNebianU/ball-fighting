@@ -129,8 +129,15 @@ interface RoomCreated {
 }
 interface Snapshot {
   mode: string;
-  vehicles: Array<{ kind: string; driverId: string | null }>;
-  monsters: Array<{ ranged: boolean }>;
+  vehicles: Array<{
+    kind: string;
+    driverId: string | null;
+    health: number;
+    maxHealth: number;
+  }>;
+  trees: Array<{ kind: string; health: number }>;
+  searchedHouses: string[];
+  monsters: Array<{ kind: string; ranged: boolean }>;
   shop: { x: number; y: number };
   status: string;
   players: Array<{
@@ -210,11 +217,17 @@ try {
   await clientA.waitFor("game:starting");
   const started = await clientA.waitFor<{
     snapshot: Snapshot;
-    map: { season: string; width: number; obstacles: unknown[] };
+    map: {
+      season: string;
+      width: number;
+      obstacles: unknown[];
+      houses: unknown[];
+    };
   }>("game:started");
   assert.equal(started.map.season, "winter");
   assert.equal(started.map.width, 3840);
   assert.ok(started.map.obstacles.length);
+  assert.ok(started.map.houses.length > 0, "houses missing");
   assert.equal(started.snapshot.mode, "team");
   assert.equal(started.snapshot.vehicles.length, 6);
   const vehicleKinds = new Set(
@@ -224,11 +237,27 @@ try {
     assert.ok(vehicleKinds.has(kind), `missing vehicle kind ${kind}`);
   }
   assert.ok(
-    started.snapshot.vehicles.every((vehicle) => vehicle.driverId === null),
-    "fresh vehicles should start empty",
+    started.snapshot.vehicles.every(
+      (vehicle) => vehicle.driverId === null && vehicle.health > 0,
+    ),
+    "fresh vehicles should start empty and at full durability",
   );
   assert.ok(started.snapshot.monsters.some((m) => m.ranged));
   assert.ok(started.snapshot.monsters.some((m) => !m.ranged));
+  for (const kind of [
+    "star_spawn",
+    "deep_one",
+    "shoggoth",
+    "nightgaunt",
+    "elder_thing",
+  ]) {
+    assert.ok(
+      started.snapshot.monsters.some((monster) => monster.kind === kind),
+      `missing monster kind ${kind}`,
+    );
+  }
+  assert.ok(started.snapshot.trees.length > 0, "harvest trees missing");
+  assert.deepEqual(started.snapshot.searchedHouses, []);
   assert.deepEqual(started.snapshot.shop, { x: 0, y: 0 });
   assert.equal(started.snapshot.players.filter((p) => p.team === 1).length, 2);
   assert.equal(started.snapshot.players.length, 4, "AI was not filled");

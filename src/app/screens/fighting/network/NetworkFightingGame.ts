@@ -36,7 +36,13 @@ import { getWeapon } from "@shared/sim/weapons";
 
 import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
-import { closedReasonLabel, i18n, localizedPlayerName, t } from "../../../i18n";
+import {
+  closedReasonLabel,
+  i18n,
+  localizedPlayerName,
+  t,
+  type TranslationKey,
+} from "../../../i18n";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
 import {
   closeAllModals,
@@ -360,6 +366,7 @@ export class NetworkFightingGame extends Container {
       localPlayer,
       covered || this.chatOpen,
       this.client.roomName,
+      this.map,
     );
     this.hud.update(dt, {
       snapshot,
@@ -728,6 +735,60 @@ export class NetworkFightingGame extends Container {
           }),
           "warning",
         );
+        break;
+      }
+      case "vehicle_destroyed": {
+        this.effectLayer.explosion(event.x, event.y, 190);
+        gameAudio.play("shot", {
+          x: event.x,
+          y: event.y,
+          weaponIndex: 7,
+          volume: 0.9,
+        });
+        if (
+          this.localPlayerId !== null &&
+          event.occupantIds.includes(this.localPlayerId)
+        ) {
+          this.applyShake(12, 0.36);
+        }
+        this.hud.pushNotice(
+          t("hud.vehicleDestroyed", {
+            name: localizedPlayerName(event.playerName || "?"),
+            vehicle: t(`vehicle.${event.kind}` as TranslationKey),
+          }),
+          "danger",
+        );
+        break;
+      }
+      case "house_searched": {
+        this.hud.pushNotice(
+          t("hud.houseSearched", {
+            name: localizedPlayerName(event.playerName),
+            gold: event.gold,
+          }),
+          "info",
+        );
+        this.effectLayer.spawnPickup(event.x, event.y);
+        gameAudio.play("pickup", {
+          x: event.x,
+          y: event.y,
+          volume: event.playerId === this.localPlayerId ? 0.9 : 0.45,
+        });
+        break;
+      }
+      case "tree_chopped": {
+        this.hud.pushNotice(
+          t("hud.treeChopped", {
+            name: localizedPlayerName(event.playerName),
+          }),
+          "info",
+        );
+        this.effectLayer.spawnPickup(event.x, event.y);
+        gameAudio.play("pickup", {
+          x: event.x,
+          y: event.y,
+          volume: event.playerId === this.localPlayerId ? 0.9 : 0.4,
+        });
         break;
       }
       case "pack_pickup":
@@ -1329,6 +1390,7 @@ export class NetworkFightingGame extends Container {
   private applyMap(map: GameMap): void {
     this.map = map;
     this.arena.setMap(map);
+    this.island.setMap(map);
     this.predictor.setObstacles(map.obstacles);
   }
 

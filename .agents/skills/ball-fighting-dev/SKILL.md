@@ -1,0 +1,52 @@
+---
+name: ball-fighting-dev
+description: 开发与验收 ball-fighting（Rust 权威服务器 + TypeScript/PixiJS 客户端）时使用：修改武器、载具、克苏鲁野怪、怪树、可进入房屋、商店、房间匹配、快照协议或 HUD 提示，或排查前后端不同步、快照解码、联机 smoke 和浏览器验收。触发词：ball-fighting、球球乱斗、snapshot codec、smoke-multiplayer、Pixi 多人对战。
+---
+
+# Ball Fighting 开发与验收
+
+## 架构速查
+
+- 权威模拟在 `backend/src/sim/`；网络房间、匹配、AI 顶替、聊天在 `backend/src/state.rs`、`room.rs`、`protocol.rs`。
+- 前后端共享数值与类型在 `shared/sim/`、`shared/net/`；客户端用于预测/解锁的常量必须与 Rust 侧对齐。
+- 客户端入口与大厅在 `src/app/screens/lobby/`；对局渲染在 `src/app/screens/fighting/network/`；所有文案集中在 `src/app/i18n.ts`（en/zh 两套 key 必须同时补）。
+- 地图生成：`backend/src/sim/map.rs` 生成固定障碍和 `houses`（墙 + 门洞），`map.rs` 测试保证每栋房屋可达；客户端 `NetworkArena` 画玩法地形/墙/地板，`IslandMinimap` 画小地图，`IslandEntities` 画车辆、野怪、树、宝箱、金币等动态实体，`LocalPredictor` 使用同一份 `map.obstacles`。
+- 服务端事件：`SimEvent`（`backend/src/sim/types.rs` → `shared/sim/types.ts` → `NetworkFightingGame.handleSimEvent` → `NetworkHud`/`i18n.ts`）；房间级事件由 `state.rs` 广播，再由 `NetworkClient`/`NetworkFightingGame` 处理。
+
+## 改动不变量
+
+- 服务器权威：客户端只发输入/意图；坐标、伤害、金币、车辆耐久、怪物/树/宝箱状态都以服务端快照和事件为准。
+- 新动态世界状态（如野怪、树、`searchedHouses`、`VehicleSnapshot.health/maxHealth`）必须同时进入：Rust 快照类型与编码、TS 快照类型与解码、`NetworkFightingGame`/`NetworkHud`/`IslandEntities` 消费、smoke 断言。
+- 二进制快照布局改变时，同步修改 `backend/src/snapshot_codec.rs` 和 `shared/net/snapshotCodec.ts`，并更新 Rust 侧 fixture hex 与 `shared/net/snapshotCodec.test.ts` 的 `FIXTURE_HEX`；跑 `cargo test` 和 `bun test` 保证 fixture 完全一致。
+- 野怪/树/房屋等生成内容用拒绝采样，必须满足固定数量测试（当前 20 只野怪、14 棵树）；生成失败要重试而不是静默少放。
+- 房间/匹配逻辑：`LobbyScreen.ts` 快速匹配先找可加入的公开等待房，再找允许顶替 AI 的对局；没有可加入房间时打开建房弹窗让玩家选模式/地图等（见 `DomModal.ts`），不要顺手建房。
+- 玩家加入/离开、击杀、炸弹、车辆耗尽/爆炸、搜索房屋、砍树、击杀野怪等反馈必须走本地化消息（`localizedPlayerName`/`t`），不能直接写中文或英文硬编码字符串。
+
+## 验证命令
+
+```bash
+bun run typecheck
+bun run test
+bun run build
+cd backend && cargo fmt && cargo test && cargo clippy -- -D warnings
+```
+
+联机 smoke（先启动后端；注意 `PORT/UDP_PORT` 与 `ALLOWED_ORIGINS`）：
+
+```bash
+PORT=3010 UDP_PORT=3011 cargo run --manifest-path backend/Cargo.toml
+WS_URL=ws://localhost:3010/ws bun scripts/smoke-multiplayer.ts
+```
+
+浏览器视觉验收：
+
+1. 启动后端并设置允许的 origin，例如 `PORT=3002 UDP_PORT=3003 ALLOWED_ORIGINS=http://127.0.0.1:8091 cargo run --manifest-path backend/Cargo.toml`。
+2. 启动 Vite 时把客户端直连后端：`VITE_SERVER_URL=http://127.0.0.1:3002 bun run dev -- --port 8091 --strictPort --host 127.0.0.1 --bypass-lock`。
+3. 浏览器检查大厅快速匹配空房 → 建房弹窗、对局 HUD（生命、车辆耐久/燃料、提示流）、房屋宝箱、野怪外形与死亡提示。开发代理指向 `localhost:3000` 在本环境可能因 IPv6 解析失败，优先用显式 `VITE_SERVER_URL`；`ALLOWED_ORIGINS` 不含页面 origin 会 403。
+
+## 本仓库常见坑
+
+- `IslandEntities` 的宝箱缓存键必须用 `null` 区分“还没画过”和“快照的 searchedHouses 为空字符串”；用 `""` 会导致宝箱永远不渲染。
+- 测试里重新调用 `start_match()` 会重置出生保护；测伤害/车辆爆炸前设 `protected_until = 0.0`，并清掉不需要的野怪/树避免随机干扰。
+- 新增事件/字段后同步更新 `README.md`、`README.zh-CN.md`、`DESIGN.md`，否则文档中的数量、按钮和机制会过期。
+- 清理自己启动的服务按 PID/服务名操作（`o2ctl services stop <name>` 或记录的 PID），不要用无保护的 `pkill -f`。

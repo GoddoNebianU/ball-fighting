@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import type { GameMap, Obstacle } from "@shared/sim/types";
+import type { GameMap, HouseDef, Obstacle } from "@shared/sim/types";
 import { IslandMinimap } from "./IslandMinimap";
 
 const shadow = { color: 0x163c42, alpha: 0.22 };
@@ -25,12 +25,13 @@ export class NetworkArena extends Container {
     this.scenery.clear();
     const winter = map.season === "winter";
     this.drawLand(map, winter);
+    for (const house of map.houses ?? []) this.houseFloor(house, winter);
     for (const o of map.obstacles) {
       switch (o.kind) {
         case "sea":
           break;
-        case "house":
-          this.house(o, winter);
+        case "wall":
+          this.wall(o, winter);
           break;
         case "pine":
           this.tree(o, winter);
@@ -142,41 +143,66 @@ export class NetworkArena extends Container {
     }
   }
 
-  private house(o: Obstacle, winter: boolean): void {
+  private houseFloor(house: HouseDef, winter: boolean): void {
     const g = this.scenery;
-    const w = o.width,
-      h = o.height,
-      x = o.x - w / 2,
-      y = o.y - h / 2;
-    g.roundRect(x + 9, y + 12, w, h, 7).fill(shadow);
-    g.roundRect(x, y, w, h, 5)
-      .fill(winter ? 0x976349 : 0xf4dfae)
-      .stroke(edge);
-    for (const px of [x + 13, x + w - 44]) {
-      g.rect(px, y + h - 34, 31, 24).fill(0x534941);
-      g.rect(px + 3, y + h - 31, 10, 16)
-        .rect(px + 17, y + h - 31, 11, 16)
-        .fill(winter ? 0xffdf86 : 0x90bcc0);
+    const inset = 13;
+    const x = house.x - house.width / 2 + inset;
+    const y = house.y - house.height / 2 + inset;
+    const w = house.width - inset * 2;
+    const h = house.height - inset * 2;
+    g.roundRect(x + 5, y + 6, w, h, 4).fill(shadow);
+    g.roundRect(x, y, w, h, 3)
+      .fill(winter ? 0x746b5e : 0xd7bd8f)
+      .stroke({ color: 0x192f40, width: 1.5, alpha: 0.35 });
+    for (let i = 1; i < 6; i += 1) {
+      const px = x + (i * w) / 6;
+      g.moveTo(px, y + 2)
+        .lineTo(px, y + h - 2)
+        .stroke({ color: 0x54332d, width: 1.2, alpha: 0.16 });
     }
-    g.rect(o.x - 15, y + h - 37, 30, 37).fill(0x59453c);
-    g.circle(o.x + 8, y + h - 14, 2).fill(0xffd685);
-    const ridge = y + 32;
-    g.roundRect(x - 3, y, w + 6, h - 38, 4)
-      .fill(winter ? 0x92aec5 : 0xba5940)
-      .stroke(edge);
-    g.rect(x - 1, y + 2, w + 2, 30).fill(winter ? snow : 0xe28960);
-    for (let i = 1; i < 9; i++) {
-      const rx = x + (i * w) / 9;
-      g.moveTo(rx, y + 2)
-        .lineTo(rx, y + h - 40)
-        .stroke({ color: 0x54332d, width: 2, alpha: 0.22 });
+    g.roundRect(house.x - 34, house.y - 20, 68, 40, 7)
+      .fill({ color: winter ? 0x6f3f46 : 0x9f5545, alpha: 0.72 })
+      .stroke({ color: 0x192f40, width: 2, alpha: 0.35 });
+    g.roundRect(house.x - 24, house.y - 12, 48, 24, 4).stroke({
+      color: 0xf6f6ef,
+      width: 2,
+      alpha: 0.35,
+    });
+  }
+
+  private wall(o: Obstacle, winter: boolean): void {
+    const g = this.scenery;
+    const w = o.width;
+    const h = o.height;
+    const x = o.x - w / 2;
+    const y = o.y - h / 2;
+    g.roundRect(x + 3, y + 4, w, h, 3).fill({ color: 0x163c42, alpha: 0.24 });
+    g.roundRect(x, y, w, h, 3)
+      .fill(winter ? 0x667c88 : 0xb78d67)
+      .stroke({ color: 0x364c4a, width: 2.5 });
+    if (w >= h) {
+      g.rect(x + 2, y + 2, w - 4, Math.max(3, h * 0.28)).fill({
+        color: winter ? 0xd7e4ea : 0xe3c49b,
+        alpha: 0.55,
+      });
+      const blocks = Math.max(1, Math.floor(w / 34));
+      for (let i = 1; i < blocks; i += 1) {
+        g.moveTo(x + (i * w) / blocks, y + 2)
+          .lineTo(x + (i * w) / blocks, y + h - 2)
+          .stroke({ color: 0x2d3b37, width: 1.5, alpha: 0.25 });
+      }
+    } else {
+      g.rect(x + 2, y + 2, Math.max(3, w * 0.28), h - 4).fill({
+        color: winter ? 0xd7e4ea : 0xe3c49b,
+        alpha: 0.55,
+      });
+      const blocks = Math.max(1, Math.floor(h / 34));
+      for (let i = 1; i < blocks; i += 1) {
+        g.moveTo(x + 2, y + (i * h) / blocks)
+          .lineTo(x + w - 2, y + (i * h) / blocks)
+          .stroke({ color: 0x2d3b37, width: 1.5, alpha: 0.25 });
+      }
     }
-    g.roundRect(x - 5, ridge - 3, w + 10, 7, 2).fill(winter ? snow : 0xffb889);
-    if (winter) g.roundRect(x - 4, y + h - 47, w + 8, 9, 4).fill(snow);
-    g.rect(x + w - 40, y + 1, 20, 23)
-      .fill(0x815346)
-      .stroke(edge);
-    g.rect(x + w - 44, y - 3, 28, 8).fill(winter ? snow : 0x695850);
   }
 
   private tree(o: Obstacle, winter: boolean): void {
