@@ -212,10 +212,10 @@ impl VehicleKind {
 
     pub fn ram_knockback(self) -> f64 {
         match self {
-            Self::Buggy => 1550.0,
-            Self::Tank => 1950.0,
-            Self::Horse => 1400.0,
-            Self::Heli => 1150.0,
+            Self::Buggy => 2400.0,
+            Self::Tank => 3000.0,
+            Self::Horse => 2200.0,
+            Self::Heli => 1800.0,
         }
     }
 

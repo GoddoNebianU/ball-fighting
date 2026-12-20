@@ -772,36 +772,45 @@ impl World {
     }
 
     fn update_vehicle_rams(&mut self) {
+        struct RamVehicle {
+            id: String,
+            kind: VehicleKind,
+            x: f64,
+            y: f64,
+            speed: f64,
+            heading: f64,
+            driver_id: String,
+            ready: bool,
+        }
         let now = self.server_time;
-        let vehicles: Vec<(String, VehicleKind, f64, f64, f64, f64, String)> = self
+        let vehicles: Vec<RamVehicle> = self
             .vehicles
             .iter()
             .filter_map(|vehicle| {
                 let driver_id = vehicle.driver_id.clone()?;
-                Some((
-                    vehicle.id.clone(),
-                    vehicle.kind,
-                    vehicle.x,
-                    vehicle.y,
-                    vehicle.speed,
-                    vehicle.aim,
+                Some(RamVehicle {
+                    id: vehicle.id.clone(),
+                    kind: vehicle.kind,
+                    x: vehicle.x,
+                    y: vehicle.y,
+                    speed: vehicle.speed,
+                    heading: vehicle.aim,
                     driver_id,
-                ))
+                    ready: vehicle.ram_ready_at <= now,
+                })
             })
             .collect();
-        for (vehicle_id, kind, vehicle_x, vehicle_y, vehicle_speed, vehicle_heading, driver_id) in
-            vehicles
+        for RamVehicle {
+            id: vehicle_id,
+            kind,
+            x: vehicle_x,
+            y: vehicle_y,
+            speed: vehicle_speed,
+            heading: vehicle_heading,
+            driver_id,
+            ready: ram_ready,
+        } in vehicles
         {
-            let Some(vehicle_index) = self
-                .vehicles
-                .iter()
-                .position(|vehicle| vehicle.id == vehicle_id)
-            else {
-                continue;
-            };
-            if self.vehicles[vehicle_index].ram_ready_at > now {
-                continue;
-            }
             let Some(driver_index) = self.get_player_index(&driver_id) else {
                 continue;
             };
@@ -809,14 +818,17 @@ impl World {
             if driver.vehicle_id.as_deref() != Some(vehicle_id.as_str()) {
                 continue;
             }
-            if vehicle_speed.abs() < kind.ram_min_speed() {
+            if vehicle_speed.abs() < 1.0 {
                 continue;
             }
             let motion_sign = if vehicle_speed < 0.0 { -1.0 } else { 1.0 };
             let motion_x = vehicle_heading.cos() * motion_sign;
             let motion_y = vehicle_heading.sin() * motion_sign;
+            let speed_max = kind.max_forward_speed().max(1.0);
+            let speed_ratio = (vehicle_speed.abs() / speed_max).min(1.0);
             let driver_name = driver.name.clone();
             let reach = kind.ram_radius() + ARENA.player_radius;
+            let contact_reach = reach + 1.0;
             let targets: Vec<usize> = self
                 .players
                 .iter()
@@ -828,10 +840,18 @@ impl World {
                     if target.vehicle_id.as_deref() == Some(vehicle_id.as_str()) {
                         return None;
                     }
-                    if self.friendly(&driver_id, target)
-                        || target.protected_until > now
-                        || distance(vehicle_x, vehicle_y, target.x, target.y) > reach
-                    {
+                    if self.friendly(&driver_id, target) || target.protected_until > now {
+                        return None;
+                    }
+                    let rel_x = target.x - vehicle_x;
+                    let rel_y = target.y - vehicle_y;
+                    let dist = rel_x.hypot(rel_y);
+                    if dist > contact_reach {
+                        return None;
+                    }
+                    // Only push people in front of the vehicle's travel direction;
+                    // a reversing vehicle pushes with its rear bumper.
+                    if rel_x * motion_x + rel_y * motion_y < -contact_reach * 0.25 {
                         return None;
                     }
                     Some(index)
@@ -840,53 +860,73 @@ impl World {
             if targets.is_empty() {
                 continue;
             }
-            let mut ram = get_weapon(VEHICLE_RAM_WEAPON_INDEX);
-            ram.knockback = kind.ram_knockback();
-            let mut hit = false;
-            for target_index in targets {
+
+            // Keep overlapping enemies pinned to the moving bumper so a
+            // continuing drive literally pushes them forward instead of
+            // passing through them between impact cooldowns.
+            for &target_index in &targets {
                 let (target_x, target_y) = {
                     let target = &self.players[target_index];
                     (target.x, target.y)
                 };
-                let away_x = target_x - vehicle_x;
-                let away_y = target_y - vehicle_y;
-                let away_len = away_x.hypot(away_y);
-                let (dir_x, dir_y) = if away_len > 1e-6 {
-                    let radial_x = away_x / away_len;
-                    let radial_y = away_y / away_len;
-                    let blend_x = radial_x * 0.75 + motion_x * 0.25;
-                    let blend_y = radial_y * 0.75 + motion_y * 0.25;
-                    let blend_len = blend_x.hypot(blend_y);
-                    if blend_len > 1e-6 {
-                        (blend_x / blend_len, blend_y / blend_len)
-                    } else {
-                        (motion_x, motion_y)
-                    }
+                let rel_x = target_x - vehicle_x;
+                let rel_y = target_y - vehicle_y;
+                let dist = rel_x.hypot(rel_y);
+                let (radial_x, radial_y) = if dist > 1e-6 {
+                    (rel_x / dist, rel_y / dist)
                 } else {
                     (motion_x, motion_y)
                 };
-                self.apply_damage(
-                    &driver_id,
-                    &driver_name,
-                    target_index,
-                    ram,
-                    kind.ram_damage(),
-                    dir_x,
-                    dir_y,
+                let blend_x = motion_x * 0.75 + radial_x * 0.25;
+                let blend_y = motion_y * 0.75 + radial_y * 0.25;
+                let blend_len = blend_x.hypot(blend_y).max(1e-6);
+                let goal_x = vehicle_x + blend_x / blend_len * contact_reach;
+                let goal_y = vehicle_y + blend_y / blend_len * contact_reach;
+                let (next_x, next_y) = resolve_obstacles(
+                    target_x,
+                    target_y,
+                    goal_x - target_x,
+                    goal_y - target_y,
+                    ARENA.player_radius,
+                    &self.obstacles,
                 );
-                hit = true;
-                if self.status != GameStatus::Playing {
-                    break;
-                }
+                let target = &mut self.players[target_index];
+                target.x = next_x;
+                target.y = next_y;
             }
-            if hit {
-                if let Some(vehicle) = self
-                    .vehicles
-                    .iter_mut()
-                    .find(|vehicle| vehicle.id == vehicle_id)
-                {
-                    vehicle.ram_ready_at = now + kind.ram_cooldown_ms();
-                    vehicle.speed *= 0.7;
+
+            if ram_ready && vehicle_speed.abs() >= kind.ram_min_speed() {
+                let mut ram = get_weapon(VEHICLE_RAM_WEAPON_INDEX);
+                ram.knockback = kind.ram_knockback() * (0.2 + speed_ratio);
+                let mut hit = false;
+                for target_index in targets {
+                    let target = &self.players[target_index];
+                    if target.is_dead || !target.connected {
+                        continue;
+                    }
+                    self.apply_damage(
+                        &driver_id,
+                        &driver_name,
+                        target_index,
+                        ram,
+                        kind.ram_damage(),
+                        motion_x,
+                        motion_y,
+                    );
+                    hit = true;
+                    if self.status != GameStatus::Playing {
+                        break;
+                    }
+                }
+                if hit {
+                    if let Some(vehicle) = self
+                        .vehicles
+                        .iter_mut()
+                        .find(|vehicle| vehicle.id == vehicle_id)
+                    {
+                        vehicle.ram_ready_at = now + kind.ram_cooldown_ms();
+                        vehicle.speed *= 0.9;
+                    }
                 }
             }
             if self.status != GameStatus::Playing {
@@ -3464,6 +3504,92 @@ mod tests {
                 && attacker_id == "attacker"
                 && *weapon_index == VEHICLE_RAM_WEAPON_INDEX
         )));
+    }
+
+    #[test]
+    fn ram_launch_distance_grows_with_impact_speed() {
+        let launch_distance = |speed: f64| -> f64 {
+            let mut world = make_fixture();
+            world.players[0].x = 0.0;
+            world.players[0].y = 0.0;
+            world.players[0].gold = 100;
+            world.monsters.clear();
+            world.trees.clear();
+            assert!(world.buy_shop_item("attacker", "buggy"));
+            let vehicle_id = world.players[0].vehicle_id.clone().unwrap();
+            let vi = world
+                .vehicles
+                .iter()
+                .position(|vehicle| vehicle.id == vehicle_id)
+                .unwrap();
+            world.vehicles[vi].aim = 0.0;
+            world.vehicles[vi].speed = speed;
+            world.vehicles[vi].turn_rate = 0.0;
+            world.vehicles[vi].ram_ready_at = 0.0;
+            world.players[1].x = 55.0;
+            world.players[1].y = 0.0;
+            world.players[1].health = 10_000.0;
+            world.players[1].max_health = 10_000.0;
+            world.players[1].protected_until = 0.0;
+            step_for(&mut world, 0.2);
+            world.players[1].x - 55.0
+        };
+        let slow = launch_distance(150.0);
+        let fast = launch_distance(VehicleKind::Buggy.max_forward_speed());
+        assert!(slow > 60.0, "slow ram should still launch: {slow}");
+        assert!(
+            fast > slow + 80.0,
+            "faster ram must launch farther: slow={slow}, fast={fast}"
+        );
+    }
+
+    #[test]
+    fn moving_vehicle_keeps_pushing_target_ahead() {
+        let mut world = make_fixture();
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[0].gold = 100;
+        world.monsters.clear();
+        world.trees.clear();
+        assert!(world.buy_shop_item("attacker", "buggy"));
+        let vehicle_id = world.players[0].vehicle_id.clone().unwrap();
+        let vi = world
+            .vehicles
+            .iter()
+            .position(|vehicle| vehicle.id == vehicle_id)
+            .unwrap();
+        world.vehicles[vi].aim = 0.0;
+        world.vehicles[vi].speed = 260.0;
+        world.vehicles[vi].turn_rate = 0.0;
+        world.vehicles[vi].ram_ready_at = 1.0e12;
+        world.players[1].x = 45.0;
+        world.players[1].y = 0.0;
+        world.players[1].health = 10_000.0;
+        world.players[1].max_health = 10_000.0;
+        world.players[1].protected_until = 0.0;
+        world.players[0].input = MoveInput {
+            move_y: -1.0,
+            ..Default::default()
+        };
+        step_for(&mut world, 0.4);
+        let vehicle_x = world
+            .vehicles
+            .iter()
+            .find(|vehicle| vehicle.id == vehicle_id)
+            .unwrap()
+            .x;
+        let target = &world.players[1];
+        assert!(
+            target.x > vehicle_x + 50.0,
+            "target must stay pinned ahead of bumper: vehicle={vehicle_x}, target={}",
+            target.x
+        );
+        assert!(
+            target.x > 150.0,
+            "vehicle should carry target forward: {}",
+            target.x
+        );
+        assert_eq!(target.health, 10_000.0);
     }
 
     #[test]
