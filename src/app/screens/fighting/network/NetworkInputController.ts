@@ -6,7 +6,7 @@
  */
 
 import type { GameStatus, MoveInput } from "@shared/sim/types";
-import { DEFAULT_WEAPON_INDEX, WEAPON_COUNT } from "@shared/sim/weapons";
+import { DEFAULT_WEAPON_INDEX, PLAYER_WEAPON_COUNT } from "@shared/sim/weapons";
 
 const SEND_INTERVAL_SECONDS = 1 / 60;
 
@@ -50,7 +50,6 @@ export class NetworkInputController {
   private reloadKey = false;
   // Preserve short taps even if both pointer events arrive between frames.
   private interactUntil = 0;
-  private upgradeUntil = 0;
   private weaponIndex = DEFAULT_WEAPON_INDEX;
 
   private pointerX = 0;
@@ -193,16 +192,18 @@ export class NetworkInputController {
     this.markChanged();
   }
 
-  public action(key: "KeyE" | "KeyF", active: boolean): void {
+  public action(key: "KeyE", active: boolean): void {
     if (active && !this.suspended) {
       this.keysDown.add(key);
-      if (key === "KeyE") this.interactUntil = performance.now() + 90;
-      else this.upgradeUntil = performance.now() + 90;
+      this.interactUntil = performance.now() + 90;
     } else this.keysDown.delete(key);
     this.markChanged();
   }
   public setWeaponIndex(index: number): void {
-    const next = Math.max(0, Math.min(WEAPON_COUNT - 1, Math.trunc(index)));
+    const next = Math.max(
+      0,
+      Math.min(PLAYER_WEAPON_COUNT - 1, Math.trunc(index)),
+    );
     if (next === this.weaponIndex) return;
     this.weaponIndex = next;
     this.markChanged();
@@ -210,7 +211,7 @@ export class NetworkInputController {
 
   public clearKeys(): void {
     this.keysDown.clear();
-    this.interactUntil = this.upgradeUntil = 0;
+    this.interactUntil = 0;
     this.attackKey = false;
     this.attackMouse = false;
     this.attackLatchUntil = 0;
@@ -325,8 +326,7 @@ export class NetworkInputController {
       weaponIndex: this.weaponIndex,
       interact:
         this.keysDown.has("KeyE") || performance.now() < this.interactUntil,
-      upgrade:
-        this.keysDown.has("KeyF") || performance.now() < this.upgradeUntil,
+      upgrade: false,
       reload: this.reloadKey || this.touchReload,
     };
   }
@@ -373,8 +373,7 @@ export class NetworkInputController {
       this.markChanged();
     }
 
-    if ((event.code === "KeyE" || event.code === "KeyF") && !event.repeat)
-      this.action(event.code, true);
+    if (event.code === "KeyE" && !event.repeat) this.action(event.code, true);
     if (
       event.code === "KeyW" ||
       event.code === "KeyA" ||

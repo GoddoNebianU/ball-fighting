@@ -6,10 +6,10 @@
 
 use crate::sim::types::{
     Bomb, BulletSnapshot, GameMode, GameSnapshot, GameStatus, KillFeedEntry, Monster, PackSnapshot,
-    PlayerAnimState, PlayerSnapshot, Point,
+    PlayerAnimState, PlayerSnapshot, Point, VehicleKind, VehicleSeat, VehicleSnapshot,
 };
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 
 struct Writer {
     buf: Vec<u8>,
@@ -104,6 +104,35 @@ fn state_code(state: PlayerAnimState) -> u8 {
     }
 }
 
+fn vehicle_kind_code(kind: Option<VehicleKind>) -> u8 {
+    match kind {
+        None => 0,
+        Some(VehicleKind::Buggy) => 1,
+        Some(VehicleKind::Tank) => 2,
+        Some(VehicleKind::Horse) => 3,
+        Some(VehicleKind::Heli) => 4,
+    }
+}
+
+fn vehicle_seat_code(seat: Option<VehicleSeat>) -> u8 {
+    match seat {
+        None => 0,
+        Some(VehicleSeat::Driver) => 1,
+        Some(VehicleSeat::Passenger) => 2,
+    }
+}
+
+fn write_vehicle(writer: &mut Writer, vehicle: &VehicleSnapshot) {
+    writer.string(&vehicle.id);
+    writer.u8(vehicle_kind_code(Some(vehicle.kind)));
+    writer.f32(vehicle.x);
+    writer.f32(vehicle.y);
+    writer.f32(vehicle.aim);
+    writer.f32(vehicle.fuel);
+    writer.optional_string(&vehicle.driver_id);
+    writer.optional_string(&vehicle.passenger_id);
+}
+
 fn write_monster(writer: &mut Writer, monster: &Monster) {
     writer.string(&monster.id);
     writer.f32(monster.x);
@@ -155,6 +184,10 @@ fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
     writer.u32(player.deaths);
     writer.u32(player.gold);
     writer.i64(player.last_processed_seq);
+    writer.u8(player.vitality_level);
+    writer.u8(vehicle_kind_code(player.vehicle_kind));
+    writer.u8(vehicle_seat_code(player.vehicle_seat));
+    writer.f32(player.vehicle_fuel);
 }
 
 fn write_bullet(writer: &mut Writer, bullet: &BulletSnapshot) {
@@ -212,7 +245,7 @@ pub fn encode_snapshot(snapshot: &GameSnapshot) -> Vec<u8> {
 
     writer.u16(snapshot.vehicles.len().min(u16::MAX as usize) as u16);
     for vehicle in snapshot.vehicles.iter().take(u16::MAX as usize) {
-        writer.point(vehicle);
+        write_vehicle(&mut writer, vehicle);
     }
 
     writer.u16(snapshot.monsters.len().min(u16::MAX as usize) as u16);
@@ -263,7 +296,16 @@ mod tests {
                 max_health: 60.0,
                 ..Default::default()
             }],
-            vehicles: vec![Point { x: -1300.0, y: 0.0 }],
+            vehicles: vec![VehicleSnapshot {
+                id: "v1".to_string(),
+                kind: VehicleKind::Tank,
+                x: -1300.0,
+                y: 0.0,
+                aim: 0.25,
+                fuel: 0.8,
+                driver_id: None,
+                passenger_id: None,
+            }],
             coins: vec![Point { x: 12.5, y: -7.5 }],
             shop: Point { x: 0.0, y: 0.0 },
             bomb: Bomb {
@@ -305,10 +347,14 @@ mod tests {
                 team: 1,
                 level: 2,
                 gold: 42,
-                driving: false,
+                driving: true,
                 skin: 3,
                 state: PlayerAnimState::Attack,
                 last_processed_seq: 12345,
+                vitality_level: 2,
+                vehicle_kind: Some(VehicleKind::Buggy),
+                vehicle_seat: Some(VehicleSeat::Driver),
+                vehicle_fuel: 0.75,
             }],
             bullets: vec![BulletSnapshot {
                 id: "b7".to_string(),
@@ -346,7 +392,7 @@ mod tests {
             .collect::<String>();
         assert_eq!(
             hex,
-            "010102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c001000080a2c4000000000100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844000e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
+            "020102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803ecdcc4c3f00000100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
         );
     }
 }

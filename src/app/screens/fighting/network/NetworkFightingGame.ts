@@ -18,6 +18,8 @@ import type {
   GameStartingPayload,
   RoomClosedPayload,
   RoomErrorPayload,
+  RoomPlayerJoinedPayload,
+  RoomPlayerLeftPayload,
   RoomStatePayload,
 } from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
@@ -29,11 +31,12 @@ import type {
   PlayerSnapshot,
   SimEvent,
 } from "@shared/sim/types";
+import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import { getWeapon } from "@shared/sim/weapons";
 
 import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
-import { closedReasonLabel, i18n, t } from "../../../i18n";
+import { closedReasonLabel, i18n, localizedPlayerName, t } from "../../../i18n";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
 import {
   closeAllModals,
@@ -56,6 +59,7 @@ import { NetworkInputController } from "./NetworkInputController";
 import { GameOverOverlay, type GameOverScore } from "./NetworkOverlays";
 import { NETWORK_THEME } from "./NetworkTheme";
 import { PlayerView } from "./PlayerView";
+import { ShopPanel } from "./ShopPanel";
 import { TouchControls } from "./TouchControls";
 
 const MAX_FRAME_DT = 0.05;
@@ -105,6 +109,8 @@ export class NetworkFightingGame extends Container {
   private predictionAt = 0;
   private wasReloading = false;
   private lastIsHost = false;
+  private knownConnections = new Map<string, boolean>();
+  private shopPanel: ShopPanel | null = null;
 
   private gameOverPayload: GameOverPayload | null = null;
   private gameOverOverlay: GameOverOverlay | null = null;
@@ -166,13 +172,23 @@ export class NetworkFightingGame extends Container {
     this.activated = true;
 
     this.input.attach();
-    this.panel = new MatchPanel(this.input, () => this.toggleGameMenu());
+    this.panel = new MatchPanel(
+      this.input,
+      () => this.toggleGameMenu(),
+      () => this.openShop(),
+    );
     this.subscribe();
     window.addEventListener("keydown", this.handleMenuKeyDown);
     this.setupTouchControls();
 
     this.localPlayerId = this.client.playerId;
     this.lastIsHost = this.client.isHost;
+    this.knownConnections.clear();
+    for (const player of this.client.players) {
+      if (!player.isAI) {
+        this.knownConnections.set(player.id, player.connected);
+      }
+    }
     for (const message of this.client.chatHistory.slice(-5)) {
       this.hud.pushChat(message, this.localPlayerId);
     }
@@ -380,6 +396,8 @@ export class NetworkFightingGame extends Container {
     window.removeEventListener("keydown", this.handleMenuKeyDown);
     this.closeChat();
     this.closeGameMenu();
+    this.shopPanel?.close();
+    this.shopPanel = null;
     if (this.dialogOpen) closeAllModals();
     this.panel?.destroy();
     this.input.destroy();
@@ -447,6 +465,16 @@ export class NetworkFightingGame extends Container {
     this.unsubscribers.push(
       this.client.on("room:error", (data) => {
         this.handleRoomError(data as RoomErrorPayload);
+      }),
+    );
+    this.unsubscribers.push(
+      this.client.on("room:player_joined", (data) => {
+        this.handleRoomPlayerJoined(data as RoomPlayerJoinedPayload);
+      }),
+    );
+    this.unsubscribers.push(
+      this.client.on("room:player_left", (data) => {
+        this.handleRoomPlayerLeft(data as RoomPlayerLeftPayload);
       }),
     );
     this.unsubscribers.push(
@@ -528,6 +556,7 @@ export class NetworkFightingGame extends Container {
     if (this.disposed) return;
     this.closeGameMenu();
     this.closeChat();
+    this.shopPanel?.close();
     if (this.dialogOpen) closeAllModals();
     this.gameOverPayload = payload;
     this.lastSnapshotStatus = "finished";
@@ -609,6 +638,20 @@ export class NetworkFightingGame extends Container {
         if (event.playerId === this.localPlayerId) {
           this.applyShake(10, 0.34);
         }
+        const victimName = localizedPlayerName(event.victimName);
+        const killerName =
+          event.killerId && event.killerName
+            ? localizedPlayerName(event.killerName)
+            : "";
+        this.hud.pushNotice(
+          killerName
+            ? t("hud.killFeedEntry", { killer: killerName, victim: victimName })
+            : t("hud.killFeedEnv", { victim: victimName }),
+          event.killerId === this.localPlayerId ||
+            event.playerId === this.localPlayerId
+            ? "danger"
+            : "info",
+        );
         break;
       }
       case "respawn":
@@ -642,12 +685,49 @@ export class NetworkFightingGame extends Container {
         break;
       }
       case "impact": {
-        if (event.weaponIndex === 6) {
-          this.effectLayer.explosion(event.x, event.y);
-          gameAudio.play("shot", { x: event.x, y: event.y, weaponIndex: 4 });
+        if (event.weaponIndex === 6 || event.weaponIndex === 7) {
+          this.effectLayer.explosion(
+            event.x,
+            event.y,
+            event.weaponIndex === 7 ? 175 : 155,
+          );
+          gameAudio.play("shot", {
+            x: event.x,
+            y: event.y,
+            weaponIndex: event.weaponIndex === 7 ? 7 : 4,
+          });
         }
         const color = getWeapon(event.weaponIndex).projectileColor;
         this.effectLayer.spawnHitSpark(event.x, event.y, color);
+        break;
+      }
+      case "bomb_planted":
+        this.hud.pushNotice(
+          t("hud.bombPlanted", {
+            name: localizedPlayerName(event.playerName),
+          }),
+          "warning",
+        );
+        break;
+      case "bomb_defused":
+        this.hud.pushNotice(
+          t("hud.bombDefused", {
+            name: localizedPlayerName(event.playerName),
+          }),
+          "info",
+        );
+        break;
+      case "vehicle_out_of_fuel": {
+        const owner =
+          this.latestSnapshot?.players.find(
+            (player) => player.id === event.playerId,
+          ) ?? this.client.players.find((p) => p.id === event.playerId);
+        this.hud.pushNotice(
+          t("hud.vehicleOutOfFuel", {
+            name: owner ? localizedPlayerName(owner.name) : event.playerId,
+          }),
+          "warning",
+        );
         break;
       }
       case "pack_pickup":
@@ -666,6 +746,7 @@ export class NetworkFightingGame extends Container {
   private handleRoomClosed(payload: RoomClosedPayload): void {
     if (this.disposed) return;
     this.closeGameMenu();
+    this.shopPanel?.close();
     this.roomClosed = true;
 
     this.hud.hideCountdown();
@@ -676,6 +757,26 @@ export class NetworkFightingGame extends Container {
 
   private handleRoomState(payload: RoomStatePayload): void {
     if (this.disposed) return;
+    const previous = this.knownConnections;
+    const next = new Map<string, boolean>();
+    for (const player of payload.players) {
+      if (player.isAI) continue;
+      next.set(player.id, player.connected);
+      if (player.id === this.localPlayerId) continue;
+      const before = previous.get(player.id);
+      if (before !== undefined && before !== player.connected) {
+        this.hud.pushNotice(
+          t(
+            player.connected
+              ? "hud.playerReconnected"
+              : "hud.playerDisconnected",
+            { name: localizedPlayerName(player.name) },
+          ),
+          player.connected ? "info" : "warning",
+        );
+      }
+    }
+    this.knownConnections = next;
     const isHost =
       payload.hostId !== null && payload.hostId === this.client.playerId;
     if (isHost === this.lastIsHost) return;
@@ -684,6 +785,35 @@ export class NetworkFightingGame extends Container {
     if (this.gameOverPayload && this.gameOverOverlay) {
       this.showGameOver(this.gameOverPayload);
     }
+  }
+
+  private handleRoomPlayerJoined(payload: RoomPlayerJoinedPayload): void {
+    if (this.disposed || !payload?.player) return;
+    if (payload.playerId === this.localPlayerId) return;
+    this.hud.pushNotice(
+      t("hud.playerJoined", {
+        name: localizedPlayerName(payload.player.name),
+      }),
+      "info",
+    );
+  }
+
+  private handleRoomPlayerLeft(payload: RoomPlayerLeftPayload): void {
+    if (this.disposed || !payload?.playerId) return;
+    if (payload.playerId === this.localPlayerId) return;
+    const name =
+      payload.playerName ||
+      this.client.players.find((player) => player.id === payload.playerId)
+        ?.name ||
+      this.latestSnapshot?.players.find(
+        (player) => player.id === payload.playerId,
+      )?.name ||
+      "";
+    if (!name) return;
+    this.hud.pushNotice(
+      t("hud.playerLeft", { name: localizedPlayerName(name) }),
+      "warning",
+    );
   }
 
   private handleRoomError(payload: RoomErrorPayload): void {
@@ -695,6 +825,7 @@ export class NetworkFightingGame extends Container {
     if (!fatal) return;
 
     this.roomClosed = true;
+    this.shopPanel?.close();
     this.hud.hideCountdown();
     this.hud.setBanner(t("hud.roomExpired"), "warning");
     this.scheduleLobbyNavigation(true, 1500);
@@ -807,35 +938,82 @@ export class NetworkFightingGame extends Container {
     localSnapshot: PlayerSnapshot,
     now: number,
   ): void {
-    const weapon = getWeapon(localSnapshot.weaponIndex);
-    const hasAmmo = localSnapshot.ammo === -1 || localSnapshot.ammo > 0;
+    const driver = localSnapshot.vehicleSeat === "driver";
+    const kind = localSnapshot.vehicleKind;
+    if (driver && (kind === "buggy" || kind === "heli")) {
+      this.lastAttackInput = input.attack;
+      return;
+    }
+    const tankDriver = driver && kind === "tank";
+    const weapon = getWeapon(
+      tankDriver ? VEHICLE_WEAPON_INDEX : localSnapshot.weaponIndex,
+    );
+    const hasAmmo =
+      weapon.vehicleOnly || localSnapshot.ammo === -1 || localSnapshot.ammo > 0;
     const canFire =
-      input.attack && !input.block && !localSnapshot.reloading && hasAmmo;
+      input.attack &&
+      !input.block &&
+      (tankDriver || !localSnapshot.reloading) &&
+      hasAmmo;
     const rising = input.attack && !this.lastAttackInput;
     const repeat = now - this.lastLocalShotPreviewAt >= weapon.cooldownMs;
     const ready = now - this.lastLocalShotPreviewAt >= weapon.cooldownMs * 0.9;
 
     if (canFire && ready && (rising || repeat)) {
       const position = this.predictor.getPosition();
-      const muzzleX =
-        position.x + Math.cos(input.aim) * (ARENA.playerRadius + 8);
-      const muzzleY =
-        position.y + Math.sin(input.aim) * (ARENA.playerRadius + 8);
+      const offset = tankDriver
+        ? ARENA.playerRadius + 43
+        : ARENA.playerRadius + 8;
+      const muzzleX = position.x + Math.cos(input.aim) * offset;
+      const muzzleY = position.y + Math.sin(input.aim) * offset;
       this.effectLayer.spawnMuzzleFlash(
         muzzleX,
         muzzleY,
         input.aim,
-        localSnapshot.weaponIndex,
+        weapon.index,
       );
       gameAudio.play(weapon.kind === "melee" ? "melee" : "shot", {
         weaponIndex: weapon.index,
         volume: 0.7,
       });
-      if (weapon.index === 4) this.applyShake(4, 0.2);
+      if (weapon.index === 4 || weapon.index === 7) this.applyShake(4, 0.2);
       else if (weapon.index === 1) this.applyShake(2, 0.12);
       this.lastLocalShotPreviewAt = now;
     }
     this.lastAttackInput = input.attack;
+  }
+
+  private nearShop(): boolean {
+    const snapshot = this.latestSnapshot;
+    if (!snapshot || snapshot.status !== "playing") return false;
+    const local = this.getLocalPlayer(snapshot);
+    if (!local || local.isDead) return false;
+    return (
+      Math.hypot(local.x - snapshot.shop.x, local.y - snapshot.shop.y) <= 100
+    );
+  }
+
+  private openShop(): void {
+    if (
+      this.disposed ||
+      this.dialogOpen ||
+      this.shopPanel ||
+      this.gameMenuOverlay ||
+      this.gameOverOverlay ||
+      this.roomClosed ||
+      this.chatOpen ||
+      !this.nearShop()
+    ) {
+      return;
+    }
+    const panel = new ShopPanel(this.client);
+    this.shopPanel = panel;
+    panel.open();
+    this.suspendForDialog(
+      panel.closed.finally(() => {
+        if (this.shopPanel === panel) this.shopPanel = null;
+      }),
+    );
   }
 
   private updateBanner(): void {
@@ -894,6 +1072,18 @@ export class NetworkFightingGame extends Container {
     ) {
       event.preventDefault();
       this.openChat();
+      return;
+    }
+
+    if (
+      event.code === "KeyF" &&
+      !event.repeat &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      this.nearShop()
+    ) {
+      event.preventDefault();
+      this.openShop();
       return;
     }
 

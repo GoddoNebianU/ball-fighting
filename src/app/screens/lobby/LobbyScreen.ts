@@ -45,7 +45,7 @@ const STORAGE_NAME_KEY = "bf_player_name";
 const STORAGE_SESSION_KEY = "bf_session_token";
 const PLAYER_NAME_MAX = 16;
 const ROOM_LIST_REFRESH_MS = 2000;
-const QUICK_START_TIMEOUT_MS = 500;
+const QUICK_START_TIMEOUT_MS = 2000;
 const CHAT_HISTORY_LIMIT = 50;
 const TOAST_DURATION_MS = 2600;
 const MAX_MESSAGE_LENGTH = 120;
@@ -220,8 +220,9 @@ export class LobbyScreen extends Container {
 
     if (this.quickStart && now >= this.quickStart.deadline) {
       this.quickStart = null;
-      if (!this.actionPending) {
-        this.createFallbackRoom();
+      if (!this.actionPending && !this.dialogOpen) {
+        this.toast(t("toast.noRoomsCreating"));
+        void this.openCreateRoom();
       }
     }
   }
@@ -426,6 +427,10 @@ export class LobbyScreen extends Container {
   private handlePlayerLeft(data: unknown): void {
     const playerId = readStringField(data, "playerId");
     if (!playerId) return;
+    const announcedName = readStringField(data, "playerName");
+    const removed = this.waitingPlayers.find(
+      (player) => player.id === playerId,
+    );
 
     this.waitingPlayers = this.waitingPlayers.filter(
       (player) => player.id !== playerId,
@@ -433,7 +438,14 @@ export class LobbyScreen extends Container {
 
     if (this.view === "waiting") {
       this.renderView();
-      this.toast(t("toast.playerLeft"));
+      const name = announcedName || removed?.name || "";
+      if (name) {
+        this.toast(
+          t("toast.playerLeft", {
+            name: truncateText(localizedPlayerName(name), 10),
+          }),
+        );
+      }
     }
   }
 
@@ -484,7 +496,7 @@ export class LobbyScreen extends Container {
     }
 
     if (wasQuickJoin && this.view !== "waiting") {
-      this.createFallbackRoom();
+      void this.openCreateRoom();
     }
   }
 
@@ -828,11 +840,15 @@ export class LobbyScreen extends Container {
     const open = rooms.filter(
       (room) => !room.hasPassword && this.isJoinable(room),
     );
-    const target = open.find((room) => room.status === "waiting") ?? open[0];
+    const target =
+      open.find((room) => room.status === "waiting") ??
+      open.find((room) => room.canTakeOverAi) ??
+      open[0];
 
     this.quickStart = null;
     if (!target) {
-      this.createFallbackRoom();
+      this.toast(t("toast.noRoomsCreating"));
+      void this.openCreateRoom();
       return;
     }
 
@@ -840,15 +856,6 @@ export class LobbyScreen extends Container {
     this.pendingQuickJoin = true;
     this.net.joinRoom(this.buildJoinPayload(target));
     this.toast(t("toast.joiningRoom", { name: truncateText(target.name, 12) }));
-  }
-
-  private createFallbackRoom(): void {
-    if (this.actionPending) return;
-
-    this.actionPending = "create";
-    this.pendingQuickJoin = false;
-    this.net.createRoom(this.buildCreatePayload(this.defaultRoomName(), 6));
-    this.toast(t("toast.noRoomsCreating"));
   }
 
   private async openCreateRoom(): Promise<void> {

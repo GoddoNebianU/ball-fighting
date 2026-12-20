@@ -1,9 +1,20 @@
 import { Container, Graphics, Text, type DestroyOptions } from "pixi.js";
 import type { ChatMessagePayload } from "@shared/net/protocol";
-import type { GameSnapshot, GameStatus } from "@shared/sim/types";
+import type {
+  GameSnapshot,
+  GameStatus,
+  PlayerSnapshot,
+} from "@shared/sim/types";
+import { VEHICLE_SPECS, VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import { getWeapon } from "@shared/sim/weapons";
 
-import { i18n, localizedPlayerName, t, weaponName } from "../../../i18n";
+import {
+  i18n,
+  localizedPlayerName,
+  t,
+  weaponName,
+  type TranslationKey,
+} from "../../../i18n";
 import {
   FONT_DISPLAY,
   FONT_FAMILY,
@@ -20,8 +31,10 @@ import {
 } from "../../../ui/theme";
 import { NETWORK_THEME } from "./NetworkTheme";
 
-const FEED_ROWS = 2;
+const FEED_ROWS = 3;
 const CHAT_ROWS = 2;
+const NOTICE_LIFETIME_MS = 4500;
+type NoticeTone = "info" | "warning" | "danger";
 const SHOW_SCORE_MIN_WIDTH = 880;
 /** Ink fills sit at partial opacity so the arena stays readable behind them. */
 const PANEL_FILL_ALPHA = 0.76;
@@ -33,7 +46,7 @@ const TIMER_W_COMPACT = 122;
 const TIMER_H_COMPACT = 46;
 
 const VITALS_W = 250;
-const VITALS_H = 78;
+const VITALS_H = 98;
 const VITALS_PAD = 12;
 const VITALS_BAR_W = VITALS_W - VITALS_PAD * 2;
 const VITALS_SCALE = 0.78;
@@ -69,6 +82,12 @@ interface ChatLine {
   at: number;
 }
 
+interface NoticeEntry {
+  text: string;
+  tone: NoticeTone;
+  at: number;
+}
+
 function formatTime(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(total / 60);
@@ -96,6 +115,7 @@ export class NetworkHud extends Container {
   private lastTimerColor = -1;
 
   private readonly feedRows: Text[] = [];
+  private readonly notices: NoticeEntry[] = [];
 
   private readonly vitals = new Container();
   private readonly vitalsBg = new Graphics();
@@ -105,11 +125,15 @@ export class NetworkHud extends Container {
   private weaponText!: Text;
   private ammoText!: Text;
   private readonly reloadFill = new Graphics();
+  private vehicleText!: Text;
+  private readonly vehicleBar = new Graphics();
   private lastWalletText = "";
   private lastHpRatio = -1;
   private lastHpText = "";
   private lastAmmoText = "";
   private lastWeaponLabel = "";
+  private lastVehicleText = "";
+  private lastVehicleFuel = -1;
   private lastReloading = false;
   private reloadVisible = false;
   private reloadStartedAt = 0;
@@ -237,6 +261,7 @@ export class NetworkHud extends Container {
     this.lastTimerText = "";
     this.lastWalletText = "";
     this.lastWeaponLabel = "";
+    this.lastVehicleText = "";
     this.bannerKey = null;
     if (this.killVictim.length > 0) {
       this.killText.text = t("hud.killConfirm", {
@@ -279,10 +304,10 @@ export class NetworkHud extends Container {
     this.updateAimGuide(frame.aimGuide ?? null);
     this.updateCountdownFrame(frame.now);
     this.updateChat(frame.now);
+    this.updateNotices(frame.now);
 
     if (!frame.snapshot) {
       this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
-      this.clearFeed();
       this.clearTimerProgress();
       this.updateVitals(null, frame);
       this.updateLowHealth(1, false);
@@ -296,7 +321,6 @@ export class NetworkHud extends Container {
       frame.localId,
       frame.transport,
     );
-    this.updateFeed(frame.snapshot, frame.estimatedServerTime);
     this.updateVitals(frame.snapshot, frame);
     this.updateRespawn(frame);
 
@@ -372,6 +396,12 @@ export class NetworkHud extends Container {
     this.killConfirm.alpha = 1;
   }
 
+  public pushNotice(text: string, tone: NoticeTone = "info"): void {
+    if (!text) return;
+    this.notices.push({ text, tone, at: performance.now() });
+    if (this.notices.length > 12) this.notices.shift();
+  }
+
   public pushChat(message: ChatMessagePayload, localId: string | null): void {
     const own = message.playerId === localId;
     const line = new Text({
@@ -425,6 +455,7 @@ export class NetworkHud extends Container {
     this.timerProgress.clear();
 
     this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
+    this.notices.length = 0;
     this.clearFeed();
     this.clearChat();
     this.updateVitals(null, {
@@ -484,6 +515,11 @@ export class NetworkHud extends Container {
 
     this.reloadFill.position.set(VITALS_PAD, 70);
 
+    this.vehicleText = this.makeText("", 11, PAPER_DIM, "700");
+    this.vehicleText.position.set(VITALS_PAD, 74);
+
+    this.vehicleBar.position.set(VITALS_PAD, 91);
+
     this.vitals.addChild(
       this.vitalsBg,
       this.hpFill,
@@ -492,6 +528,8 @@ export class NetworkHud extends Container {
       this.weaponText,
       this.ammoText,
       this.reloadFill,
+      this.vehicleText,
+      this.vehicleBar,
     );
   }
 
@@ -596,8 +634,6 @@ export class NetworkHud extends Container {
     this.timerSub.position.set(w / 2, timerY + (compact ? 22 : 24));
     this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 7);
 
-    this.layoutFeed();
-
     const scale = compact ? VITALS_SCALE_COMPACT : VITALS_SCALE;
     this.vitals.scale.set(scale);
     this.vitals.position.set(
@@ -633,6 +669,7 @@ export class NetworkHud extends Container {
     this.layoutRespawn();
     this.killConfirm.position.set(w / 2, w < 520 ? 153 : 76);
     this.bannerText.position.set(w / 2, 84);
+    this.layoutFeed();
     this.drawBanner();
   }
 
@@ -682,7 +719,7 @@ export class NetworkHud extends Container {
     const width = Math.min(this.compact ? 340 : 520, w - 24);
     const height = 36;
     const x = w / 2 - width / 2;
-    const y = this.compact ? 72 : 88;
+    const y = this.compact ? 112 : 88;
     const color =
       this.bannerTone === "danger"
         ? RED_BRIGHT
@@ -905,26 +942,25 @@ export class NetworkHud extends Container {
 
   private layoutFeed(): void {
     const w = this.viewW;
-    const top = 68;
+    const wide = !this.compact && w >= SHOW_SCORE_MIN_WIDTH;
+    const x = wide ? w - 16 : w / 2;
+    const top = wide ? 68 : this.compact ? 58 : 64;
     for (let i = 0; i < this.feedRows.length; i += 1) {
-      this.feedRows[i].position.set(w - 16, top + i * 17);
+      const row = this.feedRows[i];
+      row.anchor.set(wide ? 1 : 0.5, 0);
+      row.style.align = wide ? "right" : "center";
+      row.position.set(x, top + i * 16);
     }
   }
 
-  private updateFeed(
-    snapshot: GameSnapshot,
-    estimatedServerTime: number,
-  ): void {
-    if (this.compact || this.viewW < SHOW_SCORE_MIN_WIDTH) {
-      this.clearFeed();
-      return;
+  private updateNotices(now: number): void {
+    while (
+      this.notices.length > 0 &&
+      now - this.notices[0].at > NOTICE_LIFETIME_MS
+    ) {
+      this.notices.shift();
     }
-
-    const recent = [...snapshot.killFeed]
-      .filter((entry) => estimatedServerTime - entry.at <= 3200)
-      .sort((a, b) => b.at - a.at)
-      .slice(0, FEED_ROWS);
-
+    const recent = this.notices.slice(-FEED_ROWS).reverse();
     for (let i = 0; i < this.feedRows.length; i += 1) {
       const row = this.feedRows[i];
       const entry = recent[i];
@@ -933,14 +969,66 @@ export class NetworkHud extends Container {
         continue;
       }
       row.visible = true;
-      const text = t("hud.killFeedEntry", {
-        killer: truncate(localizedPlayerName(entry.killerName), 12),
-        victim: truncate(localizedPlayerName(entry.victimName), 12),
-      });
-      if (row.text !== text) row.text = text;
-      const color = i === 0 ? RED_DEEP : INK;
+      if (row.text !== entry.text) row.text = entry.text;
+      const color =
+        entry.tone === "danger"
+          ? RED_DEEP
+          : entry.tone === "warning"
+            ? 0x8a5a00
+            : INK;
       if (row.style.fill !== color) row.style.fill = color;
+      const age = now - entry.at;
+      row.alpha =
+        age > 3200
+          ? Math.max(0, 1 - (age - 3200) / (NOTICE_LIFETIME_MS - 3200))
+          : 1;
     }
+  }
+
+  private updateVehicle(local: PlayerSnapshot | null): void {
+    const kind = local?.vehicleKind ?? null;
+    if (!local || !kind) {
+      if (this.lastVehicleText !== "") {
+        this.lastVehicleText = "";
+        this.vehicleText.text = "";
+      }
+      if (this.lastVehicleFuel !== -1) {
+        this.lastVehicleFuel = -1;
+        this.vehicleBar.clear();
+      }
+      this.vehicleBar.visible = false;
+      return;
+    }
+    let text = t(`vehicle.${kind}` as TranslationKey);
+    const isHeli = kind === "heli";
+    if (isHeli) {
+      const seconds = Math.max(
+        0,
+        local.vehicleFuel * VEHICLE_SPECS.heli.flightSeconds,
+      );
+      text += "  ·  " + t("hud.fuel", { seconds: seconds.toFixed(1) });
+    }
+    if (text !== this.lastVehicleText) {
+      this.lastVehicleText = text;
+      this.vehicleText.text = text;
+    }
+    if (!isHeli) {
+      if (this.lastVehicleFuel !== -1) {
+        this.lastVehicleFuel = -1;
+        this.vehicleBar.clear();
+      }
+      this.vehicleBar.visible = false;
+      return;
+    }
+    const ratio = Math.max(0, Math.min(1, local.vehicleFuel));
+    if (Math.abs(ratio - this.lastVehicleFuel) > 0.002) {
+      this.lastVehicleFuel = ratio;
+      this.vehicleBar.clear();
+      this.vehicleBar
+        .rect(0, 0, VITALS_BAR_W * ratio, 4)
+        .fill({ color: ratio > 0.25 ? YELLOW : RED_BRIGHT });
+    }
+    this.vehicleBar.visible = true;
   }
 
   private updateVitals(snapshot: GameSnapshot | null, frame: HudFrame): void {
@@ -957,6 +1045,7 @@ export class NetworkHud extends Container {
       this.setAmmoText("--");
       this.reloadFill.clear();
       this.lastReloading = false;
+      this.updateVehicle(null);
       return;
     }
 
@@ -982,20 +1071,28 @@ export class NetworkHud extends Container {
         local.level,
     );
 
-    const def = getWeapon(local.weaponIndex);
-    this.setWeaponLabel(weaponName(local.weaponIndex));
+    const tankDriver =
+      local.vehicleKind === "tank" && local.vehicleSeat === "driver";
+    const shownWeaponIndex = tankDriver
+      ? VEHICLE_WEAPON_INDEX
+      : local.weaponIndex;
+    const def = getWeapon(shownWeaponIndex);
+    this.setWeaponLabel(weaponName(shownWeaponIndex));
     this.setAmmoText(
-      local.ammo === -1 || def.maxAmmo === Number.POSITIVE_INFINITY
+      tankDriver ||
+        local.ammo === -1 ||
+        def.maxAmmo === Number.POSITIVE_INFINITY
         ? "∞"
         : String(local.ammo),
     );
 
-    if (local.reloading && !this.lastReloading) {
+    const reloading = local.reloading && !tankDriver;
+    if (reloading && !this.lastReloading) {
       this.reloadStartedAt = frame.now;
     }
-    this.lastReloading = local.reloading;
+    this.lastReloading = reloading;
 
-    if (local.reloading) {
+    if (reloading) {
       const elapsed = frame.now - this.reloadStartedAt;
       const progress =
         def.reloadMs > 0
@@ -1010,6 +1107,7 @@ export class NetworkHud extends Container {
       this.reloadVisible = false;
       this.reloadFill.clear();
     }
+    this.updateVehicle(local);
   }
 
   /** 分段血条：纸色段，低血量转红。 */

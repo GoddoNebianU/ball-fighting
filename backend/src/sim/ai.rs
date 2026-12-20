@@ -727,6 +727,9 @@ impl World {
         let mut best_index = player.weapon_index;
         let mut best_score = f64::NEG_INFINITY;
         for (weapon_index, weapon) in WEAPONS.iter().enumerate() {
+            if weapon.vehicle_only {
+                continue;
+            }
             let ammo = player.ammo.get(weapon_index).copied().unwrap_or(0.0);
             let mut score = weapon_score(
                 *weapon,

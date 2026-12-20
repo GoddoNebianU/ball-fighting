@@ -6,8 +6,15 @@
  * 服务器坐标，后者在高延迟下会持续产生“橡皮筋”拖拽感。
  */
 
-import { stepMovement } from "@shared/sim/movement";
-import type { MoveInput, Obstacle, PlayerSnapshot } from "@shared/sim/types";
+import { stepMovement, type MovementOptions } from "@shared/sim/movement";
+import type {
+  MoveInput,
+  Obstacle,
+  PlayerSnapshot,
+  VehicleKind,
+  VehicleSeat,
+} from "@shared/sim/types";
+import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 
 const SNAP_DISTANCE = 140;
 const MAX_HISTORY = 180;
@@ -27,7 +34,8 @@ export class LocalPredictor {
   private offsetY = 0;
   private aim = 0;
   private ready = false;
-  private driving = false;
+  private vehicleKind: VehicleKind | null = null;
+  private vehicleSeat: VehicleSeat | null = null;
   private obstacles: readonly Obstacle[] = [];
   private history: PredictionStep[] = [];
 
@@ -42,12 +50,18 @@ export class LocalPredictor {
     this.offsetY = 0;
     this.aim = 0;
     this.ready = false;
+    this.vehicleKind = null;
+    this.vehicleSeat = null;
     this.history.length = 0;
   }
 
   public sync(snapshot: PlayerSnapshot): void {
-    this.driving = snapshot.driving;
-    if (!this.ready || snapshot.isDead) {
+    const vehicleChanged =
+      this.vehicleKind !== snapshot.vehicleKind ||
+      this.vehicleSeat !== snapshot.vehicleSeat;
+    this.vehicleKind = snapshot.vehicleKind;
+    this.vehicleSeat = snapshot.vehicleSeat;
+    if (!this.ready || snapshot.isDead || vehicleChanged) {
       this.snapTo(snapshot);
       this.history.length = 0;
       return;
@@ -67,11 +81,14 @@ export class LocalPredictor {
         keepFrom = i + 1;
         continue;
       }
-      const next = stepMovement(this.x, this.y, step.input, step.dt, {
-        blocking: step.input.block,
-        obstacles: this.obstacles,
-        driving: this.driving,
-      });
+      if (this.vehicleSeat === "passenger") continue;
+      const next = stepMovement(
+        this.x,
+        this.y,
+        step.input,
+        step.dt,
+        this.movementOptions(step.input),
+      );
       this.x = next.x;
       this.y = next.y;
     }
@@ -101,12 +118,14 @@ export class LocalPredictor {
   }
 
   public step(input: MoveInput, dt: number, seq: number): void {
-    if (!this.ready) return;
-    const next = stepMovement(this.x, this.y, input, dt, {
-      blocking: input.block,
-      obstacles: this.obstacles,
-      driving: this.driving,
-    });
+    if (!this.ready || this.vehicleSeat === "passenger") return;
+    const next = stepMovement(
+      this.x,
+      this.y,
+      input,
+      dt,
+      this.movementOptions(input),
+    );
     this.x = next.x;
     this.y = next.y;
     this.aim = input.aim;
@@ -114,6 +133,16 @@ export class LocalPredictor {
     if (this.history.length > MAX_HISTORY) {
       this.history.splice(0, this.history.length - MAX_HISTORY);
     }
+  }
+
+  private movementOptions(input: MoveInput): MovementOptions {
+    const driverKind = this.vehicleSeat === "driver" ? this.vehicleKind : null;
+    const flying = driverKind ? VEHICLE_SPECS[driverKind].flying : false;
+    return {
+      blocking: input.block,
+      vehicleKind: driverKind,
+      obstacles: flying ? [] : this.obstacles,
+    };
   }
 
   public setAim(aim: number): void {

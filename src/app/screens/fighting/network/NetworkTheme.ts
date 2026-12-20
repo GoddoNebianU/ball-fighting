@@ -72,6 +72,7 @@ export const BULLET_COLORS = [
   RED_DEEP,
   0xbfe9fa,
   0xf59432,
+  0xff5a33,
 ] as const;
 
 export function bulletColor(weaponIndex: number): number {

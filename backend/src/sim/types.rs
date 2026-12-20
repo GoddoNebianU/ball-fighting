@@ -19,6 +19,77 @@ pub enum PlayerAnimState {
     Hit,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VehicleKind {
+    #[default]
+    Buggy,
+    Tank,
+    Horse,
+    Heli,
+}
+
+impl VehicleKind {
+    pub fn seats(self) -> usize {
+        match self {
+            Self::Buggy | Self::Heli => 2,
+            Self::Tank | Self::Horse => 1,
+        }
+    }
+
+    pub fn speed_multiplier(self) -> f64 {
+        match self {
+            Self::Buggy => 1.85,
+            Self::Tank => 1.25,
+            Self::Horse => 2.25,
+            Self::Heli => 2.0,
+        }
+    }
+
+    pub fn damage_taken_multiplier(self) -> f64 {
+        match self {
+            Self::Buggy => 1.0,
+            Self::Tank => 0.55,
+            Self::Horse => 1.15,
+            Self::Heli => 1.1,
+        }
+    }
+
+    pub fn knockback_multiplier(self) -> f64 {
+        match self {
+            Self::Buggy => 1.0,
+            Self::Tank => 0.25,
+            Self::Horse => 1.1,
+            Self::Heli => 0.9,
+        }
+    }
+
+    pub fn flying(self) -> bool {
+        self == Self::Heli
+    }
+
+    pub fn flight_seconds(self) -> f64 {
+        match self {
+            Self::Heli => 12.0,
+            _ => 0.0,
+        }
+    }
+
+    pub fn refuel_seconds(self) -> f64 {
+        match self {
+            Self::Heli => 4.0,
+            _ => 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VehicleSeat {
+    Driver,
+    Passenger,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MoveInput {
@@ -165,6 +236,11 @@ pub struct SimPlayer {
     pub gold: u32,
     pub driving: bool,
     pub skin: u8,
+    pub vitality_level: u8,
+    pub vehicle_id: Option<String>,
+    pub vehicle_kind: Option<VehicleKind>,
+    pub vehicle_seat: Option<VehicleSeat>,
+    pub vehicle_fuel: f64,
 
     pub input: MoveInput,
     pub interacting: bool,
@@ -226,6 +302,37 @@ pub struct PlayerSnapshot {
     pub skin: u8,
     pub state: PlayerAnimState,
     pub last_processed_seq: i64,
+    pub vitality_level: u8,
+    pub vehicle_kind: Option<VehicleKind>,
+    pub vehicle_seat: Option<VehicleSeat>,
+    pub vehicle_fuel: f64,
+}
+
+/// Live vehicle in the authoritative simulation. Occupied seats are tracked
+/// here; snapshots include every vehicle so clients can see free passenger seats.
+#[derive(Clone, Debug)]
+pub struct Vehicle {
+    pub id: String,
+    pub kind: VehicleKind,
+    pub x: f64,
+    pub y: f64,
+    pub aim: f64,
+    pub fuel: f64,
+    pub driver_id: Option<String>,
+    pub passenger_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VehicleSnapshot {
+    pub id: String,
+    pub kind: VehicleKind,
+    pub x: f64,
+    pub y: f64,
+    pub aim: f64,
+    pub fuel: f64,
+    pub driver_id: Option<String>,
+    pub passenger_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -265,7 +372,7 @@ pub struct GameSnapshot {
     pub mode: GameMode,
     pub team_scores: [u32; 2],
     pub monsters: Vec<Monster>,
-    pub vehicles: Vec<Point>,
+    pub vehicles: Vec<VehicleSnapshot>,
     pub coins: Vec<Point>,
     pub shop: Point,
     pub bomb: Bomb,
@@ -337,6 +444,18 @@ pub enum SimEvent {
         x: f64,
         y: f64,
     },
+    #[serde(rename_all = "camelCase")]
+    BombPlanted {
+        player_id: String,
+        player_name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    BombDefused {
+        player_id: String,
+        player_name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    VehicleOutOfFuel { player_id: String },
     #[serde(rename_all = "camelCase")]
     MatchOver {
         winner_id: String,
@@ -436,6 +555,10 @@ mod tests {
             skin: 0,
             state: PlayerAnimState::Idle,
             last_processed_seq: -1,
+            vitality_level: 0,
+            vehicle_kind: None,
+            vehicle_seat: None,
+            vehicle_fuel: 0.0,
         };
         let value = serde_json::to_value(player).unwrap();
         assert_eq!(value["isAI"], true);

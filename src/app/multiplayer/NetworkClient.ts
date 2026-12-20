@@ -22,8 +22,10 @@ import {
   type RoomSettingsPayload,
   type RoomStatePayload,
   type SessionResumePayload,
+  type ShopBuyPayload,
 } from "@shared/net/protocol";
 import { decodeSnapshot } from "@shared/net/snapshotCodec";
+import type { ShopItemId } from "@shared/sim/shop";
 import type {
   GameMap,
   GameSnapshot,
@@ -235,6 +237,10 @@ export class NetworkClient {
     const text = message.trim().slice(0, 120);
     if (text.length === 0) return;
     this.send(CLIENT_EVENTS.roomChat, { message: text });
+  }
+
+  public buyShopItem(item: ShopItemId): void {
+    this.send(CLIENT_EVENTS.shopBuy, { item } satisfies ShopBuyPayload);
   }
 
   public sendInput(seq: number, input: MoveInput): void {

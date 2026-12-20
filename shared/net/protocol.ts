@@ -5,6 +5,7 @@
  * 服务端 → 客户端发送完整快照 + 一次性事件。
  */
 
+import type { ShopItemId } from "../sim/shop";
 import type {
   GameMap,
   GameMode,
@@ -21,6 +22,7 @@ export const CLIENT_EVENTS = {
   roomList: "room:list",
   roomChat: "room:chat",
   roomSettings: "room:settings",
+  shopBuy: "shop:buy",
   gameStart: "game:start",
   gameRestart: "game:restart",
   playerInput: "player:input",
@@ -197,6 +199,11 @@ export interface RoomPlayerJoinedPayload {
 
 export interface RoomPlayerLeftPayload {
   playerId: string;
+  playerName: string;
+}
+
+export interface ShopBuyPayload {
+  item: ShopItemId;
 }
 
 export interface ChatMessagePayload {

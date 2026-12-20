@@ -24,9 +24,9 @@ const MAX_PARTICLES = 160;
 export class NetworkEffects extends Container {
   private readonly particles: Particle[] = [];
 
-  public explosion(x: number, y: number): void {
+  public explosion(x: number, y: number, radius = 155): void {
     const ring = new Graphics()
-      .circle(0, 0, 155)
+      .circle(0, 0, radius)
       .fill({ color: 0xffb148, alpha: 0.23 })
       .stroke({ color: 0xff8031, width: 4 });
     ring.position.set(x, y);

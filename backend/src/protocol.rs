@@ -8,6 +8,7 @@ pub const CLIENT_ROOM_LEAVE: &str = "room:leave";
 pub const CLIENT_ROOM_LIST: &str = "room:list";
 pub const CLIENT_ROOM_CHAT: &str = "room:chat";
 pub const CLIENT_ROOM_SETTINGS: &str = "room:settings";
+pub const CLIENT_SHOP_BUY: &str = "shop:buy";
 pub const CLIENT_GAME_START: &str = "game:start";
 pub const CLIENT_GAME_RESTART: &str = "game:restart";
 pub const CLIENT_PLAYER_INPUT: &str = "player:input";
@@ -41,6 +42,7 @@ pub fn is_client_event(event: &str) -> bool {
             | CLIENT_ROOM_LIST
             | CLIENT_ROOM_CHAT
             | CLIENT_ROOM_SETTINGS
+            | CLIENT_SHOP_BUY
             | CLIENT_GAME_START
             | CLIENT_GAME_RESTART
             | CLIENT_PLAYER_INPUT
@@ -185,6 +187,7 @@ pub struct RoomPlayerJoinedPayload {
 #[serde(rename_all = "camelCase")]
 pub struct RoomPlayerLeftPayload {
     pub player_id: String,
+    pub player_name: String,
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -1,4 +1,5 @@
 import type { GameSnapshot, PlayerSnapshot, Vec2 } from "@shared/sim/types";
+import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { i18n, localizedPlayerName, t } from "../../../i18n";
 import type { NetworkInputController } from "./NetworkInputController";
 import "./match.css";
@@ -34,6 +35,7 @@ export class MatchPanel {
   constructor(
     private input: NetworkInputController,
     onMenu: () => void,
+    private onShop: () => void,
   ) {
     this.root.hidden = true;
     this.board.hidden = true;
@@ -68,17 +70,15 @@ export class MatchPanel {
       options,
     );
     window.addEventListener("blur", () => (this.open = false), options);
-    for (const [button, key] of [
-      [this.use, "KeyE"],
-      [this.buy, "KeyF"],
-    ] as const) {
-      button.onpointerdown = (e) => {
-        e.preventDefault();
-        button.setPointerCapture(e.pointerId);
-        this.input.action(key, true);
-      };
-      button.onlostpointercapture = () => this.input.action(key, false);
-    }
+    this.use.onpointerdown = (e) => {
+      e.preventDefault();
+      this.use.setPointerCapture(e.pointerId);
+      this.input.action("KeyE", true);
+    };
+    this.use.onlostpointercapture = () => this.input.action("KeyE", false);
+    this.buy.onclick = () => {
+      if (!this.buy.disabled) this.onShop();
+    };
   }
   get rankVisible() {
     return this.open;
@@ -117,12 +117,30 @@ export class MatchPanel {
     const near = (v: Vec2, r: number) => Math.hypot(p.x - v.x, p.y - v.y) <= r;
     const atSite = s.mode === "bomb" && near(s.bomb.site, 100);
     const bomb = atSite && p.team === (s.bomb.planted ? 2 : 1);
-    const car = !atSite && (p.driving || s.vehicles.some((v) => near(v, 70)));
+    const inVehicle = p.vehicleKind !== null;
+    const usableVehicle =
+      !atSite && !inVehicle
+        ? s.vehicles.find(
+            (v) =>
+              near(v, 80) &&
+              (v.driverId === null ||
+                (VEHICLE_SPECS[v.kind].seats > 1 &&
+                  v.passengerId === null &&
+                  v.driverId !== p.id)),
+          )
+        : undefined;
+    const car = !atSite && (inVehicle || usableVehicle !== undefined);
+    const nearShop = near(s.shop, 100);
     this.actions.hidden = p.isDead || this.open;
     this.use.hidden = !bomb && !car;
-    this.buy.hidden = !near(s.shop, 100);
+    this.buy.hidden = !nearShop;
     if (!this.use.hidden) {
-      let text = p.driving ? label("下车", "Exit") : label("驾驶", "Drive");
+      let text = inVehicle
+        ? label("下车", "Exit")
+        : usableVehicle?.driverId !== null &&
+            usableVehicle?.driverId !== undefined
+          ? label("乘坐", "Ride")
+          : label("驾驶", "Drive");
       if (bomb)
         text =
           (s.bomb.planted
@@ -134,13 +152,8 @@ export class MatchPanel {
       set(this.use, "E   " + text);
     }
     if (!this.buy.hidden) {
-      this.buy.disabled = p.gold < 10 || p.level >= 3;
-      set(
-        this.buy,
-        p.level >= 3
-          ? label("装备已满级", "Max level")
-          : label("F   升级伤害 +20% · 10 金币", "F   Damage +20% · 10 gold"),
-      );
+      this.buy.disabled = false;
+      set(this.buy, label("F   打开商店", "F   Open shop"));
     }
   }
   private rank(s: GameSnapshot, me: PlayerSnapshot, room: string) {

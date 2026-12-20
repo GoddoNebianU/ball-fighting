@@ -16,11 +16,21 @@ import type {
   PlayerAnimState,
   PlayerSnapshot,
   Vec2,
+  VehicleKind,
+  VehicleSeat,
+  VehicleSnapshot,
 } from "../sim/types";
 
-export const SNAPSHOT_CODEC_VERSION = 1;
+export const SNAPSHOT_CODEC_VERSION = 2;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "bomb"];
+const VEHICLE_KINDS: readonly VehicleKind[] = [
+  "buggy",
+  "tank",
+  "horse",
+  "heli",
+];
+const VEHICLE_SEATS: readonly VehicleSeat[] = ["driver", "passenger"];
 const STATUSES: readonly GameStatus[] = [
   "waiting",
   "countdown",
@@ -130,6 +140,18 @@ function readEnum<T extends string>(
   return name;
 }
 
+function readVehicle(reader: SnapshotReader): VehicleSnapshot {
+  const id = reader.string();
+  const kind = readEnum(VEHICLE_KINDS, reader.u8() - 1, "vehicle kind");
+  const x = reader.f32();
+  const y = reader.f32();
+  const aim = reader.f32();
+  const fuel = reader.f32();
+  const driverId = reader.optionalString() ?? null;
+  const passengerId = reader.optionalString() ?? null;
+  return { id, kind, x, y, aim, fuel, driverId, passengerId };
+}
+
 function readMonster(reader: SnapshotReader): MonsterSnapshot {
   const id = reader.string();
   const x = reader.f32();
@@ -163,6 +185,18 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
   const deaths = reader.u32();
   const gold = reader.u32();
   const lastProcessedSeq = reader.i64();
+  const vitalityLevel = reader.u8();
+  const vehicleKindCode = reader.u8();
+  const vehicleKind =
+    vehicleKindCode === 0
+      ? null
+      : readEnum(VEHICLE_KINDS, vehicleKindCode - 1, "player vehicle kind");
+  const vehicleSeatCode = reader.u8();
+  const vehicleSeat =
+    vehicleSeatCode === 0
+      ? null
+      : readEnum(VEHICLE_SEATS, vehicleSeatCode - 1, "player vehicle seat");
+  const vehicleFuel = reader.f32();
   return {
     id,
     name,
@@ -190,6 +224,10 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     deaths,
     gold,
     lastProcessedSeq,
+    vitalityLevel,
+    vehicleKind,
+    vehicleSeat,
+    vehicleFuel,
   };
 }
 
@@ -252,9 +290,9 @@ export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
   for (let i = 0, count = reader.u16(); i < count; i += 1) {
     coins.push(reader.point());
   }
-  const vehicles: Vec2[] = [];
+  const vehicles: VehicleSnapshot[] = [];
   for (let i = 0, count = reader.u16(); i < count; i += 1) {
-    vehicles.push(reader.point());
+    vehicles.push(readVehicle(reader));
   }
   const monsters: MonsterSnapshot[] = [];
   for (let i = 0, count = reader.u16(); i < count; i += 1) {

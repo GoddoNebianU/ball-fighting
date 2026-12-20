@@ -266,6 +266,22 @@ class GameAudio {
     gain: number,
     pan: number,
   ): void {
+    if (weapon === 7) {
+      this.tone(ctx, 105, 0.42, {
+        type: "sawtooth",
+        gain: 0.2 * gain,
+        slideTo: 34,
+        pan,
+      });
+      this.noise(ctx, 0.28, {
+        gain: 0.16 * gain,
+        frequency: 420,
+        q: 0.8,
+        pan,
+        slideTo: 70,
+      });
+      return;
+    }
     if (weapon === 6) {
       this.tone(ctx, 155, 0.25, {
         type: "sine",

@@ -215,6 +215,7 @@ impl AppState {
             CLIENT_ROOM_LIST => self.list_rooms(socket_id),
             CLIENT_ROOM_CHAT => self.handle_chat(socket_id, &parsed.data),
             CLIENT_ROOM_SETTINGS => self.update_room_settings(socket_id, &parsed.data),
+            CLIENT_SHOP_BUY => self.handle_shop_buy(socket_id, &parsed.data),
             CLIENT_GAME_START => self.start_game(socket_id),
             CLIENT_GAME_RESTART => self.restart_game(socket_id),
             CLIENT_PLAYER_INPUT => self.handle_input(socket_id, &parsed.data),
@@ -717,6 +718,20 @@ impl AppState {
         st.broadcast_room(&binding.room_id, SERVER_CHAT_MESSAGE, &payload);
     }
 
+    fn handle_shop_buy(&self, socket_id: &str, data: &Value) {
+        let mut st = self.inner.lock().unwrap();
+        let Some(binding) = st.bindings.get(socket_id).cloned() else {
+            return;
+        };
+        let Some(item) = data.get("item").and_then(Value::as_str) else {
+            return;
+        };
+        let Some(room) = st.rooms.get_mut(&binding.room_id) else {
+            return;
+        };
+        room.buy_shop_item(&binding.player_id, item);
+    }
+
     fn update_room_settings(&self, socket_id: &str, data: &Value) {
         let mut st = self.inner.lock().unwrap();
         let Some(binding) = st.bindings.get(socket_id).cloned() else {
@@ -984,6 +999,12 @@ impl ServerState {
     fn detach_player(&mut self, player_id: &str, room_id: &str, token: &str, emit_leave: bool) {
         self.clear_grace(player_id);
         self.sessions.remove(token);
+        let player_name = self
+            .rooms
+            .get(room_id)
+            .and_then(|room| room.player_info(player_id))
+            .map(|info| info.name)
+            .unwrap_or_default();
 
         let stale_sockets: Vec<String> = self
             .bindings
@@ -1020,6 +1041,7 @@ impl ServerState {
                 SERVER_ROOM_PLAYER_LEFT,
                 &RoomPlayerLeftPayload {
                     player_id: player_id.to_string(),
+                    player_name,
                 },
             );
         }

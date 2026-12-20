@@ -15,6 +15,8 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
 - Cream, navy and teal interface with four selectable characters and two illustrated islands
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
+- In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
+- Trading-post shop with damage, health, healing and four distinct vehicles
 - Twin-stick touch controls for phones and tablets, with in-match chat
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
@@ -33,40 +35,50 @@ Hosts select the map and mode when creating a room. The base time limit is three
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
 - **Demolition** gives each player one life in a single round. Red holds E at A without firing for three seconds to plant. Blue has 35 seconds to complete a five-second defuse. Red wins on detonation or elimination of blue. Before planting, blue wins by eliminating red or holding until timeout. Eliminated players spectate.
 
-| Weapon           | Damage | Rate / cooldown | Ammo | Notes                                         |
-| ---------------- | -----: | --------------: | ---: | --------------------------------------------- |
-| Light punch      |     15 |            0.7s |    ∞ | Melee, 190 knockback                          |
-| Heavy punch      |     28 |            1.6s |    ∞ | Melee, 340 knockback                          |
-| Pistol           |     15 |           0.52s |   12 | 1.3s reload, reliable mid-range               |
-| Machine gun      |      3 |          0.095s |   30 | 2s reload, sustained pressure                 |
-| Sniper           |     50 |            4.2s |    3 | 4.2s reload, extremely long range             |
-| Katana           |     42 |           1.05s |    ∞ | Sweeping melee strike                         |
-| Grenade launcher |     55 |            1.8s |    2 | 3.2s reload, blast damage falls with distance |
+| Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                   |
+| ---------------- | -----: | --------------: | ---: | ------------------------------------------------------- |
+| Light punch      |     12 |           0.42s |    ∞ | Fast jabs, light 150 knockback                          |
+| Heavy punch      |     36 |           1.45s |    ∞ | Slow heavy 480 knockback shove                          |
+| Pistol           |     15 |            0.5s |   12 | 1.25s reload, reliable mid-range, 165 knockback         |
+| Machine gun      |      4 |          0.095s |   30 | 1.9s reload, sustained pressure, small 55 push per shot |
+| Sniper           |     70 |            3.6s |    3 | 3.6s reload, longest range, huge 560 knockback          |
+| Katana           |     24 |           0.85s |    ∞ | Long reach, low 90 knockback, rapid sweeps              |
+| Grenade launcher |     60 |            1.7s |    2 | 3s reload, blast damage, radial 360 knockback           |
+| Tank cannon      |     80 |            2.4s |    ∞ | Tank only; explosive 540 knockback shell                |
 
-Summer Isle and Winter Isle have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond). Press E to enter or leave a buggy. Driving increases speed to 1.8× walking speed.
+Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Summer Isle and Winter Isle have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond).
 
-Melee and ranged monsters patrol and attack nearby players. Walk over a monster drop to collect 10 gold. Defeating an opponent transfers all their unspent gold to you. At the central trading post press F to spend 10 gold per upgrade. Each level adds 20% weapon damage, up to three levels. Gold and upgrades reset each match.
+Melee and ranged monsters patrol and attack nearby players. Walk over a monster drop to collect 10 gold. Defeating an opponent transfers all their unspent gold to you.
+
+At the yellow trading post press F to open the shop menu. It has seven purchases: damage boost (+20% per level, max 3, 10 gold), max-health boost (+25 health, max 2, 15 gold), first aid (restore 60 health, 8 gold), and four vehicles with distinct roles:
+
+- **Buggy (20 gold)** — two-seat fast car; the passenger can fire their own weapons while the driver steers.
+- **Horse (15 gold)** — fastest solo ground mount, but the exposed rider takes 15% more damage.
+- **Tank (30 gold)** — slow 1.25× armored vehicle (takes 55% damage, resists knockback); the driver fires a vehicle cannon with Attack instead of using personal weapons.
+- **Helicopter (35 gold)** — two-seat flying vehicle that ignores terrain obstacles. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
+
+Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Killing the last crew drops the vehicle. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
 When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
 
-Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. Choose Take over AI in the room list. Quick match prefers open waiting rooms before replacing a bot in a public match. Hosts can change AI difficulty, takeover and team assignments from Room settings before, during and after a match. Team and demolition matches require at least one player or bot on each side during play. "Invite friends" in the waiting room produces a `?room=<room id>` link that joins the same room when opened; password rooms ask for the password first.
+Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. Choose Take over AI in the room list. Quick match joins public waiting rooms first, then public live matches that allow AI takeover; if no joinable room exists it opens the create-room dialog with mode, map, capacity, AI difficulty, takeover and password choices instead of silently creating a default room. Hosts can change AI difficulty, takeover and team assignments from Room settings before, during and after a match. Team and demolition matches require at least one player or bot on each side during play. "Invite friends" in the waiting room produces a `?room=<room id>` link that joins the same room when opened; password rooms ask for the password first.
 
 ## Controls
 
-| Input            | Action                                               |
-| ---------------- | ---------------------------------------------------- |
-| `W` `A` `S` `D`  | Move                                                 |
-| Mouse            | Aim                                                  |
-| Left click / `J` | Attack (hold to keep firing)                         |
-| `Space`          | Block                                                |
-| `1`–`7`          | Switch weapon                                        |
-| E                | Enter or exit buggy, hold to plant or defuse         |
-| F                | Upgrade at the trading post                          |
-| M                | Toggle minimap                                       |
-| Tab              | Hold for live standings                              |
-| `R`              | Reload                                               |
-| `Enter` / `T`    | In-match chat                                        |
-| `Esc`            | Match menu (resume / how to play / settings / leave) |
+| Input            | Action                                                                      |
+| ---------------- | --------------------------------------------------------------------------- |
+| `W` `A` `S` `D`  | Move                                                                        |
+| Mouse            | Aim                                                                         |
+| Left click / `J` | Attack (hold to keep firing)                                                |
+| `Space`          | Block                                                                       |
+| `1`–`7`          | Switch weapon                                                               |
+| E                | Enter/exit a vehicle or take a free passenger seat; hold to plant or defuse |
+| F                | Open the shop at the trading post                                           |
+| M                | Toggle minimap                                                              |
+| Tab              | Hold for live standings                                                     |
+| `R`              | Reload                                                                      |
+| `Enter` / `T`    | In-match chat                                                               |
+| `Esc`            | Match menu (resume / how to play / settings / leave)                        |
 
 Click the name row in the lobby to change your name; the input at the bottom sends room chat. The settings panel adjusts sound volume and saves it locally.
 
@@ -96,7 +108,7 @@ bun run server:dev
 bun run dev
 ```
 
-Open `http://localhost:8080` and press "Quick match" to join or create a room. The server fills empty seats with AI when the match starts.
+Open `http://localhost:8080` and press "Quick match" to join a joinable public room (including AI-takeover live matches), or pick mode and map in the create-room dialog when none is available. The server fills empty seats with AI when the match starts.
 
 ## Tech stack
 
@@ -181,7 +193,7 @@ bun run server:test    # Rust unit tests
 bun run format         # Prettier
 ```
 
-The smoke test covers: create room → second player joins → host starts → AI fills seats → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
+The smoke test covers: create room with map/mode → second player joins → host starts → AI fills seats and distinct vehicle kinds spawn → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
 
 ## Deployment
 

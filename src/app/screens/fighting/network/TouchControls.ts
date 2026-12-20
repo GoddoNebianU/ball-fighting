@@ -318,6 +318,7 @@ export class TouchControls {
       { signal, capture: true },
     );
     for (let index = 0; index < WEAPONS.length; index += 1) {
+      if (WEAPONS[index].vehicleOnly) continue;
       const button = createElement(
         "button",
         "bf-touch-weapon",

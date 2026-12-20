@@ -2,7 +2,8 @@ mod island_rules;
 
 use super::config::{get_spawn_point, ARENA};
 use super::geometry::{
-    angle_difference, distance, normalize_angle, segment_circle_hit, segment_rect_t,
+    angle_difference, circle_rect_overlap, distance, normalize_angle, segment_circle_hit,
+    segment_rect_t,
 };
 use super::map::{island, random_pack_position};
 use super::movement::{resolve_obstacles, step_movement, MovementOptions};
@@ -10,9 +11,13 @@ use super::nav::NavGrid;
 use super::types::{
     AiDifficulty, AiState, Bomb, BulletSnapshot, GameMap, GameMode, GameSnapshot, GameStatus,
     KillFeedEntry, Monster, MoveInput, Obstacle, PackSnapshot, PlayerAnimState, PlayerSnapshot,
-    Point, SimBullet, SimEvent, SimPack, SimPlayer,
+    Point, SimBullet, SimEvent, SimPack, SimPlayer, Vehicle, VehicleKind, VehicleSeat,
+    VehicleSnapshot,
 };
-use super::weapons::{get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, WEAPONS};
+use super::weapons::{
+    get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, PLAYER_WEAPON_COUNT,
+    VEHICLE_WEAPON_INDEX, WEAPONS,
+};
 use crate::rng::Rng;
 
 const SWITCH_LOCK_MS: f64 = 120.0;
@@ -57,7 +62,7 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
         },
         attack: input.attack,
         block: input.block,
-        weapon_index: weapon_index.clamp(0, WEAPONS.len() as i32 - 1),
+        weapon_index: weapon_index.clamp(0, PLAYER_WEAPON_COUNT as i32 - 1),
         reload: input.reload,
         interact: input.interact,
         upgrade: input.upgrade,
@@ -70,7 +75,7 @@ pub struct World {
     pub(crate) bomb: Bomb,
     pub(crate) monsters: Vec<Monster>,
     coins: Vec<Point>,
-    vehicles: Vec<Point>,
+    pub(crate) vehicles: Vec<Vehicle>,
     team_scores: [u32; 2],
     pub players: Vec<SimPlayer>,
     pub bullets: Vec<SimBullet>,
@@ -88,6 +93,7 @@ pub struct World {
     spawn_counter: usize,
     bullet_serial: u64,
     pack_serial: u64,
+    vehicle_serial: u64,
     next_pack_at: f64,
     pub(crate) rng: Rng,
     pub(crate) nav: NavGrid,
@@ -123,6 +129,7 @@ impl World {
             spawn_counter: 0,
             bullet_serial: 0,
             pack_serial: 0,
+            vehicle_serial: 0,
             next_pack_at: 0.0,
             rng: Rng::new(seed),
             nav: NavGrid::empty(),
@@ -171,6 +178,11 @@ impl World {
             gold: 0,
             driving: false,
             skin: 0,
+            vitality_level: 0,
+            vehicle_id: None,
+            vehicle_kind: None,
+            vehicle_seat: None,
+            vehicle_fuel: 0.0,
             interacting: false,
             upgrading: false,
             id: options.id,
@@ -277,8 +289,8 @@ impl World {
     }
 
     pub fn remove_player(&mut self, player_id: &str) {
-        if let Some(p) = self.get_player(player_id).filter(|p| p.driving) {
-            self.vehicles.push(Point { x: p.x, y: p.y });
+        if let Some(index) = self.get_player_index(player_id) {
+            self.leave_vehicle(index, false);
         }
         let before = self.players.len();
         self.players.retain(|p| p.id != player_id);
@@ -298,6 +310,379 @@ impl World {
 
     pub fn get_human_count(&self) -> usize {
         self.players.iter().filter(|p| !p.is_ai).count()
+    }
+
+    fn vehicle_index_for_player(&self, player_index: usize) -> Option<usize> {
+        let id = self.players.get(player_index)?.vehicle_id.as_deref()?;
+        self.vehicles.iter().position(|vehicle| vehicle.id == id)
+    }
+
+    fn nearest_free_position(&self, x: f64, y: f64, radius: f64) -> (f64, f64) {
+        let half_w = ARENA.width / 2.0 - radius;
+        let half_h = ARENA.height / 2.0 - radius;
+        let is_free = |px: f64, py: f64| {
+            px >= -half_w
+                && px <= half_w
+                && py >= -half_h
+                && py <= half_h
+                && !self.obstacles.iter().any(|obstacle| {
+                    circle_rect_overlap(
+                        px,
+                        py,
+                        radius,
+                        obstacle.x,
+                        obstacle.y,
+                        obstacle.width / 2.0,
+                        obstacle.height / 2.0,
+                    )
+                })
+        };
+        if is_free(x, y) {
+            return (x, y);
+        }
+        for ring in 1..=32 {
+            let dist = ring as f64 * 40.0;
+            for step in 0..24 {
+                let angle = step as f64 * std::f64::consts::TAU / 24.0;
+                let px = x + angle.cos() * dist;
+                let py = y + angle.sin() * dist;
+                if is_free(px, py) {
+                    return (px, py);
+                }
+            }
+        }
+        (0.0, 0.0)
+    }
+
+    fn spawn_vehicle(&mut self, kind: VehicleKind, x: f64, y: f64, aim: f64, fuel: f64) -> String {
+        self.vehicle_serial += 1;
+        let id = format!("v{}", self.vehicle_serial);
+        self.vehicles.push(Vehicle {
+            id: id.clone(),
+            kind,
+            x,
+            y,
+            aim,
+            fuel,
+            driver_id: None,
+            passenger_id: None,
+        });
+        id
+    }
+
+    /// Purchase an item from the central shop. The server validates position,
+    /// gold, levels and vehicle state; the client menu only mirrors this.
+    pub fn buy_shop_item(&mut self, player_id: &str, item: &str) -> bool {
+        if self.status != GameStatus::Playing {
+            return false;
+        }
+        let Some(index) = self.get_player_index(player_id) else {
+            return false;
+        };
+        {
+            let player = &self.players[index];
+            if player.is_dead || !player.connected || distance(player.x, player.y, 0.0, 0.0) > 100.0
+            {
+                return false;
+            }
+        }
+        match item {
+            "damage" => {
+                let player = &mut self.players[index];
+                if player.level >= 3 || player.gold < 10 {
+                    return false;
+                }
+                player.gold -= 10;
+                player.level += 1;
+                true
+            }
+            "vitality" => {
+                let player = &mut self.players[index];
+                if player.vitality_level >= 2 || player.gold < 15 {
+                    return false;
+                }
+                player.gold -= 15;
+                player.vitality_level += 1;
+                player.max_health += 25.0;
+                player.health = (player.health + 25.0).min(player.max_health);
+                true
+            }
+            "heal" => {
+                let player = &mut self.players[index];
+                if player.gold < 8 || player.health >= player.max_health {
+                    return false;
+                }
+                player.gold -= 8;
+                player.health = (player.health + 60.0).min(player.max_health);
+                true
+            }
+            "buggy" | "horse" | "tank" | "heli" => {
+                let (kind, price) = match item {
+                    "buggy" => (VehicleKind::Buggy, 20),
+                    "horse" => (VehicleKind::Horse, 15),
+                    "tank" => (VehicleKind::Tank, 30),
+                    _ => (VehicleKind::Heli, 35),
+                };
+                let (x, y, aim) = {
+                    let player = &self.players[index];
+                    if player.gold < price || player.driving || player.vehicle_id.is_some() {
+                        return false;
+                    }
+                    (player.x, player.y, player.aim)
+                };
+                let vehicle_id = self.spawn_vehicle(kind, x, y, aim, 1.0);
+                if let Some(vehicle) = self.vehicles.iter_mut().find(|v| v.id == vehicle_id) {
+                    vehicle.driver_id = Some(player_id.to_string());
+                }
+                let player = &mut self.players[index];
+                player.gold -= price;
+                player.driving = true;
+                player.vehicle_id = Some(vehicle_id);
+                player.vehicle_kind = Some(kind);
+                player.vehicle_seat = Some(VehicleSeat::Driver);
+                player.vehicle_fuel = 1.0;
+                player.push_vx = 0.0;
+                player.push_vy = 0.0;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn enter_vehicle(&mut self, player_index: usize, vehicle_index: usize, seat: VehicleSeat) {
+        let (vehicle_id, kind, fuel, vx, vy, vaim) = {
+            let vehicle = &self.vehicles[vehicle_index];
+            (
+                vehicle.id.clone(),
+                vehicle.kind,
+                vehicle.fuel,
+                vehicle.x,
+                vehicle.y,
+                vehicle.aim,
+            )
+        };
+        let player_id = self.players[player_index].id.clone();
+        {
+            let vehicle = &mut self.vehicles[vehicle_index];
+            match seat {
+                VehicleSeat::Driver => {
+                    vehicle.driver_id = Some(player_id);
+                    vehicle.aim = vaim;
+                }
+                VehicleSeat::Passenger => vehicle.passenger_id = Some(player_id),
+            }
+        }
+        let player = &mut self.players[player_index];
+        player.driving = true;
+        player.vehicle_id = Some(vehicle_id);
+        player.vehicle_kind = Some(kind);
+        player.vehicle_seat = Some(seat);
+        player.vehicle_fuel = fuel;
+        player.x = vx;
+        player.y = vy;
+        player.vx = 0.0;
+        player.vy = 0.0;
+        player.push_vx = 0.0;
+        player.push_vy = 0.0;
+    }
+
+    /// Exit the current vehicle. A promoted passenger takes the driver seat;
+    /// helicopters always land on the nearest free ground first.
+    fn leave_vehicle(&mut self, player_index: usize, _removed: bool) {
+        let Some(vehicle_id) = self.players[player_index].vehicle_id.clone() else {
+            let player = &mut self.players[player_index];
+            player.driving = false;
+            player.vehicle_kind = None;
+            player.vehicle_seat = None;
+            player.vehicle_fuel = 0.0;
+            return;
+        };
+        let Some(vi) = self.vehicles.iter().position(|v| v.id == vehicle_id) else {
+            let player = &mut self.players[player_index];
+            player.driving = false;
+            player.vehicle_kind = None;
+            player.vehicle_seat = None;
+            player.vehicle_fuel = 0.0;
+            player.vehicle_id = None;
+            return;
+        };
+        let kind = self.vehicles[vi].kind;
+        let seat = self.players[player_index].vehicle_seat;
+        let fuel = self.vehicles[vi].fuel;
+        let mut x = self.vehicles[vi].x;
+        let mut y = self.vehicles[vi].y;
+        if kind == VehicleKind::Heli {
+            let (nx, ny) = self.nearest_free_position(x, y, ARENA.player_radius + 12.0);
+            x = nx;
+            y = ny;
+        }
+        let driver_id = self.vehicles[vi].driver_id.clone();
+        let passenger_id = self.vehicles[vi].passenger_id.clone();
+        if kind == VehicleKind::Heli {
+            for occupant in [driver_id.as_deref(), passenger_id.as_deref()]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(index) = self.get_player_index(occupant) {
+                    let player = &mut self.players[index];
+                    player.x = x;
+                    player.y = y;
+                    player.vx = 0.0;
+                    player.vy = 0.0;
+                    player.push_vx = 0.0;
+                    player.push_vy = 0.0;
+                }
+            }
+        }
+        {
+            let vehicle = &mut self.vehicles[vi];
+            vehicle.x = x;
+            vehicle.y = y;
+        }
+        let player_id = self.players[player_index].id.clone();
+        {
+            let player = &mut self.players[player_index];
+            player.driving = false;
+            player.vehicle_id = None;
+            player.vehicle_kind = None;
+            player.vehicle_seat = None;
+            player.vehicle_fuel = 0.0;
+            player.x = x;
+            player.y = y;
+            player.vx = 0.0;
+            player.vy = 0.0;
+            player.push_vx = 0.0;
+            player.push_vy = 0.0;
+        }
+        let promote = seat == Some(VehicleSeat::Driver) && passenger_id.is_some();
+        match seat {
+            Some(VehicleSeat::Passenger) => {
+                self.vehicles[vi].passenger_id = None;
+            }
+            Some(VehicleSeat::Driver) => {
+                self.vehicles[vi].driver_id = None;
+                self.vehicles[vi].passenger_id = None;
+            }
+            None => {}
+        }
+        if promote {
+            if let Some(pass_id) = passenger_id {
+                self.vehicles[vi].driver_id = Some(pass_id.clone());
+                if let Some(pass_index) = self.get_player_index(&pass_id) {
+                    let player = &mut self.players[pass_index];
+                    player.vehicle_seat = Some(VehicleSeat::Driver);
+                    player.vehicle_kind = Some(kind);
+                    player.vehicle_id = Some(vehicle_id);
+                    player.vehicle_fuel = fuel;
+                    player.driving = true;
+                    player.x = x;
+                    player.y = y;
+                }
+            }
+        }
+        // If the exiting player was not in this vehicle for some reason,
+        // clear any occupant ids that still point to them.
+        if seat.is_none() {
+            for vehicle in &mut self.vehicles {
+                if vehicle.driver_id.as_deref() == Some(player_id.as_str()) {
+                    vehicle.driver_id = None;
+                }
+                if vehicle.passenger_id.as_deref() == Some(player_id.as_str()) {
+                    vehicle.passenger_id = None;
+                }
+            }
+        }
+    }
+
+    fn handle_vehicle_interact(&mut self, player_index: usize) {
+        if self.players[player_index].is_dead || !self.players[player_index].connected {
+            return;
+        }
+        if self.players[player_index].vehicle_id.is_some() {
+            self.leave_vehicle(player_index, false);
+            return;
+        }
+        let (px, py) = {
+            let player = &self.players[player_index];
+            (player.x, player.y)
+        };
+        let player_id = self.players[player_index].id.clone();
+        let candidate = self
+            .vehicles
+            .iter()
+            .enumerate()
+            .filter(|(_, vehicle)| distance(px, py, vehicle.x, vehicle.y) <= 80.0)
+            .filter(|(_, vehicle)| {
+                vehicle.driver_id.is_none()
+                    || (vehicle.kind.seats() > 1
+                        && vehicle.passenger_id.is_none()
+                        && vehicle.driver_id.as_deref() != Some(player_id.as_str()))
+            })
+            .filter(|(_, vehicle)| vehicle.kind != VehicleKind::Heli || vehicle.fuel >= 0.999)
+            .min_by(|a, b| {
+                distance(px, py, a.1.x, a.1.y).total_cmp(&distance(px, py, b.1.x, b.1.y))
+            })
+            .map(|(index, _)| index);
+        let Some(vehicle_index) = candidate else {
+            return;
+        };
+        let driver_taken = self.vehicles[vehicle_index].driver_id.is_some();
+        let seat = if !driver_taken {
+            VehicleSeat::Driver
+        } else {
+            VehicleSeat::Passenger
+        };
+        self.enter_vehicle(player_index, vehicle_index, seat);
+    }
+
+    fn tick_vehicles(&mut self, dt: f64) {
+        for vehicle in &mut self.vehicles {
+            if vehicle.kind == VehicleKind::Heli
+                && vehicle.driver_id.is_none()
+                && vehicle.fuel < 1.0
+            {
+                let refuel = vehicle.kind.refuel_seconds().max(0.1);
+                vehicle.fuel = (vehicle.fuel + dt / refuel).min(1.0);
+            }
+        }
+        let occupant_fuels: Vec<(usize, f64)> = (0..self.players.len())
+            .filter_map(|index| {
+                let vehicle_id = self.players[index].vehicle_id.as_deref()?;
+                let vehicle = self.vehicles.iter().find(|v| v.id == vehicle_id)?;
+                Some((index, vehicle.fuel))
+            })
+            .collect();
+        for (index, fuel) in occupant_fuels {
+            self.players[index].vehicle_fuel = fuel;
+        }
+        let empty_heli: Vec<(String, Option<String>)> = self
+            .vehicles
+            .iter()
+            .filter(|vehicle| {
+                vehicle.kind == VehicleKind::Heli
+                    && vehicle.driver_id.is_some()
+                    && vehicle.fuel <= 0.0
+            })
+            .map(|vehicle| {
+                (
+                    vehicle.driver_id.clone().unwrap_or_default(),
+                    vehicle.passenger_id.clone(),
+                )
+            })
+            .collect();
+        for (driver_id, passenger_id) in empty_heli {
+            if let Some(pass_id) = passenger_id {
+                if let Some(index) = self.get_player_index(&pass_id) {
+                    self.leave_vehicle(index, false);
+                }
+            }
+            if let Some(index) = self.get_player_index(&driver_id) {
+                self.leave_vehicle(index, false);
+            }
+            self.events.push(SimEvent::VehicleOutOfFuel {
+                player_id: driver_id,
+            });
+        }
     }
 
     pub fn get_host_id(&self) -> Option<&str> {
@@ -470,6 +855,10 @@ impl World {
             }
             index += 1;
         }
+        if self.status != GameStatus::Playing {
+            return;
+        }
+        self.tick_vehicles(dt);
 
         self.update_monsters(dt);
         self.update_bullets(dt);
@@ -527,6 +916,10 @@ impl World {
                     deaths: player.deaths,
                     state: player.state,
                     last_processed_seq: player.last_processed_seq,
+                    vitality_level: player.vitality_level,
+                    vehicle_kind: player.vehicle_kind,
+                    vehicle_seat: player.vehicle_seat,
+                    vehicle_fuel: player.vehicle_fuel,
                 }
             })
             .collect();
@@ -557,10 +950,24 @@ impl World {
             })
             .collect();
 
+        let vehicles = self
+            .vehicles
+            .iter()
+            .map(|vehicle| VehicleSnapshot {
+                id: vehicle.id.clone(),
+                kind: vehicle.kind,
+                x: vehicle.x,
+                y: vehicle.y,
+                aim: vehicle.aim,
+                fuel: vehicle.fuel,
+                driver_id: vehicle.driver_id.clone(),
+                passenger_id: vehicle.passenger_id.clone(),
+            })
+            .collect();
         GameSnapshot {
             mode: self.mode,
             team_scores: self.team_scores,
-            vehicles: self.vehicles.clone(),
+            vehicles,
             coins: self.coins.clone(),
             monsters: self
                 .monsters
@@ -606,14 +1013,38 @@ impl World {
 
     fn update_player(&mut self, index: usize, dt: f64) {
         let now = self.server_time;
-        let obstacles = &self.obstacles;
+        let (seat, kind) = {
+            let p = &self.players[index];
+            (p.vehicle_seat, p.vehicle_kind)
+        };
+        let is_passenger = seat == Some(VehicleSeat::Passenger);
+        let is_driver = seat == Some(VehicleSeat::Driver);
+        let flying = is_driver && kind.is_some_and(|k| k.flying());
+
+        if is_passenger {
+            if let Some(vi) = self.vehicle_index_for_player(index) {
+                let (vx, vy) = {
+                    let v = &self.vehicles[vi];
+                    (v.x, v.y)
+                };
+                let p = &mut self.players[index];
+                p.x = vx;
+                p.y = vy;
+                p.vx = 0.0;
+                p.vy = 0.0;
+                p.push_vx = 0.0;
+                p.push_vy = 0.0;
+            }
+        }
+
+        let obstacles: &[Obstacle] = if flying { &[] } else { &self.obstacles };
         let weapon = {
             let player = &mut self.players[index];
             player.aim = normalize_angle(player.input.aim);
 
             if player.input.weapon_index != player.weapon_index
                 && player.input.weapon_index >= 0
-                && (player.input.weapon_index as usize) < WEAPONS.len()
+                && (player.input.weapon_index as usize) < PLAYER_WEAPON_COUNT
             {
                 player.weapon_index = player.input.weapon_index;
                 player.reload_end_at = 0.0;
@@ -636,49 +1067,109 @@ impl World {
                 player.reload_end_at = now + weapon.reload_ms;
             }
 
-            let old_x = player.x;
-            let old_y = player.y;
-            let moved = step_movement(
-                player.x,
-                player.y,
-                &player.input,
-                dt,
-                MovementOptions {
-                    speed: Some(ARENA.player_speed * if player.driving { 1.8 } else { 1. }),
-                    blocking: player.input.block,
-                    radius: Some(ARENA.player_radius),
-                },
-                obstacles,
-            );
-            let resolved = resolve_obstacles(
-                old_x,
-                old_y,
-                moved.0 - old_x + player.push_vx * dt,
-                moved.1 - old_y + player.push_vy * dt,
-                ARENA.player_radius,
-                obstacles,
-            );
-            player.x = resolved.0;
-            player.y = resolved.1;
-            if dt > 0.0 {
-                player.vx = (player.x - old_x) / dt;
-                player.vy = (player.y - old_y) / dt;
-            }
+            if !is_passenger {
+                let speed_multiplier = if is_driver {
+                    kind.map_or(1.0, |k| k.speed_multiplier())
+                } else {
+                    1.0
+                };
+                let old_x = player.x;
+                let old_y = player.y;
+                let moved = step_movement(
+                    player.x,
+                    player.y,
+                    &player.input,
+                    dt,
+                    MovementOptions {
+                        speed: Some(ARENA.player_speed * speed_multiplier),
+                        blocking: player.input.block,
+                        radius: Some(ARENA.player_radius),
+                    },
+                    obstacles,
+                );
+                let resolved = resolve_obstacles(
+                    old_x,
+                    old_y,
+                    moved.0 - old_x + player.push_vx * dt,
+                    moved.1 - old_y + player.push_vy * dt,
+                    ARENA.player_radius,
+                    obstacles,
+                );
+                player.x = resolved.0;
+                player.y = resolved.1;
+                if dt > 0.0 {
+                    player.vx = (player.x - old_x) / dt;
+                    player.vy = (player.y - old_y) / dt;
+                }
 
-            let decay = (-9.0 * dt).exp();
-            player.push_vx *= decay;
-            player.push_vy *= decay;
-            if player.push_vx.abs() < 0.5 {
-                player.push_vx = 0.0;
-            }
-            if player.push_vy.abs() < 0.5 {
-                player.push_vy = 0.0;
+                let decay = (-9.0 * dt).exp();
+                player.push_vx *= decay;
+                player.push_vy *= decay;
+                if player.push_vx.abs() < 0.5 {
+                    player.push_vx = 0.0;
+                }
+                if player.push_vy.abs() < 0.5 {
+                    player.push_vy = 0.0;
+                }
             }
 
             weapon
         };
 
+        if is_driver {
+            if let Some(vi) = self.vehicle_index_for_player(index) {
+                let (px, py, paim, fuel_after, vehicle_kind, passenger_id, vehicle_id) = {
+                    let p = &self.players[index];
+                    let v = &self.vehicles[vi];
+                    let fuel = if v.kind.flying() && v.kind.flight_seconds() > 0.0 {
+                        (v.fuel - dt / v.kind.flight_seconds()).max(0.0)
+                    } else {
+                        v.fuel
+                    };
+                    (
+                        p.x,
+                        p.y,
+                        p.aim,
+                        fuel,
+                        v.kind,
+                        v.passenger_id.clone(),
+                        v.id.clone(),
+                    )
+                };
+                {
+                    let v = &mut self.vehicles[vi];
+                    v.x = px;
+                    v.y = py;
+                    v.aim = paim;
+                    v.fuel = fuel_after;
+                }
+                {
+                    let p = &mut self.players[index];
+                    p.vehicle_fuel = fuel_after;
+                    p.vehicle_kind = Some(vehicle_kind);
+                    p.vehicle_id = Some(vehicle_id);
+                    p.vehicle_seat = Some(VehicleSeat::Driver);
+                    p.driving = true;
+                }
+                if let Some(pass_id) = passenger_id {
+                    if let Some(pi) = self.get_player_index(&pass_id) {
+                        let p = &mut self.players[pi];
+                        p.x = px;
+                        p.y = py;
+                        p.vx = 0.0;
+                        p.vy = 0.0;
+                        p.push_vx = 0.0;
+                        p.push_vy = 0.0;
+                        p.vehicle_fuel = fuel_after;
+                    }
+                }
+            }
+        }
+
         let mut weapon = weapon;
+        if is_driver && kind == Some(VehicleKind::Tank) {
+            weapon = get_weapon(VEHICLE_WEAPON_INDEX);
+        }
         weapon.damage *= 1. + 0.2 * self.players[index].level as f64;
         self.try_attack(index, weapon);
         self.update_player_state(index);
@@ -686,21 +1177,31 @@ impl World {
 
     fn try_attack(&mut self, index: usize, weapon: WeaponDef) {
         let now = self.server_time;
+        let vehicle_only = weapon.vehicle_only;
         {
             let player = &self.players[index];
-            if !player.input.attack
-                || player.input.block
-                || now < player.next_attack_at
-                || player.reload_end_at > 0.0
+            if player.vehicle_seat == Some(VehicleSeat::Driver)
+                && matches!(
+                    player.vehicle_kind,
+                    Some(VehicleKind::Buggy | VehicleKind::Heli)
+                )
             {
                 return;
             }
-            let ammo = *player
-                .ammo
-                .get(player.weapon_index as usize)
-                .unwrap_or(&0.0);
-            if ammo <= 0.0 {
+            if !player.input.attack || player.input.block || now < player.next_attack_at {
                 return;
+            }
+            if !vehicle_only {
+                if player.reload_end_at > 0.0 {
+                    return;
+                }
+                let ammo = *player
+                    .ammo
+                    .get(player.weapon_index as usize)
+                    .unwrap_or(&0.0);
+                if ammo <= 0.0 {
+                    return;
+                }
             }
         }
 
@@ -722,6 +1223,10 @@ impl World {
         }
 
         self.spawn_bullet(index, weapon);
+
+        if vehicle_only {
+            return;
+        }
 
         let player = &mut self.players[index];
         let ammo_index = player.weapon_index as usize;
@@ -833,7 +1338,7 @@ impl World {
         while index < self.bullets.len() && self.is_playing() {
             if self.server_time >= self.bullets[index].dies_at {
                 let b = self.bullets.remove(index);
-                if b.weapon_index == 6 {
+                if matches!(b.weapon_index, 6 | 7) {
                     self.explode(&b, b.x, b.y);
                 }
                 continue;
@@ -865,7 +1370,7 @@ impl World {
             let monster_hit = self.monster_hit(index, new_x, new_y);
             let monster_t = monster_hit.map_or(f64::INFINITY, |(_, t)| t);
             let nearest = obstacle_t.min(player_t).min(monster_t);
-            if nearest.is_finite() && self.bullets[index].weapon_index == 6 {
+            if nearest.is_finite() && matches!(self.bullets[index].weapon_index, 6 | 7) {
                 let b = self.bullets.remove(index);
                 self.explode(
                     &b,
@@ -1105,12 +1610,14 @@ impl World {
         }
 
         let blocked = self.players[target_index].input.block;
-        let amount = if blocked {
-            (damage * 0.5).round().max(1.0)
-        } else {
-            damage
-        };
-        let push = weapon.knockback * if blocked { 0.5 } else { 1.0 };
+        let target_vehicle = self.players[target_index].vehicle_kind;
+        let vehicle_damage = target_vehicle.map_or(1.0, VehicleKind::damage_taken_multiplier);
+        let amount = (damage * if blocked { 0.5 } else { 1.0 } * vehicle_damage)
+            .round()
+            .max(1.0);
+        let push = weapon.knockback
+            * if blocked { 0.5 } else { 1.0 }
+            * target_vehicle.map_or(1.0, VehicleKind::knockback_multiplier);
         let length = (dir_x * dir_x + dir_y * dir_y).sqrt().max(f64::EPSILON);
 
         {
@@ -1155,15 +1662,9 @@ impl World {
             return;
         }
 
+        self.leave_vehicle(target_index, true);
         {
             let target = &mut self.players[target_index];
-            if target.driving {
-                self.vehicles.push(Point {
-                    x: target.x,
-                    y: target.y,
-                });
-                target.driving = false;
-            }
             target.is_dead = true;
             target.deaths += 1;
             target.respawn_at = self.server_time + ARENA.respawn_ms;
@@ -1375,6 +1876,14 @@ fn reset_player(player: &mut SimPlayer) {
     player.respawn_at = 0.0;
     player.kills = 0;
     player.deaths = 0;
+    player.vitality_level = 0;
+    player.max_health = ARENA.max_health;
+    player.health = ARENA.max_health;
+    player.driving = false;
+    player.vehicle_id = None;
+    player.vehicle_kind = None;
+    player.vehicle_seat = None;
+    player.vehicle_fuel = 0.0;
     player.input = MoveInput {
         weapon_index: DEFAULT_WEAPON_INDEX,
         ..MoveInput::default()
@@ -1529,19 +2038,20 @@ mod tests {
         let mut w = make_fixture();
         w.regenerate_map();
         w.start_match();
-        let v = w.vehicles[0];
+        let v = w.vehicles[0].clone();
         w.players[0].x = v.x;
         w.players[0].y = v.y;
         w.players[0].input.interact = true;
         w.step(STEP);
         w.step(STEP);
         assert!(w.players[0].driving);
-        assert_eq!(w.vehicles.len(), 1);
+        assert_eq!(w.vehicles[0].driver_id.as_deref(), Some("attacker"));
         w.players[0].input.interact = false;
         w.step(STEP);
         w.players[0].input.interact = true;
         w.step(STEP);
-        assert_eq!(w.vehicles.len(), 2);
+        assert!(!w.players[0].driving);
+        assert!(w.vehicles[0].driver_id.is_none());
         let m = &w.monsters[0];
         w.players[0].x = m.x - 30.;
         w.players[0].y = m.y;
@@ -2337,5 +2847,166 @@ mod tests {
         );
         step_for(&mut world, 0.2);
         assert_eq!(world.players[0].ammo[3], 29.0);
+    }
+
+    #[test]
+    fn shop_sells_upgrades_healing_and_vehicles() {
+        let mut world = make_fixture();
+        world.regenerate_map();
+        world.start_match();
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[0].gold = 100;
+        assert!(world.buy_shop_item("attacker", "damage"));
+        assert_eq!((world.players[0].level, world.players[0].gold), (1, 90));
+        assert!(world.buy_shop_item("attacker", "vitality"));
+        assert_eq!(world.players[0].vitality_level, 1);
+        assert_eq!(world.players[0].max_health, 225.0);
+        assert_eq!(world.players[0].health, 225.0);
+        world.players[0].health = 100.0;
+        assert!(world.buy_shop_item("attacker", "heal"));
+        assert_eq!(world.players[0].health, 160.0);
+        world.players[0].health = world.players[0].max_health;
+        assert!(!world.buy_shop_item("attacker", "heal"));
+        assert!(world.buy_shop_item("attacker", "tank"));
+        assert!(world.players[0].driving);
+        assert_eq!(world.players[0].vehicle_kind, Some(VehicleKind::Tank));
+        assert_eq!(world.players[0].vehicle_seat, Some(VehicleSeat::Driver));
+        assert!(!world.buy_shop_item("attacker", "heli"));
+        world.players[0].x = 500.0;
+        world.players[0].gold = 100;
+        assert!(!world.buy_shop_item("attacker", "damage"));
+    }
+
+    #[test]
+    fn buggy_carries_two_players_and_promotes_the_passenger() {
+        let mut world = make_fixture();
+        world.regenerate_map();
+        world.start_match();
+        world.players[0].x = -1300.0;
+        world.players[0].y = 0.0;
+        world.players[1].x = -1290.0;
+        world.players[1].y = 0.0;
+        world.handle_vehicle_interact(0);
+        assert_eq!(world.vehicles[0].driver_id.as_deref(), Some("attacker"));
+        world.handle_vehicle_interact(1);
+        assert_eq!(world.vehicles[0].passenger_id.as_deref(), Some("target"));
+        assert_eq!(world.players[1].vehicle_seat, Some(VehicleSeat::Passenger));
+        world.players[0].input = MoveInput {
+            move_x: 1.0,
+            ..Default::default()
+        };
+        world.step(STEP);
+        assert!(world.players[0].x > -1300.0, "driver should move the buggy");
+        assert_eq!(world.players[0].x, world.players[1].x);
+        assert_eq!(world.players[0].y, world.players[1].y);
+        world.handle_vehicle_interact(0);
+        assert!(!world.players[0].driving);
+        assert_eq!(world.players[1].vehicle_seat, Some(VehicleSeat::Driver));
+        assert_eq!(world.vehicles[0].driver_id.as_deref(), Some("target"));
+    }
+
+    #[test]
+    fn tank_fires_its_cannon_without_using_personal_ammo() {
+        let mut world = make_fixture();
+        world.regenerate_map();
+        world.start_match();
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[0].gold = 100;
+        assert!(world.buy_shop_item("attacker", "tank"));
+        world.players[1].x = 180.0;
+        world.players[1].y = 0.0;
+        world.players[1].protected_until = 0.0;
+        let ammo = world.players[0].ammo[2];
+        world.players[0].input = MoveInput {
+            weapon_index: 2,
+            aim: 0.0,
+            attack: true,
+            ..Default::default()
+        };
+        world.step(STEP);
+        assert!(world
+            .bullets
+            .iter()
+            .any(|bullet| bullet.owner_id == "attacker"
+                && bullet.weapon_index == VEHICLE_WEAPON_INDEX));
+        assert_eq!(world.players[0].ammo[2], ammo);
+        step_for(&mut world, 0.4);
+        assert!(world.players[1].health < ARENA.max_health);
+    }
+
+    #[test]
+    fn helicopter_flies_over_walls_and_must_land_to_refuel() {
+        let mut world = make_fixture();
+        world.regenerate_map();
+        world.start_match();
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[0].gold = 100;
+        world.obstacles = vec![Obstacle {
+            kind: "rock",
+            x: 100.0,
+            y: 0.0,
+            width: 40.0,
+            height: 200.0,
+        }];
+        assert!(world.buy_shop_item("attacker", "heli"));
+        world.players[0].input = MoveInput {
+            move_x: 1.0,
+            ..Default::default()
+        };
+        step_for(&mut world, 0.4);
+        assert!(world.players[0].driving);
+        assert!(
+            world.players[0].x > 130.0,
+            "helicopter should fly over the wall"
+        );
+        let vehicle_id = world.players[0].vehicle_id.clone().unwrap();
+        let vi = world
+            .vehicles
+            .iter()
+            .position(|vehicle| vehicle.id == vehicle_id)
+            .unwrap();
+        world.vehicles[vi].fuel = 0.01;
+        step_for(&mut world, 0.2);
+        assert!(!world.players[0].driving);
+        assert!(world.events.iter().any(|event| matches!(
+            event,
+            SimEvent::VehicleOutOfFuel { player_id } if player_id == "attacker"
+        )));
+        world.players[0].input = MoveInput::default();
+        world.handle_vehicle_interact(0);
+        assert!(
+            !world.players[0].driving,
+            "empty helicopter must refuel before reuse"
+        );
+        step_for(&mut world, 4.1);
+        world.handle_vehicle_interact(0);
+        assert!(world.players[0].driving);
+    }
+
+    #[test]
+    fn bomb_plant_and_defuse_emit_events() {
+        let mut world = make_fixture();
+        world.mode = GameMode::Bomb;
+        world.start_match();
+        for player in &mut world.players {
+            player.x = world.bomb.site.x;
+            player.y = world.bomb.site.y;
+        }
+        world.players[0].input.interact = true;
+        world.check_teams(3.0);
+        assert!(world.events.iter().any(|event| matches!(
+            event,
+            SimEvent::BombPlanted { player_id, .. } if player_id == "attacker"
+        )));
+        world.players[0].is_dead = true;
+        world.players[1].input.interact = true;
+        world.check_teams(5.0);
+        assert!(world.events.iter().any(|event| matches!(
+            event,
+            SimEvent::BombDefused { player_id, .. } if player_id == "target"
+        )));
     }
 }

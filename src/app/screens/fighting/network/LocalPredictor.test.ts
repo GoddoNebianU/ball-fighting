@@ -31,6 +31,10 @@ function snapshot(overrides: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
     skin: 0,
     state: "idle",
     lastProcessedSeq: 0,
+    vitalityLevel: 0,
+    vehicleKind: null,
+    vehicleSeat: null,
+    vehicleFuel: 0,
     ...overrides,
   };
 }

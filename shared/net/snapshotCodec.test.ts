@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { decodeSnapshot } from "./snapshotCodec";
 
 const FIXTURE_HEX =
-  "010102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c001000080a2c4000000000100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844000e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572";
+  "020102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803ecdcc4c3f00000100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572";
 
 function fixtureBytes(): Uint8Array {
   const bytes = new Uint8Array(FIXTURE_HEX.length / 2);
@@ -32,7 +32,18 @@ test("decodes the encoder fixture shared with the Rust server", () => {
     timeLeftMs: 178765.5,
     scoreLimit: 15,
     coins: [{ x: 12.5, y: -7.5 }],
-    vehicles: [{ x: -1300, y: 0 }],
+    vehicles: [
+      {
+        id: "v1",
+        kind: "tank",
+        x: -1300,
+        y: 0,
+        aim: 0.25,
+        fuel: Math.fround(0.8),
+        driverId: null,
+        passengerId: null,
+      },
+    ],
     monsters: [
       {
         id: "wild-0",
@@ -54,7 +65,7 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         isHost: true,
         reloading: true,
         isDead: false,
-        driving: false,
+        driving: true,
         state: "attack",
         team: 1,
         skin: 3,
@@ -72,6 +83,10 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         deaths: 2,
         gold: 42,
         lastProcessedSeq: 12345,
+        vitalityLevel: 2,
+        vehicleKind: "buggy",
+        vehicleSeat: "driver",
+        vehicleFuel: 0.75,
       },
     ],
     bullets: [
@@ -111,8 +126,8 @@ test("rejects unknown versions, truncation, and trailing bytes", () => {
   const bytes = fixtureBytes();
   expect(() => decodeSnapshot(bytes.subarray(0, bytes.length - 1))).toThrow();
   expect(() =>
-    decodeSnapshot(new Uint8Array([2, ...bytes.subarray(1)])),
-  ).toThrow("unsupported snapshot version 2");
+    decodeSnapshot(new Uint8Array([3, ...bytes.subarray(1)])),
+  ).toThrow("unsupported snapshot version 3");
   expect(() => decodeSnapshot(new Uint8Array([...bytes, 0]))).toThrow(
     "trailing bytes",
   );

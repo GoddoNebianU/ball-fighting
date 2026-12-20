@@ -7,7 +7,12 @@
 
 import { Container, Graphics, Text } from "pixi.js";
 import { ARENA } from "@shared/sim/config";
-import type { PlayerSnapshot } from "@shared/sim/types";
+import type {
+  PlayerSnapshot,
+  VehicleKind,
+  VehicleSeat,
+} from "@shared/sim/types";
+import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { getWeapon } from "@shared/sim/weapons";
 
 import { localizedPlayerName } from "../../../i18n";
@@ -64,6 +69,10 @@ export class PlayerView extends Container {
   private walkPhase = 0;
   private protectedUntil = 0;
   private uiScale = 1;
+  private vehicleKind: VehicleKind | null = null;
+  private vehicleSeat: VehicleSeat | null = null;
+  private vehicleDrawn: VehicleKind | null = null;
+  private seatOffset = 0;
 
   constructor(snapshot: PlayerSnapshot, isLocal: boolean, serverTime: number) {
     super();
@@ -85,7 +94,6 @@ export class PlayerView extends Container {
     this.nameText.anchor.set(0.5);
     this.nameText.y = -60;
 
-    drawVehicle(this.car);
     this.body.addChild(this.eyes);
     this.visual.addChild(
       this.car,
@@ -155,7 +163,26 @@ export class PlayerView extends Container {
       this.nameText.text = localizedPlayerName(snapshot.name);
     }
 
-    this.car.visible = snapshot.driving;
+    this.vehicleKind = snapshot.vehicleKind;
+    this.vehicleSeat = snapshot.vehicleSeat;
+    const drawsVehicle =
+      snapshot.vehicleKind !== null && snapshot.vehicleSeat === "driver";
+    this.car.visible = drawsVehicle;
+    if (drawsVehicle && this.vehicleDrawn !== snapshot.vehicleKind) {
+      this.vehicleDrawn = snapshot.vehicleKind;
+      this.car.clear();
+      drawVehicle(this.car, snapshot.vehicleKind!);
+    } else if (!drawsVehicle) {
+      this.vehicleDrawn = null;
+    }
+    this.seatOffset =
+      snapshot.vehicleSeat === "passenger"
+        ? 16
+        : snapshot.vehicleSeat === "driver" &&
+            snapshot.vehicleKind !== null &&
+            VEHICLE_SPECS[snapshot.vehicleKind].seats === 2
+          ? -12
+          : 0;
     this.teamMark.visible = !!snapshot.team && !snapshot.isDead;
     if (snapshot.team)
       this.teamMark.tint = snapshot.team === 1 ? 0xef603e : 0x2676dd;
@@ -232,10 +259,19 @@ export class PlayerView extends Container {
       5 + (this.animState === "attack" ? (this.isMeleeWeapon ? 9 : -3) : 0);
 
     const walking = this.animState === "walk";
-    this.visual.y = walking ? Math.sin(now * 0.012 + this.walkPhase) * 2.5 : 0;
+    this.car.x = -this.seatOffset;
+    this.visual.y =
+      this.vehicleKind || !walking
+        ? 0
+        : Math.sin(now * 0.012 + this.walkPhase) * 2.5;
 
     const attacking = this.animState === "attack";
     this.visual.scale.set(attacking ? 1.06 : 1);
+    this.weapon.visible = !(
+      this.vehicleKind !== null &&
+      this.vehicleSeat === "driver" &&
+      this.vehicleKind !== "horse"
+    );
     this.weapon.alpha = attacking ? 1 : 0.92;
 
     this.blockArc.visible = this.animState === "block";
@@ -243,10 +279,10 @@ export class PlayerView extends Container {
 
     if (this.animState === "hit") {
       this.flash.alpha = 0.22 + Math.abs(Math.sin(now * 0.045)) * 0.32;
-      this.visual.x = Math.sin(now * 0.09) * 2;
+      this.visual.x = this.seatOffset + Math.sin(now * 0.09) * 2;
     } else {
       this.flash.alpha = 0;
-      this.visual.x = 0;
+      this.visual.x = this.seatOffset;
     }
 
     if (this.isLocal) {

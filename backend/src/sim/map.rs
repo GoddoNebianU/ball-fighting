@@ -272,6 +272,16 @@ mod tests {
             for p in spawn_points() {
                 markers.push((p.x, p.y, 135.));
             }
+            for (x, y) in [
+                (-1300., 0.),
+                (1300., 0.),
+                (-1300., -400.),
+                (1300., -400.),
+                (-1300., 400.),
+                (1300., 400.),
+            ] {
+                markers.push((x, y, 60.));
+            }
             for (x, y, r) in markers {
                 for o in &map.obstacles {
                     assert!(

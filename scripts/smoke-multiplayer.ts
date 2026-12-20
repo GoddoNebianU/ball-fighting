@@ -129,7 +129,7 @@ interface RoomCreated {
 }
 interface Snapshot {
   mode: string;
-  vehicles: unknown[];
+  vehicles: Array<{ kind: string; driverId: string | null }>;
   monsters: Array<{ ranged: boolean }>;
   shop: { x: number; y: number };
   status: string;
@@ -216,7 +216,17 @@ try {
   assert.equal(started.map.width, 3840);
   assert.ok(started.map.obstacles.length);
   assert.equal(started.snapshot.mode, "team");
-  assert.equal(started.snapshot.vehicles.length, 2);
+  assert.equal(started.snapshot.vehicles.length, 6);
+  const vehicleKinds = new Set(
+    started.snapshot.vehicles.map((vehicle) => vehicle.kind),
+  );
+  for (const kind of ["buggy", "tank", "horse", "heli"]) {
+    assert.ok(vehicleKinds.has(kind), `missing vehicle kind ${kind}`);
+  }
+  assert.ok(
+    started.snapshot.vehicles.every((vehicle) => vehicle.driverId === null),
+    "fresh vehicles should start empty",
+  );
   assert.ok(started.snapshot.monsters.some((m) => m.ranged));
   assert.ok(started.snapshot.monsters.some((m) => !m.ranged));
   assert.deepEqual(started.snapshot.shop, { x: 0, y: 0 });

@@ -30,11 +30,21 @@ impl World {
         self.coins.clear();
         self.monsters.clear();
         self.vehicles.clear();
+        self.vehicle_serial = 0;
         // Empty obstacle lists are used by isolated physics fixtures.
         if self.obstacles.is_empty() {
             return;
         }
-        self.vehicles = vec![Point { x: -1300., y: 0. }, Point { x: 1300., y: 0. }];
+        for (kind, x, y) in [
+            (VehicleKind::Buggy, -1300., 0.),
+            (VehicleKind::Buggy, 1300., 0.),
+            (VehicleKind::Tank, -1300., -400.),
+            (VehicleKind::Horse, 1300., -400.),
+            (VehicleKind::Heli, -1300., 400.),
+            (VehicleKind::Heli, 1300., 400.),
+        ] {
+            self.spawn_vehicle(kind, x, y, 0.0, 1.0);
+        }
         for (i, (x, y)) in [
             (-900., 600.),
             (-900., -600.),
@@ -69,32 +79,33 @@ impl World {
     }
 
     pub(super) fn interactions(&mut self, index: usize) {
-        let p = &mut self.players[index];
-        if p.input.upgrade && !p.upgrading && p.gold >= 10 && p.level < 3 && p.x.hypot(p.y) <= 100.
-        {
+        let (was_upgrading, was_interacting, x, y, team, gold, level) = {
+            let p = &self.players[index];
+            (
+                p.upgrading,
+                p.interacting,
+                p.x,
+                p.y,
+                p.team,
+                p.gold,
+                p.level,
+            )
+        };
+        let upgrade = self.players[index].input.upgrade;
+        let interact = self.players[index].input.interact;
+        if upgrade && !was_upgrading && gold >= 10 && level < 3 && x.hypot(y) <= 100. {
+            let p = &mut self.players[index];
             p.gold -= 10;
             p.level += 1;
         }
-        p.upgrading = p.input.upgrade;
-        if p.input.interact
-            && !p.interacting
-            && !(self.mode == GameMode::Bomb
-                && p.team == if self.bomb.planted { 2 } else { 1 }
-                && distance(p.x, p.y, self.bomb.site.x, self.bomb.site.y) <= 100.)
-        {
-            if p.driving {
-                self.vehicles.push(Point { x: p.x, y: p.y });
-                p.driving = false;
-            } else if let Some(i) = self
-                .vehicles
-                .iter()
-                .position(|v| distance(v.x, v.y, p.x, p.y) <= 70.)
-            {
-                self.vehicles.swap_remove(i);
-                p.driving = true;
-            }
+        self.players[index].upgrading = upgrade;
+        let bomb_priority = self.mode == GameMode::Bomb
+            && team == if self.bomb.planted { 2 } else { 1 }
+            && distance(x, y, self.bomb.site.x, self.bomb.site.y) <= 100.;
+        if interact && !was_interacting && !bomb_priority {
+            self.handle_vehicle_interact(index);
         }
-        p.interacting = p.input.interact;
+        self.players[index].interacting = interact;
     }
 
     fn team_win(&mut self, team: u8) {
@@ -151,7 +162,9 @@ impl World {
                     && distance(p.x, p.y, b.site.x, b.site.y) <= 100.
             })
             .max_by_key(|p| p.id == b.actor_id);
-        let id = actor.map_or("", |p| p.id.as_str());
+        let actor_id = actor.map(|p| p.id.clone());
+        let actor_name = actor.map(|p| p.name.clone()).unwrap_or_default();
+        let id = actor_id.as_deref().unwrap_or("");
         if id != b.actor_id {
             b.actor_id = id.to_string();
             b.progress = 0.;
@@ -161,14 +174,23 @@ impl World {
         }
         b.progress += dt / if b.planted { 5. } else { 3. };
         if b.progress >= 1. - 1e-9 {
+            let actor_id = actor_id.unwrap_or_default();
             b.progress = 0.;
             b.actor_id.clear();
             if b.planted {
                 b.planted = false;
+                self.events.push(SimEvent::BombDefused {
+                    player_id: actor_id,
+                    player_name: actor_name,
+                });
                 self.team_win(2);
             } else {
                 b.planted = true;
                 b.explodes_at = self.server_time + 35000.;
+                self.events.push(SimEvent::BombPlanted {
+                    player_id: actor_id,
+                    player_name: actor_name,
+                });
             }
         }
     }
@@ -315,17 +337,20 @@ impl World {
     }
 
     pub(super) fn explode(&mut self, b: &SimBullet, x: f64, y: f64) {
-        self.events.push(SimEvent::Impact {
-            weapon_index: 6,
-            x,
-            y,
-        });
+        let weapon_index = b.weapon_index;
+        self.events.push(SimEvent::Impact { weapon_index, x, y });
         let Some(owner) = self.get_player(&b.owner_id) else {
             return;
         };
         let name = owner.name.clone();
+        let radius = if weapon_index == VEHICLE_WEAPON_INDEX {
+            175.0
+        } else {
+            155.0
+        };
+        let weapon = get_weapon(weapon_index);
         let blast = |px, py| {
-            (b.damage * (1. - distance(x, y, px, py) / 155.))
+            (b.damage * (1. - distance(x, y, px, py) / radius))
                 .round()
                 .max(0.)
         };
@@ -333,22 +358,14 @@ impl World {
             let m = &self.monsters[i];
             let damage = blast(m.x, m.y);
             if m.health > 0. && damage > 0. && self.path_clear(x, y, m.x, m.y, 0.) {
-                self.hurt_monster(i, &b.owner_id, 6, damage);
+                self.hurt_monster(i, &b.owner_id, weapon_index, damage);
             }
         }
         for i in 0..self.players.len() {
             let p = &self.players[i];
             let damage = blast(p.x, p.y);
             if damage > 0. && self.path_clear(x, y, p.x, p.y, 0.) {
-                self.apply_damage(
-                    &b.owner_id,
-                    &name,
-                    i,
-                    get_weapon(6),
-                    damage,
-                    p.x - x,
-                    p.y - y,
-                );
+                self.apply_damage(&b.owner_id, &name, i, weapon, damage, p.x - x, p.y - y);
                 if self.is_finished() {
                     return;
                 }

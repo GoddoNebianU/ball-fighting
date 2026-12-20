@@ -424,6 +424,10 @@ impl GameRoom {
         self.world.set_input(player_id, seq, input);
     }
 
+    pub fn buy_shop_item(&mut self, player_id: &str, item: &str) -> bool {
+        self.world.buy_shop_item(player_id, item)
+    }
+
     pub fn begin_match(&mut self) -> Option<GameStartedPayload> {
         if self.world.status != GameStatus::Countdown {
             return None;

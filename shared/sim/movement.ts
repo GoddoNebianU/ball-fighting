@@ -5,12 +5,14 @@
 
 import { ARENA } from "./config";
 import { circleRectOverlap } from "./geometry";
-import type { MoveInput, Obstacle, Vec2 } from "./types";
+import type { MoveInput, Obstacle, Vec2, VehicleKind } from "./types";
+import { VEHICLE_SPECS } from "./vehicles";
 
 export interface MovementOptions {
   speed?: number;
   blocking?: boolean;
   driving?: boolean;
+  vehicleKind?: VehicleKind | null;
   radius?: number;
   obstacles?: readonly Obstacle[];
 }
@@ -77,14 +79,23 @@ export function stepMovement(
   deltaSeconds: number,
   options: MovementOptions = {},
 ): Vec2 {
+  const vehicleKind = options.vehicleKind ?? (options.driving ? "buggy" : null);
+  const spec = vehicleKind ? VEHICLE_SPECS[vehicleKind] : null;
   const speed =
     (options.speed ?? ARENA.playerSpeed) *
-    (options.driving ? 1.8 : 1) *
+    (spec ? spec.speed : 1) *
     (options.blocking ? 0.5 : 1);
   const radius = options.radius ?? ARENA.playerRadius;
   const direction = normalizeMoveInput(input.moveX, input.moveY);
 
   const dt = Math.max(0, Math.min(0.1, deltaSeconds));
+  if (spec?.flying) {
+    return clampToArena(
+      x + direction.x * speed * dt,
+      y + direction.y * speed * dt,
+      radius,
+    );
+  }
   return resolveObstacles(
     x,
     y,

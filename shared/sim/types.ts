@@ -12,6 +12,19 @@ export interface Vec2 {
   y: number;
 }
 
+export type VehicleKind = "buggy" | "tank" | "horse" | "heli";
+export type VehicleSeat = "driver" | "passenger";
+
+export interface VehicleSnapshot extends Vec2 {
+  id: string;
+  kind: VehicleKind;
+  aim: number;
+  /** 0..1; only helicopters consume and refill fuel. */
+  fuel: number;
+  driverId: string | null;
+  passengerId: string | null;
+}
+
 /** 轴对齐矩形障碍物；x/y 为矩形中心。 */
 export interface Obstacle {
   kind?: "house" | "pine" | "peak" | "rock" | "sea";
@@ -81,6 +94,11 @@ export interface PlayerSnapshot {
   skin: number;
   state: PlayerAnimState;
   lastProcessedSeq: number;
+  vitalityLevel: number;
+  vehicleKind: VehicleKind | null;
+  vehicleSeat: VehicleSeat | null;
+  /** 0..1 remaining fuel when mounted in a helicopter. */
+  vehicleFuel: number;
 }
 
 export interface BulletSnapshot {
@@ -120,7 +138,7 @@ export interface GameSnapshot {
   mode: GameMode;
   teamScores: [number, number];
   monsters: MonsterSnapshot[];
-  vehicles: Vec2[];
+  vehicles: VehicleSnapshot[];
   coins: Vec2[];
   shop: Vec2;
   bomb: {
@@ -206,6 +224,20 @@ export type SimEvent =
       amount: number;
       x: number;
       y: number;
+    }
+  | {
+      type: "bomb_planted";
+      playerId: string;
+      playerName: string;
+    }
+  | {
+      type: "bomb_defused";
+      playerId: string;
+      playerName: string;
+    }
+  | {
+      type: "vehicle_out_of_fuel";
+      playerId: string;
     }
   | {
       type: "match_over";
