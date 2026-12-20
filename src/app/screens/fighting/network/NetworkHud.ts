@@ -49,6 +49,8 @@ const VITALS_SCALE_COMPACT = 0.68;
 const HP_SEGMENTS = 10;
 
 export interface AimGuide {
+  blast: number;
+  barrage: boolean;
   /** Screen-space start (local player centre). */
   x0: number;
   y0: number;
@@ -97,6 +99,7 @@ export class NetworkHud extends Container {
   private readonly vitalsBg = new Graphics();
   private readonly hpFill = new Graphics();
   private hpValue!: Text;
+  private perks!: Text;
   private walletText!: Text;
   private weaponText!: Text;
   private ammoText!: Text;
@@ -435,6 +438,8 @@ export class NetworkHud extends Container {
     this.hpValue = makeDisplay("- / -", 22, PAPER);
     this.hpValue.position.set(VITALS_PAD, 5);
 
+    this.perks = makeText("", 14, 0xadffff, "800");
+    this.perks.x = VITALS_PAD;
     this.walletText = makeText("", 14, YELLOW, "700");
     this.walletText.anchor.set(1, 0);
     this.walletText.position.set(VITALS_W - VITALS_PAD, 9);
@@ -458,6 +463,7 @@ export class NetworkHud extends Container {
       this.vitalsBg,
       this.hpFill,
       this.hpValue,
+      this.perks,
       this.walletText,
       this.weaponText,
       this.ammoText,
@@ -673,7 +679,7 @@ export class NetworkHud extends Container {
       return;
     }
 
-    const key = `${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
+    const key = `${guide.blast},${guide.barrage},${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
     if (key === this.aimLineKey) return;
     this.aimLineKey = key;
 
@@ -697,6 +703,26 @@ export class NetworkHud extends Container {
         });
     }
 
+    if (guide.blast) {
+      const r = guide.blast;
+      for (const [dx, dy] of guide.barrage
+        ? [
+            [0, 0],
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]
+        : [[0, 0]]) {
+        g.circle(
+          guide.x1 + (dx * r * 175) / 155,
+          guide.y1 + (dy * r * 175) / 155,
+          r,
+        )
+          .fill({ color: 0x00e9ed, alpha: 0.11 })
+          .stroke({ color: 0xdffaff, width: 2.5, alpha: 0.88 });
+      }
+    }
     g.circle(guide.x1, guide.y1, 4)
       .fill({ color: PAPER })
       .stroke({ width: 2, color: RED_DEEP, alpha: 0.8 });
@@ -817,7 +843,9 @@ export class NetworkHud extends Container {
     vehicle: VehicleSnapshot | null,
   ): void {
     const kind = vehicle?.kind ?? local?.vehicleKind ?? null;
-    const height = vehicle ? VEHICLE_H : VITALS_H;
+    const baseHeight = vehicle ? VEHICLE_H : VITALS_H;
+    const height = baseHeight + (this.perks.text ? 22 : 0);
+    this.perks.y = baseHeight - 1;
     if (height !== this.vitalsHeight) {
       this.vitalsHeight = height;
       this.drawVitalsBackground();
@@ -895,6 +923,7 @@ export class NetworkHud extends Container {
         this.lastHpRatio = -1;
         this.hpFill.clear();
       }
+      this.perks.text = "";
       this.setWalletText("");
       this.setWeaponLabel("-");
       this.setAmmoText("--");
@@ -926,6 +955,23 @@ export class NetworkHud extends Container {
         local.level,
     );
 
+    const perkText = [
+      local.shield ? t("hud.shield", { n: local.shield }) : "",
+      local.frenzy ? t("hud.frenzy", { n: local.frenzy }) : "",
+      local.barrage ? t("hud.barrage", { n: local.barrage }) : "",
+      local.storm ? t("hud.storm", { n: local.storm }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (perkText !== this.perks.text) {
+      this.perks.text = perkText;
+      this.perks.scale.set(
+        Math.min(
+          1,
+          VITALS_BAR_W / Math.max(1, this.perks.getLocalBounds().width),
+        ),
+      );
+    }
     const tankDriver =
       local.vehicleKind === "tank" && local.vehicleSeat === "driver";
     const shownWeaponIndex = tankDriver

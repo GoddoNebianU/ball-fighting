@@ -70,6 +70,7 @@ export type MonsterKind =
   "star_spawn" | "deep_one" | "shoggoth" | "nightgaunt" | "elder_thing";
 
 export interface MoveInput {
+  throwRange?: number;
   /** Walking strafe axis; for vehicle drivers this is steering (right = +). */
   moveX: number;
   /** Walking forward axis; for vehicle drivers throttle is -moveY (up = forward). */
@@ -125,6 +126,10 @@ export interface PlayerSnapshot {
   state: PlayerAnimState;
   lastProcessedSeq: number;
   vitalityLevel: number;
+  shield: number;
+  frenzy: number;
+  barrage: number;
+  storm: number;
   vehicleKind: VehicleKind | null;
   vehicleSeat: VehicleSeat | null;
   /** 0..1 remaining fuel when mounted in a helicopter. */
@@ -173,7 +178,14 @@ export interface GameSnapshot {
   trees: TreeSnapshot[];
   searchedHouses: string[];
   coins: Vec2[];
-  shop: Vec2;
+  shops: Vec2[];
+  strikes: {
+    origin: Vec2;
+    target: Vec2;
+    start: number;
+    due: number;
+    kind: number;
+  }[];
   bomb: {
     site: Vec2;
     planted: boolean;
@@ -282,7 +294,15 @@ export type SimEvent =
       playerName: string;
     }
   | {
+      type: "strike_landed";
+      kind: number;
+      x: number;
+      y: number;
+    }
+  | { type: "elite_slain"; playerName: string; x: number; y: number }
+  | {
       type: "house_searched";
+      reward: "storm" | "barrage" | "bonus";
       playerId: string;
       playerName: string;
       houseId: string;

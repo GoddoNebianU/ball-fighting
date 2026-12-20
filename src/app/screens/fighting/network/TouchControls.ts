@@ -17,6 +17,7 @@ import { i18n, t, weaponShortName } from "../../../i18n";
 export interface TouchControlHandlers {
   onMove(x: number, y: number): void;
   onAim(angle: number): void;
+  onThrow(range: number, release: boolean): void;
   onAttack(active: boolean): void;
   onBlock(active: boolean): void;
   onReload(active: boolean): void;
@@ -24,6 +25,8 @@ export interface TouchControlHandlers {
 }
 
 interface StickCallbacks {
+  onEnd?(released: boolean): void;
+  onDrag?(event: PointerEvent, dx: number, dy: number, travel: number): boolean;
   /** nx/ny 为单位方向，strength 为 0-1 的偏移比例。 */
   onChange(nx: number, ny: number, strength: number): void;
 }
@@ -68,6 +71,7 @@ function createStick(
     pointerId = null;
     knob.style.transform = "translate(0px, 0px)";
     base.classList.remove("is-active");
+    callbacks.onEnd?.(false);
     callbacks.onChange(0, 0, 0);
   };
 
@@ -81,7 +85,8 @@ function createStick(
     const offset = Math.min(distance, travel);
 
     knob.style.transform = `translate(${nx * offset}px, ${ny * offset}px)`;
-    callbacks.onChange(nx, ny, strength);
+    if (!callbacks.onDrag?.(event, dx, dy, travel))
+      callbacks.onChange(nx, ny, strength);
   };
 
   base.addEventListener("pointerdown", (event) => {
@@ -117,9 +122,15 @@ function createStick(
     } catch {
       // 已释放时忽略。
     }
+    if (event.type === "pointerup" && callbacks.onDrag) {
+      const dx = event.clientX - centerX,
+        dy = event.clientY - centerY;
+      if (callbacks.onDrag(event, dx, dy, travel)) callbacks.onEnd?.(true);
+    }
     reset();
   };
 
+  base.addEventListener("lostpointercapture", finish);
   base.addEventListener("pointerup", finish);
   base.addEventListener("pointercancel", finish);
 
@@ -241,8 +252,38 @@ export class TouchControls {
       },
     });
 
+    const cancel = element("div", "bf-throw-cancel");
+    root.append(cancel);
+    let throwing = false,
+      range = 0;
     this.aimStick = createStick(root, "aim", {
+      onDrag: (event, dx, dy, travel) => {
+        if (this.activeWeapon !== 6) return false;
+        throwing = true;
+        root.classList.add("throwing");
+        const rect = cancel.getBoundingClientRect();
+        const cancelled =
+          Math.hypot(
+            event.clientX - rect.x - rect.width / 2,
+            event.clientY - rect.y - rect.height / 2,
+          ) <=
+          rect.width * 0.64;
+        cancel.classList.toggle("armed", cancelled);
+        cancel.textContent = "× " + t("touch.cancel");
+        const strength = Math.min(1, Math.hypot(dx, dy) / (travel * 1.55));
+        range = cancelled || strength < AIM_DEADZONE ? 0 : strength;
+        if (range > 0) this.handlers.onAim(Math.atan2(dy, dx));
+        this.handlers.onThrow(range, false);
+        return true;
+      },
+      onEnd: (released) => {
+        if (!throwing) return;
+        throwing = false;
+        root.classList.remove("throwing");
+        this.handlers.onThrow(released ? range : 0, released && range > 0);
+      },
       onChange: (nx, ny, strength) => {
+        if (this.activeWeapon === 6) return;
         if (strength <= AIM_DEADZONE) {
           if (!this.separateFire) this.handlers.onAttack(false);
           return;
@@ -361,7 +402,9 @@ export class TouchControls {
   private refreshLanguage(): void {
     this.root.setAttribute("aria-label", t("touch.aria"));
     this.moveStick.setLabel(t("touch.move"));
-    this.aimStick.setLabel(t("touch.aim"));
+    this.aimStick.setLabel(
+      t(this.activeWeapon === 6 ? "touch.release" : "touch.aim"),
+    );
     this.fireButton.setLabel(t("touch.fire"));
     this.blockButton.setLabel(t("touch.block"));
     this.reloadButton.setLabel(t("touch.reload"));
@@ -412,6 +455,12 @@ export class TouchControls {
   /** 根据服务器快照高亮当前武器。 */
   public setWeaponIndex(index: number): void {
     if (index === this.activeWeapon) return;
+    if (index === 6 || this.activeWeapon === 6) {
+      this.aimStick.reset();
+      this.fireButton.release();
+      this.root.classList.toggle("grenade", index === 6);
+      this.aimStick.setLabel(t(index === 6 ? "touch.release" : "touch.aim"));
+    }
     this.activeWeapon = index;
     for (let i = 0; i < this.weaponButtons.length; i += 1) {
       this.weaponButtons[i].setAttribute(

@@ -41,7 +41,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         index: 1,
         name: "霰弹枪",
         kind: WeaponKind::Projectile,
-        damage: 10.0,
+        damage: 9.0,
         range: 390.0,
         cooldown_ms: 950.0,
         duration_ms: 180.0,
@@ -56,9 +56,9 @@ pub const WEAPONS: [WeaponDef; 9] = [
         index: 2,
         name: "手枪",
         kind: WeaponKind::Projectile,
-        damage: 15.0,
+        damage: 18.0,
         range: 640.0,
-        cooldown_ms: 500.0,
+        cooldown_ms: 400.0,
         duration_ms: 150.0,
         knockback: 165.0,
         projectile_speed: 900.0,
@@ -71,7 +71,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         index: 3,
         name: "机枪",
         kind: WeaponKind::Projectile,
-        damage: 4.0,
+        damage: 5.0,
         range: 620.0,
         cooldown_ms: 95.0,
         duration_ms: 60.0,
@@ -86,9 +86,9 @@ pub const WEAPONS: [WeaponDef; 9] = [
         index: 4,
         name: "狙击枪",
         kind: WeaponKind::Projectile,
-        damage: 70.0,
+        damage: 72.0,
         range: 1100.0,
-        cooldown_ms: 3600.0,
+        cooldown_ms: 2250.0,
         duration_ms: 700.0,
         knockback: 560.0,
         projectile_speed: 2000.0,
@@ -101,9 +101,9 @@ pub const WEAPONS: [WeaponDef; 9] = [
         index: 5,
         name: "武士刀",
         kind: WeaponKind::Melee,
-        damage: 24.0,
+        damage: 34.0,
         range: 130.0,
-        cooldown_ms: 850.0,
+        cooldown_ms: 600.0,
         duration_ms: 300.0,
         knockback: 90.0,
         projectile_speed: 0.0,
@@ -116,9 +116,9 @@ pub const WEAPONS: [WeaponDef; 9] = [
         index: 6,
         name: "榴弹炮",
         kind: WeaponKind::Projectile,
-        damage: 60.0,
+        damage: 82.0,
         range: 800.0,
-        cooldown_ms: 1700.0,
+        cooldown_ms: 1550.0,
         duration_ms: 300.0,
         knockback: 360.0,
         projectile_speed: 620.0,
@@ -164,6 +164,10 @@ pub const VEHICLE_WEAPON_INDEX: i32 = 7;
 pub const VEHICLE_RAM_WEAPON_INDEX: i32 = 8;
 pub const WEAPON_COUNT: usize = WEAPONS.len();
 pub const DEFAULT_WEAPON_INDEX: i32 = 2;
+
+pub fn grenade_flight_ms(range: f64) -> f64 {
+    350. + range.clamp(50., get_weapon(6).range) * 0.45
+}
 
 pub fn get_weapon(index: i32) -> WeaponDef {
     let normalized = index.clamp(0, WEAPON_COUNT as i32 - 1) as usize;

@@ -25,6 +25,21 @@ const MAX_PARTICLES = 160;
 export class NetworkEffects extends Container {
   private readonly particles: Particle[] = [];
 
+  public lightning(x: number, y: number): void {
+    const bolt = new Graphics();
+    const path = [0, 0, -46, -102, -6, -87, -30, -195, 20, -178, 0, -380];
+    for (const [width, color] of [
+      [26, 0x714cff],
+      [13, 0x83eaff],
+      [6, 0xffffff],
+    ]) {
+      bolt.poly(path, false).stroke({ width, color, join: "round" });
+    }
+    bolt.position.set(x, y);
+    this.addChild(bolt);
+    this.pushParticle(bolt, 0, 0, 0.27, 0.27, 0, 0);
+  }
+
   public explosion(x: number, y: number, radius = 155): void {
     const ring = new Graphics()
       .circle(0, 0, radius)

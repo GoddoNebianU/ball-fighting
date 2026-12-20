@@ -496,7 +496,7 @@ export function openSettingsDialog(): Promise<void> {
     credit.href = "/audio/CREDITS.txt";
     credit.target = "_blank";
     credit.rel = "noopener";
-    credit.textContent = "Exhilarate · Kevin MacLeod · CC BY 4.0";
+    credit.textContent = "♫ Kevin MacLeod · CC BY 4.0";
     card.append(credit);
     card.appendChild(buildLanguageControl());
 

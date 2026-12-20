@@ -1,0 +1,115 @@
+use super::*;
+
+// Shared warning types on the wire: grenade, barrage, lightning, elite slam.
+impl World {
+    pub(super) fn throw_grenade(&mut self, index: usize, weapon: WeaponDef) {
+        let p = &mut self.players[index];
+        let origin = Point { x: p.x, y: p.y };
+        let range = if p.input.throw_range > 0. {
+            p.input.throw_range.clamp(50., weapon.range)
+        } else {
+            weapon.range
+        };
+        let tx = p.x + p.aim.cos() * range;
+        let ty = p.y + p.aim.sin() * range;
+        let barrage = p.barrage > 0;
+        if barrage {
+            p.barrage -= 1;
+        }
+        self.events.push(SimEvent::Shot {
+            player_id: p.id.clone(),
+            weapon_index: 6,
+            x: p.x,
+            y: p.y,
+            aim: p.aim,
+        });
+        let now = self.server_time;
+        for (i, (dx, dy)) in [(0., 0.), (-175., 0.), (175., 0.), (0., -175.), (0., 175.)]
+            .into_iter()
+            .enumerate()
+        {
+            if i > 0 && !barrage {
+                break;
+            }
+            let target = Point {
+                x: (tx + dx).clamp(-ARENA.width / 2., ARENA.width / 2.),
+                y: (ty + dy).clamp(-ARENA.height / 2., ARENA.height / 2.),
+            };
+            self.strikes.push(Strike {
+                origin,
+                target,
+                owner: p.id.clone(),
+                damage: weapon.damage,
+                start: now,
+                due: now + crate::sim::weapons::grenade_flight_ms(range) + i as f64 * 115.,
+                kind: u8::from(barrage),
+            });
+        }
+    }
+
+    pub(super) fn cast_storm(&mut self, index: usize) {
+        let p = &self.players[index];
+        let origin = Point { x: p.x, y: p.y };
+        let mut targets: Vec<Point> = self
+            .players
+            .iter()
+            .filter(|v| {
+                v.id != p.id
+                    && v.connected
+                    && !v.is_dead
+                    && !self.friendly(&p.id, v)
+                    && v.protected_until <= self.server_time
+            })
+            .map(|v| Point { x: v.x, y: v.y })
+            .chain(
+                self.monsters
+                    .iter()
+                    .filter(|m| m.health > 0.)
+                    .map(|m| Point { x: m.x, y: m.y }),
+            )
+            .filter(|q| distance(q.x, q.y, p.x, p.y) <= 530.)
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+        targets.sort_by_key(|q| distance(q.x, q.y, p.x, p.y) as u32);
+        targets.dedup_by(|a, b| distance(a.x, a.y, b.x, b.y) < 1.);
+        for target in targets.into_iter().take(3) {
+            self.strikes.push(Strike {
+                origin,
+                target,
+                owner: p.id.clone(),
+                damage: 78.,
+                start: self.server_time,
+                due: self.server_time + 580.,
+                kind: 2,
+            });
+        }
+        self.players[index].storm -= 1;
+        self.players[index].protected_until = 0.;
+    }
+
+    pub(super) fn resolve_strikes(&mut self) {
+        while let Some(i) = self.strikes.iter().position(|s| s.due <= self.server_time) {
+            let s = self.strikes.remove(i);
+            let Point { x, y } = s.target;
+            if s.kind != 3 {
+                // Blasts clear destructible cover at the impact site. Buildings still shield occupants.
+                for j in (0..self.obstacles.len()).rev() {
+                    let o = &self.obstacles[j];
+                    if matches!(o.kind, "pine" | "rock")
+                        && circle_rect_overlap(x, y, 45., o.x, o.y, o.width / 2., o.height / 2.)
+                    {
+                        self.destroy_cover(j);
+                    }
+                }
+            }
+            self.events
+                .push(SimEvent::StrikeLanded { kind: s.kind, x, y });
+            self.blast_at(&s.owner, if s.kind == 3 { 0 } else { 6 }, s.damage, x, y);
+            if self.is_finished() {
+                return;
+            }
+        }
+    }
+}

@@ -257,7 +257,7 @@ impl MonsterKind {
 
     pub fn radius(self) -> f64 {
         match self {
-            Self::Shoggoth => 38.0,
+            Self::Shoggoth => 86.0,
             Self::ElderThing => 31.0,
             _ => 25.0,
         }
@@ -267,7 +267,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 60.0,
             Self::DeepOne => 48.0,
-            Self::Shoggoth => 160.0,
+            Self::Shoggoth => 540.0,
             Self::Nightgaunt => 36.0,
             Self::ElderThing => 95.0,
         }
@@ -277,7 +277,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 105.0,
             Self::DeepOne => 175.0,
-            Self::Shoggoth => 55.0,
+            Self::Shoggoth => 76.0,
             Self::Nightgaunt => 215.0,
             Self::ElderThing => 78.0,
         }
@@ -287,7 +287,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 12.0,
             Self::DeepOne => 14.0,
-            Self::Shoggoth => 26.0,
+            Self::Shoggoth => 64.0,
             Self::Nightgaunt => 11.0,
             Self::ElderThing => 16.0,
         }
@@ -297,7 +297,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 380.0,
             Self::DeepOne => 62.0,
-            Self::Shoggoth => 74.0,
+            Self::Shoggoth => 310.0,
             Self::Nightgaunt => 58.0,
             Self::ElderThing => 360.0,
         }
@@ -307,7 +307,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 1700.0,
             Self::DeepOne => 850.0,
-            Self::Shoggoth => 1500.0,
+            Self::Shoggoth => 2400.0,
             Self::Nightgaunt => 700.0,
             Self::ElderThing => 2300.0,
         }
@@ -317,7 +317,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 18000.0,
             Self::DeepOne => 16000.0,
-            Self::Shoggoth => 22000.0,
+            Self::Shoggoth => 45000.0,
             Self::Nightgaunt => 15000.0,
             Self::ElderThing => 20000.0,
         }
@@ -334,7 +334,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 2,
             Self::DeepOne => 1,
-            Self::Shoggoth => 4,
+            Self::Shoggoth => 6,
             Self::Nightgaunt => 1,
             Self::ElderThing => 3,
         }
@@ -345,7 +345,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => 1.0,
             Self::DeepOne => 1.05,
-            Self::Shoggoth => 0.55,
+            Self::Shoggoth => 0.15,
             Self::Nightgaunt => 1.2,
             Self::ElderThing => 0.7,
         }
@@ -388,6 +388,7 @@ pub struct MoveInput {
     pub reload: bool,
     pub interact: bool,
     pub upgrade: bool,
+    pub throw_range: f64,
 }
 
 impl Default for MoveInput {
@@ -402,6 +403,7 @@ impl Default for MoveInput {
             reload: false,
             interact: false,
             upgrade: false,
+            throw_range: 0.,
         }
     }
 }
@@ -533,6 +535,10 @@ pub struct SimPlayer {
     pub gold: u32,
     pub driving: bool,
     pub skin: u8,
+    pub shield: u8,
+    pub frenzy: u8,
+    pub barrage: u8,
+    pub storm: u8,
     pub vitality_level: u8,
     pub vehicle_id: Option<String>,
     pub vehicle_kind: Option<VehicleKind>,
@@ -542,6 +548,7 @@ pub struct SimPlayer {
     pub input: MoveInput,
     pub interacting: bool,
     pub upgrading: bool,
+    pub was_blocking: bool,
     pub last_processed_seq: i64,
     pub ai: AiState,
 }
@@ -599,6 +606,10 @@ pub struct PlayerSnapshot {
     pub skin: u8,
     pub state: PlayerAnimState,
     pub last_processed_seq: i64,
+    pub shield: u8,
+    pub frenzy: u8,
+    pub barrage: u8,
+    pub storm: u8,
     pub vitality_level: u8,
     pub vehicle_kind: Option<VehicleKind>,
     pub vehicle_seat: Option<VehicleSeat>,
@@ -696,6 +707,20 @@ pub struct KillFeedEntry {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Strike {
+    pub origin: Point,
+    pub target: Point,
+    pub start: f64,
+    pub due: f64,
+    pub kind: u8,
+    #[serde(skip)]
+    pub owner: String,
+    #[serde(skip)]
+    pub damage: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GameSnapshot {
     pub mode: GameMode,
     pub team_scores: [u32; 2],
@@ -704,7 +729,8 @@ pub struct GameSnapshot {
     pub trees: Vec<TreeSnapshot>,
     pub searched_houses: Vec<String>,
     pub coins: Vec<Point>,
-    pub shop: Point,
+    pub shops: Vec<Point>,
+    pub strikes: Vec<Strike>,
     pub bomb: Bomb,
     pub tick: u64,
     pub server_time: f64,
@@ -800,12 +826,17 @@ pub enum SimEvent {
         player_id: String,
         player_name: String,
         house_id: String,
+        reward: &'static str,
         gold: u32,
         x: f64,
         y: f64,
     },
     #[serde(rename_all = "camelCase")]
     CoverDestroyed { kind: &'static str, x: f64, y: f64 },
+    #[serde(rename_all = "camelCase")]
+    StrikeLanded { kind: u8, x: f64, y: f64 },
+    #[serde(rename_all = "camelCase")]
+    EliteSlain { player_name: String, x: f64, y: f64 },
     #[serde(rename_all = "camelCase")]
     TreeChopped {
         player_id: String,
@@ -917,6 +948,10 @@ mod tests {
             skin: 0,
             state: PlayerAnimState::Idle,
             last_processed_seq: -1,
+            shield: 0,
+            frenzy: 0,
+            barrage: 0,
+            storm: 0,
             vitality_level: 0,
             vehicle_kind: None,
             vehicle_seat: None,

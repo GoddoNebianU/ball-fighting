@@ -756,3 +756,31 @@ html.bf-has-fullscreen {
     grid-area: 3/2;
   }
 }
+.bf-touch-controls.grenade .bf-touch-button--fire,
+.bf-throw-cancel {
+  display: none;
+}
+.bf-touch-controls.grenade .bf-touch-stick--aim {
+  border: 2px solid #b7fffa;
+  background: #11677988;
+}
+.throwing .bf-throw-cancel {
+  display: grid;
+  position: absolute;
+  place-items: center;
+  bottom: calc(var(--base) + var(--stick) + 64px);
+  right: calc(var(--edge) + 18px);
+  width: 72px;
+  height: 72px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #8e2135cc;
+  color: white;
+  font-weight: 800;
+  font-size: 12px;
+  pointer-events: none;
+}
+.throwing .bf-throw-cancel.armed {
+  background: #ff3939;
+  box-shadow: 0 0 0 8px #ff39394f;
+}

@@ -140,7 +140,8 @@ interface Snapshot {
   trees: Array<{ kind: string; health: number }>;
   searchedHouses: string[];
   monsters: Array<{ kind: string; ranged: boolean }>;
-  shop: { x: number; y: number };
+  shops: { x: number; y: number }[];
+  strikes: unknown[];
   status: string;
   players: Array<{
     id: string;
@@ -264,7 +265,14 @@ try {
   }
   assert.ok(started.snapshot.trees.length > 0, "harvest trees missing");
   assert.deepEqual(started.snapshot.searchedHouses, []);
-  assert.deepEqual(started.snapshot.shop, { x: 0, y: 0 });
+  assert.equal(started.snapshot.shops.length, 7);
+  assert.equal(started.snapshot.monsters.length, 7);
+  assert.deepEqual(started.snapshot.strikes, []);
+  for (const player of started.snapshot.players)
+    assert.equal(Reflect.get(player, "gold"), 10);
+  for (const player of started.snapshot.players)
+    for (const key of ["shield", "frenzy", "barrage", "storm"])
+      assert.equal(Reflect.get(player, key), 0);
   assert.equal(started.snapshot.players.filter((p) => p.team === 1).length, 2);
   assert.equal(started.snapshot.players.length, 4, "AI was not filled");
   assert.equal(

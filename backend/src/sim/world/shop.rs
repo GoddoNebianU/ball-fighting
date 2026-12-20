@@ -1,7 +1,16 @@
 use super::*;
 
+pub(super) const SHOPS: [Point; 7] = [
+    Point { x: 0., y: 0. },
+    Point { x: -1440., y: 0. },
+    Point { x: 1440., y: 0. },
+    Point { x: -625., y: -715. },
+    Point { x: 625., y: 715. },
+    Point { x: -660., y: 750. },
+    Point { x: 660., y: -750. },
+];
 impl World {
-    /// Purchase an item from the central shop. The server validates position,
+    /// Purchase an item from the nearest stall. The server validates position,
     /// gold, levels and vehicle state; the client menu only mirrors this.
     pub fn buy_shop_item(&mut self, player_id: &str, item: &str) -> bool {
         if self.status != GameStatus::Playing {
@@ -12,18 +21,18 @@ impl World {
         };
         {
             let player = &self.players[index];
-            if player.is_dead || !player.connected || distance(player.x, player.y, 0.0, 0.0) > 100.0
-            {
+            if player.is_dead || !player.connected || !Self::near_shop(player.x, player.y) {
                 return false;
             }
         }
         match item {
             "damage" => {
                 let player = &mut self.players[index];
-                if player.level >= 3 || player.gold < 10 {
+                let price = 10 + 10 * u32::from(player.level);
+                if player.level >= 3 || player.gold < price {
                     return false;
                 }
-                player.gold -= 10;
+                player.gold -= price;
                 player.level += 1;
                 true
             }
@@ -38,21 +47,27 @@ impl World {
                 player.health = (player.health + 25.0).min(player.max_health);
                 true
             }
-            "heal" => {
-                let player = &mut self.players[index];
-                if player.gold < 8 || player.health >= player.max_health {
+            "shield" | "frenzy" | "barrage" | "storm" => {
+                let p = &mut self.players[index];
+                let (count, price, limit, amount) = match item {
+                    "shield" => (&mut p.shield, 10, 50, 50),
+                    "frenzy" => (&mut p.frenzy, 15, 8, 8),
+                    "barrage" => (&mut p.barrage, 20, 3, 1),
+                    _ => (&mut p.storm, 20, 3, 1),
+                };
+                if *count >= limit || p.gold < price || (item == "frenzy" && *count > 0) {
                     return false;
                 }
-                player.gold -= 8;
-                player.health = (player.health + 60.0).min(player.max_health);
+                *count = (*count + amount).min(limit);
+                p.gold -= price;
                 true
             }
             "buggy" | "horse" | "tank" | "heli" => {
                 let (kind, price) = match item {
                     "buggy" => (VehicleKind::Buggy, 20),
                     "horse" => (VehicleKind::Horse, 15),
-                    "tank" => (VehicleKind::Tank, 30),
-                    _ => (VehicleKind::Heli, 35),
+                    "tank" => (VehicleKind::Tank, 40),
+                    _ => (VehicleKind::Heli, 30),
                 };
                 let (x, y, aim) = {
                     let player = &self.players[index];

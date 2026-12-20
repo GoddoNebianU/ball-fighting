@@ -1,3 +1,4 @@
+import { nearShop as inShopRange } from "@shared/sim/shop";
 import { element } from "../../../ui/dom";
 import type {
   GameMap,
@@ -146,7 +147,7 @@ export class MatchPanel {
               Math.abs(p.y - house.y) <= house.height / 2 - 8,
           )
         : undefined;
-    const nearShop = near(s.shop, 100);
+    const nearShop = inShopRange(p, s.shops);
     this.actions.hidden = p.isDead || this.open;
     this.use.hidden = !bomb && !car && !searchableHouse;
     this.buy.hidden = !nearShop;

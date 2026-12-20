@@ -68,11 +68,16 @@ export class IslandMinimap extends Container {
         .stroke(line);
       g.circle(x(site.x), y(site.y), 2).fill(ink);
     }
-    const sx = x(snapshot.shop.x),
-      sy = y(snapshot.shop.y);
-    g.poly([sx, sy - 6, sx + 6, sy, sx, sy + 6, sx - 6, sy])
-      .fill(0xffda5b)
-      .stroke(line);
+    for (const shop of snapshot.shops) {
+      const sx = x(shop.x),
+        sy = y(shop.y);
+      g.poly([sx, sy - 6, sx + 6, sy, sx, sy + 6, sx - 6, sy])
+        .fill(0xffda5b)
+        .stroke(line);
+    }
+    for (const m of snapshot.monsters)
+      if (m.kind === "shoggoth")
+        g.circle(x(m.x), y(m.y), 5).fill(0xd44bfd).stroke(line);
     if (!me) return;
     for (const p of snapshot.players) {
       if (me.team && p.team === me.team && p !== me && !p.isDead)

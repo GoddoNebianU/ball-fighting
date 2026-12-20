@@ -67,6 +67,7 @@ import { NetworkInputController } from "./NetworkInputController";
 import { GameOverOverlay, type GameOverScore } from "./NetworkOverlays";
 import { NETWORK_THEME } from "./NetworkTheme";
 import { PlayerView } from "./PlayerView";
+import { nearShop } from "@shared/sim/shop";
 import { ShopPanel } from "./ShopPanel";
 import { TouchControls } from "./TouchControls";
 import { cameraScaleForViewport } from "./camera";
@@ -120,6 +121,7 @@ export class NetworkFightingGame extends Container {
   private wasReloading = false;
   private lastIsHost = false;
   private knownConnections = new Map<string, boolean>();
+  private shownThrowHint = false;
   private shopPanel: ShopPanel | null = null;
 
   private gameOverPayload: GameOverPayload | null = null;
@@ -225,6 +227,7 @@ export class NetworkFightingGame extends Container {
     this.touchControls = new TouchControls({
       onMove: (x, y) => this.input.setTouchMove(x, y),
       onAim: (angle) => this.input.setTouchAim(angle),
+      onThrow: (value, release) => this.input.setThrow(value, release),
       onAttack: (active) => this.input.setTouchAttack(active),
       onBlock: (active) => this.input.setTouchBlock(active),
       onReload: (active) => this.input.setTouchReload(active),
@@ -288,6 +291,17 @@ export class NetworkFightingGame extends Container {
     const inputOffset = this.computeCameraOffset(
       this.cameraReady ? this.cameraFocus : origin,
     );
+    const tank =
+      localSnapshot?.vehicleKind === "tank" &&
+      localSnapshot.vehicleSeat === "driver";
+    this.input.setTankDriver(tank);
+    if (!tank && localSnapshot?.weaponIndex === 6 && !this.shownThrowHint) {
+      this.shownThrowHint = true;
+      this.hud.pushNotice(
+        t(this.touchControls ? "touch.throwHint" : "hud.throwHint"),
+        "info",
+      );
+    }
     const input = this.input.update(dt, origin, inputOffset, status);
 
     if (
@@ -346,8 +360,12 @@ export class NetworkFightingGame extends Container {
     );
 
     this.updateViews(dt, now, camera.scale);
+    if (snapshot?.strikes.length)
+      this.island.drawWarnings(snapshot, this.estimatedServerTime(now));
 
-    this.touchControls?.setWeaponIndex(localSnapshot?.weaponIndex ?? -1);
+    this.touchControls?.setWeaponIndex(
+      tank ? 7 : (localSnapshot?.weaponIndex ?? -1),
+    );
     this.touchControls?.setPlayable(
       status === "playing" &&
         !!localSnapshot &&
@@ -766,11 +784,32 @@ export class NetworkFightingGame extends Container {
         );
         break;
       }
+      case "elite_slain": {
+        this.hud.pushNotice(
+          t("hud.elite", { name: localizedPlayerName(event.playerName) }),
+          "warning",
+        );
+        this.effectLayer.explosion(event.x, event.y, 210);
+        gameAudio.play("crash", event);
+        break;
+      }
+      case "strike_landed": {
+        if (event.kind === 2) this.effectLayer.lightning(event.x, event.y);
+        this.effectLayer.explosion(event.x, event.y, 155);
+        gameAudio.play(event.kind === 2 ? "thunder" : "crash", event);
+        const local = this.index.player(this.localPlayerId);
+        if (local) {
+          const d = Math.hypot(event.x - local.x, event.y - local.y);
+          if (d < 480) this.applyShake((1 - d / 480) * 10, 0.22);
+        }
+        break;
+      }
       case "house_searched": {
         this.hud.pushNotice(
           t("hud.houseSearched", {
             name: localizedPlayerName(event.playerName),
             gold: event.gold,
+            reward: t(`shop.${event.reward}.name` as TranslationKey),
           }),
           "info",
         );
@@ -1068,9 +1107,7 @@ export class NetworkFightingGame extends Container {
     if (!snapshot || snapshot.status !== "playing") return false;
     const local = this.index.player(this.localPlayerId);
     if (!local || local.isDead) return false;
-    return (
-      Math.hypot(local.x - snapshot.shop.x, local.y - snapshot.shop.y) <= 100
-    );
+    return nearShop(local, snapshot.shops);
   }
 
   private openShop(): void {
@@ -1489,23 +1526,34 @@ export class NetworkFightingGame extends Container {
       return null;
     }
 
-    const weapon = getWeapon(localSnapshot.weaponIndex);
+    const weapon = getWeapon(
+      localSnapshot.vehicleKind === "tank" &&
+        localSnapshot.vehicleSeat === "driver"
+        ? 7
+        : localSnapshot.weaponIndex,
+    );
     const dirX = Math.cos(aim);
     const dirY = Math.sin(aim);
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
     let distance = weapon.range;
+    if (weapon.index === 6) {
+      distance = this.input.throwPreview;
+      if (!distance) return null;
+    }
 
-    if (dirX > 1e-4) distance = Math.min(distance, (halfW - focus.x) / dirX);
-    else if (dirX < -1e-4)
-      distance = Math.min(distance, (-halfW - focus.x) / dirX);
-    if (dirY > 1e-4) distance = Math.min(distance, (halfH - focus.y) / dirY);
-    else if (dirY < -1e-4)
-      distance = Math.min(distance, (-halfH - focus.y) / dirY);
+    if (weapon.index !== 6) {
+      if (dirX > 1e-4) distance = Math.min(distance, (halfW - focus.x) / dirX);
+      else if (dirX < -1e-4)
+        distance = Math.min(distance, (-halfW - focus.x) / dirX);
+      if (dirY > 1e-4) distance = Math.min(distance, (halfH - focus.y) / dirY);
+      else if (dirY < -1e-4)
+        distance = Math.min(distance, (-halfH - focus.y) / dirY);
 
-    for (const obstacle of this.map?.obstacles ?? []) {
-      const hit = rayRectDistance(focus.x, focus.y, dirX, dirY, obstacle);
-      if (hit !== null) distance = Math.min(distance, hit);
+      for (const obstacle of this.map?.obstacles ?? []) {
+        const hit = rayRectDistance(focus.x, focus.y, dirX, dirY, obstacle);
+        if (hit !== null) distance = Math.min(distance, hit);
+      }
     }
     distance = Math.max(0, distance);
 
@@ -1516,8 +1564,14 @@ export class NetworkFightingGame extends Container {
     return {
       x0: focus.x * scale + offsetX,
       y0: focus.y * scale + offsetY,
-      x1: (focus.x + dirX * distance) * scale + offsetX,
-      y1: (focus.y + dirY * distance) * scale + offsetY,
+      x1:
+        Math.max(-halfW, Math.min(halfW, focus.x + dirX * distance)) * scale +
+        offsetX,
+      y1:
+        Math.max(-halfH, Math.min(halfH, focus.y + dirY * distance)) * scale +
+        offsetY,
+      blast: weapon.index === 6 ? 155 * scale : 0,
+      barrage: localSnapshot.barrage > 0,
       color: weapon.projectileColor,
     };
   }

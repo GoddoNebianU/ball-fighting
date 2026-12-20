@@ -2,6 +2,7 @@ mod combat;
 mod island_rules;
 mod shop;
 mod snapshot;
+mod strikes;
 mod vehicles;
 
 use super::config::{get_spawn_point, ARENA};
@@ -15,8 +16,8 @@ use super::nav::NavGrid;
 use super::types::{
     AiDifficulty, AiState, Bomb, BulletSnapshot, GameMap, GameMode, GameSnapshot, GameStatus,
     House, KillFeedEntry, Monster, MonsterKind, MoveInput, Obstacle, PackSnapshot, PlayerAnimState,
-    PlayerSnapshot, Point, SimBullet, SimEvent, SimPack, SimPlayer, Tree, TreeKind, TreeSnapshot,
-    Vehicle, VehicleKind, VehicleSeat, VehicleSnapshot,
+    PlayerSnapshot, Point, SimBullet, SimEvent, SimPack, SimPlayer, Strike, Tree, TreeKind,
+    TreeSnapshot, Vehicle, VehicleKind, VehicleSeat, VehicleSnapshot,
 };
 use super::weapons::{
     get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, PLAYER_WEAPON_COUNT,
@@ -70,6 +71,11 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
         reload: input.reload,
         interact: input.interact,
         upgrade: input.upgrade,
+        throw_range: if input.throw_range.is_finite() {
+            input.throw_range.clamp(0., get_weapon(6).range)
+        } else {
+            0.
+        },
     }
 }
 
@@ -82,6 +88,7 @@ pub struct World {
     pub(crate) houses: Vec<House>,
     pub(crate) searched_houses: Vec<String>,
     coins: Vec<Point>,
+    strikes: Vec<Strike>,
     pub(crate) vehicles: Vec<Vehicle>,
     team_scores: [u32; 2],
     pub players: Vec<SimPlayer>,
@@ -107,6 +114,10 @@ pub struct World {
 }
 
 impl World {
+    pub(crate) fn near_shop(x: f64, y: f64) -> bool {
+        shop::SHOPS.iter().any(|s| distance(x, y, s.x, s.y) <= 100.)
+    }
+
     pub fn new(max_players: usize) -> Self {
         Self::with_seed(max_players, Rng::from_entropy().next_u64())
     }
@@ -122,6 +133,7 @@ impl World {
             houses: Vec::new(),
             searched_houses: Vec::new(),
             coins: vec![],
+            strikes: vec![],
             vehicles: Vec::new(),
             team_scores: [0, 0],
             players: Vec::new(),
@@ -188,6 +200,10 @@ impl World {
             gold: 0,
             driving: false,
             skin: 0,
+            shield: 0,
+            frenzy: 0,
+            barrage: 0,
+            storm: 0,
             vitality_level: 0,
             vehicle_id: None,
             vehicle_kind: None,
@@ -195,6 +211,7 @@ impl World {
             vehicle_fuel: 0.0,
             interacting: false,
             upgrading: false,
+            was_blocking: false,
             id: options.id,
             name: options.name,
             color: options.color,
@@ -257,7 +274,12 @@ impl World {
                 }
             }
         }
-        // 原玩家 在飞的子弹不能无主：否则命中结算找不到攻击者。
+        for s in &mut self.strikes {
+            if s.owner == old_id {
+                s.owner = id.clone();
+            }
+        }
+        // 原玩家在飞的子弹不能无主：否则命中结算找不到攻击者。
         self.bullets.retain(|bullet| bullet.owner_id != old_id);
 
         let server_time = self.server_time;
@@ -331,6 +353,7 @@ impl World {
         if self.players.len() == before {
             return;
         }
+        self.strikes.retain(|s| s.owner != player_id);
         self.bullets.retain(|b| b.owner_id != player_id);
     }
 
@@ -414,6 +437,7 @@ impl World {
         self.next_pack_at = ARENA.health_pack_spawn_ms;
 
         for player in &mut self.players {
+            player.gold = 10;
             player.protected_until = ARENA.spawn_protection_ms;
         }
         self.start_island();
@@ -441,6 +465,7 @@ impl World {
         self.bullet_serial = 0;
         self.pack_serial = 0;
         self.coins.clear();
+        self.strikes.clear();
         self.monsters.clear();
         self.trees.clear();
         self.searched_houses.clear();
@@ -462,7 +487,15 @@ impl World {
         }
         let dt = delta_seconds.min(MAX_STEP_SECONDS);
         self.tick += 1;
+        let previous = self.server_time;
         self.server_time += dt * 1000.0;
+        if (previous / 20000.).floor() < (self.server_time / 20000.).floor() {
+            for p in &mut self.players {
+                if p.connected && !p.is_dead {
+                    p.gold += 5;
+                }
+            }
+        }
         // Run the AI every tick: cheap target decisions are rate-limited
         // inside `update_ai`, while aim/dodge/steering need every frame.
         self.update_ai(dt);
@@ -512,6 +545,10 @@ impl World {
             index += 1;
         }
         if self.status != GameStatus::Playing {
+            return;
+        }
+        self.resolve_strikes();
+        if self.is_finished() {
             return;
         }
         self.tick_vehicles(dt);
@@ -962,6 +999,11 @@ impl World {
 }
 
 fn reset_player(player: &mut SimPlayer) {
+    player.shield = 0;
+    player.frenzy = 0;
+    player.barrage = 0;
+    player.storm = 0;
+    player.was_blocking = false;
     player.level = 0;
     player.gold = 0;
     player.interacting = false;

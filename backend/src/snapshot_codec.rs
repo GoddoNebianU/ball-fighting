@@ -10,7 +10,7 @@ use crate::sim::types::{
     VehicleSeat, VehicleSnapshot,
 };
 
-const VERSION: u8 = 4;
+const VERSION: u8 = 5;
 
 struct Writer {
     buf: Vec<u8>,
@@ -216,6 +216,10 @@ fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
     writer.u32(player.gold);
     writer.i64(player.last_processed_seq);
     writer.u8(player.vitality_level);
+    writer.u8(player.shield);
+    writer.u8(player.frenzy);
+    writer.u8(player.barrage);
+    writer.u8(player.storm);
     writer.u8(vehicle_kind_code(player.vehicle_kind));
     writer.u8(vehicle_seat_code(player.vehicle_seat));
     writer.f32(player.vehicle_fuel);
@@ -261,7 +265,18 @@ pub fn encode_snapshot(snapshot: &GameSnapshot) -> Vec<u8> {
     writer.u8(status_code(snapshot.status));
     writer.u32(snapshot.team_scores[0]);
     writer.u32(snapshot.team_scores[1]);
-    writer.point(&snapshot.shop);
+    writer.u8(snapshot.shops.len() as u8);
+    for shop in &snapshot.shops {
+        writer.point(shop);
+    }
+    writer.u16(snapshot.strikes.len() as u16);
+    for s in &snapshot.strikes {
+        writer.point(&s.origin);
+        writer.point(&s.target);
+        writer.f32(s.start);
+        writer.f32(s.due);
+        writer.u8(s.kind);
+    }
     write_bomb(&mut writer, &snapshot.bomb);
     writer.u32(snapshot.tick.min(u32::MAX as u64) as u32);
     writer.f64(snapshot.server_time);
@@ -362,7 +377,16 @@ mod tests {
             }],
             searched_houses: vec!["house-0".to_string()],
             coins: vec![Point { x: 12.5, y: -7.5 }],
-            shop: Point { x: 0.0, y: 0.0 },
+            shops: vec![Point::default(), Point { x: 20., y: 40. }],
+            strikes: vec![crate::sim::types::Strike {
+                origin: Point::default(),
+                target: Point { x: 50., y: -40. },
+                start: 100.,
+                due: 680.,
+                kind: 2,
+                owner: "p1".into(),
+                damage: 78.,
+            }],
             bomb: Bomb {
                 site: Point {
                     x: -400.0,
@@ -406,6 +430,10 @@ mod tests {
                 skin: 3,
                 state: PlayerAnimState::Attack,
                 last_processed_seq: 12345,
+                shield: 50,
+                frenzy: 8,
+                barrage: 1,
+                storm: 2,
                 vitality_level: 2,
                 vehicle_kind: Some(VehicleKind::Buggy),
                 vehicle_seat: Some(VehicleSeat::Driver),
@@ -447,7 +475,7 @@ mod tests {
             .collect::<String>();
         assert_eq!(
             hex,
-            "040102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803e0000f742000000bfcdcc4c3f000052430000b443000001000600747265652d30010000a0410000f04100008c4200008c4201000700686f7573652d300100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
+            "05010203000000070000000200000000000000000000a041000020420100000000000000000000004842000020c20000c84200002a44020000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803e0000f742000000bfcdcc4c3f000052430000b443000001000600747265652d30010000a0410000f04100008c4200008c4201000700686f7573652d300100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a0000003930000000000000023208010201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
         );
     }
 }

@@ -12,7 +12,7 @@ pub(super) struct Layout {
     houses: &'static [(i32, i32)],
     pines: &'static [(i32, i32)],
     rocks: &'static [(i32, i32)],
-    pub monsters: [(i32, i32); 20],
+    pub monsters: [(i32, i32); 7],
     pub trees: [(i32, i32); 14],
     packs: [(i32, i32); 8],
 }

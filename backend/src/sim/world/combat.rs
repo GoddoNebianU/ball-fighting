@@ -26,7 +26,11 @@ impl World {
         let ammo_before = {
             let player = &mut self.players[index];
             player.protected_until = 0.0;
-            player.next_attack_at = now + weapon.cooldown_ms;
+            let boost = !vehicle_only && player.frenzy > 0;
+            if boost {
+                player.frenzy -= 1;
+            }
+            player.next_attack_at = now + weapon.cooldown_ms * if boost { 0.6 } else { 1. };
             player.attack_until = now + weapon.duration_ms;
             player.state = PlayerAnimState::Attack;
             *player
@@ -40,7 +44,11 @@ impl World {
             return;
         }
 
-        self.spawn_bullet(index, weapon);
+        if weapon.index == 6 {
+            self.throw_grenade(index, weapon);
+        } else {
+            self.spawn_bullet(index, weapon);
+        }
 
         if vehicle_only {
             return;
@@ -395,7 +403,9 @@ impl World {
         {
             let target = &mut self.players[target_index];
             if target_vehicle_id.is_none() {
-                target.health = (target.health - amount).max(0.0);
+                let absorb = target.shield.min(amount as u8);
+                target.shield -= absorb;
+                target.health = (target.health - (amount - f64::from(absorb))).max(0.0);
             }
             target.hit_until = self.server_time + HIT_FLASH_MS;
             target.push_vx += (dir_x / length) * push;
@@ -463,9 +473,10 @@ impl World {
         let mut attacker_kills = None;
         if !attacker_id.is_empty() && attacker_id != target_id {
             if let Some(attacker_index) = self.get_player_index(attacker_id) {
-                let loot = std::mem::take(&mut self.players[target_index].gold);
+                let loot = (self.players[target_index].gold / 2).min(15);
+                self.players[target_index].gold -= loot;
                 let attacker = &mut self.players[attacker_index];
-                attacker.gold += loot;
+                attacker.gold += loot + 10;
                 if attacker.team > 0 {
                     self.team_scores[attacker.team as usize - 1] += 1;
                 }

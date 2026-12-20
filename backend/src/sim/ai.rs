@@ -300,7 +300,12 @@ impl World {
             // ---- Aim ----
             if let Some(current_target) = target.as_ref() {
                 let (mut aim_x, mut aim_y) = (current_target.x, current_target.y);
-                if weapon.kind == WeaponKind::Projectile
+                if weapon.index == 6 && current_target.visible {
+                    let flight = super::weapons::grenade_flight_ms(current_target.distance) / 1000.;
+                    aim_x += current_target.vx * flight * profile.lead_accuracy;
+                    aim_y += current_target.vy * flight * profile.lead_accuracy;
+                    input.throw_range = distance(ai_x, ai_y, aim_x, aim_y);
+                } else if weapon.kind == WeaponKind::Projectile
                     && weapon.projectile_speed > 0.0
                     && current_target.visible
                 {
@@ -476,7 +481,7 @@ impl World {
                 let has_sight = current_target.visible;
                 if in_range
                     && has_sight
-                    && aim_error < tolerance
+                    && (aim_error < tolerance || weapon.index == 6)
                     && now >= ai_state.reaction_until
                     && !input.block
                     && !current_target.protected
@@ -532,7 +537,10 @@ impl World {
                     input.attack = true;
                 }
             }
-            input.upgrade = ai_x.hypot(ai_y) < 100. && self.players[index].gold >= 10;
+            let bot = &self.players[index];
+            input.upgrade = bot.level < 3
+                && bot.gold >= 10 * (1 + u32::from(bot.level))
+                && World::near_shop(ai_x, ai_y);
             input.interact = false;
             if active
                 && (site_distance < 40.

@@ -1,9 +1,11 @@
 use super::*;
 use crate::sim::map::layout;
-const MONSTER_KINDS: [MonsterKind; 5] = [
+const MONSTER_KINDS: [MonsterKind; 7] = [
     MonsterKind::StarSpawn,
     MonsterKind::DeepOne,
     MonsterKind::Shoggoth,
+    MonsterKind::Nightgaunt,
+    MonsterKind::ElderThing,
     MonsterKind::Nightgaunt,
     MonsterKind::ElderThing,
 ];
@@ -92,24 +94,22 @@ impl World {
     }
 
     pub(super) fn interactions(&mut self, index: usize) {
-        let (was_upgrading, was_interacting, x, y, team, gold, level) = {
-            let p = &self.players[index];
-            (
-                p.upgrading,
-                p.interacting,
-                p.x,
-                p.y,
-                p.team,
-                p.gold,
-                p.level,
-            )
-        };
-        let upgrade = self.players[index].input.upgrade;
-        let interact = self.players[index].input.interact;
-        if upgrade && !was_upgrading && gold >= 10 && level < 3 && x.hypot(y) <= 100. {
-            let p = &mut self.players[index];
-            p.gold -= 10;
-            p.level += 1;
+        let p = &self.players[index];
+        let (x, y, team, was_interacting, upgrade, interact) = (
+            p.x,
+            p.y,
+            p.team,
+            p.interacting,
+            p.input.upgrade,
+            p.input.interact,
+        );
+        if p.input.block && !p.was_blocking && p.storm > 0 {
+            self.cast_storm(index);
+        }
+        self.players[index].was_blocking = self.players[index].input.block;
+        if upgrade && !self.players[index].upgrading {
+            let id = self.players[index].id.clone();
+            self.buy_shop_item(&id, "damage");
         }
         self.players[index].upgrading = upgrade;
         let bomb_priority = self.mode == GameMode::Bomb
@@ -145,7 +145,20 @@ impl World {
             player.gold += gold;
             (player.id.clone(), player.name.clone())
         };
+        // Every chest arms a skill. Overflow converts to currency.
+        let p = &mut self.players[index];
+        let reward = if (self.rng.random() < 0.5 || p.storm >= 3) && p.barrage < 3 {
+            p.barrage += 1;
+            "barrage"
+        } else if p.storm < 3 {
+            p.storm += 1;
+            "storm"
+        } else {
+            p.gold += 20;
+            "bonus"
+        };
         self.events.push(SimEvent::HouseSearched {
+            reward,
             player_id,
             player_name,
             house_id: house.id,
@@ -369,7 +382,17 @@ impl World {
                         continue;
                     }
                     self.monsters[i].next_attack = now + kind.attack_cooldown();
-                    if kind.ranged() {
+                    if kind == MonsterKind::Shoggoth {
+                        self.strikes.push(Strike {
+                            origin: Point { x, y },
+                            target: Point { x: gx, y: gy },
+                            owner: id,
+                            damage: kind.damage(),
+                            start: now,
+                            due: now + 850.,
+                            kind: 3,
+                        });
+                    } else if kind.ranged() {
                         self.events.push(SimEvent::Shot {
                             player_id: id.clone(),
                             weapon_index: 2,
@@ -449,6 +472,9 @@ impl World {
         dir_y: f64,
         push: f64,
     ) {
+        if self.monsters[i].health <= 0. {
+            return;
+        }
         let (kind, id, x, y) = {
             let m = &self.monsters[i];
             (m.kind, m.id.clone(), m.x, m.y)
@@ -459,7 +485,7 @@ impl World {
             self.monsters[i].push_vy += dir_y * push;
         }
         self.events.push(SimEvent::Damage {
-            target_id: id,
+            target_id: id.clone(),
             attacker_id: owner.to_string(),
             amount: damage,
             weapon_index,
@@ -471,6 +497,19 @@ impl World {
             m.respawn_at = self.server_time + kind.respawn_ms();
             m.push_vx = 0.0;
             m.push_vy = 0.0;
+            if kind == MonsterKind::Shoggoth {
+                self.strikes.retain(|s| s.owner != id);
+                if let Some(k) = self.get_player_index(owner) {
+                    let p = &mut self.players[k];
+                    p.shield = 50;
+                    p.barrage = (p.barrage + 1).min(3);
+                    self.events.push(SimEvent::EliteSlain {
+                        player_name: p.name.clone(),
+                        x,
+                        y,
+                    });
+                }
+            }
             let drops = kind.coin_drops();
             for drop in 0..drops {
                 let angle = drop as f64 * std::f64::consts::TAU / drops.max(1) as f64;
@@ -542,10 +581,23 @@ impl World {
     pub(super) fn explode(&mut self, b: &SimBullet, x: f64, y: f64) {
         let weapon_index = b.weapon_index;
         self.events.push(SimEvent::Impact { weapon_index, x, y });
-        let Some(owner) = self.get_player(&b.owner_id) else {
+        self.blast_at(&b.owner_id, weapon_index, b.damage, x, y);
+    }
+    pub(super) fn blast_at(
+        &mut self,
+        owner_id: &str,
+        weapon_index: i32,
+        power: f64,
+        x: f64,
+        y: f64,
+    ) {
+        let name = if weapon_index == 0 {
+            MonsterKind::Shoggoth.name().to_string()
+        } else if let Some(owner) = self.get_player(owner_id) {
+            owner.name.clone()
+        } else {
             return;
         };
-        let name = owner.name.clone();
         let radius = if weapon_index == VEHICLE_WEAPON_INDEX {
             175.0
         } else {
@@ -553,22 +605,26 @@ impl World {
         };
         let weapon = get_weapon(weapon_index);
         let blast = |px, py| {
-            (b.damage * (1. - distance(x, y, px, py) / radius))
+            (power * (1. - distance(x, y, px, py) / radius))
                 .round()
                 .max(0.)
         };
         for i in 0..self.monsters.len() {
             let m = &self.monsters[i];
             let damage = blast(m.x, m.y);
-            if m.health > 0. && damage > 0. && self.path_clear(x, y, m.x, m.y, 0.) {
-                self.hurt_monster(i, &b.owner_id, weapon_index, damage);
+            if weapon_index != 0
+                && m.health > 0.
+                && damage > 0.
+                && self.path_clear(x, y, m.x, m.y, 0.)
+            {
+                self.hurt_monster(i, owner_id, weapon_index, damage);
             }
         }
         for i in 0..self.trees.len() {
             let tree = &self.trees[i];
             let damage = blast(tree.x, tree.y);
             if tree.health > 0. && damage > 0. && self.path_clear(x, y, tree.x, tree.y, 0.) {
-                self.hurt_tree(i, &b.owner_id, &name, weapon_index, damage);
+                self.hurt_tree(i, owner_id, &name, weapon_index, damage);
             }
         }
         // Capture seats before damage can eject both occupants.
@@ -581,8 +637,8 @@ impl World {
                     || p.is_dead
                     || !p.connected
                     || p.protected_until > self.server_time
-                    || p.id == b.owner_id
-                    || self.friendly(&b.owner_id, p)
+                    || p.id == owner_id
+                    || self.friendly(owner_id, p)
                 {
                     continue;
                 }
@@ -590,7 +646,7 @@ impl World {
             }
             let damage = blast(p.x, p.y);
             if damage > 0. && self.path_clear(x, y, p.x, p.y, 0.) {
-                self.apply_damage(&b.owner_id, &name, i, weapon, damage, p.x - x, p.y - y);
+                self.apply_damage(owner_id, &name, i, weapon, damage, p.x - x, p.y - y);
                 if self.is_finished() {
                     return;
                 }

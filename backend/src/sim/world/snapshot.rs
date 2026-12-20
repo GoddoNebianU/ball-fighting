@@ -18,6 +18,10 @@ impl World {
                 };
                 PlayerSnapshot {
                     team: player.team,
+                    shield: player.shield,
+                    frenzy: player.frenzy,
+                    barrage: player.barrage,
+                    storm: player.storm,
                     gold: player.gold,
                     level: player.level,
                     driving: player.driving,
@@ -121,7 +125,8 @@ impl World {
                 .filter(|m| m.health > 0.)
                 .cloned()
                 .collect(),
-            shop: Point::default(),
+            shops: shop::SHOPS.to_vec(),
+            strikes: self.strikes.clone(),
             bomb: self.bomb.clone(),
             tick: self.tick,
             server_time: self.server_time,

@@ -44,8 +44,8 @@ fn team_damage_and_score_and_loot() {
     }
     assert!(!w.players[2].is_dead);
     assert_eq!(w.team_scores, [1, 0]);
-    assert_eq!(w.players[0].gold, 30);
-    assert_eq!(w.players[1].gold, 0);
+    assert_eq!(w.players[0].gold, 26);
+    assert_eq!(w.players[1].gold, 14);
     w.players[0].input.upgrade = true;
     w.interactions(0);
     assert_eq!(w.players[0].level, 0);
@@ -55,7 +55,7 @@ fn team_damage_and_score_and_loot() {
     w.players[0].input.upgrade = true;
     w.interactions(0);
     w.interactions(0);
-    assert_eq!((w.players[0].level, w.players[0].gold), (1, 20));
+    assert_eq!((w.players[0].level, w.players[0].gold), (1, 16));
     w.team_scores = [ARENA.score_limit, 3];
     w.step(STEP);
     assert_eq!(w.winner_id.as_deref(), Some("team1"));
@@ -176,7 +176,7 @@ fn vehicles_drop_on_exit_and_monsters_reward_once() {
     assert_eq!(w.get_snapshot().coins.len(), drops);
     w.collect_coins();
     assert!(w.coins.is_empty());
-    assert_eq!(w.players[0].gold as usize, drops * 10);
+    assert_eq!(w.players[0].gold as usize, 10 + drops * 10);
     assert_eq!(w.get_snapshot().monsters.len(), monster_count - 1);
     assert_eq!(w.players[0].kills, 0);
 }
@@ -186,7 +186,7 @@ fn monsters_spawn_all_eldritch_kinds() {
     let mut w = make_fixture();
     w.regenerate_map();
     w.start_match();
-    assert_eq!(w.monsters.len(), 20, "monster count {}", w.monsters.len());
+    assert_eq!(w.monsters.len(), 7, "monster count {}", w.monsters.len());
     for kind in [
         MonsterKind::StarSpawn,
         MonsterKind::DeepOne,
@@ -248,6 +248,7 @@ fn houses_can_be_searched_once_for_gold() {
     assert!(w.searched_houses.contains(&house.id));
     let gold = w.players[0].gold;
     assert!((10..=18).contains(&gold));
+    assert_eq!(w.players[0].barrage + w.players[0].storm, 1);
     assert!(w.events.iter().any(|event| matches!(
         event,
         SimEvent::HouseSearched { gold: reward, .. } if *reward == gold
@@ -297,23 +298,21 @@ fn grenade_splash_respects_walls() {
     w.players[2].x = 280.;
     w.players[2].y = 0.;
     w.obstacles = vec![Obstacle {
-        kind: "rock",
+        kind: "wall",
         x: 240.,
         y: 0.,
         width: 10.,
         height: 100.,
     }];
-    w.spawn_bullet(0, get_weapon(6));
+    w.players[0].input.throw_range = 200.;
+    w.throw_grenade(0, get_weapon(6));
     step_for(&mut w, 0.5);
     assert!(w.players[1].health < ARENA.max_health);
     assert_eq!(w.players[2].health, ARENA.max_health);
-    assert!(w.events.iter().any(|e| matches!(
-        e,
-        SimEvent::Impact {
-            weapon_index: 6,
-            ..
-        }
-    )));
+    assert!(w
+        .events
+        .iter()
+        .any(|e| matches!(e, SimEvent::StrikeLanded { kind: 0, .. })));
 }
 
 #[test]
@@ -828,7 +827,7 @@ fn spawn_protection_blocks_damage() {
     );
     world.players[0].next_attack_at = 0.0;
     step_for(&mut world, 0.35);
-    assert_eq!(world.players[1].health, ARENA.max_health - 15.0);
+    assert_eq!(world.players[1].health, ARENA.max_health - 18.0);
 }
 
 #[test]
@@ -837,7 +836,7 @@ fn projectile_hit_applies_weapon_damage() {
     place_duel(&mut world);
     fire_pistol(&mut world);
     step_for(&mut world, 0.3);
-    assert_eq!(world.players[1].health, ARENA.max_health - 15.0);
+    assert_eq!(world.players[1].health, ARENA.max_health - 18.0);
     assert!(world.bullets.is_empty());
 }
 
@@ -855,7 +854,7 @@ fn blocking_halves_projectile_damage() {
     );
     fire_pistol(&mut world);
     step_for(&mut world, 0.3);
-    assert_eq!(world.players[1].health, ARENA.max_health - 8.0);
+    assert_eq!(world.players[1].health, ARENA.max_health - 9.0);
 }
 
 #[test]
@@ -1083,7 +1082,7 @@ fn machine_gun_consumes_one_round_per_shot() {
 }
 
 #[test]
-fn shop_sells_upgrades_healing_and_vehicles() {
+fn shop_sells_upgrades_shields_and_vehicles() {
     let mut world = make_fixture();
     world.regenerate_map();
     world.start_match();
@@ -1097,10 +1096,10 @@ fn shop_sells_upgrades_healing_and_vehicles() {
     assert_eq!(world.players[0].max_health, ARENA.max_health + 25.0);
     assert_eq!(world.players[0].health, ARENA.max_health + 25.0);
     world.players[0].health = 100.0;
-    assert!(world.buy_shop_item("attacker", "heal"));
-    assert_eq!(world.players[0].health, ARENA.max_health + 25.0);
-    world.players[0].health = world.players[0].max_health;
     assert!(!world.buy_shop_item("attacker", "heal"));
+    assert!(world.buy_shop_item("attacker", "shield"));
+    assert_eq!(world.players[0].shield, 50);
+    assert!(!world.buy_shop_item("attacker", "shield"));
     assert!(world.buy_shop_item("attacker", "tank"));
     assert!(world.players[0].driving);
     assert_eq!(world.players[0].vehicle_kind, Some(VehicleKind::Tank));
@@ -1494,7 +1493,7 @@ fn round_reset_clears_occupants_and_upgrades_but_keeps_roster() {
         }
         let p = world.get_player("attacker").unwrap();
         assert_eq!(world.team_scores, [0, 0]);
-        assert_eq!(p.gold, 0);
+        assert_eq!(p.gold, if waiting { 0 } else { 10 });
         assert_eq!(p.max_health, ARENA.max_health);
         assert!(!p.driving && p.vehicle_id.is_none() && p.vehicle_seat.is_none());
         assert_eq!(p.vehicle_fuel, 0.0);
@@ -1598,4 +1597,181 @@ fn lethal_vehicle_blast_spares_both_seats() {
         assert_eq!(w.players[i].health, h);
         assert!(!w.players[i].driving);
     }
+}
+
+#[test]
+fn seven_stalls_and_one_elite_are_clear_on_both_islands() {
+    for season in ["summer", "winter"] {
+        let mut w = make_fixture();
+        w.season = season.into();
+        w.regenerate_map();
+        w.start_match();
+        let shops = w.get_snapshot().shops;
+        assert_eq!(shops.len(), 7);
+        for p in shops {
+            assert!(
+                w.obstacles.iter().all(|o| !circle_rect_overlap(
+                    p.x,
+                    p.y,
+                    62.,
+                    o.x,
+                    o.y,
+                    o.width / 2.,
+                    o.height / 2.
+                )),
+                "blocked stall {season} {p:?}"
+            );
+            assert!(w.houses.iter().all(|o| !circle_rect_overlap(
+                p.x,
+                p.y,
+                62.,
+                o.x,
+                o.y,
+                o.width / 2.,
+                o.height / 2.
+            )));
+            w.players[0].x = p.x;
+            w.players[0].y = p.y;
+            w.players[0].shield = 0;
+            w.players[0].gold = 10;
+            assert!(w.buy_shop_item("attacker", "shield"));
+            assert_eq!(w.players[0].gold, 0);
+        }
+        let bosses: Vec<_> = w
+            .monsters
+            .iter()
+            .filter(|m| m.kind == MonsterKind::Shoggoth)
+            .collect();
+        assert_eq!(bosses.len(), 1);
+        let boss = bosses[0];
+        assert!(boss.kind.radius() > ARENA.player_radius * 2.);
+        assert!(w.obstacles.iter().all(|o| !circle_rect_overlap(
+            boss.x,
+            boss.y,
+            boss.kind.radius(),
+            o.x,
+            o.y,
+            o.width / 2.,
+            o.height / 2.
+        )));
+    }
+}
+
+#[test]
+fn elite_warns_before_slam_and_drops_loot_once() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    w.start_match();
+    w.monsters.retain(|m| m.kind == MonsterKind::Shoggoth);
+    let m = &w.monsters[0];
+    w.players[0].x = m.x - 150.;
+    w.players[0].y = m.y;
+    w.players[0].protected_until = 0.;
+    w.update_monsters(STEP);
+    assert_eq!(w.strikes.len(), 1);
+    assert_eq!(w.strikes[0].kind, 3);
+    w.resolve_strikes();
+    assert_eq!(w.players[0].health, ARENA.max_health);
+    w.server_time += 900.;
+    w.resolve_strikes();
+    assert_eq!(w.players[0].health, ARENA.max_health - 64.);
+    for _ in 0..2 {
+        w.hurt_monster(0, "attacker", 4, 600.);
+    }
+    assert_eq!(w.coins.len(), 6);
+    assert_eq!((w.players[0].shield, w.players[0].barrage), (50, 1));
+}
+
+#[test]
+fn shield_absorbs_first_and_damage_upgrade_costs_escalate() {
+    let mut w = make_fixture();
+    w.players[0].x = 0.;
+    w.players[0].y = 0.;
+    assert_eq!(w.players[0].gold, 10);
+    assert!(w.buy_shop_item("attacker", "shield"));
+    w.apply_damage("target", "Target", 0, get_weapon(2), 18., 1., 0.);
+    assert_eq!(w.players[0].shield, 32);
+    assert_eq!(w.players[0].health, ARENA.max_health);
+    w.apply_damage("target", "Target", 0, get_weapon(2), 42., 1., 0.);
+    assert_eq!(w.players[0].health, ARENA.max_health - 10.);
+    w.players[0].gold = 60;
+    for remaining in [50, 30, 0] {
+        assert!(w.buy_shop_item("attacker", "damage"));
+        assert_eq!(w.players[0].gold, remaining);
+    }
+    w.server_time = 19995.;
+    w.step(STEP);
+    assert_eq!(w.players[0].gold, 5);
+}
+
+#[test]
+fn aimed_barrage_has_one_ammo_cost_five_delayed_hits_and_resets() {
+    let mut w = make_fixture();
+    w.players[0].x = 0.;
+    w.players[0].y = 0.;
+    w.players[0].gold = 35;
+    assert!(w.buy_shop_item("attacker", "barrage"));
+    assert!(w.buy_shop_item("attacker", "frenzy"));
+    w.players[0].weapon_index = 6;
+    w.players[0].input = MoveInput {
+        attack: true,
+        weapon_index: 6,
+        throw_range: 310.,
+        ..Default::default()
+    };
+    w.players[1].x = 310.;
+    w.players[1].y = 0.;
+    w.obstacles.push(Obstacle {
+        kind: "rock",
+        x: 120.,
+        y: 0.,
+        width: 40.,
+        height: 40.,
+    });
+    w.try_attack(0, get_weapon(6));
+    assert_eq!(w.strikes.len(), 5);
+    assert_eq!(w.strikes[0].target.x, 310.);
+    assert_eq!(
+        (
+            w.players[0].ammo[6],
+            w.players[0].barrage,
+            w.players[0].frenzy
+        ),
+        (1., 0, 7)
+    );
+    assert_eq!(w.players[0].next_attack_at, 930.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
+    w.server_time = 500.;
+    w.resolve_strikes();
+    assert_eq!(w.strikes.len(), 4);
+    assert_eq!(w.players[1].health, ARENA.max_health - 82.);
+    w.start_match();
+    assert!(w.strikes.is_empty());
+    assert_eq!(w.players[0].frenzy, 0);
+}
+
+#[test]
+fn storm_spends_only_on_block_press_with_nearby_target() {
+    let mut w = make_fixture();
+    w.players[0].x = 0.;
+    w.players[0].y = 0.;
+    w.players[0].storm = 2;
+    w.players[1].x = 900.;
+    w.players[1].y = 0.;
+    w.players[0].input.block = true;
+    w.interactions(0);
+    assert_eq!(w.players[0].storm, 2);
+    w.players[1].x = 200.;
+    w.interactions(0);
+    assert!(w.strikes.is_empty());
+    w.players[0].input.block = false;
+    w.interactions(0);
+    w.players[0].input.block = true;
+    w.interactions(0);
+    assert_eq!(w.players[0].storm, 1);
+    assert_eq!(w.strikes.len(), 1);
+    w.players[1].x = 500.;
+    w.server_time = 600.;
+    w.resolve_strikes();
+    assert_eq!(w.players[1].health, ARENA.max_health);
 }

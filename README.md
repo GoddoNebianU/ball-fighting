@@ -17,7 +17,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
-- Trading-post shop with damage, health, healing and four distinct durable vehicles
+- Trading-post shop with abilities, shields, damage, health and four distinct durable vehicles
 - Eldritch monsters, choppable trees, enterable houses and searchable chests
 - Twin-stick touch controls for phones and tablets, including throttle-and-steer driving, with in-match chat
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
@@ -41,24 +41,28 @@ Players start with 120 HP and a pistol. Keys 1–6 follow the order below.
 
 | Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                   |
 | ---------------- | -----: | --------------: | ---: | ------------------------------------------------------- |
-| Shotgun          | 7 × 10 |           0.95s |    5 | 2.15s reload, tight spread at close range               |
-| Pistol           |     15 |            0.5s |   12 | 1.25s reload, reliable mid-range, 165 knockback         |
-| Machine gun      |      4 |          0.095s |   30 | 1.9s reload, sustained pressure, small 55 push per shot |
-| Sniper           |     70 |            3.6s |    3 | 3.6s reload, longest range, huge 560 knockback          |
-| Katana           |     24 |           0.85s |    ∞ | Long reach, low 90 knockback, rapid sweeps              |
-| Grenade launcher |     60 |            1.7s |    2 | 3s reload, blast damage, radial 360 knockback           |
+| Shotgun          |  7 × 9 |           0.95s |    5 | 2.15s reload, tight spread at close range               |
+| Pistol           |     18 |            0.4s |   12 | 1.25s reload, reliable mid-range, 165 knockback         |
+| Machine gun      |      5 |          0.095s |   30 | 1.9s reload, sustained pressure, small 55 push per shot |
+| Sniper           |     72 |           2.25s |    3 | 3.6s reload, longest range, huge 560 knockback          |
+| Katana           |     34 |            0.6s |    ∞ | Long reach, low 90 knockback, rapid sweeps              |
+| Grenade launcher |     82 |           1.55s |    2 | 3s reload, blast damage, radial 360 knockback           |
 | Tank cannon      |     80 |            2.4s |    ∞ | Tank only; explosive 540 knockback shell                |
 
-Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Orchard Bay and Glacier Pass have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. Monster camps and harvestable trees have fixed positions. Health packs rotate through eight stations, skipping occupied spots. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and the only trading post (yellow diamond).
+Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Orchard Bay and Glacier Pass have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. Monster camps and harvestable trees have fixed positions. Health packs rotate through eight stations, skipping occupied spots. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and seven striped stalls (yellow diamonds) and the elite (purple dot).
 
-Twenty eldritch monsters patrol each match across five distinct kinds (Star Spawn, Deep One, Shoggoth, Nightgaunt, Elder Thing) with different health, speed, attacks, ranged patterns and coin drops. Fourteen eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Defeating an opponent transfers all their unspent gold to you.
+Seven eldritch monsters patrol each match across five distinct kinds (Star Spawn, Deep One, Shoggoth, Nightgaunt, Elder Thing) with different health, speed, attacks, ranged patterns and coin drops. Fourteen eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Earn 10 gold at kickoff and 5 every 20 seconds while alive and connected. A kill pays 10 plus half the victim’s wallet, rounded down and capped at 15 stolen gold.
 
-At the yellow trading post press F to open the shop menu. It has seven purchases: damage boost (+20% per level, max 3, 10 gold), max-health boost (+25 health, max 2, 15 gold), first aid (restore 60 health, 8 gold), and four vehicles with distinct roles:
+Press F at a striped stall. Damage upgrades add 20% per level for 10, 20 and 30 gold. Two vitality upgrades cost 15 each and add 25 HP. Spend 10 to fill a 50-point shield or 15 for eight attacks with 40% shorter cooldowns. Both skills below cost 20 per charge and stack to three each. Chests award a random charge alongside the gold, or 20 bonus gold when full.
+
+- **Rolling barrage** turns your next grenade into five staggered blasts. Select 6 and hold the left mouse button or J to aim. Release to lob over cover or right-click to cancel. On touch, drag the right stick to choose distance and direction. Release to throw or drag to × to cancel in either fire mode.
+- **Chain lightning** marks up to three enemies or monsters within 530 units on pressing block. Dodge the warning circles before the lightning hits after 580 ms.
+- **Elite Shoggoth** has 540 HP. Move out of its slam within 850 ms. It drops 60 gold and grants the killer a full shield and one barrage charge. It returns after 45 seconds.
 
 - **Buggy (20 gold)** — nimble two-seat car with responsive steering; both the driver and passenger can fire their own weapons while riding, and moving into enemies rams and launches them away.
 - **Horse (15 gold)** — fastest solo ground mount with high agility; the rider can fire personal weapons and ram enemies while moving, but takes 15% more damage.
-- **Tank (30 gold)** — sluggish, high-inertia 1.25× armored vehicle (takes 55% damage, resists knockback) that can pivot slowly; the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
-- **Helicopter (35 gold)** — two-seat flying vehicle that can yaw in place and ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
+- **Tank (40 gold)** — sluggish, high-inertia 1.25× armored vehicle (takes 55% damage, resists knockback) that can pivot slowly; the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
+- **Helicopter (30 gold)** — two-seat flying vehicle that can yaw in place and ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
 
 Every vehicle has its own durability shown in the HUD while riding. The vehicle absorbs hits for both occupants. At zero durability it ejects them safely without blast damage. Ground vehicles at ramming speed knock down trees. Direct explosive hits clear trees and rocks until the next round. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Moving vehicles ram players and wild monsters on contact; faster impacts launch targets farther along the vehicle's actual direction of travel, and sustained contact keeps pushing an overlapping target ahead of the bumper instead of passing through it. Ram damage to monsters scales with impact speed, heavy creatures (shoggoths, elder things) take less knockback, and kills still drop coins and respawn the monster. Each kind has its own damage, knockback and cooldown, and ram impacts cost some vehicle speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
@@ -74,7 +78,7 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `W` `A` `S` `D`  | Move on foot; while driving, sets the desired movement direction (throttle and steering are derived from chassis heading) |
 | Mouse            | Aim (while riding, aims the crew weapon independently of the chassis)                                                     |
-| Left click / `J` | Attack (hold to keep firing; tank drivers fire the cannon, other crew their own weapon)                                   |
+| Left click / `J` | Hold to fire. Release to throw grenades. Right-click cancels a throw.                                                     |
 | `Space`          | Block                                                                                                                     |
 | `1`–`6`          | Switch weapon                                                                                                             |
 | E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse                                               |
@@ -85,7 +89,7 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | `Enter` / `T`    | In-match chat                                                                                                             |
 | `Esc`            | Match menu (resume / how to play / settings / leave)                                                                      |
 
-Click the name row in the lobby to change your name; the input at the bottom sends room chat. The settings panel adjusts sound volume and saves it locally.
+Click the name row in the lobby to change your name; the input at the bottom sends room chat. The settings panel adjusts master and music volumes and saves it locally.
 
 ### Driving
 
@@ -96,7 +100,7 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 | Input              | Action                                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering |
-| Right stick        | Aim and fire by default. Select Fire button in Settings to aim separately and press Fire to shoot.                   |
+| Right stick        | Drag to aim. Grenades launch on release in both fire modes. Drag to × to cancel.                                     |
 | "Block" / "Reload" | Hold to activate                                                                                                     |
 | Swap               | Open the weapon picker. Selecting a weapon closes it                                                                 |
 | Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls                                                     |
@@ -278,4 +282,4 @@ Room management, chat, match start and results, and session resume stay on WebSo
 
 MIT
 
-BGM — [Exhilarate](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300028) · Kevin MacLeod · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Credits](public/audio/CREDITS.txt)
+BGM — Exhilarate · Electrodoodle · Kick Shock · Five Armies — Kevin MacLeod · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Credits](public/audio/CREDITS.txt)

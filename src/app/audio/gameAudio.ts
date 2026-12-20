@@ -5,6 +5,7 @@ export type SfxName =
   | "shot"
   | "melee"
   | "wood"
+  | "thunder"
   | "crash"
   | "hit"
   | "hurt"
@@ -46,7 +47,20 @@ interface NoiseOptions {
 
 const MAX_AUDIBLE_DISTANCE = 920;
 
+const TRACKS = ["exhilarate", "Kick-Shock", "Electrodoodle", "Five-Armies"];
 class GameAudio {
+  private queue: string[] = [];
+  private previousTrack = "";
+  private nextTrack(): void {
+    if (!this.music) return;
+    if (!this.queue.length) this.queue = [...TRACKS];
+    const choices = this.queue.filter((t) => t !== this.previousTrack);
+    const track = choices[Math.floor(Math.random() * choices.length)];
+    this.queue.splice(this.queue.indexOf(track), 1);
+    this.previousTrack = track;
+    this.music.src = import.meta.env.BASE_URL + "audio/" + track + ".mp3";
+    if (this.playing) void this.music.play().catch(() => {});
+  }
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -68,6 +82,7 @@ class GameAudio {
       );
   }
   public setMusic(active: boolean): void {
+    const starting = active && !this.playing;
     this.playing = active;
     if (!active) {
       this.music?.pause();
@@ -76,8 +91,10 @@ class GameAudio {
     const ctx = this.ensure();
     if (!ctx || !this.master) return;
     if (!this.music) {
-      this.music = new Audio(import.meta.env.BASE_URL + "audio/exhilarate.mp3");
-      this.music.loop = true;
+      this.music = new Audio();
+      this.music.addEventListener("ended", () => {
+        if (this.playing) this.nextTrack();
+      });
       const level = ctx.createGain();
       this.musicLevel = level;
       level.gain.value = this.musicVolume ** 2 * 0.5;
@@ -85,6 +102,10 @@ class GameAudio {
         .createMediaElementSource(this.music)
         .connect(level)
         .connect(this.master);
+    }
+    if (starting || !this.music.src) {
+      this.nextTrack();
+      return;
     }
     if (this.music.paused)
       void this.music.play().catch(() => {
@@ -158,6 +179,21 @@ class GameAudio {
           gain: 0.09,
           decay: 0.06,
         });
+        break;
+      case "thunder":
+        this.tone(ctx, 1800, 0.19, {
+          type: "sawtooth",
+          slideTo: 95,
+          gain: 0.095 * gain,
+          pan,
+        });
+        this.noise(ctx, 0.38, {
+          frequency: 6700,
+          slideTo: 160,
+          gain: 0.38 * gain,
+          pan,
+        });
+        this.tone(ctx, 115, 0.38, { slideTo: 40, gain: 0.32 * gain, pan });
         break;
       case "wood":
       case "crash": {

@@ -9,7 +9,19 @@ test("decodes the encoder fixture shared with the Rust server", () => {
     mode: "team",
     status: "playing",
     teamScores: [3, 7],
-    shop: { x: 0, y: 0 },
+    shops: [
+      { x: 0, y: 0 },
+      { x: 20, y: 40 },
+    ],
+    strikes: [
+      {
+        origin: { x: 0, y: 0 },
+        target: { x: 50, y: -40 },
+        start: 100,
+        due: 680,
+        kind: 2,
+      },
+    ],
     bomb: {
       site: { x: -400, y: -840 },
       planted: true,
@@ -91,6 +103,10 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         gold: 42,
         lastProcessedSeq: 12345,
         vitalityLevel: 2,
+        shield: 50,
+        frenzy: 8,
+        barrage: 1,
+        storm: 2,
         vehicleKind: "buggy",
         vehicleSeat: "driver",
         vehicleFuel: 0.75,
@@ -131,11 +147,11 @@ test("decodes the encoder fixture shared with the Rust server", () => {
 
 test("rejects unknown versions, truncation, and trailing bytes", () => {
   const bytes = fixtureBytes();
-  expect(bytes[0]).toBe(4);
+  expect(bytes[0]).toBe(5);
   expect(() => decodeSnapshot(bytes.subarray(0, bytes.length - 1))).toThrow();
   expect(() =>
-    decodeSnapshot(new Uint8Array([5, ...bytes.subarray(1)])),
-  ).toThrow("unsupported snapshot version 5");
+    decodeSnapshot(new Uint8Array([6, ...bytes.subarray(1)])),
+  ).toThrow("unsupported snapshot version 6");
   expect(() => decodeSnapshot(new Uint8Array([...bytes, 0]))).toThrow(
     "trailing bytes",
   );

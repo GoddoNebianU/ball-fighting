@@ -16,6 +16,52 @@ const seam = { color: ink, width: 1.6, join: "round" as const };
 const ice = 0xc9faff;
 const enamel = 0xf05838;
 
+function drawStall(g: Graphics, x: number, y: number): void {
+  g.circle(x, y, 100)
+    .fill({ color: gold, alpha: 0.12 })
+    .stroke({ color: 0xffe382, width: 3 });
+  g.ellipse(x + 6, y + 33, 61, 17).fill({ color: ink, alpha: 0.23 });
+  g.roundRect(x - 46, y - 34, 92, 68, 6)
+    .fill(0x855134)
+    .stroke(line);
+  g.rect(x - 36, y - 21, 72, 40).fill(0x392e35);
+  for (let i = -1; i <= 1; i++) {
+    const px = x + i * 23;
+    g.roundRect(px - 5, y - 10, 10, 10, 2)
+      .fill(0xdff7fd)
+      .stroke(seam);
+    g.roundRect(px - 9, y - 4, 18, 20, 5)
+      .fill([0x63eac7, gold, 0xff6044][i + 1])
+      .stroke(seam);
+    g.rect(px - 5, y - 1, 3, 8).fill(0xffffff);
+  }
+  g.roundRect(x - 52, y + 11, 104, 24, 5)
+    .fill(0xd58e44)
+    .stroke(line);
+  g.roundRect(x - 56, y + 8, 112, 9, 3)
+    .fill(0xffcd75)
+    .stroke(line);
+  for (let i = 0; i < 7; i++) {
+    const a = x - 56 + i * 16,
+      b = x - 42 + i * 12,
+      c = i % 2 ? 0xfff2cd : 0xef473c;
+    g.poly([b, y - 56, b + 12, y - 56, a + 16, y - 24, a, y - 24])
+      .fill(c)
+      .stroke(seam);
+    g.roundRect(a, y - 28, 16, 14, 6)
+      .fill(c)
+      .stroke(seam);
+  }
+  g.roundRect(x - 45, y - 61, 90, 9, 4)
+    .fill(0x71462f)
+    .stroke(line);
+  g.circle(x, y - 57, 19)
+    .fill(gold)
+    .stroke(line);
+  g.circle(x, y - 57, 14).stroke({ width: 2, color: 0xfff7bc });
+  g.poly([x, y - 68, x + 7, y - 57, x, y - 46, x - 7, y - 57]).fill(0xa96414);
+}
+
 function drawBuggy(g: Graphics): void {
   g.ellipse(1, 6, 51, 31).fill({ color: ink, alpha: 0.24 });
   for (const side of [-1, 1]) {
@@ -471,6 +517,8 @@ export class IslandEntities extends Container {
   private readonly coins = new Graphics();
   private readonly chests = new Graphics();
   private readonly shop = new Graphics();
+  private shopKey = "";
+  private readonly warnings = new Graphics();
   private readonly site = new Container();
   private readonly charge = new Graphics();
   private readonly progress = new Graphics();
@@ -493,13 +541,6 @@ export class IslandEntities extends Container {
   constructor() {
     super();
     this.eventMode = "none";
-    this.shop
-      .circle(0, 0, 100)
-      .fill({ color: gold, alpha: 0.18 })
-      .stroke({ color: 0xa86924, width: 3 });
-    this.shop.circle(0, 0, 34).fill(gold).stroke(line);
-    this.shop.circle(0, 0, 27).stroke({ color: 0xc98b29, width: 3 });
-    this.shop.poly([0, -19, 14, 0, 0, 19, -14, 0]).fill(0xffefa8).stroke(line);
     const ring = new Graphics()
       .circle(0, 0, 100)
       .fill({ color: 0xf05339, alpha: 0.15 })
@@ -518,7 +559,7 @@ export class IslandEntities extends Container {
     this.charge.rect(-13, -10, 26, 9).fill(0xff5948);
     this.charge.rect(-13, 3, 16, 5).fill(gold);
     this.site.addChild(ring, a, this.charge, this.progress);
-    this.addChild(this.chests, this.shop, this.site, this.coins);
+    this.addChild(this.chests, this.shop, this.site, this.coins, this.warnings);
     this.clear();
   }
 
@@ -532,7 +573,13 @@ export class IslandEntities extends Container {
     this.visible = true;
     if (this.previous === snapshot) return;
     this.previous = snapshot;
-    this.shop.position.copyFrom(snapshot.shop);
+    const key = snapshot.shops.map((p) => p.x + "," + p.y).join("/");
+    if (this.shopKey !== key) {
+      this.shopKey = key;
+      this.shop.clear();
+      for (const { x, y } of snapshot.shops) drawStall(this.shop, x, y);
+    }
+    this.drawWarnings(snapshot, snapshot.serverTime);
     const b = snapshot.bomb;
     this.site.visible = snapshot.mode === "bomb";
     this.site.position.copyFrom(b.site);
@@ -692,15 +739,55 @@ export class IslandEntities extends Container {
       body.visible = hp.visible = true;
       body.position.copyFrom(m);
       body.rotation = m.aim;
+      body.scale.set(m.kind === "shoggoth" ? 86 / 38 : 1);
       const barY =
-        m.kind === "shoggoth" ? -54 : m.kind === "elder_thing" ? -44 : -38;
-      const barW = m.kind === "shoggoth" ? 44 : 36;
+        m.kind === "shoggoth" ? -116 : m.kind === "elder_thing" ? -44 : -38;
+      const barW = m.kind === "shoggoth" ? 134 : 36;
       hp.position.copyFrom(m);
       hp.clear()
         .roundRect(-barW / 2, barY, barW, 6, 2)
         .fill(ink)
         .rect(-barW / 2 + 1, barY + 1, (barW - 2) * (m.health / m.maxHealth), 4)
-        .fill(0xff7257);
+        .fill(m.kind === "shoggoth" ? 0xff50c0 : 0xff7257);
+      if (m.kind === "shoggoth") {
+        hp.poly([
+          -17, -143, -8, -134, 0, -148, 8, -134, 17, -143, 13, -124, -13, -124,
+        ])
+          .fill(gold)
+          .stroke(line);
+      }
+    }
+  }
+
+  drawWarnings(snapshot: GameSnapshot, time: number): void {
+    const g = this.warnings.clear();
+    for (const { origin, target, start, due, kind } of snapshot.strikes) {
+      const f = Math.max(0, Math.min(1, (time - start) / (due - start)));
+      const { x, y } = target;
+      const color = [0xff7734, 0xff343e, 0x6555ff, 0xb226da][kind];
+      g.circle(x, y, 155)
+        .fill({ color, alpha: 0.12 + 0.15 * f })
+        .stroke({ width: 3, color });
+      g.circle(x, y, 155 * (1 - f) + 2).stroke({
+        color: 0xffffff,
+        width: 3,
+        alpha: 0.9,
+      });
+      g.moveTo(x - 17, y)
+        .lineTo(x + 17, y)
+        .moveTo(x, y - 17)
+        .lineTo(x, y + 17)
+        .stroke({ color, width: 4 });
+      if (kind === 0 || kind === 1) {
+        const px = origin.x + (x - origin.x) * f,
+          py = origin.y + (y - origin.y) * f;
+        const h = 4 * 135 * f * (1 - f);
+        g.ellipse(px, py, 10, 6).fill({ color: ink, alpha: 0.35 });
+        g.circle(px, py - h, 10)
+          .fill(color)
+          .stroke(line);
+        g.circle(px - 3, py - h - 3, 3).fill(0xffffff);
+      }
     }
   }
 

@@ -24,7 +24,7 @@ import type {
   VehicleSnapshot,
 } from "../sim/types";
 
-export const SNAPSHOT_CODEC_VERSION = 4;
+export const SNAPSHOT_CODEC_VERSION = 5;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "bomb"];
 const VEHICLE_KINDS: readonly VehicleKind[] = [
@@ -225,6 +225,10 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
   const gold = reader.u32();
   const lastProcessedSeq = reader.i64();
   const vitalityLevel = reader.u8();
+  const shield = reader.u8(),
+    frenzy = reader.u8(),
+    barrage = reader.u8(),
+    storm = reader.u8();
   const vehicleKindCode = reader.u8();
   const vehicleKind =
     vehicleKindCode === 0
@@ -264,6 +268,10 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     gold,
     lastProcessedSeq,
     vitalityLevel,
+    shield,
+    frenzy,
+    barrage,
+    storm,
     vehicleKind,
     vehicleSeat,
     vehicleFuel,
@@ -310,7 +318,14 @@ export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
   const mode = readEnum(MODES, reader.u8(), "mode");
   const status = readEnum(STATUSES, reader.u8(), "status");
   const teamScores: [number, number] = [reader.u32(), reader.u32()];
-  const shop = reader.point();
+  const shops = Array.from({ length: reader.u8() }, () => reader.point());
+  const strikes = Array.from({ length: reader.u16() }, () => ({
+    origin: reader.point(),
+    target: reader.point(),
+    start: reader.f32(),
+    due: reader.f32(),
+    kind: reader.u8(),
+  }));
   const bombSite = reader.point();
   const bomb = {
     site: bombSite,
@@ -375,7 +390,8 @@ export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
     trees,
     searchedHouses,
     coins,
-    shop,
+    shops,
+    strikes,
     bomb,
     tick,
     serverTime,

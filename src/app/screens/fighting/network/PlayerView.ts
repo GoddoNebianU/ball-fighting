@@ -71,6 +71,7 @@ export class PlayerView extends Container {
   private lastHealthDrawn = -1;
   private lastMaxHealthDrawn = -1;
   private walkPhase = 0;
+  private shieldPoints = 0;
   private protectedUntil = 0;
   private uiScale = 1;
   private vehicleKind: VehicleKind | null = null;
@@ -146,6 +147,7 @@ export class PlayerView extends Container {
       this.remote.reset();
     }
     this.isDead = snapshot.isDead;
+    this.shieldPoints = snapshot.shield;
     this.protectedUntil = snapshot.protectedUntil ?? 0;
     this.animState = snapshot.state;
     if (deadChanged) this.remote.reset();
@@ -267,7 +269,8 @@ export class PlayerView extends Container {
       return;
     }
 
-    const shielded = this.protectedUntil > estimatedServerTime;
+    const shielded =
+      this.shieldPoints > 0 || this.protectedUntil > estimatedServerTime;
     this.shield.visible = shielded;
 
     this.visual.rotation = this.currentAim;

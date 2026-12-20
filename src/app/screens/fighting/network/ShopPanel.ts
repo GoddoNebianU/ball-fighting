@@ -1,5 +1,10 @@
 import type { NetworkClient } from "../../../multiplayer/NetworkClient";
-import { SHOP_ITEMS, type ShopItemDef } from "@shared/sim/shop";
+import {
+  SHOP_ITEMS,
+  shopPrice,
+  nearShop,
+  type ShopItemDef,
+} from "@shared/sim/shop";
 import type { PlayerSnapshot } from "@shared/sim/types";
 
 import { gameAudio } from "../../../audio/gameAudio";
@@ -20,6 +25,8 @@ export class ShopPanel {
   private readonly dialog = document.createElement("dialog");
   private readonly root = document.createElement("div");
   private readonly goldText = document.createElement("span");
+  private readonly tabs: HTMLButtonElement[] = [];
+  private readonly groups = ["shop.skills", "shop.gear", "shop.rides"] as const;
   private readonly rows: ShopRow[] = [];
   private readonly closeButton: HTMLButtonElement;
   private readonly unsubscribers: Array<() => void> = [];
@@ -42,9 +49,46 @@ export class ShopPanel {
 
     const list = document.createElement("div");
     list.className = "shop-list";
+    const tabs = document.createElement("div");
+    tabs.className = "shop-tabs";
+    this.groups.forEach((_, index) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.onclick = () => {
+        this.select(index);
+        list.scrollTop = 0;
+        gameAudio.play("click");
+      };
+      tabs.append(tab);
+      this.tabs.push(tab);
+    });
+    this.root.append(tabs);
     for (const item of SHOP_ITEMS) {
       const root = document.createElement("div");
       root.className = "shop-item";
+      root.dataset.group = String(
+        item.vehicle
+          ? 2
+          : item.id === "damage" || item.id === "vitality"
+            ? 1
+            : 0,
+      );
+      const icon = document.createElement("span");
+      icon.className = "shop-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = {
+        barrage: "✹",
+        storm: "ϟ",
+        shield: "⬡",
+        frenzy: "»",
+        damage: "◎",
+        vitality: "✚",
+        horse: "♞",
+        heli: "✣",
+        buggy: "➤",
+        tank: "◩",
+      }[item.id];
+      root.append(icon);
       const info = document.createElement("div");
       info.className = "shop-item-info";
       const name = document.createElement("strong");
@@ -68,6 +112,7 @@ export class ShopPanel {
       this.rows.push({ item, root, name, desc, status, price, button });
     }
     this.root.append(list);
+    this.select(0);
 
     const actions = document.createElement("div");
     actions.className = "shop-actions";
@@ -108,6 +153,7 @@ export class ShopPanel {
     document.body.append(this.dialog);
     this.applyLabels();
     this.refresh();
+    if (this.finished) return;
     this.dialog.showModal();
     this.closeButton.focus({ preventScroll: true });
   }
@@ -127,7 +173,18 @@ export class ShopPanel {
     this.resolveClosed();
   }
 
+  private select(index: number): void {
+    this.tabs.forEach((tab, i) =>
+      tab.setAttribute("aria-pressed", String(index === i)),
+    );
+    for (const { root } of this.rows)
+      root.hidden = root.dataset.group !== String(index);
+  }
+
   private applyLabels(): void {
+    this.tabs.forEach((tab, i) => {
+      tab.textContent = t(this.groups[i]);
+    });
     this.dialog.setAttribute("aria-label", t("shop.title"));
     this.root.querySelector("strong")!.textContent = t("shop.title");
     this.closeButton.textContent = t("common.done");
@@ -144,20 +201,28 @@ export class ShopPanel {
     const local = snapshot?.players.find(
       (player) => player.id === this.client.playerId,
     );
-    this.goldText.textContent = t("shop.gold", { gold: local?.gold ?? 0 });
+    if (
+      !local ||
+      local.isDead ||
+      !snapshot ||
+      snapshot.status !== "playing" ||
+      !nearShop(local, snapshot.shops)
+    ) {
+      this.close();
+      return;
+    }
+    this.goldText.textContent = t("shop.gold", { gold: local.gold });
     for (const row of this.rows) {
       const { item, status, price, button } = row;
-      const buyable = local ? this.describe(item, local) : null;
-      price.textContent = t("shop.gold", { gold: item.price });
-      if (!buyable) {
-        status.textContent = "";
-        button.textContent = t("shop.buy");
-        button.disabled = true;
-        button.removeAttribute("title");
-        continue;
-      }
-      status.textContent = buyable.status;
-      button.textContent = buyable.maxed ? t("shop.maxed") : t("shop.buy");
+      const buyable = this.describe(item, local);
+      price.textContent = t("shop.gold", {
+        gold: shopPrice(item, local.level),
+      });
+      status.textContent = buyable.blockedReason ?? buyable.status;
+      row.root.classList.toggle("affordable", buyable.enabled);
+      button.textContent = buyable.maxed
+        ? t(item.id === "frenzy" ? "shop.active" : "shop.maxed")
+        : t("shop.buy");
       button.disabled = !buyable.enabled;
       if (buyable.blockedReason) {
         button.title = buyable.blockedReason;
@@ -175,9 +240,7 @@ export class ShopPanel {
     enabled: boolean;
     maxed: boolean;
     blockedReason?: string;
-  } | null {
-    const snapshot = this.client.snapshot;
-    if (!snapshot || snapshot.status !== "playing") return null;
+  } {
     let status = "";
     let maxed = false;
     let blockedReason: string | undefined;
@@ -192,11 +255,16 @@ export class ShopPanel {
         maxed = level >= 2;
         break;
       }
-      case "heal":
-        status = `${Math.ceil(local.health)} / ${local.maxHealth}`;
-        if (local.health >= local.maxHealth)
-          blockedReason = t("shop.healthFull");
+      case "shield":
+      case "frenzy":
+      case "storm":
+      case "barrage": {
+        const count = local[item.id],
+          max = item.maxLevel ?? 1;
+        status = count + " / " + max;
+        maxed = item.id === "frenzy" ? count > 0 : count >= max;
         break;
+      }
       default:
         if (local.vehicleKind) {
           blockedReason = t("shop.needExitVehicle");
@@ -204,7 +272,7 @@ export class ShopPanel {
         }
         break;
     }
-    const canAfford = local.gold >= item.price;
+    const canAfford = local.gold >= shopPrice(item, local.level);
     const enabled =
       !local.isDead && !maxed && canAfford && blockedReason === undefined;
     return { status, enabled, maxed, blockedReason };
