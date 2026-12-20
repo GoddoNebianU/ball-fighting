@@ -16,7 +16,7 @@ use super::types::{
 };
 use super::weapons::{
     get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, PLAYER_WEAPON_COUNT,
-    VEHICLE_WEAPON_INDEX, WEAPONS,
+    VEHICLE_RAM_WEAPON_INDEX, VEHICLE_WEAPON_INDEX, WEAPONS,
 };
 use crate::rng::Rng;
 
@@ -377,6 +377,7 @@ impl World {
             max_health,
             driver_id: None,
             passenger_id: None,
+            ram_ready_at: 0.0,
         });
         id
     }
@@ -756,6 +757,104 @@ impl World {
         }
     }
 
+    fn update_vehicle_rams(&mut self) {
+        let now = self.server_time;
+        let vehicles: Vec<(String, VehicleKind, f64, f64, String)> = self
+            .vehicles
+            .iter()
+            .filter_map(|vehicle| {
+                let driver_id = vehicle.driver_id.clone()?;
+                Some((
+                    vehicle.id.clone(),
+                    vehicle.kind,
+                    vehicle.x,
+                    vehicle.y,
+                    driver_id,
+                ))
+            })
+            .collect();
+        for (vehicle_id, kind, vehicle_x, vehicle_y, driver_id) in vehicles {
+            let Some(vehicle_index) = self
+                .vehicles
+                .iter()
+                .position(|vehicle| vehicle.id == vehicle_id)
+            else {
+                continue;
+            };
+            if self.vehicles[vehicle_index].ram_ready_at > now {
+                continue;
+            }
+            let Some(driver_index) = self.get_player_index(&driver_id) else {
+                continue;
+            };
+            let driver = &self.players[driver_index];
+            if driver.vehicle_id.as_deref() != Some(vehicle_id.as_str()) {
+                continue;
+            }
+            let speed = driver.vx.hypot(driver.vy);
+            if speed < 60.0 {
+                continue;
+            }
+            let dir_x = driver.vx / speed;
+            let dir_y = driver.vy / speed;
+            let driver_name = driver.name.clone();
+            let reach = kind.ram_radius() + ARENA.player_radius;
+            let targets: Vec<usize> = self
+                .players
+                .iter()
+                .enumerate()
+                .filter_map(|(index, target)| {
+                    if target.is_dead || !target.connected {
+                        return None;
+                    }
+                    if target.vehicle_id.as_deref() == Some(vehicle_id.as_str()) {
+                        return None;
+                    }
+                    if self.friendly(&driver_id, target)
+                        || target.protected_until > now
+                        || distance(vehicle_x, vehicle_y, target.x, target.y) > reach
+                    {
+                        return None;
+                    }
+                    Some(index)
+                })
+                .collect();
+            if targets.is_empty() {
+                continue;
+            }
+            let mut ram = get_weapon(VEHICLE_RAM_WEAPON_INDEX);
+            ram.knockback = kind.ram_knockback();
+            let mut hit = false;
+            for target_index in targets {
+                self.apply_damage(
+                    &driver_id,
+                    &driver_name,
+                    target_index,
+                    ram,
+                    kind.ram_damage(),
+                    dir_x,
+                    dir_y,
+                );
+                hit = true;
+                if self.status != GameStatus::Playing {
+                    break;
+                }
+            }
+            if hit {
+                if let Some(vehicle) = self
+                    .vehicles
+                    .iter_mut()
+                    .find(|vehicle| vehicle.id == vehicle_id)
+                {
+                    vehicle.ram_ready_at = now + kind.ram_cooldown_ms();
+                }
+            }
+            if self.status != GameStatus::Playing {
+                return;
+            }
+        }
+    }
+
     pub fn get_host_id(&self) -> Option<&str> {
         self.players
             .iter()
@@ -932,6 +1031,10 @@ impl World {
             return;
         }
         self.tick_vehicles(dt);
+        self.update_vehicle_rams();
+        if self.status != GameStatus::Playing {
+            return;
+        }
         self.update_trees();
 
         self.update_monsters(dt);
@@ -1271,14 +1374,6 @@ impl World {
         let vehicle_only = weapon.vehicle_only;
         {
             let player = &self.players[index];
-            if player.vehicle_seat == Some(VehicleSeat::Driver)
-                && matches!(
-                    player.vehicle_kind,
-                    Some(VehicleKind::Buggy | VehicleKind::Heli)
-                )
-            {
-                return;
-            }
             if !player.input.attack || player.input.block || now < player.next_attack_at {
                 return;
             }
@@ -3240,5 +3335,60 @@ mod tests {
             event,
             SimEvent::BombDefused { player_id, .. } if player_id == "target"
         )));
+    }
+
+    #[test]
+    fn moving_vehicles_ram_enemies() {
+        let mut world = make_fixture();
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[0].gold = 100;
+        assert!(world.buy_shop_item("attacker", "buggy"));
+        world.players[1].x = 140.0;
+        world.players[1].y = 0.0;
+        world.players[1].protected_until = 0.0;
+        world.players[0].input = MoveInput {
+            move_x: 1.0,
+            aim: 0.0,
+            ..Default::default()
+        };
+        step_for(&mut world, 0.25);
+        assert!(world.players[1].health < ARENA.max_health);
+        assert!(world.events.iter().any(|event| matches!(
+            event,
+            SimEvent::Damage {
+                target_id,
+                attacker_id,
+                weapon_index,
+                ..
+            } if target_id == "target"
+                && attacker_id == "attacker"
+                && *weapon_index == VEHICLE_RAM_WEAPON_INDEX
+        )));
+    }
+
+    #[test]
+    fn drivers_can_attack_with_personal_weapons() {
+        for kind in ["buggy", "horse", "heli"] {
+            let mut world = make_fixture();
+            world.players[0].x = 0.0;
+            world.players[0].y = 0.0;
+            world.players[0].gold = 100;
+            assert!(world.buy_shop_item("attacker", kind), "{kind}");
+            world.players[1].x = 400.0;
+            world.players[1].y = 0.0;
+            world.players[1].protected_until = 0.0;
+            world.players[0].input = MoveInput {
+                weapon_index: 2,
+                aim: 0.0,
+                attack: true,
+                ..Default::default()
+            };
+            step_for(&mut world, 0.55);
+            assert!(
+                world.players[1].health < ARENA.max_health,
+                "{kind} driver should be able to shoot"
+            );
+        }
     }
 }

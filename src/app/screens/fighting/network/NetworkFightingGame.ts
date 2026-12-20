@@ -1001,10 +1001,6 @@ export class NetworkFightingGame extends Container {
   ): void {
     const driver = localSnapshot.vehicleSeat === "driver";
     const kind = localSnapshot.vehicleKind;
-    if (driver && (kind === "buggy" || kind === "heli")) {
-      this.lastAttackInput = input.attack;
-      return;
-    }
     const tankDriver = driver && kind === "tank";
     const weapon = getWeapon(
       tankDriver ? VEHICLE_WEAPON_INDEX : localSnapshot.weaponIndex,

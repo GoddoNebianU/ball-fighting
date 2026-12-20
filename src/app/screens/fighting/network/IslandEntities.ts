@@ -80,29 +80,79 @@ function drawHorse(g: Graphics): void {
 }
 
 function drawHelicopter(g: Graphics): void {
-  g.ellipse(0, 10, 58, 21).fill({ color: ink, alpha: 0.18 });
-  for (const y of [-18, 18]) {
-    g.moveTo(-26, y)
-      .lineTo(18, y)
-      .stroke({ color: 0x303c43, width: 4, cap: "round" });
-    g.moveTo(-22, y)
-      .lineTo(-20, y < 0 ? -11 : 11)
-      .stroke({ color: 0x303c43, width: 3 });
-    g.moveTo(8, y)
-      .lineTo(8, y < 0 ? -13 : 13)
-      .stroke({ color: 0x46545c, width: 3 });
+  g.ellipse(-6, 10, 66, 22).fill({ color: ink, alpha: 0.16 });
+
+  // Landing skids peeking out on both sides.
+  for (const y of [-30, 30]) {
+    g.roundRect(-30, y - 3, 58, 6, 3)
+      .fill(0x303c43)
+      .stroke(line);
+    for (const x of [-14, 12]) {
+      g.rect(x - 3, y < 0 ? y + 3 : y - 13, 6, 10)
+        .fill(0x46545c)
+        .stroke({
+          color: ink,
+          width: 2,
+        });
+    }
   }
-  g.roundRect(-54, -4, 66, 9, 4).fill(0x47575f).stroke(line);
-  g.poly([-54, -5, -64, 1, -54, 7]).fill(0xb64a3c).stroke(line);
-  g.roundRect(-20, -21, 56, 42, 17).fill(0x4f6570).stroke(line);
-  g.roundRect(6, -15, 24, 30, 12).fill(0x9fd2df).stroke(line);
-  g.roundRect(-18, -13, 16, 26, 6).fill(0x3c4f58).stroke(line);
-  g.circle(14, -2, 3).fill(0x223138);
-  const rotor = { color: 0xdbe8ea, width: 4, alpha: 0.85 };
-  g.moveTo(-48, 0).lineTo(30, 0).stroke(rotor);
-  g.moveTo(-8, -22).lineTo(-8, 22).stroke(rotor);
-  g.circle(-8, 0, 7).fill(0x26353d).stroke(line);
-  g.circle(-8, 0, 3).fill(0xa9c4cc);
+
+  // Tail boom tapering back from the cabin.
+  g.poly([-26, -12, -60, -6, -60, 6, -26, 12]).fill(0x47575f).stroke(line);
+  g.rect(-52, -2, 22, 4).fill(gold);
+
+  // Swept tail fin with small tail rotor at the boom tip.
+  g.poly([-56, -5, -68, -12, -76, -8, -74, 0, -76, 8, -68, 12, -56, 5])
+    .fill(0xb64a3c)
+    .stroke(line);
+  const tailRotor = {
+    color: 0xdbe8ea,
+    width: 3,
+    alpha: 0.85,
+    cap: "round" as const,
+  };
+  g.moveTo(-75, 0).lineTo(-57, 0).stroke(tailRotor);
+  g.moveTo(-66, -9).lineTo(-66, 9).stroke(tailRotor);
+  g.circle(-66, 0, 3.5).fill(0x26353d).stroke({ color: ink, width: 2 });
+
+  // Fuselage and nose.
+  g.roundRect(-28, -23, 76, 46, 21).fill(0x4f6570).stroke(line);
+  g.poly([-28, -10, -28, 10, -34, 5, -34, -5]).fill(0x3c4f58).stroke(line);
+
+  // Cockpit glazing at the nose with a center frame and side windows.
+  g.roundRect(20, -16, 23, 32, 12).fill(0x9fd2df).stroke(line);
+  g.moveTo(23, 0).lineTo(43, 0).stroke({ color: 0x2f424b, width: 2 });
+  g.moveTo(28, -10).lineTo(36, -10).stroke({
+    color: 0xf2fbff,
+    width: 2,
+    alpha: 0.7,
+    cap: "round",
+  });
+  for (const y of [-21, 16]) {
+    g.roundRect(2, y, 15, 5, 2).fill(0x9fd2df).stroke({ color: ink, width: 2 });
+  }
+
+  // Engine cowling on the roof and exhaust stubs.
+  g.rect(-29, -17, 8, 6).fill(0x2b373d).stroke({ color: ink, width: 2 });
+  g.rect(-29, 11, 8, 6).fill(0x2b373d).stroke({ color: ink, width: 2 });
+  g.roundRect(-24, -14, 36, 28, 10).fill(0x3c4f58).stroke(line);
+  g.roundRect(-20, -4, 26, 8, 3).fill(gold).stroke({ color: ink, width: 2 });
+
+  // Main rotor mast and long four-blade rotor.
+  g.circle(-4, 0, 13).fill(0x33424a).stroke(line);
+  const rotor = { color: 0xdbe8ea, width: 2, alpha: 0.9 };
+  g.roundRect(-68, -3, 128, 6, 3).fill(0xdbe8ea).stroke(rotor);
+  g.roundRect(-4 - 3, -40, 6, 80, 3)
+    .fill(0xdbe8ea)
+    .stroke(rotor);
+  for (const x of [-62, 54]) {
+    g.rect(x, -3, 6, 6).fill(0x5e727c);
+  }
+  for (const y of [-36, 30]) {
+    g.rect(-4 - 3, y, 6, 6).fill(0x5e727c);
+  }
+  g.circle(-4, 0, 8).fill(0x26353d).stroke(line);
+  g.circle(-4, 0, 3.5).fill(0xa9c4cc);
 }
 
 /** Each vehicle has its own silhouette and role; none is a reskin. */

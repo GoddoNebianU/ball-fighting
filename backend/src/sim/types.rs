@@ -91,6 +91,43 @@ impl VehicleKind {
             Self::Heli => 120.0,
         }
     }
+
+    /// Collision radius used when a moving vehicle runs into a player.
+    pub fn ram_radius(self) -> f64 {
+        match self {
+            Self::Buggy => 42.0,
+            Self::Tank => 54.0,
+            Self::Horse => 34.0,
+            Self::Heli => 46.0,
+        }
+    }
+
+    pub fn ram_damage(self) -> f64 {
+        match self {
+            Self::Buggy => 26.0,
+            Self::Tank => 40.0,
+            Self::Horse => 22.0,
+            Self::Heli => 20.0,
+        }
+    }
+
+    pub fn ram_knockback(self) -> f64 {
+        match self {
+            Self::Buggy => 360.0,
+            Self::Tank => 540.0,
+            Self::Horse => 300.0,
+            Self::Heli => 240.0,
+        }
+    }
+
+    pub fn ram_cooldown_ms(self) -> f64 {
+        match self {
+            Self::Buggy => 700.0,
+            Self::Tank => 1000.0,
+            Self::Horse => 600.0,
+            Self::Heli => 750.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -472,6 +509,7 @@ pub struct Vehicle {
     pub max_health: f64,
     pub driver_id: Option<String>,
     pub passenger_id: Option<String>,
+    pub ram_ready_at: f64,
 }
 
 #[derive(Clone, Debug)]

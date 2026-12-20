@@ -21,7 +21,7 @@ pub struct WeaponDef {
     pub vehicle_only: bool,
 }
 
-pub const WEAPONS: [WeaponDef; 8] = [
+pub const WEAPONS: [WeaponDef; 9] = [
     WeaponDef {
         index: 0,
         name: "轻拳",
@@ -142,10 +142,26 @@ pub const WEAPONS: [WeaponDef; 8] = [
         preferred_range: 400.0,
         vehicle_only: true,
     },
+    WeaponDef {
+        index: 8,
+        name: "载具撞击",
+        kind: WeaponKind::Projectile,
+        damage: 26.0,
+        range: 0.0,
+        cooldown_ms: 750.0,
+        duration_ms: 180.0,
+        knockback: 420.0,
+        projectile_speed: 0.0,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.0,
+        preferred_range: 0.0,
+        vehicle_only: true,
+    },
 ];
 
 pub const PLAYER_WEAPON_COUNT: usize = 7;
 pub const VEHICLE_WEAPON_INDEX: i32 = 7;
+pub const VEHICLE_RAM_WEAPON_INDEX: i32 = 8;
 pub const WEAPON_COUNT: usize = WEAPONS.len();
 pub const DEFAULT_WEAPON_INDEX: i32 = 2;
 

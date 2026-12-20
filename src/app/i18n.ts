@@ -19,7 +19,6 @@ const en = {
   "meta.srSummary":
     "Ball Fighting. WASD to move, mouse to aim, left click to attack, Space to block.",
 
-  "lang.label": "Language",
   "lang.en": "EN",
   "lang.zh": "中文",
 
@@ -74,6 +73,8 @@ const en = {
   "weapon.6.short": "Launcher",
   "weapon.7.name": "Tank cannon",
   "weapon.7.short": "Cannon",
+  "weapon.8.name": "Vehicle ram",
+  "weapon.8.short": "Ram",
 
   "vehicle.buggy": "Buggy",
   "vehicle.tank": "Tank",
@@ -100,15 +101,17 @@ const en = {
   "shop.heal.name": "First aid",
   "shop.heal.desc": "Restore 60 health.",
   "shop.buggy.name": "Buy buggy",
-  "shop.buggy.desc": "Two-seat fast car. The passenger can shoot.",
+  "shop.buggy.desc":
+    "Two-seat fast car. Both crew can shoot while driving and ram enemies.",
   "shop.horse.name": "Buy horse",
   "shop.horse.desc":
-    "Fastest solo mount, but the exposed rider takes more damage.",
+    "Fastest solo mount. Rider can shoot and ram while moving, but takes more damage.",
   "shop.tank.name": "Buy tank",
-  "shop.tank.desc": "Slow armored tank with a main cannon. Attack to fire.",
+  "shop.tank.desc":
+    "Slow armored tank with a main cannon. Attack to fire; ram foes while moving.",
   "shop.heli.name": "Buy helicopter",
   "shop.heli.desc":
-    "Two-seat aircraft that flies over terrain. 12s fuel; land and wait to refuel.",
+    "Two-seat helicopter: both crew can shoot, it flies over terrain and rams enemies. 12s fuel; land and wait to refuel.",
 
   "lobby.titleBottom": "FIGHT",
   "lobby.nameLabel": "Your name",
@@ -364,7 +367,6 @@ const zh: Record<TranslationKey, string> = {
   "meta.appLabel": "球球乱斗",
   "meta.srSummary": "球球乱斗。键盘 WASD 移动，鼠标瞄准，左键攻击，空格格挡。",
 
-  "lang.label": "语言",
   "lang.en": "EN",
   "lang.zh": "中文",
 
@@ -417,6 +419,8 @@ const zh: Record<TranslationKey, string> = {
   "weapon.6.short": "榴弹炮",
   "weapon.7.name": "坦克炮",
   "weapon.7.short": "坦克炮",
+  "weapon.8.name": "载具撞击",
+  "weapon.8.short": "撞击",
 
   "vehicle.buggy": "越野车",
   "vehicle.tank": "坦克",
@@ -443,13 +447,14 @@ const zh: Record<TranslationKey, string> = {
   "shop.heal.name": "急救包",
   "shop.heal.desc": "恢复 60 点生命。",
   "shop.buggy.name": "购买越野车",
-  "shop.buggy.desc": "双人快速汽车，乘客可以开火。",
+  "shop.buggy.desc": "双人快速汽车，车上两人都可开火，行驶时可撞击敌人。",
   "shop.horse.name": "购买战马",
-  "shop.horse.desc": "最快的单人坐骑，骑手更易受伤。",
+  "shop.horse.desc": "最快的单人坐骑，骑手可开火并撞击敌人，但更易受伤。",
   "shop.tank.name": "购买坦克",
-  "shop.tank.desc": "缓慢的重甲坦克，可发射主炮。",
+  "shop.tank.desc": "缓慢的重甲坦克，可发射主炮，行驶时可撞击敌人。",
   "shop.heli.name": "购买直升机",
-  "shop.heli.desc": "双人飞行载具，可越过地形。燃料 12 秒，降落后自动加油。",
+  "shop.heli.desc":
+    "双人直升机，乘员都可开火，可飞越地形并撞击敌人。燃料 12 秒，降落后自动加油。",
 
   "lobby.titleBottom": "乱斗",
   "lobby.nameLabel": "你的名号",
@@ -824,7 +829,7 @@ export function closedReasonLabel(reason: string): string {
 
 function clampWeaponIndex(index: number): number {
   const rounded = Number.isFinite(index) ? Math.round(index) : 0;
-  return Math.min(7, Math.max(0, rounded));
+  return Math.min(8, Math.max(0, rounded));
 }
 
 /** Update static DOM labels that opted into the dictionary. */

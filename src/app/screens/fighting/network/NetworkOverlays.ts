@@ -16,7 +16,6 @@ import {
   drawSurface,
   uiText,
 } from "../../../ui/theme";
-import { LanguageSwitch } from "../../../ui/LanguageSwitch";
 
 export interface GameOverScore {
   id: string;
@@ -210,7 +209,6 @@ export class GameOverOverlay extends Container {
   private readonly roomButton: HudButton | null;
   private readonly restartButton: HudButton | null;
   private readonly leaveButton: HudButton;
-  private readonly language = new LanguageSwitch();
   private readonly unsubscribeLanguage: () => void;
   private readonly rows: Array<{
     root: Container;
@@ -357,7 +355,7 @@ export class GameOverOverlay extends Container {
     for (const row of this.rows) this.addChild(row.root);
     if (this.roomButton) this.addChild(this.roomButton);
     if (this.restartButton) this.addChild(this.restartButton);
-    this.addChild(this.leaveButton, this.language);
+    this.addChild(this.leaveButton);
 
     this.unsubscribeLanguage = i18n.onLanguageChange(() =>
       this.refreshLanguage(),
@@ -481,7 +479,6 @@ export class GameOverOverlay extends Container {
     const buttonY = y + panelH - 96;
     this.roomButton?.position.set(w / 2 + 10, buttonY + 52);
     this.waitingText.position.set(w / 2, buttonY - 18);
-    this.language.position.set(x + 24, y + panelH - 40);
 
     if (this.restartButton) {
       this.restartButton.position.set(w / 2 - 160, buttonY);

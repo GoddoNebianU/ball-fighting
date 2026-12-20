@@ -53,12 +53,12 @@ Twenty eldritch monsters patrol each match across five distinct kinds (Star Spaw
 
 At the yellow trading post press F to open the shop menu. It has seven purchases: damage boost (+20% per level, max 3, 10 gold), max-health boost (+25 health, max 2, 15 gold), first aid (restore 60 health, 8 gold), and four vehicles with distinct roles:
 
-- **Buggy (20 gold)** — two-seat fast car; the passenger can fire their own weapons while the driver steers.
-- **Horse (15 gold)** — fastest solo ground mount, but the exposed rider takes 15% more damage.
-- **Tank (30 gold)** — slow 1.25× armored vehicle (takes 55% damage, resists knockback); the driver fires a vehicle cannon with Attack instead of using personal weapons.
-- **Helicopter (35 gold)** — two-seat flying vehicle that ignores terrain obstacles. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
+- **Buggy (20 gold)** — two-seat fast car; both the driver and passenger can fire their own weapons while riding, and moving into enemies rams them.
+- **Horse (15 gold)** — fastest solo ground mount; the rider can fire personal weapons and ram enemies while moving, but takes 15% more damage.
+- **Tank (30 gold)** — slow 1.25× armored vehicle (takes 55% damage, resists knockback); the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
+- **Helicopter (35 gold)** — two-seat flying vehicle that ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
 
-Every vehicle has its own durability shown in the HUD while riding. Incoming hits also damage the vehicle; when durability reaches zero the vehicle explodes, ejects or destroys its crew, and disappears. Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Killing the last crew drops the vehicle. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
+Every vehicle has its own durability shown in the HUD while riding. Incoming hits also damage the vehicle; when durability reaches zero the vehicle explodes, ejects or destroys its crew, and disappears. Moving vehicles of every kind ram enemies on contact for different damage, knockback and cooldown (friendly crews are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Killing the last crew drops the vehicle. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
 When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
 

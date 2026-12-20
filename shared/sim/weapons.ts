@@ -159,10 +159,28 @@ export const WEAPONS: readonly WeaponDef[] = [
     preferredRange: 400,
     vehicleOnly: true,
   },
+  {
+    index: 8,
+    name: "Vehicle ram",
+    shortName: "Ram",
+    kind: "projectile",
+    damage: 26,
+    range: 0,
+    cooldownMs: 750,
+    durationMs: 180,
+    knockback: 420,
+    projectileSpeed: 0,
+    projectileColor: 0xffb347,
+    maxAmmo: Number.POSITIVE_INFINITY,
+    reloadMs: 0,
+    preferredRange: 0,
+    vehicleOnly: true,
+  },
 ];
 
 /** Personal weapons selectable by players (excludes the vehicle-mounted cannon). */
 export const PLAYER_WEAPON_COUNT = 7;
+export const VEHICLE_RAM_WEAPON_INDEX = 8;
 export const WEAPON_COUNT = WEAPONS.length;
 
 /** 联机对局默认武器：手枪，保证进场即可射击。 */
