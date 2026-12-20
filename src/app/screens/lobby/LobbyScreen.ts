@@ -1,3 +1,4 @@
+import { invitedRoom, roomPathFor, showPath } from "../../routes";
 import { renderRoomList, roomRoster } from "./RoomViews";
 import { isJoinable, quickMatchRoom } from "./matchmaking";
 import {
@@ -59,7 +60,8 @@ const QUICK_START_TIMEOUT_MS = 2000;
 const CHAT_HISTORY_LIMIT = 50;
 const TOAST_DURATION_MS = 2600;
 const MAX_MESSAGE_LENGTH = 120;
-const INVITE_PARAM = "room";
+// A URL is an entry request only on document load, never on return from a match.
+let initialUrl: URL | null = new URL(location.href);
 const INVITE_LOOKUP_MS = 5000;
 
 const CLOSED_REASON_KEYS: Record<string, TranslationKey> = {
@@ -97,6 +99,7 @@ export class LobbyScreen extends Container {
   private chatMessages: ChatMessagePayload[] = [];
   private quickStart: QuickStartState | null = null;
   private pendingInviteId: string | null = null;
+  private invitedTarget: RoomListEntry | null = null;
   private pendingInviteSince = 0;
   private actionPending: PendingAction = null;
   private pendingQuickJoin = false;
@@ -134,8 +137,18 @@ export class LobbyScreen extends Container {
     this.lastRoomListRequest = Number.NEGATIVE_INFINITY;
     this.lastConnectionState = "";
     this.pendingInviteId = null;
+    this.invitedTarget = null;
+    const entry = initialUrl;
+    initialUrl = null;
+    const inviteId = entry && invitedRoom(entry);
+    if (
+      inviteId &&
+      !this.net.roomId &&
+      sessionStorage.getItem("bf_session_room") !== inviteId
+    )
+      this.net.leaveRoom();
     this.resumePending = !this.net.roomId && this.hasStoredSession();
-    const inviteId = this.readInviteParam();
+    this.pendingInviteId = inviteId;
 
     this.subscribe();
     this.bindLobbyKeyboard();
@@ -157,11 +170,11 @@ export class LobbyScreen extends Container {
       return;
     }
 
-    this.view = "menu";
+    this.view = entry?.pathname === "/rooms" ? "roomList" : "menu";
     this.renderView();
+    if (this.view === "roomList") this.requestRooms(true);
 
     if (inviteId) {
-      this.pendingInviteId = inviteId;
       this.pendingInviteSince = performance.now();
       this.net.listRooms();
       this.toast(t("toast.joiningInvited"));
@@ -328,6 +341,8 @@ export class LobbyScreen extends Container {
   }
 
   private handleEnteredRoom(kind: "created" | "joined" | "resumed"): void {
+    this.pendingInviteId = null;
+    this.invitedTarget = null;
     const roomId = this.net.roomId;
     const roomChanged = roomId !== this.enteredRoomId;
     this.enteredRoomId = roomId;
@@ -480,10 +495,19 @@ export class LobbyScreen extends Container {
     this.quickStart = null;
 
     this.toast(t(ROOM_ERROR_KEYS[payload.error]), "error");
+    if (this.invitedTarget) {
+      if (payload.error === "wrong_password") {
+        void this.joinInvitedRoom(this.invitedTarget);
+        return;
+      }
+      this.invitedTarget = null;
+      showPath("/");
+    }
 
     if (payload.error === "room_not_found" && this.resumePending) {
       this.resumePending = false;
       this.net.leaveRoom();
+      if (this.pendingInviteId) this.requestRooms(true);
       this.view = "menu";
       this.renderView();
       return;
@@ -540,6 +564,9 @@ export class LobbyScreen extends Container {
   }
 
   private renderView(): void {
+    const id =
+      this.net.roomId ?? this.pendingInviteId ?? this.invitedTarget?.id;
+    showPath(id ? roomPathFor(id) : this.view === "roomList" ? "/rooms" : "/");
     const header = element("header");
     header.append(
       this.status,
@@ -812,7 +839,12 @@ export class LobbyScreen extends Container {
     if (this.actionPending || this.dialogOpen) return;
 
     const password = await this.askRoomPassword(room);
-    if (password === null) return;
+    if (!this.active) return;
+    if (password === null) {
+      this.invitedTarget = null;
+      this.renderView();
+      return;
+    }
     this.attemptJoin(room, password);
   }
 
@@ -845,7 +877,7 @@ export class LobbyScreen extends Container {
 
   private resolvePendingInvite(rooms: RoomListEntry[]): void {
     const inviteId = this.pendingInviteId;
-    if (!inviteId) return;
+    if (!inviteId || this.resumePending) return;
 
     if (this.net.roomId) {
       this.pendingInviteId = null;
@@ -856,34 +888,19 @@ export class LobbyScreen extends Container {
     if (!room) {
       if (performance.now() - this.pendingInviteSince > INVITE_LOOKUP_MS) {
         this.pendingInviteId = null;
+        showPath("/");
         this.toast(t("toast.inviteMissing"), "error");
       }
       return;
     }
 
     this.pendingInviteId = null;
+    this.invitedTarget = room;
     void this.joinInvitedRoom(room);
   }
 
   private buildInviteLink(roomId: string): string {
-    const url = new URL(window.location.href);
-    url.searchParams.set(INVITE_PARAM, roomId);
-    url.hash = "";
-    return url.toString();
-  }
-
-  private readInviteParam(): string | null {
-    try {
-      const url = new URL(window.location.href);
-      const room = url.searchParams.get(INVITE_PARAM);
-      if (!room) return null;
-      url.searchParams.delete(INVITE_PARAM);
-      window.history.replaceState(window.history.state, "", url.toString());
-      return /^room_[A-Za-z0-9_-]{1,32}$/.test(room) ? room : null;
-    } catch (error) {
-      console.warn("[LobbyScreen] 无法读取邀请链接", error);
-      return null;
-    }
+    return new URL(roomPathFor(roomId), location.origin).href;
   }
 
   private async shareInvite(): Promise<void> {

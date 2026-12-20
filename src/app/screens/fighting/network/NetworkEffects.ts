@@ -7,6 +7,7 @@ import { Container, Graphics } from "pixi.js";
 import { WEAPONS } from "@shared/sim/weapons";
 
 import { INK, PAPER, RED, RED_DEEP, YELLOW } from "../../../ui/theme";
+import { drawTree } from "./NetworkArena";
 import { bulletColor } from "./NetworkTheme";
 
 interface Particle {
@@ -29,12 +30,66 @@ export class NetworkEffects extends Container {
       .circle(0, 0, radius)
       .fill({ color: 0xffb148, alpha: 0.23 })
       .stroke({ color: 0xff8031, width: 4 });
+    ring.label = "shockwave";
+    ring.scale.set(0.15);
     ring.position.set(x, y);
     this.addChild(ring);
     this.pushParticle(ring, 0, 0, 0.28, 0.28, 0, 0);
+    this.spawnBurst(x, y, YELLOW, 12, 350, 720, 0.18, 0.36, 3, 7);
     this.spawnBurst(x, y, 0xff9637, 18, 220, 560, 0.18, 0.35, 4, 10);
   }
-  public spawnHitSpark(x: number, y: number, _color: number): void {
+  public toppleTree(x: number, y: number, winter: boolean): void {
+    const tree = new Graphics();
+    drawTree(tree, 0, 0, winter);
+    tree.pivot.set(0, 30);
+    tree.position.set(x, y + 30);
+    tree.label = "fallingTree";
+    this.addChild(tree);
+    this.pushParticle(tree, 0, 0, 0.48, 0.48, 0, x < 0 ? -1 : 1);
+  }
+
+  public breakCover(x: number, y: number, wood: boolean): void {
+    this.spawnBurst(
+      x,
+      y,
+      wood ? 0x388459 : 0x556679,
+      14,
+      130,
+      380,
+      0.32,
+      0.65,
+      5,
+      12,
+    );
+    this.spawnBurst(
+      x,
+      y,
+      wood ? 0xeab16a : 0xcad4d9,
+      10,
+      90,
+      290,
+      0.22,
+      0.48,
+      3,
+      8,
+    );
+    this.spawnHitSpark(x, y, YELLOW);
+  }
+  public spawnHitSpark(x: number, y: number, color: number): void {
+    const flash = new Graphics();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4,
+        r = i % 2 ? 16 : 32;
+      flash
+        .moveTo(-4 * Math.sin(a), 4 * Math.cos(a))
+        .lineTo(r * Math.cos(a), r * Math.sin(a))
+        .lineTo(4 * Math.sin(a), -4 * Math.cos(a))
+        .fill(i % 2 ? color : PAPER);
+    }
+    flash.rotation = Math.random() * Math.PI;
+    flash.position.set(x, y);
+    this.addChild(flash);
+    this.pushParticle(flash, 0, 0, 0.105, 0.105, 0, 0);
     this.spawnBurst(x, y, RED, 6, 90, 220, 0.18, 0.32, 3, 6);
     this.spawnBurst(x, y, INK, 3, 70, 160, 0.16, 0.26, 2, 4);
   }
@@ -132,7 +187,17 @@ export class NetworkEffects extends Container {
       particle.gfx.x += particle.vx * dt;
       particle.gfx.y += particle.vy * dt;
       particle.gfx.rotation += particle.spin * dt;
-      particle.gfx.alpha = Math.max(0, particle.life / particle.maxLife);
+      if (particle.gfx.label === "shockwave")
+        particle.gfx.scale.set(
+          1 - 0.85 * (particle.life / particle.maxLife) ** 3,
+        );
+      const remaining = particle.life / particle.maxLife;
+      if (particle.gfx.label === "fallingTree") {
+        particle.gfx.rotation =
+          ((particle.spin * Math.PI) / 2) *
+          Math.min(1, ((1 - remaining) * 1.4) ** 2);
+        particle.gfx.alpha = Math.min(1, remaining * 3);
+      } else particle.gfx.alpha = remaining;
     }
   }
 

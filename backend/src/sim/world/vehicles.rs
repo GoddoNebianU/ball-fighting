@@ -111,6 +111,8 @@ impl World {
                 player.vy = 0.0;
                 player.push_vx = 0.0;
                 player.push_vy = 0.0;
+                // Ignore follow-up pellets and other contacts in the destruction tick.
+                player.protected_until = player.protected_until.max(self.server_time + 1.);
                 player.clear_vehicle();
             } else if player_name.is_empty() {
                 player_name = occupant.to_string();
@@ -336,6 +338,49 @@ impl World {
             self.events.push(SimEvent::VehicleOutOfFuel {
                 player_id: driver_id,
             });
+        }
+    }
+
+    pub(super) fn ram_scenery(&mut self, index: usize, dt: f64) {
+        let Some(vi) = self.vehicle_index_for_player(index) else {
+            return;
+        };
+        let v = &self.vehicles[vi];
+        if v.kind.flying() || v.speed.abs() < v.kind.ram_min_speed() {
+            return;
+        }
+        let (x, y) = (v.x, v.y);
+        let (tx, ty) = (
+            x + v.aim.cos() * v.speed * dt,
+            y + v.aim.sin() * v.speed * dt,
+        );
+        let radius = v.kind.body_radius();
+        let first = self
+            .obstacles
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| segment_rect_t(x, y, tx, ty, o, radius).map(|t| (i, t)))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((i, _)) = first {
+            if self.obstacles[i].kind == "pine" {
+                self.destroy_cover(i);
+            }
+        }
+        for i in 0..self.trees.len() {
+            let tree = &self.trees[i];
+            if tree.health > 0.
+                && segment_circle_hit(x, y, tx, ty, tree.x, tree.y, radius + 26.)
+                && self.path_clear(x, y, tree.x, tree.y, 0.)
+            {
+                let driver = &self.players[index];
+                self.hurt_tree(
+                    i,
+                    &driver.id.clone(),
+                    &driver.name.clone(),
+                    VEHICLE_RAM_WEAPON_INDEX,
+                    tree.health,
+                );
+            }
         }
     }
 

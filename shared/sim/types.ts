@@ -291,6 +291,12 @@ export type SimEvent =
       y: number;
     }
   | {
+      type: "cover_destroyed";
+      kind: "pine" | "rock";
+      x: number;
+      y: number;
+    }
+  | {
       type: "tree_chopped";
       playerId: string;
       playerName: string;

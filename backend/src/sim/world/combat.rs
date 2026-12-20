@@ -192,13 +192,16 @@ impl World {
             let bullet_radius = self.bullets[index].radius;
             let hit = self.find_bullet_hit(index, old_x, old_y, new_x, new_y);
             let player_t = hit.map_or(f64::INFINITY, |(_, t)| t);
-            let obstacle_t = self
+            let obstacle_hit = self
                 .obstacles
                 .iter()
-                .filter_map(|obstacle| {
+                .enumerate()
+                .filter_map(|(i, obstacle)| {
                     segment_rect_t(old_x, old_y, new_x, new_y, obstacle, bullet_radius)
+                        .map(|t| (i, t))
                 })
-                .fold(f64::INFINITY, f64::min);
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            let obstacle_t = obstacle_hit.map_or(f64::INFINITY, |(_, t)| t);
 
             let monster_hit = self.monster_hit(index, new_x, new_y);
             let monster_t = monster_hit.map_or(f64::INFINITY, |(_, t)| t);
@@ -212,6 +215,12 @@ impl World {
                     old_x + (new_x - old_x) * nearest,
                     old_y + (new_y - old_y) * nearest,
                 );
+                // Resolve splash against intact cover, then open the route.
+                if let Some((i, t)) = obstacle_hit {
+                    if t == nearest && matches!(self.obstacles[i].kind, "pine" | "rock") {
+                        self.destroy_cover(i);
+                    }
+                }
                 continue;
             }
             if let Some((m, t)) = monster_hit {
@@ -385,7 +394,9 @@ impl World {
 
         {
             let target = &mut self.players[target_index];
-            target.health = (target.health - amount).max(0.0);
+            if target_vehicle_id.is_none() {
+                target.health = (target.health - amount).max(0.0);
+            }
             target.hit_until = self.server_time + HIT_FLASH_MS;
             target.push_vx += (dir_x / length) * push;
             target.push_vy += (dir_y / length) * push;
@@ -423,6 +434,7 @@ impl World {
 
         if let Some(vehicle_id) = target_vehicle_id {
             self.damage_vehicle(&vehicle_id, amount);
+            return;
         }
         if self.players[target_index].health > 0.0 {
             return;

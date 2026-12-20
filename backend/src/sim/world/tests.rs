@@ -216,8 +216,14 @@ fn vehicle_durability_reaches_zero_in_explosion() {
         .iter()
         .position(|vehicle| vehicle.id == vehicle_id)
         .unwrap();
+    let hp = w.players[0].health;
+    let armor = w.vehicles[vi].health;
+    w.apply_damage("target", "Target", 0, get_weapon(2), 15., 1., 0.);
+    assert!(w.vehicles[vi].health < armor);
+    assert_eq!(w.players[0].health, hp);
     w.vehicles[vi].health = 5.0;
     w.apply_damage("target", "Target", 0, get_weapon(2), 15.0, 1.0, 0.0);
+    assert_eq!(w.players[0].health, hp);
     assert!(!w.players[0].driving);
     assert!(w.players[0].vehicle_id.is_none());
     assert!(w.vehicles.iter().all(|vehicle| vehicle.id != vehicle_id));
@@ -318,7 +324,7 @@ fn takeover_keeps_team_and_wild_death_ends_round() {
     w.mode = GameMode::Bomb;
     w.regenerate_map();
     w.start_match();
-    w.replace_ai_with_player("b", "human".into(), "Player".into(), 0)
+    w.transfer_slot("b", "human".into(), "Player".into(), 0, None)
         .unwrap();
     assert_eq!(w.players[1].team, 2);
     w.players[1].x = w.monsters[0].x;
@@ -1492,5 +1498,104 @@ fn round_reset_clears_occupants_and_upgrades_but_keeps_roster() {
         assert_eq!(p.max_health, ARENA.max_health);
         assert!(!p.driving && p.vehicle_id.is_none() && p.vehicle_seat.is_none());
         assert_eq!(p.vehicle_fuel, 0.0);
+    }
+}
+
+#[test]
+fn ramming_fells_trees_but_spares_rock_and_slow_contact() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    w.start_match();
+    w.obstacles.clear();
+    w.players[0].gold = 100;
+    w.players[0].x = 0.;
+    w.players[0].y = 0.;
+    assert!(w.buy_shop_item("attacker", "buggy"));
+    let vi = w.vehicle_index_for_player(0).unwrap();
+    let v = &mut w.vehicles[vi];
+    v.aim = 0.;
+    v.speed = 30.;
+    let x = v.x + v.kind.body_radius() + 22.;
+    let y = v.y;
+    w.trees.truncate(1);
+    w.trees[0].x = x;
+    w.trees[0].y = y;
+    w.obstacles.push(Obstacle {
+        kind: "pine",
+        x,
+        y,
+        width: 40.,
+        height: 40.,
+    });
+    w.ram_scenery(0, STEP);
+    assert_eq!(w.obstacles.len(), 1);
+    assert!(w.trees[0].health > 0.);
+    w.vehicles[vi].speed = 240.;
+    w.ram_scenery(0, STEP);
+    assert!(w.map().obstacles.is_empty());
+    assert_eq!(w.trees[0].health, 0.);
+    assert!(w
+        .events
+        .iter()
+        .any(|e| matches!(e, SimEvent::CoverDestroyed { kind: "pine", .. })));
+    w.obstacles.push(Obstacle {
+        kind: "rock",
+        x,
+        y,
+        width: 40.,
+        height: 40.,
+    });
+    w.ram_scenery(0, STEP);
+    assert_eq!(w.obstacles.len(), 1);
+}
+
+#[test]
+fn rocket_only_breaks_first_cover() {
+    let mut w = make_fixture();
+    w.players[0].x = 0.;
+    w.players[0].y = 0.;
+    w.players[0].aim = 0.;
+    for x in [80., 130.] {
+        w.obstacles.push(Obstacle {
+            kind: "rock",
+            x,
+            y: 0.,
+            width: 30.,
+            height: 30.,
+        });
+    }
+    w.spawn_bullet(0, get_weapon(6));
+    w.update_bullets(0.25);
+    assert_eq!(w.obstacles.len(), 1);
+    assert_eq!(w.obstacles[0].x, 130.);
+}
+
+#[test]
+fn lethal_vehicle_blast_spares_both_seats() {
+    let mut w = make_fixture();
+    w.players[0].gold = 100;
+    w.players[0].x = 0.;
+    w.players[0].y = 0.;
+    assert!(w.buy_shop_item("attacker", "buggy"));
+    let vi = w.vehicle_index_for_player(0).unwrap();
+    w.assign_seat(1, vi, VehicleSeat::Passenger);
+    w.vehicles[vi].health = 1.;
+    let (x, y) = (w.vehicles[vi].x, w.vehicles[vi].y);
+    w.add_player(AddPlayerOptions {
+        id: "third".into(),
+        name: "third".into(),
+        color: 0,
+        is_ai: false,
+        is_host: None,
+        connected: Some(true),
+        spawn_index: None,
+    });
+    w.spawn_bullet(2, get_weapon(6));
+    let b = w.bullets.pop().unwrap();
+    let hp = [w.players[0].health, w.players[1].health];
+    w.explode(&b, x, y);
+    for (i, h) in hp.into_iter().enumerate() {
+        assert_eq!(w.players[i].health, h);
+        assert!(!w.players[i].driving);
     }
 }

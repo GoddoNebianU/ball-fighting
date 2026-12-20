@@ -805,6 +805,8 @@ pub enum SimEvent {
         y: f64,
     },
     #[serde(rename_all = "camelCase")]
+    CoverDestroyed { kind: &'static str, x: f64, y: f64 },
+    #[serde(rename_all = "camelCase")]
     TreeChopped {
         player_id: String,
         player_name: String,

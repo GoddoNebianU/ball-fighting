@@ -456,35 +456,48 @@ export function openSettingsDialog(): Promise<void> {
   return openDialog<void>(t("settings.title"), (card, api) => {
     markTitle(card, "settings.title");
 
-    const row = document.createElement("label");
-    row.className = "bf-settings-row";
+    for (const key of ["settings.sound", "settings.music"] as const) {
+      const music = key === "settings.music";
+      const row = document.createElement("label");
+      row.className = "bf-settings-row";
 
-    const name = document.createElement("span");
-    name.dataset.i18n = "settings.sound";
-    name.textContent = t("settings.sound");
+      const name = document.createElement("span");
+      name.dataset.i18n = key;
+      name.textContent = t(key);
 
-    const output = document.createElement("output");
-    const initial = Math.round(userSettings.getSfxVolume() * 100);
-    output.textContent = `${initial}%`;
+      const output = document.createElement("output");
+      const initial = Math.round(
+        (music ? userSettings.getMusicVolume() : userSettings.getSfxVolume()) *
+          100,
+      );
+      output.textContent = `${initial}%`;
 
-    const slider = document.createElement("input");
-    slider.type = "range";
-    slider.min = "0";
-    slider.max = "100";
-    slider.step = "1";
-    slider.value = String(initial);
-    slider.setAttribute("aria-label", t("settings.sound"));
-    slider.dataset.i18nAria = "settings.sound";
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.step = "1";
+      slider.value = String(initial);
+      slider.setAttribute("aria-label", t(key));
+      slider.dataset.i18nAria = key;
 
-    slider.addEventListener("input", () => {
-      const value = Number(slider.value) / 100;
-      userSettings.setSfxVolume(value);
-      output.textContent = `${slider.value}%`;
-    });
-    slider.addEventListener("change", () => gameAudio.play("click"));
+      slider.addEventListener("input", () => {
+        const value = Number(slider.value) / 100;
+        if (music) userSettings.setMusicVolume(value);
+        else userSettings.setSfxVolume(value);
+        output.textContent = `${slider.value}%`;
+      });
+      slider.addEventListener("change", () => gameAudio.play("click"));
 
-    row.append(name, output, slider);
-    card.appendChild(row);
+      row.append(name, output, slider);
+      card.appendChild(row);
+    }
+    const credit = document.createElement("a");
+    credit.href = "/audio/CREDITS.txt";
+    credit.target = "_blank";
+    credit.rel = "noopener";
+    credit.textContent = "Exhilarate · Kevin MacLeod · CC BY 4.0";
+    card.append(credit);
     card.appendChild(buildLanguageControl());
 
     const fire = document.createElement("div");
@@ -517,7 +530,7 @@ export function openSettingsDialog(): Promise<void> {
     card.appendChild(buildSingleAction(t("common.done"), api, "common.done"));
 
     return {
-      initialFocus: slider,
+      initialFocus: card.querySelector<HTMLInputElement>("input[type=range]"),
       submit: () => undefined,
     };
   }).then(() => undefined);

@@ -237,7 +237,7 @@ impl GameRoom {
         };
         let Some(index) =
             self.world
-                .replace_ai_with_player(&ai_id, player_id, config.name, config.color)
+                .transfer_slot(&ai_id, player_id, config.name, config.color, None)
         else {
             return false;
         };
@@ -247,7 +247,28 @@ impl GameRoom {
 
     pub fn remove_player(&mut self, player_id: &str) {
         let was_host = self.host_id.as_deref() == Some(player_id);
-        self.world.remove_player(player_id);
+        let mut replaced = false;
+        if self.allow_ai_takeover && self.world.is_playing() && self.player_count() > 1 {
+            if let Some((i, id)) = (0..self.max_players)
+                .map(|i| (i, format!("ai_{}_{}", self.id, i)))
+                .find(|(_, id)| self.world.get_player(id).is_none())
+            {
+                let name = format!("AI {}·{}", i + 1, self.ai_difficulty.label());
+                replaced = self
+                    .world
+                    .transfer_slot(
+                        player_id,
+                        id,
+                        name,
+                        AI_COLORS[i % AI_COLORS.len()],
+                        Some(self.ai_difficulty),
+                    )
+                    .is_some();
+            }
+        }
+        if !replaced {
+            self.world.remove_player(player_id);
+        }
         if self.status() == GameStatus::Countdown && self.player_count() > 0 {
             self.fill_with_ai();
         }
@@ -550,6 +571,32 @@ mod tests {
             ));
         }
         room
+    }
+
+    #[test]
+    fn leaving_returns_slot_to_ai_only_when_enabled() {
+        for enabled in [true, false] {
+            let mut r = room(GameMode::Team, 2);
+            r.start_game().unwrap();
+            r.begin_match().unwrap();
+            r.allow_ai_takeover = enabled;
+            r.ai_difficulty = AiDifficulty::Hard;
+            r.world.players[1].health = 42.;
+            r.mark_connected("b", false);
+            assert!(!r.can_take_over_ai());
+            r.remove_player("b");
+            assert_eq!(r.player_count(), 1);
+            assert_eq!(r.world.players.len(), if enabled { 2 } else { 1 });
+            assert_eq!(r.can_take_over_ai(), enabled);
+            if enabled {
+                let bot = &r.world.players[1];
+                assert!(bot.connected && bot.is_ai);
+                assert_eq!(
+                    (bot.team, bot.health, bot.ai.difficulty),
+                    (2, 42., AiDifficulty::Hard)
+                );
+            }
+        }
     }
 
     #[test]

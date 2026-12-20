@@ -1,16 +1,11 @@
-/**
- * Procedural sound effects.
- *
- * The game ships no audio files: every sound is synthesised with WebAudio.
- * That keeps loading instant, keeps the bundle small and makes weapon audio
- * consistent with the drawn art style.
- */
-
+/** WebAudio effects and match music. See public/audio/CREDITS.txt. */
 export type SfxName =
   | "hover"
   | "click"
   | "shot"
   | "melee"
+  | "wood"
+  | "crash"
   | "hit"
   | "hurt"
   | "kill"
@@ -59,11 +54,50 @@ class GameAudio {
   private listener = { x: 0, y: 0 };
   private unlockInstalled = false;
 
+  private music?: HTMLAudioElement;
+  private playing = false;
+  private musicLevel?: GainNode;
+  private musicVolume = 0.56;
+  public setMusicVolume(value: number): void {
+    this.musicVolume = value;
+    if (this.musicLevel && this.ctx)
+      this.musicLevel.gain.setTargetAtTime(
+        value ** 2 * 0.5,
+        this.ctx.currentTime,
+        0.025,
+      );
+  }
+  public setMusic(active: boolean): void {
+    this.playing = active;
+    if (!active) {
+      this.music?.pause();
+      return;
+    }
+    const ctx = this.ensure();
+    if (!ctx || !this.master) return;
+    if (!this.music) {
+      this.music = new Audio(import.meta.env.BASE_URL + "audio/exhilarate.mp3");
+      this.music.loop = true;
+      const level = ctx.createGain();
+      this.musicLevel = level;
+      level.gain.value = this.musicVolume ** 2 * 0.5;
+      ctx
+        .createMediaElementSource(this.music)
+        .connect(level)
+        .connect(this.master);
+    }
+    if (this.music.paused)
+      void this.music.play().catch(() => {
+        /* retry on input */
+      });
+  }
+
   public installUnlockHandlers(): void {
     if (this.unlockInstalled) return;
     this.unlockInstalled = true;
     const unlock = (): void => {
       void this.resume();
+      if (this.playing && this.music?.paused) this.setMusic(true);
     };
     window.addEventListener("pointerdown", unlock, { passive: true });
     window.addEventListener("keydown", unlock);
@@ -125,13 +159,48 @@ class GameAudio {
           decay: 0.06,
         });
         break;
+      case "wood":
+      case "crash": {
+        const wood = name === "wood";
+        this.tone(ctx, wood ? 280 : 158, wood ? 0.16 : 0.46, {
+          type: wood ? "triangle" : "sine",
+          slideTo: wood ? 81 : 32,
+          gain: gain * 0.42,
+          pan,
+        });
+        this.noise(ctx, wood ? 0.23 : 0.42, {
+          frequency: wood ? 3800 : 2600,
+          slideTo: wood ? 490 : 95,
+          gain: gain * 0.46,
+          pan,
+        });
+        break;
+      }
       case "shot":
+        this.tone(
+          ctx,
+          175 + Math.random() * 40,
+          weapon === 1 || weapon >= 6 ? 0.19 : 0.09,
+          { slideTo: 48, gain: 0.21 * gain, pan },
+        );
         this.weaponShot(ctx, weapon, gain, pan);
         break;
       case "melee":
         this.melee(ctx, weapon, gain, pan);
         break;
       case "hit":
+        this.noise(ctx, 0.075, {
+          frequency: 3200,
+          slideTo: 550,
+          gain: 0.24 * gain,
+          pan,
+        });
+        this.tone(ctx, 340 + Math.random() * 50, 0.12, {
+          type: "triangle",
+          slideTo: 62,
+          gain: 0.27 * gain,
+          pan,
+        });
         this.tone(ctx, 1500, 0.035, {
           type: "square",
           gain: 0.05 * gain,
@@ -242,7 +311,11 @@ class GameAudio {
     const ctx = new Ctor();
     const master = ctx.createGain();
     master.gain.value = this.volume * this.volume;
-    master.connect(ctx.destination);
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -8;
+    limiter.knee.value = 6;
+    limiter.attack.value = 0.003;
+    master.connect(limiter).connect(ctx.destination);
 
     this.ctx = ctx;
     this.master = master;
@@ -438,7 +511,7 @@ class GameAudio {
     const now = ctx.currentTime;
     const source = ctx.createBufferSource();
     source.buffer = this.noiseBuffer;
-    source.playbackRate.value = 1;
+    source.playbackRate.value = 0.93 + Math.random() * 0.14;
 
     const filter = ctx.createBiquadFilter();
     filter.type = options.type ?? "lowpass";

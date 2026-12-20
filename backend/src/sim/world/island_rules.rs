@@ -571,8 +571,23 @@ impl World {
                 self.hurt_tree(i, &b.owner_id, &name, weapon_index, damage);
             }
         }
-        for i in 0..self.players.len() {
+        // Capture seats before damage can eject both occupants.
+        let seats: Vec<_> = self.players.iter().map(|p| p.vehicle_id.clone()).collect();
+        let mut hit_vehicles = Vec::new();
+        for (i, seat) in seats.iter().enumerate() {
             let p = &self.players[i];
+            if let Some(id) = seat {
+                if hit_vehicles.contains(&id)
+                    || p.is_dead
+                    || !p.connected
+                    || p.protected_until > self.server_time
+                    || p.id == b.owner_id
+                    || self.friendly(&b.owner_id, p)
+                {
+                    continue;
+                }
+                hit_vehicles.push(id);
+            }
             let damage = blast(p.x, p.y);
             if damage > 0. && self.path_clear(x, y, p.x, p.y, 0.) {
                 self.apply_damage(&b.owner_id, &name, i, weapon, damage, p.x - x, p.y - y);

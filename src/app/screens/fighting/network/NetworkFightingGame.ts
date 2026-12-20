@@ -35,6 +35,7 @@ import type {
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import { VEHICLE_RAM_WEAPON_INDEX, getWeapon } from "@shared/sim/weapons";
 
+import { roomPathFor, showPath } from "../../../routes";
 import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
 import {
@@ -202,6 +203,7 @@ export class NetworkFightingGame extends Container {
       this.hud.pushChat(message, this.localPlayerId);
     }
 
+    if (this.client.roomId) showPath(roomPathFor(this.client.roomId, true));
     if (this.client.map) {
       this.applyMap(this.client.map);
     }
@@ -386,6 +388,7 @@ export class NetworkFightingGame extends Container {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    gameAudio.setMusic(false);
     this.activated = false;
 
     this.unsubscribeLanguage();
@@ -517,6 +520,8 @@ export class NetworkFightingGame extends Container {
       gameAudio.play("pickup");
 
     this.snapshotReceivedAt = now;
+    if (snapshot.status !== this.lastSnapshotStatus)
+      gameAudio.setMusic(snapshot.status === "playing");
     this.lastSnapshotStatus = snapshot.status;
 
     if (snapshot.status === "playing") {
@@ -553,6 +558,7 @@ export class NetworkFightingGame extends Container {
     this.roomClosed = false;
     this.navigating = false;
     this.hud.hideCountdown();
+    gameAudio.setMusic(true);
     gameAudio.play("fight");
     if (payload.map) this.applyMap(payload.map);
     if (payload.snapshot) {
@@ -572,6 +578,7 @@ export class NetworkFightingGame extends Container {
   }
 
   private presentResult(payload: GameOverPayload): void {
+    gameAudio.setMusic(false);
     this.gameOverPayload = payload;
     this.touchControls?.setSuspended(true);
     gameAudio.play(
@@ -588,6 +595,8 @@ export class NetworkFightingGame extends Container {
   private handleEvents(payload: GameEventsPayload): void {
     if (this.disposed || !payload || !Array.isArray(payload.events)) return;
 
+    if (this.client.map && this.map !== this.client.map)
+      this.applyMap(this.client.map);
     for (const event of payload.events) {
       this.handleSimEvent(event);
     }
@@ -701,11 +710,7 @@ export class NetworkFightingGame extends Container {
             event.y,
             event.weaponIndex === 7 ? 175 : 155,
           );
-          gameAudio.play("shot", {
-            x: event.x,
-            y: event.y,
-            weaponIndex: event.weaponIndex === 7 ? 7 : 4,
-          });
+          gameAudio.play("crash", event);
         }
         const color = getWeapon(event.weaponIndex).projectileColor;
         this.effectLayer.spawnHitSpark(event.x, event.y, color);
@@ -741,10 +746,9 @@ export class NetworkFightingGame extends Container {
       }
       case "vehicle_destroyed": {
         this.effectLayer.explosion(event.x, event.y, 190);
-        gameAudio.play("shot", {
+        gameAudio.play("crash", {
           x: event.x,
           y: event.y,
-          weaponIndex: 7,
           volume: 0.9,
         });
         if (
@@ -778,6 +782,18 @@ export class NetworkFightingGame extends Container {
         });
         break;
       }
+      case "cover_destroyed": {
+        const wood = event.kind === "pine";
+        if (wood)
+          this.effectLayer.toppleTree(
+            event.x,
+            event.y,
+            this.map?.season === "winter",
+          );
+        this.effectLayer.breakCover(event.x, event.y, wood);
+        gameAudio.play(wood ? "wood" : "crash", event);
+        break;
+      }
       case "tree_chopped": {
         this.hud.pushNotice(
           t("hud.treeChopped", {
@@ -785,11 +801,11 @@ export class NetworkFightingGame extends Container {
           }),
           "info",
         );
-        this.effectLayer.spawnPickup(event.x, event.y);
-        gameAudio.play("pickup", {
+        this.effectLayer.breakCover(event.x, event.y, true);
+        gameAudio.play("wood", {
           x: event.x,
           y: event.y,
-          volume: event.playerId === this.localPlayerId ? 0.9 : 0.4,
+          volume: event.playerId === this.localPlayerId ? 1 : 0.7,
         });
         break;
       }

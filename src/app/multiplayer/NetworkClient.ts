@@ -437,7 +437,18 @@ export class NetworkClient {
         break;
       }
       case SERVER_EVENTS.gameEvents: {
-        this.dispatch(event, data as GameEventsPayload);
+        const payload = data as GameEventsPayload;
+        for (const e of payload.events) {
+          if (e.type === "cover_destroyed" && this.map) {
+            this.map = {
+              ...this.map,
+              obstacles: this.map.obstacles.filter(
+                (o) => o.kind !== e.kind || o.x !== e.x || o.y !== e.y,
+              ),
+            };
+          }
+        }
+        this.dispatch(event, payload);
         break;
       }
       case SERVER_EVENTS.gameOver: {
@@ -495,12 +506,14 @@ export class NetworkClient {
   private saveSession(token: string): void {
     this.resumeToken = token;
     sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+    if (this.roomId) sessionStorage.setItem("bf_session_room", this.roomId);
   }
 
   private clearSession(): void {
     this.match?.close();
     this.match = undefined;
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    sessionStorage.removeItem("bf_session_room");
     this.resumeToken = null;
     this.roomId = null;
     this.roomName = "";

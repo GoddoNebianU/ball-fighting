@@ -34,7 +34,8 @@ export class NetworkArena extends Container {
           this.wall(o, winter);
           break;
         case "pine":
-          this.tree(o, winter);
+          this.scenery.ellipse(o.x + 9, o.y + 25, 36, 15).fill(shadow);
+          drawTree(this.scenery, o.x, o.y, winter);
           break;
         default:
           this.mountain(o, winter);
@@ -205,51 +206,6 @@ export class NetworkArena extends Container {
     }
   }
 
-  private tree(o: Obstacle, winter: boolean): void {
-    const g = this.scenery,
-      { x, y } = o;
-    g.ellipse(x + 9, y + 25, 36, 15).fill(shadow);
-    g.rect(x - 8, y, 16, 33)
-      .fill(0x90633c)
-      .stroke(edge);
-    if (winter) {
-      for (let k = 0; k < 3; k++) {
-        const r = 35 - k * 7,
-          b = y + 18 - k * 21;
-        g.poly([x - r, b, x, b - 43, x + r, b, x, b + 5])
-          .fill(0x357161)
-          .stroke(edge);
-        g.poly([
-          x - r + 6,
-          b - 7,
-          x,
-          b - 42,
-          x + r - 5,
-          b - 7,
-          x + 6,
-          b - 11,
-          x - 7,
-          b - 5,
-        ]).fill(snow);
-      }
-    } else {
-      g.circle(x, y - 12, 36)
-        .fill(0x36714e)
-        .stroke(edge);
-      g.circle(x - 16, y - 16, 22)
-        .circle(x + 16, y - 16, 21)
-        .circle(x, y - 31, 23)
-        .fill(0x4c9458);
-      g.ellipse(x - 7, y - 38, 15, 10)
-        .circle(x - 26, y - 20, 8)
-        .fill(0x80b958);
-      if (x % 3 === 0)
-        g.circle(x + 11, y - 19, 5)
-          .circle(x - 10, y - 8, 4)
-          .fill(0xffb14d);
-    }
-  }
-
   private mountain(o: Obstacle, winter: boolean): void {
     const g = this.scenery,
       w = o.width,
@@ -302,5 +258,52 @@ export class NetworkArena extends Container {
         ],
         snow,
       );
+  }
+}
+
+export function drawTree(
+  g: Graphics,
+  x: number,
+  y: number,
+  winter: boolean,
+): void {
+  g.rect(x - 8, y, 16, 33)
+    .fill(0x90633c)
+    .stroke(edge);
+  if (winter) {
+    for (let k = 0; k < 3; k++) {
+      const r = 35 - k * 7,
+        b = y + 18 - k * 21;
+      g.poly([x - r, b, x, b - 43, x + r, b, x, b + 5])
+        .fill(0x357161)
+        .stroke(edge);
+      g.poly([
+        x - r + 6,
+        b - 7,
+        x,
+        b - 42,
+        x + r - 5,
+        b - 7,
+        x + 6,
+        b - 11,
+        x - 7,
+        b - 5,
+      ]).fill(snow);
+    }
+  } else {
+    g.circle(x, y - 12, 36)
+      .fill(0x36714e)
+      .stroke(edge);
+    g.circle(x - 16, y - 16, 22)
+      .circle(x + 16, y - 16, 21)
+      .circle(x, y - 31, 23)
+      .fill(0x4c9458);
+    g.ellipse(x - 7, y - 38, 15, 10)
+      .circle(x - 26, y - 20, 8)
+      .fill(0x80b958);
+    if (x % 3 === 0)
+      g.circle(x + 11, y - 19, 5)
+        .circle(x - 10, y - 8, 4)
+        .fill(0xffb14d);
   }
 }

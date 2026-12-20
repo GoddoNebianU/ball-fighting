@@ -435,6 +435,12 @@ try {
     "room_full",
   );
   late.close();
+  clientA.clearBuffer();
+  await clientD.send("room:leave", {});
+  await clientA.waitFor("room:list", takeoverListed(true));
+  await clientA.waitFor("game:snapshot", (data) =>
+    (data as { players: { isAI: boolean }[] }).players.some((p) => p.isAI),
+  );
   clientD.close();
   clientC.close();
 

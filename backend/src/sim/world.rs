@@ -233,32 +233,40 @@ impl World {
         Some(self.players.len() - 1)
     }
 
-    /// 让一名真人顶替 AI 的槽位：保留位置、血量与战绩，只替换身份。
+    /// 真人与 AI 双向接管槽位：保留位置、血量与战绩，只替换身份。
     /// 用于“允许中途加入”的房间，不打断进行中的对局。
-    pub fn replace_ai_with_player(
+    pub fn transfer_slot(
         &mut self,
-        ai_id: &str,
+        old_id: &str,
         id: String,
         name: String,
         color: u32,
+        bot: Option<AiDifficulty>,
     ) -> Option<usize> {
         let index = self
             .players
             .iter()
-            .position(|player| player.id == ai_id && player.is_ai)?;
+            .position(|player| player.id == old_id && player.is_ai == bot.is_none())?;
         if self.players.iter().any(|player| player.id == id) {
             return None;
         }
-        // 该 AI 在飞的子弹不能无主：否则命中结算找不到攻击者。
-        self.bullets.retain(|bullet| bullet.owner_id != ai_id);
+        for v in &mut self.vehicles {
+            for seat in [&mut v.driver_id, &mut v.passenger_id] {
+                if seat.as_deref() == Some(old_id) {
+                    *seat = Some(id.clone());
+                }
+            }
+        }
+        // 原玩家 在飞的子弹不能无主：否则命中结算找不到攻击者。
+        self.bullets.retain(|bullet| bullet.owner_id != old_id);
 
         let server_time = self.server_time;
         let player = &mut self.players[index];
-        let difficulty = player.ai.difficulty;
+        let difficulty = bot.unwrap_or(player.ai.difficulty);
         player.id = id;
         player.name = name;
         player.color = color;
-        player.is_ai = false;
+        player.is_ai = bot.is_some();
         player.connected = true;
         player.is_host = false;
         player.input = MoveInput::default();
@@ -273,6 +281,20 @@ impl World {
         let map = island(&self.season);
         self.obstacles = map.obstacles;
         self.houses = map.houses;
+        self.refresh_navigation();
+    }
+
+    fn destroy_cover(&mut self, index: usize) {
+        let o = self.obstacles.remove(index);
+        self.events.push(SimEvent::CoverDestroyed {
+            kind: o.kind,
+            x: o.x,
+            y: o.y,
+        });
+        self.refresh_navigation();
+    }
+
+    fn refresh_navigation(&mut self) {
         self.nav = NavGrid::build(&self.obstacles);
         for player in &mut self.players {
             player.ai.path.clear();
@@ -550,6 +572,9 @@ impl World {
             }
         }
 
+        if is_driver {
+            self.ram_scenery(index, dt);
+        }
         let obstacles: &[Obstacle] = &self.obstacles;
         let weapon = {
             let player = &mut self.players[index];
