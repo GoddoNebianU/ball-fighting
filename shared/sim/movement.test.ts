@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import { ARENA } from "./config";
-import { clampToArena, normalizeMoveInput, stepMovement } from "./movement";
+import {
+  clampToArena,
+  normalizeMoveInput,
+  stepMovement,
+  stepVehicleMotion,
+  type VehicleMotionState,
+} from "./movement";
 import { createEmptyInput, type MoveInput } from "./types";
+import { VEHICLE_SPECS } from "./vehicles";
 
 function input(overrides: Partial<MoveInput> = {}): MoveInput {
   return { ...createEmptyInput(), ...overrides };
@@ -25,31 +32,6 @@ describe("normalizeMoveInput", () => {
 });
 
 describe("stepMovement", () => {
-  test("buggy speed matches the server and still respects cover", () => {
-    const move = input({ moveX: 1 });
-    expect(
-      stepMovement(0, 0, move, 0.1, { vehicleKind: "buggy" }).x,
-    ).toBeCloseTo(ARENA.playerSpeed * 0.1 * 1.85);
-    expect(
-      stepMovement(0, 0, move, 0.1, {
-        vehicleKind: "buggy",
-        obstacles: [{ x: 55, y: 0, width: 10, height: 80 }],
-      }).x,
-    ).toBe(0);
-  });
-
-  test("helicopter flies over obstacles while respecting the arena edge", () => {
-    const move = input({ moveX: 1 });
-    expect(
-      stepMovement(0, 0, move, 0.1, {
-        vehicleKind: "heli",
-        obstacles: [{ x: 5, y: 0, width: 40, height: 300 }],
-      }).x,
-    ).toBeCloseTo(ARENA.playerSpeed * 0.1 * 2);
-    expect(
-      stepMovement(ARENA.width / 2, 0, move, 0.1, { vehicleKind: "heli" }).x,
-    ).toBeCloseTo(ARENA.width / 2 - ARENA.playerRadius, 6);
-  });
   test("moves at player speed for a 100ms step", () => {
     const next = stepMovement(0, 0, input({ moveX: 1 }), 0.1);
 
@@ -87,6 +69,214 @@ describe("stepMovement", () => {
 
     expect(clamped.x).toBeCloseTo(ARENA.width / 2 - ARENA.playerRadius, 6);
     expect(clamped.y).toBeCloseTo(-ARENA.height / 2 + ARENA.playerRadius, 6);
+  });
+});
+
+describe("stepVehicleMotion", () => {
+  const idle = (): VehicleMotionState => ({
+    x: 0,
+    y: 0,
+    heading: 0,
+    speed: 0,
+    turnRate: 0,
+  });
+
+  test("accelerates forward along the chassis heading", () => {
+    let state = idle();
+    for (let i = 0; i < 60; i += 1) {
+      state = stepVehicleMotion(
+        state.x,
+        state.y,
+        state.heading,
+        state.speed,
+        state.turnRate,
+        input({ moveY: -1 }),
+        1 / 60,
+        "buggy",
+      );
+    }
+    const buggy = VEHICLE_SPECS.buggy;
+
+    expect(state.speed).toBeGreaterThan(300);
+    expect(state.speed).toBeLessThanOrEqual(buggy.maxForwardSpeed);
+    expect(state.x).toBeGreaterThan(100);
+    expect(state.y).toBe(0);
+    expect(state.heading).toBe(0);
+  });
+
+  test("partial throttle accelerates slower but does not cap top speed", () => {
+    let state = idle();
+    for (let i = 0; i < 180; i += 1) {
+      state = stepVehicleMotion(
+        state.x,
+        state.y,
+        state.heading,
+        state.speed,
+        state.turnRate,
+        input({ moveY: -0.5 }),
+        1 / 60,
+        "buggy",
+      );
+    }
+    expect(state.speed).toBeCloseTo(VEHICLE_SPECS.buggy.maxForwardSpeed, 4);
+  });
+
+  test("drives only along its heading and never strafes sideways", () => {
+    let state = idle();
+    state.heading = Math.PI / 2;
+    for (let i = 0; i < 30; i += 1) {
+      state = stepVehicleMotion(
+        state.x,
+        state.y,
+        state.heading,
+        state.speed,
+        state.turnRate,
+        input({ moveY: -1 }),
+        1 / 60,
+        "horse",
+      );
+    }
+    expect(state.y).toBeGreaterThan(30);
+    expect(state.x).toBeCloseTo(0, 9);
+  });
+
+  test("steering only changes heading and heli can yaw in place", () => {
+    let state = idle();
+    const first = stepVehicleMotion(
+      state.x,
+      state.y,
+      state.heading,
+      state.speed,
+      state.turnRate,
+      input({ moveX: 1 }),
+      1 / 60,
+      "heli",
+    );
+    expect(first.turnRate).toBeGreaterThan(0);
+    expect(first.turnRate).toBeLessThan(VEHICLE_SPECS.heli.maxTurnRate);
+    expect(first.x).toBe(0);
+    expect(first.y).toBe(0);
+
+    for (let i = 0; i < 120; i += 1) {
+      state = stepVehicleMotion(
+        state.x,
+        state.y,
+        state.heading,
+        state.speed,
+        state.turnRate,
+        input({ moveX: 1 }),
+        1 / 60,
+        "heli",
+      );
+    }
+    expect(state.turnRate).toBeCloseTo(VEHICLE_SPECS.heli.maxTurnRate, 6);
+    expect(Math.abs(state.heading)).toBeGreaterThan(1);
+    expect(state.x).toBe(0);
+    expect(state.y).toBe(0);
+  });
+
+  test("tank pivots slowly while stationary", () => {
+    let state = idle();
+    for (let i = 0; i < 120; i += 1) {
+      state = stepVehicleMotion(
+        state.x,
+        state.y,
+        state.heading,
+        state.speed,
+        state.turnRate,
+        input({ moveX: 1 }),
+        1 / 60,
+        "tank",
+      );
+    }
+    expect(state.turnRate).toBeCloseTo(
+      VEHICLE_SPECS.tank.maxTurnRate * VEHICLE_SPECS.tank.minSteerFactor,
+      6,
+    );
+  });
+
+  test("reverse steering inverts the yaw direction", () => {
+    const state = stepVehicleMotion(
+      0,
+      0,
+      0,
+      -150,
+      0,
+      input({ moveX: 1, moveY: -1 }),
+      0.1,
+      "buggy",
+    );
+
+    expect(state.turnRate).toBeLessThan(0);
+  });
+
+  test("cover slows and stops a ground vehicle while heli flies over it", () => {
+    const wall = { x: 100, y: 0, width: 40, height: 300 };
+    let state: VehicleMotionState = {
+      x: 0,
+      y: 0,
+      heading: 0,
+      speed: 300,
+      turnRate: 0,
+    };
+    for (let i = 0; i < 20; i += 1) {
+      state = stepVehicleMotion(
+        state.x,
+        state.y,
+        state.heading,
+        state.speed,
+        state.turnRate,
+        input({ moveY: -1 }),
+        1 / 60,
+        "buggy",
+        [wall],
+      );
+    }
+    const halfSpan = VEHICLE_SPECS.buggy.bodyRadius;
+    expect(state.x).toBeLessThanOrEqual(100 - 20 - halfSpan + 1e-6);
+    expect(state.speed).toBeLessThan(50);
+
+    const heli = stepVehicleMotion(
+      0,
+      0,
+      0,
+      300,
+      0,
+      input({ moveY: -1 }),
+      0.1,
+      "heli",
+      [wall],
+    );
+    expect(heli.x).toBeGreaterThan(30);
+  });
+
+  test("clamps to arena with the vehicle body radius and caps delta time", () => {
+    const short = stepVehicleMotion(
+      ARENA.width / 2,
+      0,
+      0,
+      300,
+      0,
+      input({ moveY: -1 }),
+      0.1,
+      "heli",
+    );
+    const long = stepVehicleMotion(
+      ARENA.width / 2,
+      0,
+      0,
+      300,
+      0,
+      input({ moveY: -1 }),
+      5,
+      "heli",
+    );
+
+    expect(short.x).toBeCloseTo(
+      ARENA.width / 2 - VEHICLE_SPECS.heli.bodyRadius,
+      6,
+    );
+    expect(long.x).toBeCloseTo(short.x, 6);
   });
 });
 

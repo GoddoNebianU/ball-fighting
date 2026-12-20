@@ -102,16 +102,16 @@ const en = {
   "shop.heal.desc": "Restore 60 health.",
   "shop.buggy.name": "Buy buggy",
   "shop.buggy.desc":
-    "Two-seat fast car. Both crew can shoot while driving and ram enemies.",
+    "Nimble two-seat car with responsive steering. Both crew can shoot while driving and ram enemies.",
   "shop.horse.name": "Buy horse",
   "shop.horse.desc":
-    "Fastest solo mount. Rider can shoot and ram while moving, but takes more damage.",
+    "Fastest solo mount with high agility. Rider can shoot and ram while moving, but takes more damage.",
   "shop.tank.name": "Buy tank",
   "shop.tank.desc":
-    "Slow armored tank with a main cannon. Attack to fire; ram foes while moving.",
+    "Sluggish, high-inertia armored tank that can pivot slowly; its driver fires the main cannon and rams foes while moving.",
   "shop.heli.name": "Buy helicopter",
   "shop.heli.desc":
-    "Two-seat helicopter: both crew can shoot, it flies over terrain and rams enemies. 12s fuel; land and wait to refuel.",
+    "Two-seat helicopter that can yaw in place and flies over terrain. Both crew can shoot and it rams enemies. 12s fuel; land and wait to refuel.",
 
   "lobby.titleBottom": "FIGHT",
   "lobby.nameLabel": "Your name",
@@ -273,8 +273,11 @@ const en = {
   "help.keyReload": "R",
   "help.keyChat": "Enter / T",
   "help.keyMenu": "Esc",
+  "help.keyDrive": "W / S · A / D",
+  "help.drive":
+    "Driving: W accelerates, S brakes or reverses, A/D steer; mouse/right stick still aims and fires. Vehicles have heading and inertia and cannot strafe; moving vehicles ram and launch enemies away. Tank drivers fire the cannon, others use personal guns.",
   "help.touchHint":
-    "Phones and tablets use twin sticks: left to move, right to aim and auto-fire.",
+    "Phones and tablets use twin sticks: left to move (throttle and steer while driving), right to aim and auto-fire.",
   "help.done": "Got it",
 
   "hud.statusWaiting": "Waiting to start",
@@ -447,14 +450,17 @@ const zh: Record<TranslationKey, string> = {
   "shop.heal.name": "急救包",
   "shop.heal.desc": "恢复 60 点生命。",
   "shop.buggy.name": "购买越野车",
-  "shop.buggy.desc": "双人快速汽车，车上两人都可开火，行驶时可撞击敌人。",
+  "shop.buggy.desc":
+    "转向灵敏的双人高速汽车，车上两人都可开火，行驶时可撞击敌人。",
   "shop.horse.name": "购买战马",
-  "shop.horse.desc": "最快的单人坐骑，骑手可开火并撞击敌人，但更易受伤。",
+  "shop.horse.desc":
+    "速度最快、转向灵活的单人坐骑，骑手可开火并撞击敌人，但更易受伤。",
   "shop.tank.name": "购买坦克",
-  "shop.tank.desc": "缓慢的重甲坦克，可发射主炮，行驶时可撞击敌人。",
+  "shop.tank.desc":
+    "迟缓且惯性大的重甲坦克，可缓慢原地转向；司机按攻击键发射主炮，行驶时可撞击敌人。",
   "shop.heli.name": "购买直升机",
   "shop.heli.desc":
-    "双人直升机，乘员都可开火，可飞越地形并撞击敌人。燃料 12 秒，降落后自动加油。",
+    "双人直升机，可在原地转向并飞越地形；乘员都可开火，飞行时可撞击敌人。燃料 12 秒，降落后自动加油。",
 
   "lobby.titleBottom": "乱斗",
   "lobby.nameLabel": "你的名号",
@@ -612,7 +618,11 @@ const zh: Record<TranslationKey, string> = {
   "help.keyReload": "R",
   "help.keyChat": "Enter / T",
   "help.keyMenu": "Esc",
-  "help.touchHint": "手机与平板使用双摇杆：左移动，右瞄准并自动开火。",
+  "help.keyDrive": "W / S · A / D",
+  "help.drive":
+    "驾驶：W 加速，S 刹车或倒车，A/D 转向；鼠标/右摇杆仍负责瞄准与开火。载具带朝向与惯性，不能横移；移动中的载具会撞飞敌人。坦克司机使用坦克炮，其余乘员使用个人武器。",
+  "help.touchHint":
+    "手机与平板使用双摇杆：左摇杆移动（驾驶时控制油门与转向），右摇杆瞄准并自动开火。",
   "help.done": "知道了",
 
   "hud.statusWaiting": "等待开始",

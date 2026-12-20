@@ -18,7 +18,12 @@ export type VehicleSeat = "driver" | "passenger";
 export interface VehicleSnapshot extends Vec2 {
   id: string;
   kind: VehicleKind;
+  /** Vehicle chassis heading in radians; separate from crew weapon aim. */
   aim: number;
+  /** Signed speed along the chassis heading (negative while reversing). */
+  speed: number;
+  /** Current yaw rate in radians per second. */
+  turnRate: number;
   /** 0..1; only helicopters consume and refill fuel. */
   fuel: number;
   health: number;
@@ -65,10 +70,11 @@ export type MonsterKind =
   "star_spawn" | "deep_one" | "shoggoth" | "nightgaunt" | "elder_thing";
 
 export interface MoveInput {
-  /** -1 / 0 / 1，允许模拟量 */
+  /** Walking strafe axis; for vehicle drivers this is steering (right = +). */
   moveX: number;
+  /** Walking forward axis; for vehicle drivers throttle is -moveY (up = forward). */
   moveY: number;
-  /** 世界坐标弧度，0 指向 +x */
+  /** 世界坐标弧度，0 指向 +x；驾驶员仍为武器/炮塔瞄准方向 */
   aim: number;
   attack: boolean;
   block: boolean;
@@ -99,6 +105,7 @@ export interface PlayerSnapshot {
   isHost: boolean;
   x: number;
   y: number;
+  /** Crew weapon/turret aim in radians, independent of vehicle chassis heading. */
   aim: number;
   health: number;
   maxHealth: number;

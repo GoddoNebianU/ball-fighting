@@ -52,6 +52,17 @@ test("extrapolates briefly, then holds at the cap", () => {
   expect(pose.x - 7).toBeLessThanOrEqual((7 / 33.33) * 250 + 0.01);
 });
 
+test("interpolates vehicle heading separately from player aim across wrap", () => {
+  const view = new RemoteInterpolator();
+  view.push(0, 0, 0, 0.2, 3.0);
+  view.push(66.66, 0, 0, 1.0, -3.0);
+  view.advance(0);
+  const pose = view.advance(0.0667)!;
+  expect(pose.aim).toBeCloseTo(0.6, 2);
+  expect(Math.cos(pose.heading)).toBeCloseTo(-1, 2);
+  expect(Math.abs(pose.heading)).toBeCloseTo(Math.PI, 2);
+});
+
 test("resets on a large position jump and interpolates aim across wrap", () => {
   const view = new RemoteInterpolator();
   view.push(0, 0, 0, 3.0);

@@ -19,7 +19,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
 - Trading-post shop with damage, health, healing and four distinct durable vehicles
 - Eldritch monsters, choppable trees, enterable houses and searchable chests
-- Twin-stick touch controls for phones and tablets, with in-match chat
+- Twin-stick touch controls for phones and tablets, including throttle-and-steer driving, with in-match chat
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
 
@@ -54,12 +54,12 @@ Twenty eldritch monsters patrol each match across five distinct kinds (Star Spaw
 
 At the yellow trading post press F to open the shop menu. It has seven purchases: damage boost (+20% per level, max 3, 10 gold), max-health boost (+25 health, max 2, 15 gold), first aid (restore 60 health, 8 gold), and four vehicles with distinct roles:
 
-- **Buggy (20 gold)** — two-seat fast car; both the driver and passenger can fire their own weapons while riding, and moving into enemies rams them.
-- **Horse (15 gold)** — fastest solo ground mount; the rider can fire personal weapons and ram enemies while moving, but takes 15% more damage.
-- **Tank (30 gold)** — slow 1.25× armored vehicle (takes 55% damage, resists knockback); the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
-- **Helicopter (35 gold)** — two-seat flying vehicle that ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
+- **Buggy (20 gold)** — nimble two-seat car with responsive steering; both the driver and passenger can fire their own weapons while riding, and moving into enemies rams and launches them away.
+- **Horse (15 gold)** — fastest solo ground mount with high agility; the rider can fire personal weapons and ram enemies while moving, but takes 15% more damage.
+- **Tank (30 gold)** — sluggish, high-inertia 1.25× armored vehicle (takes 55% damage, resists knockback) that can pivot slowly; the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
+- **Helicopter (35 gold)** — two-seat flying vehicle that can yaw in place and ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
 
-Every vehicle has its own durability shown in the HUD while riding. Incoming hits also damage the vehicle; when durability reaches zero the vehicle explodes, ejects or destroys its crew, and disappears. Moving vehicles of every kind ram enemies on contact for different damage, knockback and cooldown (friendly crews are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Killing the last crew drops the vehicle. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
+Every vehicle has its own durability shown in the HUD while riding. Incoming hits also damage the vehicle; when durability reaches zero the vehicle explodes, ejects or destroys its crew, and disappears. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Only moving vehicles ram enemies on contact, and a successful hit launches the target sharply away from the vehicle for kind-specific damage, knockback and cooldown while the vehicle loses some speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
 When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
 
@@ -67,32 +67,36 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 
 ## Controls
 
-| Input            | Action                                                                      |
-| ---------------- | --------------------------------------------------------------------------- |
-| `W` `A` `S` `D`  | Move                                                                        |
-| Mouse            | Aim                                                                         |
-| Left click / `J` | Attack (hold to keep firing)                                                |
-| `Space`          | Block                                                                       |
-| `1`–`7`          | Switch weapon                                                               |
-| E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse |
-| F                | Open the shop at the trading post                                           |
-| M                | Toggle minimap                                                              |
-| Tab              | Hold for live standings                                                     |
-| `R`              | Reload                                                                      |
-| `Enter` / `T`    | In-match chat                                                               |
-| `Esc`            | Match menu (resume / how to play / settings / leave)                        |
+| Input            | Action                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| `W` `A` `S` `D`  | Move on foot; while driving `W`/`S` = throttle forward / brake & reverse, `A`/`D` = steer |
+| Mouse            | Aim (while riding, aims the crew weapon independently of the chassis)                     |
+| Left click / `J` | Attack (hold to keep firing; tank drivers fire the cannon, other crew their own weapon)   |
+| `Space`          | Block                                                                                     |
+| `1`–`7`          | Switch weapon                                                                             |
+| E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse               |
+| F                | Open the shop at the trading post                                                         |
+| M                | Toggle minimap                                                                            |
+| Tab              | Hold for live standings                                                                   |
+| `R`              | Reload                                                                                    |
+| `Enter` / `T`    | In-match chat                                                                             |
+| `Esc`            | Match menu (resume / how to play / settings / leave)                                      |
 
 Click the name row in the lobby to change your name; the input at the bottom sends room chat. The settings panel adjusts sound volume and saves it locally.
 
+### Driving
+
+Vehicles use throttle-and-steer driving rather than free movement: `W` accelerates forward, `S` brakes and then reverses, `A` and `D` steer the chassis, and the mouse/right stick still aims and fires your crew weapon independently. Each kind has its own acceleration, braking, top speed, steering rate and inertia — buggies are nimble, tanks are sluggish but can pivot slowly, horses are fastest and most agile, and helicopters can yaw in place and fly over obstacles. Reversing steers opposite to forward motion, collisions with obstacles or the arena edges slow the vehicle, and vehicles cannot strafe sideways. Only moving vehicles ram enemies, and a successful ram launches the target far away; tank drivers use the tank cannon while all other crew use their own weapons. Exit a vehicle with `E` (or the Exit button): a passenger is promoted and keeps the coasting speed, while an empty vehicle engages the handbrake and stops.
+
 ### Touch
 
-| Input              | Action                                                           |
-| ------------------ | ---------------------------------------------------------------- |
-| Left stick         | Move (analogue)                                                  |
-| Right stick        | Aim; auto-fire once pushed outward                               |
-| "Block" / "Reload" | Hold to activate                                                 |
-| Swap               | Open the weapon picker. Selecting a weapon closes it             |
-| Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls |
+| Input              | Action                                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| Left stick         | Move on foot (analogue); while driving, up/down = throttle/brake & reverse, left/right = steer |
+| Right stick        | Aim; auto-fire once pushed outward (crew weapon while riding)                                  |
+| "Block" / "Reload" | Hold to activate                                                                               |
+| Swap               | Open the weapon picker. Selecting a weapon closes it                                           |
+| Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls                               |
 
 ## Visuals
 

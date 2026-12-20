@@ -512,6 +512,7 @@ export function openHelpDialog(): Promise<void> {
       ["help.keyWeapons", "help.weapons"],
       ["help.keyReload", "help.reload"],
       ["help.keyUse", "help.use"],
+      ["help.keyDrive", "help.drive"],
       ["help.keyUpgrade", "help.upgrade"],
       ["help.keyScores", "help.scores"],
       ["help.keyChat", "help.chat"],

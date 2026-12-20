@@ -37,12 +37,111 @@ impl VehicleKind {
         }
     }
 
-    pub fn speed_multiplier(self) -> f64 {
+    pub fn body_radius(self) -> f64 {
         match self {
-            Self::Buggy => 1.85,
-            Self::Tank => 1.25,
-            Self::Horse => 2.25,
-            Self::Heli => 2.0,
+            Self::Buggy => 28.0,
+            Self::Tank => 38.0,
+            Self::Horse => 26.0,
+            Self::Heli => 32.0,
+        }
+    }
+
+    pub fn max_forward_speed(self) -> f64 {
+        match self {
+            Self::Buggy => 388.5,
+            Self::Tank => 262.5,
+            Self::Horse => 472.5,
+            Self::Heli => 420.0,
+        }
+    }
+
+    pub fn max_reverse_speed(self) -> f64 {
+        match self {
+            Self::Buggy => 190.0,
+            Self::Tank => 150.0,
+            Self::Horse => 220.0,
+            Self::Heli => 240.0,
+        }
+    }
+
+    pub fn forward_accel(self) -> f64 {
+        match self {
+            Self::Buggy => 680.0,
+            Self::Tank => 300.0,
+            Self::Horse => 920.0,
+            Self::Heli => 820.0,
+        }
+    }
+
+    pub fn reverse_accel(self) -> f64 {
+        match self {
+            Self::Buggy => 460.0,
+            Self::Tank => 220.0,
+            Self::Horse => 620.0,
+            Self::Heli => 640.0,
+        }
+    }
+
+    pub fn brake_decel(self) -> f64 {
+        match self {
+            Self::Buggy => 980.0,
+            Self::Tank => 480.0,
+            Self::Horse => 1150.0,
+            Self::Heli => 900.0,
+        }
+    }
+
+    pub fn coast_decel(self) -> f64 {
+        match self {
+            Self::Buggy => 240.0,
+            Self::Tank => 110.0,
+            Self::Horse => 320.0,
+            Self::Heli => 180.0,
+        }
+    }
+
+    pub fn max_turn_rate(self) -> f64 {
+        match self {
+            Self::Buggy => 3.0,
+            Self::Tank => 1.15,
+            Self::Horse => 3.6,
+            Self::Heli => 2.6,
+        }
+    }
+
+    pub fn turn_accel(self) -> f64 {
+        match self {
+            Self::Buggy => 16.0,
+            Self::Tank => 2.6,
+            Self::Horse => 22.0,
+            Self::Heli => 11.0,
+        }
+    }
+
+    pub fn min_turn_speed(self) -> f64 {
+        match self {
+            Self::Buggy => 100.0,
+            Self::Tank => 140.0,
+            Self::Horse => 80.0,
+            Self::Heli => 0.0,
+        }
+    }
+
+    pub fn min_steer_factor(self) -> f64 {
+        match self {
+            Self::Buggy => 0.0,
+            Self::Tank => 0.45,
+            Self::Horse => 0.2,
+            Self::Heli => 1.0,
+        }
+    }
+
+    pub fn ram_min_speed(self) -> f64 {
+        match self {
+            Self::Buggy => 110.0,
+            Self::Tank => 80.0,
+            Self::Horse => 130.0,
+            Self::Heli => 100.0,
         }
     }
 
@@ -113,10 +212,10 @@ impl VehicleKind {
 
     pub fn ram_knockback(self) -> f64 {
         match self {
-            Self::Buggy => 360.0,
-            Self::Tank => 540.0,
-            Self::Horse => 300.0,
-            Self::Heli => 240.0,
+            Self::Buggy => 1550.0,
+            Self::Tank => 1950.0,
+            Self::Horse => 1400.0,
+            Self::Heli => 1150.0,
         }
     }
 
@@ -504,6 +603,8 @@ pub struct Vehicle {
     pub x: f64,
     pub y: f64,
     pub aim: f64,
+    pub speed: f64,
+    pub turn_rate: f64,
     pub fuel: f64,
     pub health: f64,
     pub max_health: f64,
@@ -542,6 +643,8 @@ pub struct VehicleSnapshot {
     pub x: f64,
     pub y: f64,
     pub aim: f64,
+    pub speed: f64,
+    pub turn_rate: f64,
     pub fuel: f64,
     pub health: f64,
     pub max_health: f64,

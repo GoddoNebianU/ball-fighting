@@ -30,9 +30,10 @@ import type {
   GameStatus,
   PlayerSnapshot,
   SimEvent,
+  VehicleSnapshot,
 } from "@shared/sim/types";
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
-import { getWeapon } from "@shared/sim/weapons";
+import { VEHICLE_RAM_WEAPON_INDEX, getWeapon } from "@shared/sim/weapons";
 
 import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
@@ -590,6 +591,7 @@ export class NetworkFightingGame extends Container {
   private handleSimEvent(event: SimEvent): void {
     switch (event.type) {
       case "damage": {
+        const ram = event.weaponIndex === VEHICLE_RAM_WEAPON_INDEX;
         const color = getWeapon(event.weaponIndex).projectileColor;
         const hitLocal = event.targetId === this.localPlayerId;
         const hitByLocal = event.attackerId === this.localPlayerId;
@@ -605,11 +607,12 @@ export class NetworkFightingGame extends Container {
               ? Math.atan2(attacker.y - local.y, attacker.x - local.x)
               : null;
           this.hud.flashDamage(angle);
-          this.applyShake(7, 0.22);
+          this.applyShake(ram ? 12 : 7, ram ? 0.32 : 0.22);
           gameAudio.play("hurt", { volume: 0.8 });
         }
         if (hitByLocal) {
           this.hud.showHitmarker();
+          if (ram) this.applyShake(6, 0.2);
           gameAudio.play("hit", {
             x: event.x,
             y: event.y,
@@ -908,7 +911,12 @@ export class NetworkFightingGame extends Container {
         this.players.set(player.id, view);
         this.playerLayer.addChild(view);
       }
-      view.applySnapshot(player, isLocal, snapshot.serverTime);
+      view.applySnapshot(
+        player,
+        isLocal,
+        snapshot.serverTime,
+        this.getPlayerVehicle(snapshot, player.id),
+      );
     }
     for (const [id, view] of this.players) {
       if (!playerIds.has(id)) {
@@ -963,7 +971,7 @@ export class NetworkFightingGame extends Container {
       return;
     }
     this.input.syncSeq(local.lastProcessedSeq);
-    this.predictor.sync(local);
+    this.predictor.sync(local, this.getPlayerVehicle(snapshot, local.id));
   }
 
   private updateViews(dt: number, now: number, cameraScale: number): void {
@@ -973,7 +981,12 @@ export class NetworkFightingGame extends Container {
         id === this.localPlayerId && this.predictor.isReady();
       if (usePrediction) {
         const position = this.predictor.getPosition();
-        view.syncLocal(position.x, position.y, this.predictor.getAim());
+        view.syncLocal(
+          position.x,
+          position.y,
+          this.predictor.getAim(),
+          this.predictor.getHeading(),
+        );
       }
       view.setCameraScale(cameraScale);
       view.update(dt, now, usePrediction, serverTime);
@@ -1434,6 +1447,18 @@ export class NetworkFightingGame extends Container {
   ): PlayerSnapshot | undefined {
     if (!snapshot || !this.localPlayerId) return undefined;
     return snapshot.players.find((player) => player.id === this.localPlayerId);
+  }
+
+  private getPlayerVehicle(
+    snapshot: GameSnapshot,
+    playerId: string,
+  ): VehicleSnapshot | null {
+    for (const vehicle of snapshot.vehicles) {
+      if (vehicle.driverId === playerId || vehicle.passengerId === playerId) {
+        return vehicle;
+      }
+    }
+    return null;
   }
 
   private estimatedServerTime(now: number): number {

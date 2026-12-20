@@ -6,7 +6,7 @@ use super::geometry::{
     segment_rect_t,
 };
 use super::map::{island, random_pack_position};
-use super::movement::{resolve_obstacles, step_movement, MovementOptions};
+use super::movement::{resolve_obstacles, step_movement, step_vehicle_motion, MovementOptions};
 use super::nav::NavGrid;
 use super::types::{
     AiDifficulty, AiState, Bomb, BulletSnapshot, GameMap, GameMode, GameSnapshot, GameStatus,
@@ -372,6 +372,8 @@ impl World {
             x,
             y,
             aim,
+            speed: 0.0,
+            turn_rate: 0.0,
             fuel,
             health: max_health,
             max_health,
@@ -651,12 +653,20 @@ impl World {
                 }
             }
         }
+        // An unoccupied vehicle keeps no momentum; a promoted passenger keeps
+        // the coasting state because the driver seat stays occupied.
+        if self.vehicles[vi].driver_id.is_none() {
+            self.vehicles[vi].speed = 0.0;
+            self.vehicles[vi].turn_rate = 0.0;
+        }
         // If the exiting player was not in this vehicle for some reason,
         // clear any occupant ids that still point to them.
         if seat.is_none() {
             for vehicle in &mut self.vehicles {
                 if vehicle.driver_id.as_deref() == Some(player_id.as_str()) {
                     vehicle.driver_id = None;
+                    vehicle.speed = 0.0;
+                    vehicle.turn_rate = 0.0;
                 }
                 if vehicle.passenger_id.as_deref() == Some(player_id.as_str()) {
                     vehicle.passenger_id = None;
@@ -709,6 +719,10 @@ impl World {
 
     fn tick_vehicles(&mut self, dt: f64) {
         for vehicle in &mut self.vehicles {
+            if vehicle.driver_id.is_none() {
+                vehicle.speed = 0.0;
+                vehicle.turn_rate = 0.0;
+            }
             if vehicle.kind == VehicleKind::Heli
                 && vehicle.driver_id.is_none()
                 && vehicle.fuel < 1.0
@@ -759,7 +773,7 @@ impl World {
 
     fn update_vehicle_rams(&mut self) {
         let now = self.server_time;
-        let vehicles: Vec<(String, VehicleKind, f64, f64, String)> = self
+        let vehicles: Vec<(String, VehicleKind, f64, f64, f64, f64, String)> = self
             .vehicles
             .iter()
             .filter_map(|vehicle| {
@@ -769,11 +783,15 @@ impl World {
                     vehicle.kind,
                     vehicle.x,
                     vehicle.y,
+                    vehicle.speed,
+                    vehicle.aim,
                     driver_id,
                 ))
             })
             .collect();
-        for (vehicle_id, kind, vehicle_x, vehicle_y, driver_id) in vehicles {
+        for (vehicle_id, kind, vehicle_x, vehicle_y, vehicle_speed, vehicle_heading, driver_id) in
+            vehicles
+        {
             let Some(vehicle_index) = self
                 .vehicles
                 .iter()
@@ -791,12 +809,12 @@ impl World {
             if driver.vehicle_id.as_deref() != Some(vehicle_id.as_str()) {
                 continue;
             }
-            let speed = driver.vx.hypot(driver.vy);
-            if speed < 60.0 {
+            if vehicle_speed.abs() < kind.ram_min_speed() {
                 continue;
             }
-            let dir_x = driver.vx / speed;
-            let dir_y = driver.vy / speed;
+            let motion_sign = if vehicle_speed < 0.0 { -1.0 } else { 1.0 };
+            let motion_x = vehicle_heading.cos() * motion_sign;
+            let motion_y = vehicle_heading.sin() * motion_sign;
             let driver_name = driver.name.clone();
             let reach = kind.ram_radius() + ARENA.player_radius;
             let targets: Vec<usize> = self
@@ -826,6 +844,27 @@ impl World {
             ram.knockback = kind.ram_knockback();
             let mut hit = false;
             for target_index in targets {
+                let (target_x, target_y) = {
+                    let target = &self.players[target_index];
+                    (target.x, target.y)
+                };
+                let away_x = target_x - vehicle_x;
+                let away_y = target_y - vehicle_y;
+                let away_len = away_x.hypot(away_y);
+                let (dir_x, dir_y) = if away_len > 1e-6 {
+                    let radial_x = away_x / away_len;
+                    let radial_y = away_y / away_len;
+                    let blend_x = radial_x * 0.75 + motion_x * 0.25;
+                    let blend_y = radial_y * 0.75 + motion_y * 0.25;
+                    let blend_len = blend_x.hypot(blend_y);
+                    if blend_len > 1e-6 {
+                        (blend_x / blend_len, blend_y / blend_len)
+                    } else {
+                        (motion_x, motion_y)
+                    }
+                } else {
+                    (motion_x, motion_y)
+                };
                 self.apply_damage(
                     &driver_id,
                     &driver_name,
@@ -847,6 +886,7 @@ impl World {
                     .find(|vehicle| vehicle.id == vehicle_id)
                 {
                     vehicle.ram_ready_at = now + kind.ram_cooldown_ms();
+                    vehicle.speed *= 0.7;
                 }
             }
             if self.status != GameStatus::Playing {
@@ -1136,6 +1176,8 @@ impl World {
                 x: vehicle.x,
                 y: vehicle.y,
                 aim: vehicle.aim,
+                speed: vehicle.speed,
+                turn_rate: vehicle.turn_rate,
                 fuel: vehicle.fuel,
                 health: vehicle.health,
                 max_health: vehicle.max_health,
@@ -1213,7 +1255,6 @@ impl World {
         };
         let is_passenger = seat == Some(VehicleSeat::Passenger);
         let is_driver = seat == Some(VehicleSeat::Driver);
-        let flying = is_driver && kind.is_some_and(|k| k.flying());
 
         if is_passenger {
             if let Some(vi) = self.vehicle_index_for_player(index) {
@@ -1231,7 +1272,7 @@ impl World {
             }
         }
 
-        let obstacles: &[Obstacle] = if flying { &[] } else { &self.obstacles };
+        let obstacles: &[Obstacle] = &self.obstacles;
         let weapon = {
             let player = &mut self.players[index];
             player.aim = normalize_angle(player.input.aim);
@@ -1261,12 +1302,7 @@ impl World {
                 player.reload_end_at = now + weapon.reload_ms;
             }
 
-            if !is_passenger {
-                let speed_multiplier = if is_driver {
-                    kind.map_or(1.0, |k| k.speed_multiplier())
-                } else {
-                    1.0
-                };
+            if !is_passenger && !is_driver {
                 let old_x = player.x;
                 let old_y = player.y;
                 let moved = step_movement(
@@ -1275,7 +1311,7 @@ impl World {
                     &player.input,
                     dt,
                     MovementOptions {
-                        speed: Some(ARENA.player_speed * speed_multiplier),
+                        speed: Some(ARENA.player_speed),
                         blocking: player.input.block,
                         radius: Some(ARENA.player_radius),
                     },
@@ -1312,33 +1348,71 @@ impl World {
 
         if is_driver {
             if let Some(vi) = self.vehicle_index_for_player(index) {
-                let (px, py, paim, fuel_after, vehicle_kind, passenger_id, vehicle_id) = {
-                    let p = &self.players[index];
+                let (motion, fuel_after, vehicle_kind, passenger_id, vehicle_id) = {
                     let v = &self.vehicles[vi];
+                    let input = &self.players[index].input;
                     let fuel = if v.kind.flying() && v.kind.flight_seconds() > 0.0 {
                         (v.fuel - dt / v.kind.flight_seconds()).max(0.0)
                     } else {
                         v.fuel
                     };
-                    (
-                        p.x,
-                        p.y,
-                        p.aim,
-                        fuel,
+                    let motion = step_vehicle_motion(
+                        v.x,
+                        v.y,
+                        v.aim,
+                        v.speed,
+                        v.turn_rate,
+                        input,
+                        dt,
                         v.kind,
-                        v.passenger_id.clone(),
-                        v.id.clone(),
+                        obstacles,
+                    );
+                    (motion, fuel, v.kind, v.passenger_id.clone(), v.id.clone())
+                };
+                let (push_vx, push_vy) = {
+                    let p = &self.players[index];
+                    (p.push_vx, p.push_vy)
+                };
+                let (px, py) = if dt > 0.0 && (push_vx != 0.0 || push_vy != 0.0) {
+                    resolve_obstacles(
+                        motion.x,
+                        motion.y,
+                        push_vx * dt,
+                        push_vy * dt,
+                        vehicle_kind.body_radius(),
+                        if vehicle_kind.flying() {
+                            &[]
+                        } else {
+                            obstacles
+                        },
                     )
+                } else {
+                    (motion.x, motion.y)
                 };
                 {
                     let v = &mut self.vehicles[vi];
                     v.x = px;
                     v.y = py;
-                    v.aim = paim;
+                    v.aim = motion.heading;
+                    v.speed = motion.speed;
+                    v.turn_rate = motion.turn_rate;
                     v.fuel = fuel_after;
                 }
                 {
                     let p = &mut self.players[index];
+                    p.x = px;
+                    p.y = py;
+                    p.vx = motion.heading.cos() * motion.speed;
+                    p.vy = motion.heading.sin() * motion.speed;
+                    let decay = if dt > 0.0 { (-9.0 * dt).exp() } else { 1.0 };
+                    p.push_vx *= decay;
+                    p.push_vy *= decay;
+                    if p.push_vx.abs() < 0.5 {
+                        p.push_vx = 0.0;
+                    }
+                    if p.push_vy.abs() < 0.5 {
+                        p.push_vy = 0.0;
+                    }
                     p.vehicle_fuel = fuel_after;
                     p.vehicle_kind = Some(vehicle_kind);
                     p.vehicle_id = Some(vehicle_id);
@@ -3218,17 +3292,25 @@ mod tests {
         assert_eq!(world.vehicles[0].passenger_id.as_deref(), Some("target"));
         assert_eq!(world.players[1].vehicle_seat, Some(VehicleSeat::Passenger));
         world.players[0].input = MoveInput {
-            move_x: 1.0,
+            move_y: -1.0,
             ..Default::default()
         };
         world.step(STEP);
         assert!(world.players[0].x > -1300.0, "driver should move the buggy");
         assert_eq!(world.players[0].x, world.players[1].x);
         assert_eq!(world.players[0].y, world.players[1].y);
+        world.vehicles[0].speed = 180.0;
+        world.vehicles[0].turn_rate = 0.4;
         world.handle_vehicle_interact(0);
         assert!(!world.players[0].driving);
         assert_eq!(world.players[1].vehicle_seat, Some(VehicleSeat::Driver));
         assert_eq!(world.vehicles[0].driver_id.as_deref(), Some("target"));
+        assert_eq!(world.vehicles[0].speed, 180.0);
+        assert_eq!(world.vehicles[0].turn_rate, 0.4);
+        world.handle_vehicle_interact(1);
+        assert!(!world.players[1].driving);
+        assert_eq!(world.vehicles[0].speed, 0.0);
+        assert_eq!(world.vehicles[0].turn_rate, 0.0);
     }
 
     #[test]
@@ -3240,6 +3322,13 @@ mod tests {
         world.players[0].y = 0.0;
         world.players[0].gold = 100;
         assert!(world.buy_shop_item("attacker", "tank"));
+        let tank_id = world.players[0].vehicle_id.clone().unwrap();
+        let tank_index = world
+            .vehicles
+            .iter()
+            .position(|vehicle| vehicle.id == tank_id)
+            .unwrap();
+        world.vehicles[tank_index].aim = std::f64::consts::PI;
         world.players[1].x = 180.0;
         world.players[1].y = 0.0;
         world.players[1].protected_until = 0.0;
@@ -3255,7 +3344,8 @@ mod tests {
             .bullets
             .iter()
             .any(|bullet| bullet.owner_id == "attacker"
-                && bullet.weapon_index == VEHICLE_WEAPON_INDEX));
+                && bullet.weapon_index == VEHICLE_WEAPON_INDEX
+                && bullet.vx > 0.0));
         assert_eq!(world.players[0].ammo[2], ammo);
         step_for(&mut world, 0.4);
         assert!(world.players[1].health < ARENA.max_health);
@@ -3280,10 +3370,10 @@ mod tests {
         }];
         assert!(world.buy_shop_item("attacker", "heli"));
         world.players[0].input = MoveInput {
-            move_x: 1.0,
+            move_y: -1.0,
             ..Default::default()
         };
-        step_for(&mut world, 0.4);
+        step_for(&mut world, 0.6);
         assert!(world.players[0].driving);
         assert!(
             world.players[0].x > 130.0,
@@ -3348,12 +3438,21 @@ mod tests {
         world.players[1].y = 0.0;
         world.players[1].protected_until = 0.0;
         world.players[0].input = MoveInput {
-            move_x: 1.0,
+            move_y: -1.0,
             aim: 0.0,
             ..Default::default()
         };
-        step_for(&mut world, 0.25);
+        step_for(&mut world, 0.7);
         assert!(world.players[1].health < ARENA.max_health);
+        assert!(
+            world.players[1].x > 140.0 + 80.0,
+            "ram should launch the target away: x={}",
+            world.players[1].x
+        );
+        assert!(
+            world.players[1].y.abs() < 1.0,
+            "ram direction should follow the away vector"
+        );
         assert!(world.events.iter().any(|event| matches!(
             event,
             SimEvent::Damage {

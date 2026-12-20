@@ -36,7 +36,8 @@ function drawBuggy(g: Graphics): void {
   g.circle(-38, 0, 7).fill(0x65717b);
 }
 
-function drawTank(g: Graphics): void {
+/** Tank hull and tracks; the turret is drawn separately when crewed. */
+export function drawTankChassis(g: Graphics): void {
   g.roundRect(-48, -32, 98, 68, 10).fill({ color: ink, alpha: 0.24 });
   for (const y of [-36, 20]) {
     g.roundRect(-46, y, 92, 18, 6).fill(0x2d383f).stroke(line);
@@ -46,6 +47,19 @@ function drawTank(g: Graphics): void {
   }
   g.roundRect(-40, -20, 82, 38, 7).fill(0x69784f).stroke(line);
   g.roundRect(30, -13, 26, 24, 4).fill(0x586848).stroke(line);
+}
+
+/** Turret geometry relative to its pivot so it can rotate independently. */
+export function drawTankTurret(g: Graphics): void {
+  g.circle(0, 0, 18).fill(0x7e8e5d).stroke(line);
+  g.circle(0, 0, 9).fill(0x546440).stroke(line);
+  g.roundRect(12, -3, 54, 9, 3).fill(0x3e4a48).stroke(line);
+  g.rect(62, -5, 7, 13).fill(0x27343a);
+  g.circle(0, 0, 3).fill(0xdfe7cb);
+}
+
+function drawTank(g: Graphics): void {
+  drawTankChassis(g);
   g.circle(-4, -1, 18).fill(0x7e8e5d).stroke(line);
   g.circle(-4, -1, 9).fill(0x546440).stroke(line);
   g.roundRect(8, -4, 54, 9, 3).fill(0x3e4a48).stroke(line);

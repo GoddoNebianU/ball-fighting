@@ -18,11 +18,11 @@ description: 开发与验收 ball-fighting（Rust 权威服务器 + TypeScript/P
 - 服务器权威：客户端只发输入/意图；坐标、伤害、金币、车辆耐久、怪物/树/宝箱状态都以服务端快照和事件为准。
 - 视野公平：相机缩放使用 `cameraScaleForViewport(viewportW, viewportH)`，按 `WORLD_VIEW_AREA = 1600×900` 保持可见世界面积恒定；传给屏幕的视口必须是逻辑 CSS 像素（`app.screen`），不能让 DPR/物理像素改变视野。
 - 渲染性能：`getResolution()` 按 `resolutionForDevicePixelRatio(dpr)` 在 1–2× DPR 取值，不能强制 1× 屏使用 2× 画布；否则 1440p/4K 高刷屏像素量翻 4 倍，会把 120Hz 掉到 30–40 FPS。
-- 新动态世界状态（如野怪、树、`searchedHouses`、`VehicleSnapshot.health/maxHealth`）必须同时进入：Rust 快照类型与编码、TS 快照类型与解码、`NetworkFightingGame`/`NetworkHud`/`IslandEntities` 消费、smoke 断言。
-- 二进制快照布局改变时，同步修改 `backend/src/snapshot_codec.rs` 和 `shared/net/snapshotCodec.ts`，并更新 Rust 侧 fixture hex 与 `shared/net/snapshotCodec.test.ts` 的 `FIXTURE_HEX`；跑 `cargo test` 和 `bun test` 保证 fixture 完全一致。
+- 新动态世界状态（如野怪、树、`searchedHouses`、`VehicleSnapshot.health/maxHealth/speed/turnRate`）必须同时进入：Rust 快照类型与编码、TS 快照类型与解码、`NetworkFightingGame`/`NetworkHud`/`IslandEntities` 消费、smoke 断言。
+- 二进制快照布局改变时，同步修改 `backend/src/snapshot_codec.rs` 和 `shared/net/snapshotCodec.ts`（含协议版本号、fixture hex 与测试期望），并更新 Rust 侧 fixture hex 与 `shared/net/snapshotCodec.test.ts` 的 `FIXTURE_HEX`；跑 `cargo test` 和 `bun test` 保证 fixture 完全一致。
 - 野怪/树/房屋等生成内容用拒绝采样，必须满足固定数量测试（当前 20 只野怪、14 棵树）；生成失败要重试而不是静默少放。
 - 房间/匹配逻辑：`LobbyScreen.ts` 快速匹配先找可加入的公开等待房，再找允许顶替 AI 的对局；没有可加入房间时打开建房弹窗让玩家选模式/地图等（见 `DomModal.ts`），不要顺手建房。
-- 载具规则：司机与乘客都不能被禁止攻击（坦克司机用坦克炮，其余车型用个人武器）；移动中的载具通过 `update_vehicle_rams` 按车型造成撞击伤害和击退，队友免伤。
+- 载具规则：司机与乘客都不能被禁止攻击（坦克司机用坦克炮，其余车型用个人武器）；驾驶采用油门/转向（`MoveInput` 中 throttle = -moveY、steer = moveX，不能横移），共享 `stepVehicleMotion` 与 Rust 镜像负责加减速、转向惯性与障碍碰撞，本地预测使用快照下发的 `VehicleSnapshot.speed/turnRate` 与车体朝向 `aim`（`PlayerSnapshot.aim` 仍是乘员武器瞄准）；只有达到最小速度的载具通过 `update_vehicle_rams` 按车型造成撞击伤害和强击退（武器索引 8），将敌人朝远离车体方向撞飞并让载具损失部分速度，队友与受保护目标免伤；司机离开且无乘客接任时清零速度和转向率（手刹），无人载具保持静止。
 - 玩家加入/离开、击杀、炸弹、车辆耗尽/爆炸、搜索房屋、砍树、击杀野怪等反馈必须走本地化消息（`localizedPlayerName`/`t`），不能直接写中文或英文硬编码字符串。
 
 ## 验证命令

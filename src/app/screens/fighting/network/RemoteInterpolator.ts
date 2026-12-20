@@ -11,6 +11,8 @@ export interface RemotePose {
   x: number;
   y: number;
   aim: number;
+  /** Vehicle chassis heading; equals aim when on foot. */
+  heading: number;
 }
 
 interface RemoteSample extends RemotePose {
@@ -43,7 +45,13 @@ export class RemoteInterpolator {
   }
 
   /** Add a snapshot; returns true when the buffer reset and the caller should snap. */
-  public push(time: number, x: number, y: number, aim: number): boolean {
+  public push(
+    time: number,
+    x: number,
+    y: number,
+    aim: number,
+    heading: number = aim,
+  ): boolean {
     const last = this.samples[this.samples.length - 1];
     if (last) {
       if (time <= last.time) return false;
@@ -55,7 +63,7 @@ export class RemoteInterpolator {
       }
     }
     const reset = this.samples.length === 0;
-    this.samples.push({ time, x, y, aim });
+    this.samples.push({ time, x, y, aim, heading });
     if (this.samples.length > MAX_BUFFER) {
       this.samples.splice(0, this.samples.length - MAX_BUFFER);
     }
@@ -87,23 +95,39 @@ export class RemoteInterpolator {
     const samples = this.samples;
     const first = samples[0];
     if (time <= first.time) {
-      return { x: first.x, y: first.y, aim: first.aim };
+      return {
+        x: first.x,
+        y: first.y,
+        aim: first.aim,
+        heading: first.heading,
+      };
     }
     const last = samples[samples.length - 1];
     if (time >= last.time) {
       if (samples.length < 2) {
-        return { x: last.x, y: last.y, aim: last.aim };
+        return {
+          x: last.x,
+          y: last.y,
+          aim: last.aim,
+          heading: last.heading,
+        };
       }
       const previous = samples[samples.length - 2];
       const span = last.time - previous.time;
       if (span <= 0.001) {
-        return { x: last.x, y: last.y, aim: last.aim };
+        return {
+          x: last.x,
+          y: last.y,
+          aim: last.aim,
+          heading: last.heading,
+        };
       }
       const age = Math.min(MAX_EXTRAPOLATION_MS, time - last.time) / 1000;
       return {
         x: last.x + ((last.x - previous.x) / span) * 1000 * age,
         y: last.y + ((last.y - previous.y) / span) * 1000 * age,
         aim: last.aim,
+        heading: last.heading,
       };
     }
     let low = 0;
@@ -121,6 +145,7 @@ export class RemoteInterpolator {
       x: from.x + (to.x - from.x) * alpha,
       y: from.y + (to.y - from.y) * alpha,
       aim: lerpAngle(from.aim, to.aim, alpha),
+      heading: lerpAngle(from.heading, to.heading, alpha),
     };
   }
 }

@@ -134,6 +134,8 @@ interface Snapshot {
     driverId: string | null;
     health: number;
     maxHealth: number;
+    speed: number;
+    turnRate: number;
   }>;
   trees: Array<{ kind: string; health: number }>;
   searchedHouses: string[];
@@ -238,9 +240,13 @@ try {
   }
   assert.ok(
     started.snapshot.vehicles.every(
-      (vehicle) => vehicle.driverId === null && vehicle.health > 0,
+      (vehicle) =>
+        vehicle.driverId === null &&
+        vehicle.health > 0 &&
+        vehicle.speed === 0 &&
+        vehicle.turnRate === 0,
     ),
-    "fresh vehicles should start empty and at full durability",
+    "fresh vehicles should start empty, stationary and at full durability",
   );
   assert.ok(started.snapshot.monsters.some((m) => m.ranged));
   assert.ok(started.snapshot.monsters.some((m) => !m.ranged));

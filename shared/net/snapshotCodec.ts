@@ -24,7 +24,7 @@ import type {
   VehicleSnapshot,
 } from "../sim/types";
 
-export const SNAPSHOT_CODEC_VERSION = 3;
+export const SNAPSHOT_CODEC_VERSION = 4;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "bomb"];
 const VEHICLE_KINDS: readonly VehicleKind[] = [
@@ -157,6 +157,8 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
   const x = reader.f32();
   const y = reader.f32();
   const aim = reader.f32();
+  const speed = reader.f32();
+  const turnRate = reader.f32();
   const fuel = reader.f32();
   const health = reader.f32();
   const maxHealth = reader.f32();
@@ -168,6 +170,8 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
     x,
     y,
     aim,
+    speed,
+    turnRate,
     fuel,
     health,
     maxHealth,

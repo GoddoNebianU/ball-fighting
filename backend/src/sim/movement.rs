@@ -1,6 +1,6 @@
 use super::config::ARENA;
-use super::geometry::circle_rect_overlap;
-use super::types::{MoveInput, Obstacle};
+use super::geometry::{circle_rect_overlap, normalize_angle};
+use super::types::{MoveInput, Obstacle, VehicleKind};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MovementOptions {
@@ -84,4 +84,290 @@ pub fn step_movement(
         radius,
         obstacles,
     )
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VehicleMotionState {
+    pub x: f64,
+    pub y: f64,
+    pub heading: f64,
+    pub speed: f64,
+    pub turn_rate: f64,
+}
+
+fn clamp_axis(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Vehicle handling model mirrored by `shared/sim/movement.ts`.
+/// Throttle is `-move_y` (forward positive), steer is `move_x`; movement is
+/// always along the chassis heading, so vehicles cannot strafe sideways.
+#[allow(clippy::too_many_arguments)]
+pub fn step_vehicle_motion(
+    x: f64,
+    y: f64,
+    heading: f64,
+    speed: f64,
+    turn_rate: f64,
+    input: &MoveInput,
+    delta_seconds: f64,
+    kind: VehicleKind,
+    obstacles: &[Obstacle],
+) -> VehicleMotionState {
+    let spec = kind;
+    let dt = if delta_seconds.is_finite() {
+        delta_seconds.clamp(0.0, 0.1)
+    } else {
+        0.0
+    };
+    let start_x = if x.is_finite() { x } else { 0.0 };
+    let start_y = if y.is_finite() { y } else { 0.0 };
+    let throttle = clamp_axis(-input.move_y);
+    let steer = clamp_axis(input.move_x);
+    let mut current_speed = if speed.is_finite() { speed } else { 0.0 };
+    let mut current_turn_rate = if turn_rate.is_finite() {
+        turn_rate
+    } else {
+        0.0
+    };
+    let mut current_heading = normalize_angle(if heading.is_finite() { heading } else { 0.0 });
+
+    if throttle > 0.0 {
+        if current_speed < 0.0 {
+            current_speed = (current_speed + spec.brake_decel() * throttle * dt).min(0.0);
+        } else {
+            current_speed = (current_speed + spec.forward_accel() * throttle * dt)
+                .min(spec.max_forward_speed());
+        }
+    } else if throttle < 0.0 {
+        if current_speed > 0.0 {
+            current_speed = (current_speed + spec.brake_decel() * throttle * dt).max(0.0);
+        } else {
+            current_speed = (current_speed + spec.reverse_accel() * throttle * dt)
+                .max(-spec.max_reverse_speed());
+        }
+    } else {
+        let decel = spec.coast_decel() * dt;
+        if current_speed > 0.0 {
+            current_speed = (current_speed - decel).max(0.0);
+        } else if current_speed < 0.0 {
+            current_speed = (current_speed + decel).min(0.0);
+        }
+    }
+    current_speed = current_speed.clamp(-spec.max_reverse_speed(), spec.max_forward_speed());
+
+    let speed_ratio = if spec.min_turn_speed() > 0.0 {
+        (current_speed.abs() / spec.min_turn_speed()).min(1.0)
+    } else {
+        1.0
+    };
+    let steer_factor = spec.min_steer_factor() + (1.0 - spec.min_steer_factor()) * speed_ratio;
+    let direction_sign = if current_speed < 0.0 { -1.0 } else { 1.0 };
+    let target_turn_rate = steer * spec.max_turn_rate() * steer_factor * direction_sign;
+    let turn_step = spec.turn_accel() * dt;
+    if current_turn_rate < target_turn_rate {
+        current_turn_rate = (current_turn_rate + turn_step).min(target_turn_rate);
+    } else {
+        current_turn_rate = (current_turn_rate - turn_step).max(target_turn_rate);
+    }
+    current_turn_rate = current_turn_rate.clamp(-spec.max_turn_rate(), spec.max_turn_rate());
+    current_heading = normalize_angle(current_heading + current_turn_rate * dt);
+
+    let dx = current_heading.cos() * current_speed * dt;
+    let dy = current_heading.sin() * current_speed * dt;
+    let (resolved_x, resolved_y) = if spec.flying() {
+        clamp_to_arena(start_x + dx, start_y + dy, spec.body_radius())
+    } else {
+        resolve_obstacles(start_x, start_y, dx, dy, spec.body_radius(), obstacles)
+    };
+    let intended = (dx * dx + dy * dy).sqrt();
+    let actual = {
+        let ax = resolved_x - start_x;
+        let ay = resolved_y - start_y;
+        (ax * ax + ay * ay).sqrt()
+    };
+    if intended > 1e-9 && actual < intended {
+        current_speed *= actual / intended;
+    }
+
+    VehicleMotionState {
+        x: resolved_x,
+        y: resolved_y,
+        heading: current_heading,
+        speed: current_speed,
+        turn_rate: current_turn_rate,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drive_input(move_x: f64, move_y: f64) -> MoveInput {
+        MoveInput {
+            move_x,
+            move_y,
+            ..MoveInput::default()
+        }
+    }
+
+    #[test]
+    fn vehicle_accelerates_along_heading() {
+        let mut state = VehicleMotionState::default();
+        for _ in 0..60 {
+            state = step_vehicle_motion(
+                state.x,
+                state.y,
+                state.heading,
+                state.speed,
+                state.turn_rate,
+                &drive_input(0.0, -1.0),
+                1.0 / 60.0,
+                VehicleKind::Buggy,
+                &[],
+            );
+        }
+        assert!(
+            state.speed > 300.0 && state.speed <= VehicleKind::Buggy.max_forward_speed(),
+            "speed {}",
+            state.speed
+        );
+        assert!(state.x > 100.0);
+        assert!(state.y.abs() < 1e-9);
+    }
+
+    #[test]
+    fn vehicle_does_not_strafe_sideways() {
+        let mut state = VehicleMotionState {
+            heading: std::f64::consts::FRAC_PI_2,
+            ..VehicleMotionState::default()
+        };
+        for _ in 0..30 {
+            state = step_vehicle_motion(
+                state.x,
+                state.y,
+                state.heading,
+                state.speed,
+                state.turn_rate,
+                &drive_input(1.0, -1.0),
+                1.0 / 60.0,
+                VehicleKind::Horse,
+                &[],
+            );
+        }
+        assert!(state.y > 30.0);
+        assert!(state.x < 10.0, "steering must not strafe: x={}", state.x);
+    }
+
+    #[test]
+    fn vehicle_yaw_uses_angular_acceleration() {
+        let first = step_vehicle_motion(
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            &drive_input(1.0, 0.0),
+            1.0 / 60.0,
+            VehicleKind::Heli,
+            &[],
+        );
+        assert!(
+            first.turn_rate > 0.0 && first.turn_rate < VehicleKind::Heli.max_turn_rate(),
+            "first-frame turn rate {}",
+            first.turn_rate
+        );
+        let mut state = first;
+        for _ in 0..120 {
+            state = step_vehicle_motion(
+                state.x,
+                state.y,
+                state.heading,
+                state.speed,
+                state.turn_rate,
+                &drive_input(1.0, 0.0),
+                1.0 / 60.0,
+                VehicleKind::Heli,
+                &[],
+            );
+        }
+        assert!(
+            (state.turn_rate - VehicleKind::Heli.max_turn_rate()).abs() < 1e-6,
+            "turn rate should converge: {}",
+            state.turn_rate
+        );
+        assert!(
+            state.heading.abs() > 1.0,
+            "heli should yaw in place: {}",
+            state.heading
+        );
+        assert!(state.x.abs() < 1e-9 && state.y.abs() < 1e-9);
+    }
+
+    #[test]
+    fn reverse_steering_is_inverted() {
+        let state = step_vehicle_motion(
+            0.0,
+            0.0,
+            0.0,
+            -150.0,
+            0.0,
+            &drive_input(1.0, -1.0),
+            0.1,
+            VehicleKind::Buggy,
+            &[],
+        );
+        assert!(state.turn_rate < 0.0, "reverse steer: {}", state.turn_rate);
+    }
+
+    #[test]
+    fn collision_slows_vehicle_and_heli_flies_over_obstacles() {
+        let wall = Obstacle {
+            kind: "wall",
+            x: 100.0,
+            y: 0.0,
+            width: 40.0,
+            height: 300.0,
+        };
+        let mut state = VehicleMotionState {
+            speed: 300.0,
+            ..VehicleMotionState::default()
+        };
+        for _ in 0..20 {
+            state = step_vehicle_motion(
+                state.x,
+                state.y,
+                state.heading,
+                state.speed,
+                state.turn_rate,
+                &drive_input(0.0, -1.0),
+                1.0 / 60.0,
+                VehicleKind::Buggy,
+                &[wall.clone()],
+            );
+        }
+        assert!(state.x <= 100.0 - 20.0 - VehicleKind::Buggy.body_radius() + 1e-6);
+        assert!(
+            state.speed < 50.0,
+            "wall should slow buggy: {}",
+            state.speed
+        );
+
+        let heli = step_vehicle_motion(
+            0.0,
+            0.0,
+            0.0,
+            300.0,
+            0.0,
+            &drive_input(0.0, -1.0),
+            0.1,
+            VehicleKind::Heli,
+            &[wall],
+        );
+        assert!(heli.x > 30.0, "heli should fly over wall: {}", heli.x);
+    }
 }

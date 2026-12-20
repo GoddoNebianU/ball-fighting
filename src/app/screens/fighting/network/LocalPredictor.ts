@@ -6,15 +6,19 @@
  * 服务器坐标，后者在高延迟下会持续产生“橡皮筋”拖拽感。
  */
 
-import { stepMovement, type MovementOptions } from "@shared/sim/movement";
+import {
+  stepMovement,
+  stepVehicleMotion,
+  type MovementOptions,
+} from "@shared/sim/movement";
 import type {
   MoveInput,
   Obstacle,
   PlayerSnapshot,
   VehicleKind,
   VehicleSeat,
+  VehicleSnapshot,
 } from "@shared/sim/types";
-import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 
 const SNAP_DISTANCE = 140;
 const MAX_HISTORY = 180;
@@ -33,6 +37,9 @@ export class LocalPredictor {
   private offsetX = 0;
   private offsetY = 0;
   private aim = 0;
+  private heading = 0;
+  private speed = 0;
+  private turnRate = 0;
   private ready = false;
   private vehicleKind: VehicleKind | null = null;
   private vehicleSeat: VehicleSeat | null = null;
@@ -49,20 +56,27 @@ export class LocalPredictor {
     this.offsetX = 0;
     this.offsetY = 0;
     this.aim = 0;
+    this.heading = 0;
+    this.speed = 0;
+    this.turnRate = 0;
     this.ready = false;
     this.vehicleKind = null;
     this.vehicleSeat = null;
     this.history.length = 0;
   }
 
-  public sync(snapshot: PlayerSnapshot): void {
+  public sync(
+    snapshot: PlayerSnapshot,
+    vehicle: VehicleSnapshot | null = null,
+  ): void {
     const vehicleChanged =
       this.vehicleKind !== snapshot.vehicleKind ||
       this.vehicleSeat !== snapshot.vehicleSeat;
     this.vehicleKind = snapshot.vehicleKind;
     this.vehicleSeat = snapshot.vehicleSeat;
+    const driving = this.vehicleSeat === "driver" && this.vehicleKind !== null;
     if (!this.ready || snapshot.isDead || vehicleChanged) {
-      this.snapTo(snapshot);
+      this.snapTo(snapshot, vehicle);
       this.history.length = 0;
       return;
     }
@@ -73,6 +87,18 @@ export class LocalPredictor {
     // 回到服务器确认的位置，然后重放服务器尚未处理的输入。
     this.x = snapshot.x;
     this.y = snapshot.y;
+    this.aim = snapshot.aim;
+    if (driving) {
+      if (vehicle) {
+        this.heading = vehicle.aim;
+        this.speed = vehicle.speed;
+        this.turnRate = vehicle.turnRate;
+      }
+    } else if (this.vehicleSeat === "passenger") {
+      if (vehicle) this.heading = vehicle.aim;
+    } else {
+      this.heading = snapshot.aim;
+    }
     const ackSeq = snapshot.lastProcessedSeq;
     let keepFrom = this.history.length;
     for (let i = 0; i < this.history.length; i += 1) {
@@ -81,16 +107,37 @@ export class LocalPredictor {
         keepFrom = i + 1;
         continue;
       }
+      this.aim = step.input.aim;
       if (this.vehicleSeat === "passenger") continue;
-      const next = stepMovement(
-        this.x,
-        this.y,
-        step.input,
-        step.dt,
-        this.movementOptions(step.input),
-      );
-      this.x = next.x;
-      this.y = next.y;
+      if (driving) {
+        const next = stepVehicleMotion(
+          this.x,
+          this.y,
+          this.heading,
+          this.speed,
+          this.turnRate,
+          step.input,
+          step.dt,
+          this.vehicleKind!,
+          this.obstacles,
+        );
+        this.x = next.x;
+        this.y = next.y;
+        this.heading = next.heading;
+        this.speed = next.speed;
+        this.turnRate = next.turnRate;
+      } else {
+        const next = stepMovement(
+          this.x,
+          this.y,
+          step.input,
+          step.dt,
+          this.movementOptions(step.input),
+        );
+        this.x = next.x;
+        this.y = next.y;
+        this.heading = step.input.aim;
+      }
     }
     if (keepFrom > 0) this.history.splice(0, keepFrom);
 
@@ -118,17 +165,37 @@ export class LocalPredictor {
   }
 
   public step(input: MoveInput, dt: number, seq: number): void {
-    if (!this.ready || this.vehicleSeat === "passenger") return;
-    const next = stepMovement(
-      this.x,
-      this.y,
-      input,
-      dt,
-      this.movementOptions(input),
-    );
-    this.x = next.x;
-    this.y = next.y;
+    if (!this.ready) return;
     this.aim = input.aim;
+    if (this.vehicleSeat === "driver" && this.vehicleKind !== null) {
+      const next = stepVehicleMotion(
+        this.x,
+        this.y,
+        this.heading,
+        this.speed,
+        this.turnRate,
+        input,
+        dt,
+        this.vehicleKind,
+        this.obstacles,
+      );
+      this.x = next.x;
+      this.y = next.y;
+      this.heading = next.heading;
+      this.speed = next.speed;
+      this.turnRate = next.turnRate;
+    } else if (this.vehicleSeat !== "passenger") {
+      const next = stepMovement(
+        this.x,
+        this.y,
+        input,
+        dt,
+        this.movementOptions(input),
+      );
+      this.x = next.x;
+      this.y = next.y;
+      this.heading = input.aim;
+    }
     this.history.push({ seq, input: { ...input }, dt });
     if (this.history.length > MAX_HISTORY) {
       this.history.splice(0, this.history.length - MAX_HISTORY);
@@ -136,12 +203,9 @@ export class LocalPredictor {
   }
 
   private movementOptions(input: MoveInput): MovementOptions {
-    const driverKind = this.vehicleSeat === "driver" ? this.vehicleKind : null;
-    const flying = driverKind ? VEHICLE_SPECS[driverKind].flying : false;
     return {
       blocking: input.block,
-      vehicleKind: driverKind,
-      obstacles: flying ? [] : this.obstacles,
+      obstacles: this.obstacles,
     };
   }
 
@@ -161,12 +225,34 @@ export class LocalPredictor {
     return this.aim;
   }
 
-  private snapTo(snapshot: PlayerSnapshot): void {
+  /** 载具底盘朝向；步行时等于玩家朝向。 */
+  public getHeading(): number {
+    return this.heading;
+  }
+
+  private snapTo(
+    snapshot: PlayerSnapshot,
+    vehicle: VehicleSnapshot | null,
+  ): void {
     this.x = snapshot.x;
     this.y = snapshot.y;
     this.offsetX = 0;
     this.offsetY = 0;
     this.aim = snapshot.aim;
+    const driving = this.vehicleSeat === "driver" && this.vehicleKind !== null;
+    if (driving) {
+      this.heading = vehicle?.aim ?? 0;
+      this.speed = vehicle?.speed ?? 0;
+      this.turnRate = vehicle?.turnRate ?? 0;
+    } else if (this.vehicleSeat === "passenger" && vehicle) {
+      this.heading = vehicle.aim;
+      this.speed = vehicle.speed;
+      this.turnRate = vehicle.turnRate;
+    } else {
+      this.heading = snapshot.aim;
+      this.speed = 0;
+      this.turnRate = 0;
+    }
     this.ready = true;
   }
 }

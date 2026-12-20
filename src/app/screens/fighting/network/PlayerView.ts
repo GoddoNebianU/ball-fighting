@@ -11,6 +11,7 @@ import type {
   PlayerSnapshot,
   VehicleKind,
   VehicleSeat,
+  VehicleSnapshot,
 } from "@shared/sim/types";
 import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { getWeapon } from "@shared/sim/weapons";
@@ -24,7 +25,7 @@ import {
   RED_DEEP,
   healthColorOnPaper,
 } from "../../../ui/theme";
-import { drawVehicle } from "./IslandEntities";
+import { drawTankChassis, drawTankTurret, drawVehicle } from "./IslandEntities";
 import { NETWORK_THEME } from "./NetworkTheme";
 import { RemoteInterpolator } from "./RemoteInterpolator";
 
@@ -37,6 +38,7 @@ export class PlayerView extends Container {
   private skin = -1;
   private readonly eyes = new Graphics();
   private readonly car = new Graphics();
+  private readonly tankTurret = new Graphics();
   private readonly teamMark = new Graphics();
   private readonly body = new Graphics();
   private readonly weapon = new Graphics();
@@ -52,6 +54,7 @@ export class PlayerView extends Container {
 
   private readonly remote = new RemoteInterpolator();
   private currentAim = 0;
+  private currentHeading = 0;
   private hasSnapshot = false;
   private isLocal = false;
   private isDead = false;
@@ -95,23 +98,21 @@ export class PlayerView extends Container {
     this.nameText.y = -60;
 
     this.body.addChild(this.eyes);
-    this.visual.addChild(
-      this.car,
-      this.body,
-      this.weapon,
-      this.blockArc,
-      this.attackArc,
-    );
+    this.visual.addChild(this.body, this.weapon, this.blockArc, this.attackArc);
 
     this.flash
       .circle(0, 0, BODY_RADIUS)
       .fill({ color: NETWORK_THEME.colors.white });
     this.flash.alpha = 0;
+    drawTankTurret(this.tankTurret);
+    this.tankTurret.visible = false;
 
     this.addChild(
       this.shadow,
       this.localRing,
       this.shield,
+      this.car,
+      this.tankTurret,
       this.visual,
       this.flash,
       this.nameText,
@@ -134,6 +135,7 @@ export class PlayerView extends Container {
     snapshot: PlayerSnapshot,
     isLocal: boolean,
     serverTime: number,
+    vehicle: VehicleSnapshot | null = null,
   ): void {
     const deadChanged = snapshot.isDead !== this.wasDead;
     const localChanged = this.isLocal !== isLocal;
@@ -146,14 +148,28 @@ export class PlayerView extends Container {
     this.protectedUntil = snapshot.protectedUntil ?? 0;
     this.animState = snapshot.state;
     if (deadChanged) this.remote.reset();
+    const vehicleHeading =
+      vehicle?.aim ??
+      (snapshot.vehicleSeat === "driver" &&
+      this.hasSnapshot &&
+      this.vehicleKind === snapshot.vehicleKind
+        ? this.currentHeading
+        : snapshot.aim);
     const resetRemote = !isLocal
-      ? this.remote.push(serverTime, snapshot.x, snapshot.y, snapshot.aim)
+      ? this.remote.push(
+          serverTime,
+          snapshot.x,
+          snapshot.y,
+          snapshot.aim,
+          vehicleHeading,
+        )
       : false;
 
     if (!this.hasSnapshot || deadChanged || localChanged || resetRemote) {
       this.x = snapshot.x;
       this.y = snapshot.y;
       this.currentAim = snapshot.aim;
+      this.currentHeading = vehicleHeading;
     }
     this.hasSnapshot = true;
     this.wasDead = snapshot.isDead;
@@ -171,7 +187,8 @@ export class PlayerView extends Container {
     if (drawsVehicle && this.vehicleDrawn !== snapshot.vehicleKind) {
       this.vehicleDrawn = snapshot.vehicleKind;
       this.car.clear();
-      drawVehicle(this.car, snapshot.vehicleKind!);
+      if (snapshot.vehicleKind === "tank") drawTankChassis(this.car);
+      else drawVehicle(this.car, snapshot.vehicleKind!);
     } else if (!drawsVehicle) {
       this.vehicleDrawn = null;
     }
@@ -210,10 +227,16 @@ export class PlayerView extends Container {
   }
 
   /** 本地预测位置/朝向，直接驱动视图。 */
-  public syncLocal(x: number, y: number, aim: number): void {
+  public syncLocal(
+    x: number,
+    y: number,
+    aim: number,
+    heading: number = aim,
+  ): void {
     this.x = x;
     this.y = y;
     this.currentAim = aim;
+    this.currentHeading = heading;
     this.hasSnapshot = true;
   }
 
@@ -233,6 +256,7 @@ export class PlayerView extends Container {
         this.x = pose.x;
         this.y = pose.y;
         this.currentAim = pose.aim;
+        this.currentHeading = pose.heading;
       }
     }
 
@@ -246,6 +270,20 @@ export class PlayerView extends Container {
     this.shield.visible = shielded;
 
     this.visual.rotation = this.currentAim;
+    this.car.rotation = this.currentHeading;
+    const tankDriver =
+      this.vehicleKind === "tank" && this.vehicleSeat === "driver";
+    if (tankDriver) {
+      const pivotX = -4;
+      const pivotY = -1;
+      const cos = Math.cos(this.currentHeading);
+      const sin = Math.sin(this.currentHeading);
+      this.tankTurret.position.set(
+        cos * pivotX - sin * pivotY,
+        sin * pivotX + cos * pivotY,
+      );
+      this.tankTurret.rotation = this.currentAim;
+    }
     this.body.rotation = -this.currentAim;
     this.eyes.position.set(
       4 * Math.cos(this.currentAim),
@@ -259,31 +297,36 @@ export class PlayerView extends Container {
       5 + (this.animState === "attack" ? (this.isMeleeWeapon ? 9 : -3) : 0);
 
     const walking = this.animState === "walk";
-    this.car.x = -this.seatOffset;
-    this.visual.y =
-      this.vehicleKind || !walking
-        ? 0
-        : Math.sin(now * 0.012 + this.walkPhase) * 2.5;
+    const hitShake = this.animState === "hit" ? Math.sin(now * 0.09) * 2 : 0;
+    if (this.vehicleKind !== null && this.vehicleSeat !== null) {
+      // 座位沿底盘朝向排布；驾驶/乘员各自瞄准不旋转车身。
+      const seat = this.seatOffset + hitShake;
+      this.visual.position.set(
+        Math.cos(this.currentHeading) * seat,
+        Math.sin(this.currentHeading) * seat,
+      );
+    } else {
+      this.visual.position.set(
+        hitShake,
+        walking ? Math.sin(now * 0.012 + this.walkPhase) * 2.5 : 0,
+      );
+    }
 
     const attacking = this.animState === "attack";
     this.visual.scale.set(attacking ? 1.06 : 1);
+    // 坦克驾驶员的个人武器由车体炮塔代替；其余载具保留随身武器。
     this.weapon.visible = !(
-      this.vehicleKind !== null &&
-      this.vehicleSeat === "driver" &&
-      this.vehicleKind !== "horse"
+      this.vehicleKind === "tank" && this.vehicleSeat === "driver"
     );
     this.weapon.alpha = attacking ? 1 : 0.92;
 
     this.blockArc.visible = this.animState === "block";
     this.attackArc.visible = attacking && this.isMeleeWeapon;
 
-    if (this.animState === "hit") {
-      this.flash.alpha = 0.22 + Math.abs(Math.sin(now * 0.045)) * 0.32;
-      this.visual.x = this.seatOffset + Math.sin(now * 0.09) * 2;
-    } else {
-      this.flash.alpha = 0;
-      this.visual.x = this.seatOffset;
-    }
+    this.flash.alpha =
+      this.animState === "hit"
+        ? 0.22 + Math.abs(Math.sin(now * 0.045)) * 0.32
+        : 0;
 
     if (this.isLocal) {
       this.localRing.rotation = 0;
@@ -315,6 +358,10 @@ export class PlayerView extends Container {
   private updateDeadState(): void {
     const alive = !this.isDead;
     this.visual.visible = alive;
+    this.car.visible =
+      alive && this.vehicleKind !== null && this.vehicleSeat === "driver";
+    this.tankTurret.visible =
+      alive && this.vehicleKind === "tank" && this.vehicleSeat === "driver";
     this.shadow.visible = alive;
     this.nameText.visible = alive && !this.isLocal;
     this.hpBar.visible = alive && !this.isLocal;
