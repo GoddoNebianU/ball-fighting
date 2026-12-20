@@ -28,7 +28,6 @@ pub const SERVER_ROOM_PLAYER_LEFT: &str = "room:player_left";
 pub const SERVER_CHAT_MESSAGE: &str = "chat:message";
 pub const SERVER_GAME_STARTING: &str = "game:starting";
 pub const SERVER_GAME_STARTED: &str = "game:started";
-pub const SERVER_GAME_SNAPSHOT: &str = "game:snapshot";
 pub const SERVER_GAME_EVENTS: &str = "game:events";
 pub const SERVER_GAME_OVER: &str = "game:over";
 pub const SERVER_PING: &str = "ping";

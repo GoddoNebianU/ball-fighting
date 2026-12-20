@@ -1,0 +1,352 @@
+//! Compact binary encoding for `game:snapshot` payloads.
+//!
+//! The client decoder in `shared/net/snapshotCodec.ts` must read the same
+//! fields in the same order. Keep the two files in lockstep and update their
+//! shared fixture test when the layout changes.
+
+use crate::sim::types::{
+    Bomb, BulletSnapshot, GameMode, GameSnapshot, GameStatus, KillFeedEntry, Monster, PackSnapshot,
+    PlayerAnimState, PlayerSnapshot, Point,
+};
+
+const VERSION: u8 = 1;
+
+struct Writer {
+    buf: Vec<u8>,
+}
+
+impl Writer {
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            buf: Vec::with_capacity(capacity),
+        }
+    }
+
+    fn u8(&mut self, value: u8) {
+        self.buf.push(value);
+    }
+
+    fn u16(&mut self, value: u16) {
+        self.buf.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn u32(&mut self, value: u32) {
+        self.buf.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn i32(&mut self, value: i32) {
+        self.buf.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn i64(&mut self, value: i64) {
+        self.buf.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn f32(&mut self, value: f64) {
+        self.buf.extend_from_slice(&(value as f32).to_le_bytes());
+    }
+
+    fn f64(&mut self, value: f64) {
+        self.buf.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn string(&mut self, value: &str) {
+        let bytes = value.as_bytes();
+        let len = u16::try_from(bytes.len()).expect("snapshot string too long");
+        self.u16(len);
+        self.buf.extend_from_slice(bytes);
+    }
+
+    fn optional_string(&mut self, value: &Option<String>) {
+        match value {
+            Some(text) => {
+                self.u8(1);
+                self.string(text);
+            }
+            None => self.u8(0),
+        }
+    }
+
+    fn point(&mut self, point: &Point) {
+        self.f32(point.x);
+        self.f32(point.y);
+    }
+
+    fn finish(self) -> Vec<u8> {
+        self.buf
+    }
+}
+
+fn mode_code(mode: GameMode) -> u8 {
+    match mode {
+        GameMode::Ffa => 0,
+        GameMode::Team => 1,
+        GameMode::Bomb => 2,
+    }
+}
+
+fn status_code(status: GameStatus) -> u8 {
+    match status {
+        GameStatus::Waiting => 0,
+        GameStatus::Countdown => 1,
+        GameStatus::Playing => 2,
+        GameStatus::Finished => 3,
+    }
+}
+
+fn state_code(state: PlayerAnimState) -> u8 {
+    match state {
+        PlayerAnimState::Idle => 0,
+        PlayerAnimState::Walk => 1,
+        PlayerAnimState::Attack => 2,
+        PlayerAnimState::Block => 3,
+        PlayerAnimState::Hit => 4,
+    }
+}
+
+fn write_monster(writer: &mut Writer, monster: &Monster) {
+    writer.string(&monster.id);
+    writer.f32(monster.x);
+    writer.f32(monster.y);
+    writer.f32(monster.aim);
+    writer.f32(monster.health);
+    writer.f32(monster.max_health);
+    writer.u8(u8::from(monster.ranged));
+}
+
+fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
+    writer.string(&player.id);
+    writer.string(&player.name);
+    writer.u32(player.color);
+    let mut flags = 0u8;
+    if player.is_ai {
+        flags |= 1;
+    }
+    if player.connected {
+        flags |= 2;
+    }
+    if player.is_host {
+        flags |= 4;
+    }
+    if player.reloading {
+        flags |= 8;
+    }
+    if player.is_dead {
+        flags |= 16;
+    }
+    if player.driving {
+        flags |= 32;
+    }
+    writer.u8(flags);
+    writer.u8(state_code(player.state));
+    writer.u8(player.team);
+    writer.u8(player.skin);
+    writer.u8(player.level);
+    writer.f32(player.x);
+    writer.f32(player.y);
+    writer.f32(player.aim);
+    writer.f32(player.health);
+    writer.f32(player.max_health);
+    writer.f32(player.ammo);
+    writer.f32(player.protected_until);
+    writer.f32(player.respawn_at);
+    writer.i32(player.weapon_index);
+    writer.u32(player.kills);
+    writer.u32(player.deaths);
+    writer.u32(player.gold);
+    writer.i64(player.last_processed_seq);
+}
+
+fn write_bullet(writer: &mut Writer, bullet: &BulletSnapshot) {
+    writer.string(&bullet.id);
+    writer.string(&bullet.owner_id);
+    writer.i32(bullet.weapon_index);
+    writer.f32(bullet.x);
+    writer.f32(bullet.y);
+    writer.f32(bullet.vx);
+    writer.f32(bullet.vy);
+}
+
+fn write_pack(writer: &mut Writer, pack: &PackSnapshot) {
+    writer.string(&pack.id);
+    writer.f32(pack.x);
+    writer.f32(pack.y);
+    writer.f32(pack.heal_amount);
+    writer.f32(pack.expires_at);
+}
+
+fn write_kill(writer: &mut Writer, entry: &KillFeedEntry) {
+    writer.string(&entry.killer_name);
+    writer.string(&entry.victim_name);
+    writer.string(&entry.weapon_name);
+    writer.f32(entry.at);
+}
+
+fn write_bomb(writer: &mut Writer, bomb: &Bomb) {
+    writer.point(&bomb.site);
+    writer.u8(u8::from(bomb.planted));
+    writer.f32(bomb.explodes_at);
+    writer.f32(bomb.progress);
+    writer.string(&bomb.actor_id);
+}
+
+pub fn encode_snapshot(snapshot: &GameSnapshot) -> Vec<u8> {
+    let mut writer = Writer::with_capacity(2048);
+    writer.u8(VERSION);
+    writer.u8(mode_code(snapshot.mode));
+    writer.u8(status_code(snapshot.status));
+    writer.u32(snapshot.team_scores[0]);
+    writer.u32(snapshot.team_scores[1]);
+    writer.point(&snapshot.shop);
+    write_bomb(&mut writer, &snapshot.bomb);
+    writer.u32(snapshot.tick.min(u32::MAX as u64) as u32);
+    writer.f64(snapshot.server_time);
+    writer.f32(snapshot.elapsed_ms);
+    writer.f32(snapshot.time_left_ms);
+    writer.u32(snapshot.score_limit);
+
+    writer.u16(snapshot.coins.len().min(u16::MAX as usize) as u16);
+    for coin in snapshot.coins.iter().take(u16::MAX as usize) {
+        writer.point(coin);
+    }
+
+    writer.u16(snapshot.vehicles.len().min(u16::MAX as usize) as u16);
+    for vehicle in snapshot.vehicles.iter().take(u16::MAX as usize) {
+        writer.point(vehicle);
+    }
+
+    writer.u16(snapshot.monsters.len().min(u16::MAX as usize) as u16);
+    for monster in snapshot.monsters.iter().take(u16::MAX as usize) {
+        write_monster(&mut writer, monster);
+    }
+
+    writer.u16(snapshot.players.len().min(u16::MAX as usize) as u16);
+    for player in snapshot.players.iter().take(u16::MAX as usize) {
+        write_player(&mut writer, player);
+    }
+
+    writer.u16(snapshot.bullets.len().min(u16::MAX as usize) as u16);
+    for bullet in snapshot.bullets.iter().take(u16::MAX as usize) {
+        write_bullet(&mut writer, bullet);
+    }
+
+    writer.u16(snapshot.packs.len().min(u16::MAX as usize) as u16);
+    for pack in snapshot.packs.iter().take(u16::MAX as usize) {
+        write_pack(&mut writer, pack);
+    }
+
+    writer.u8(snapshot.kill_feed.len().min(u8::MAX as usize) as u8);
+    for entry in snapshot.kill_feed.iter().take(u8::MAX as usize) {
+        write_kill(&mut writer, entry);
+    }
+
+    writer.optional_string(&snapshot.winner_id);
+    writer.optional_string(&snapshot.winner_name);
+    writer.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture_snapshot() -> GameSnapshot {
+        GameSnapshot {
+            mode: GameMode::Team,
+            team_scores: [3, 7],
+            monsters: vec![Monster {
+                id: "wild-0".to_string(),
+                x: 1.5,
+                y: -2.25,
+                aim: 0.5,
+                ranged: true,
+                health: 40.0,
+                max_health: 60.0,
+                ..Default::default()
+            }],
+            vehicles: vec![Point { x: -1300.0, y: 0.0 }],
+            coins: vec![Point { x: 12.5, y: -7.5 }],
+            shop: Point { x: 0.0, y: 0.0 },
+            bomb: Bomb {
+                site: Point {
+                    x: -400.0,
+                    y: -840.0,
+                },
+                planted: true,
+                explodes_at: 12345.5,
+                progress: 0.25,
+                actor_id: "p1".to_string(),
+            },
+            tick: 42,
+            server_time: 1234.5,
+            status: GameStatus::Playing,
+            elapsed_ms: 1234.5,
+            time_left_ms: 178765.5,
+            score_limit: 15,
+            players: vec![PlayerSnapshot {
+                id: "p1".to_string(),
+                name: "球 Player".to_string(),
+                color: 0x4488ff,
+                is_ai: false,
+                connected: true,
+                is_host: true,
+                x: 10.5,
+                y: -20.25,
+                aim: 1.25,
+                health: 175.5,
+                max_health: 200.0,
+                weapon_index: 2,
+                ammo: 7.0,
+                reloading: true,
+                protected_until: 1500.0,
+                is_dead: false,
+                respawn_at: 0.0,
+                kills: 3,
+                deaths: 2,
+                team: 1,
+                level: 2,
+                gold: 42,
+                driving: false,
+                skin: 3,
+                state: PlayerAnimState::Attack,
+                last_processed_seq: 12345,
+            }],
+            bullets: vec![BulletSnapshot {
+                id: "b7".to_string(),
+                owner_id: "p1".to_string(),
+                weapon_index: 2,
+                x: 15.5,
+                y: -20.25,
+                vx: 900.0,
+                vy: -120.5,
+            }],
+            packs: vec![PackSnapshot {
+                id: "p3".to_string(),
+                x: 5.5,
+                y: 6.5,
+                heal_amount: 50.0,
+                expires_at: 15000.0,
+            }],
+            kill_feed: vec![KillFeedEntry {
+                killer_name: "球 Player".to_string(),
+                victim_name: "AI 1".to_string(),
+                weapon_name: "Pistol".to_string(),
+                at: 1230.0,
+            }],
+            winner_id: Some("p1".to_string()),
+            winner_name: Some("球 Player".to_string()),
+        }
+    }
+
+    #[test]
+    fn snapshot_binary_fixture_matches_client_decoder() {
+        let bytes = encode_snapshot(&fixture_snapshot());
+        let hex = bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        assert_eq!(
+            hex,
+            "010102030000000700000000000000000000000000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c001000080a2c4000000000100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844000e02010302000028410000a2c10000a03f00802f43000048430000e0400080bb44000000000200000003000000020000002a00000039300000000000000100020062370200703102000000000078410000a2c1000061440000f1c20100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
+        );
+    }
+}

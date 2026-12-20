@@ -23,6 +23,7 @@ import {
   type RoomStatePayload,
   type SessionResumePayload,
 } from "@shared/net/protocol";
+import { decodeSnapshot } from "@shared/net/snapshotCodec";
 import type {
   GameMap,
   GameSnapshot,
@@ -87,6 +88,8 @@ export class NetworkClient {
   public gameOver: GameOverPayload | null = null;
   public chatHistory: ChatMessagePayload[] = [];
   public latencyMs: number | null = null;
+  public transport: "websocket" | "webtransport" = "websocket";
+  public transportReason: string | null = null;
 
   private constructor() {
     this.resumeToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
@@ -108,6 +111,7 @@ export class NetworkClient {
     this.dispatch("connectionState", this.connectionState);
 
     const ws = new WebSocket(this.serverUrl);
+    ws.binaryType = "arraybuffer";
     this.ws = ws;
 
     ws.onopen = () => {
@@ -132,8 +136,32 @@ export class NetworkClient {
 
     ws.onmessage = (event: MessageEvent) => {
       if (this.ws !== ws) return;
+      const data: unknown = event.data;
+      if (typeof data !== "string") {
+        if (data instanceof ArrayBuffer) {
+          this.acceptSnapshotBytes(new Uint8Array(data));
+          return;
+        }
+        if (ArrayBuffer.isView(data)) {
+          this.acceptSnapshotBytes(
+            new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+          );
+          return;
+        }
+        if (data instanceof Blob) {
+          void data
+            .arrayBuffer()
+            .then((buffer) => {
+              if (this.ws === ws)
+                this.acceptSnapshotBytes(new Uint8Array(buffer));
+            })
+            .catch(() => this.dispatch("protocolError", undefined));
+          return;
+        }
+        return;
+      }
       try {
-        const message = JSON.parse(String(event.data)) as {
+        const message = JSON.parse(data) as {
           event?: string;
           data?: unknown;
         };
@@ -228,6 +256,26 @@ export class NetworkClient {
     return this.connectionState === "connected";
   }
 
+  private acceptSnapshotBytes(bytes: Uint8Array): void {
+    try {
+      this.acceptSnapshot(decodeSnapshot(bytes));
+    } catch {
+      this.dispatch("protocolError", undefined);
+    }
+  }
+
+  private acceptSnapshot(payload: GameSnapshot): void {
+    if (
+      payload.status === "playing" &&
+      (this.status !== "playing" ||
+        (this.snapshot && payload.tick <= this.snapshot.tick))
+    )
+      return;
+    this.snapshot = payload;
+    this.status = payload.status;
+    this.dispatch(SERVER_EVENTS.gameSnapshot, payload);
+  }
+
   private send(event: string, data?: unknown): void {
     this.sendRaw(JSON.stringify({ event, data }));
   }
@@ -255,19 +303,34 @@ export class NetworkClient {
     switch (event) {
       case SERVER_EVENTS.gameTransport: {
         this.match?.close();
-        if (
-          !this.roomId ||
-          this.status !== "playing" ||
-          !globalThis.WebTransport
-        )
+        this.transport = "websocket";
+        this.transportReason = null;
+        if (!this.roomId || this.status !== "playing") return;
+        if (!globalThis.WebTransport) {
+          this.transportReason = "WebTransport unsupported";
+          console.warn(
+            "[net] WebTransport unsupported; using WebSocket snapshots",
+          );
           return;
+        }
         this.match = new MatchTransport(
           (name, payload) => this.handleMessage(name, payload),
-          () =>
+          (reason) => {
+            this.transport = "websocket";
+            this.transportReason = reason;
+            console.warn(
+              `[net] WebTransport unavailable (${reason}); using WebSocket snapshots`,
+            );
             this.sendRaw(
               JSON.stringify({ event: CLIENT_EVENTS.gameFallback }),
               false,
-            ),
+            );
+          },
+          () => {
+            this.transport = "webtransport";
+            this.transportReason = null;
+            console.info("[net] WebTransport active (UDP snapshots)");
+          },
         );
         void this.match.open(
           import.meta.env.VITE_UDP_HOST || new URL(this.serverUrl).hostname,
@@ -408,16 +471,7 @@ export class NetworkClient {
         break;
       }
       case SERVER_EVENTS.gameSnapshot: {
-        const payload = data as GameSnapshot;
-        if (
-          payload.status === "playing" &&
-          (this.status !== "playing" ||
-            (this.snapshot && payload.tick <= this.snapshot.tick))
-        )
-          return;
-        this.snapshot = payload;
-        this.status = payload.status;
-        this.dispatch(event, payload);
+        this.acceptSnapshot(data as GameSnapshot);
         break;
       }
       case SERVER_EVENTS.gameEvents: {

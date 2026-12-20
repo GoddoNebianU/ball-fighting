@@ -59,6 +59,7 @@ export interface HudFrame {
   pointer: { x: number; y: number };
   estimatedServerTime: number;
   latencyMs: number | null;
+  transport: "websocket" | "webtransport";
   now: number;
   aimGuide?: AimGuide | null;
 }
@@ -289,7 +290,12 @@ export class NetworkHud extends Container {
       return;
     }
 
-    this.updateTimer(frame.snapshot, frame.latencyMs, frame.localId);
+    this.updateTimer(
+      frame.snapshot,
+      frame.latencyMs,
+      frame.localId,
+      frame.transport,
+    );
     this.updateFeed(frame.snapshot, frame.estimatedServerTime);
     this.updateVitals(frame.snapshot, frame);
     this.updateRespawn(frame);
@@ -430,6 +436,7 @@ export class NetworkHud extends Container {
       pointer: this.crosshair.position,
       estimatedServerTime: 0,
       latencyMs: null,
+      transport: "websocket",
       now: performance.now(),
     });
     this.hideCountdown();
@@ -808,10 +815,12 @@ export class NetworkHud extends Container {
     snapshot: GameSnapshot,
     latencyMs: number | null,
     id: string | null,
+    transport: "websocket" | "webtransport",
   ): void {
     const zh = i18n.language === "zh";
     const team = snapshot.players.find((p) => p.id === id)?.team;
     const side = team === 1 ? (zh ? "红队" : "Red") : zh ? "蓝队" : "Blue";
+    const link = transport === "webtransport" ? "UDP" : "WS";
     if (snapshot.mode === "bomb") {
       const b = snapshot.bomb;
       const action = b.planted
@@ -833,7 +842,7 @@ export class NetworkHud extends Container {
         formatTime(
           b.planted ? b.explodesAt - snapshot.serverTime : snapshot.timeLeftMs,
         ),
-        side + " · " + action,
+        side + " · " + action + " · " + link,
         b.planted ? 0xff9676 : PAPER,
       );
       this.clearTimerProgress();
@@ -846,7 +855,9 @@ export class NetworkHud extends Container {
           "   ·   " +
           snapshot.teamScores.join("  –  ") +
           "    / " +
-          snapshot.scoreLimit,
+          snapshot.scoreLimit +
+          " · " +
+          link,
         PAPER,
       );
       this.clearTimerProgress();
@@ -858,7 +869,10 @@ export class NetworkHud extends Container {
       latencyMs === null ? "" : ` · ${Math.min(999, latencyMs)}ms`;
     this.setTimer(
       formatTime(snapshot.timeLeftMs),
-      t("hud.timerSub", { limit: snapshot.scoreLimit, latency }),
+      t("hud.timerSub", {
+        limit: snapshot.scoreLimit,
+        latency: `${latency} · ${link}`,
+      }),
       color,
     );
     this.drawTimerProgress(snapshot);

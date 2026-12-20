@@ -11,7 +11,7 @@
 
 A server-authoritative top-down multiplayer arena. Open the page, land in the online lobby, and fight real players or server-run AI.
 
-- 60Hz authoritative simulation, 30Hz snapshots, 60Hz input
+- 60Hz authoritative simulation, 30Hz binary snapshots, 60Hz input
 - Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
 - Cream, navy and teal interface with four selectable characters and two illustrated islands
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
@@ -121,11 +121,14 @@ Open `http://localhost:8080` and press "Quick match" to join or create a room. T
 │       ├── protocol.rs      # Wire events and payloads
 │       ├── room.rs          # Room: 60Hz step + 30Hz snapshots
 │       ├── state.rs         # Rooms/sessions/reconnect/broadcast/heartbeat/chat throttle
+│       ├── snapshot_codec.rs # Compact binary game:snapshot encoding
 │       ├── rng.rs
 │       └── sim/             # Authoritative simulation: movement, weapons, collision, pathfinding, AI, health packs
 ├── shared/
 │   ├── sim/                 # Constants, movement, weapons and types used by client prediction
-│   └── net/protocol.ts      # WebSocket event and payload types
+│   └── net/
+│       ├── protocol.ts      # WebSocket event and payload types
+│       └── snapshotCodec.ts # Binary snapshot decoder, tested against the server encoder
 ├── src/
 │   ├── app/
 │   │   ├── audio/           # WebAudio synthesised sound effects
@@ -155,9 +158,10 @@ Client                              Server
 ```
 
 - The client only sends input intent; position, damage, ammo and score are all computed by the server.
-- On every snapshot the client starts from the server position and replays inputs the server has not acknowledged yet, using `lastProcessedSeq`; inputs advance one step per sent sequence instead of replaying every render frame.
+- On every snapshot the client starts from the server position and replays inputs the server has not acknowledged yet, using `lastProcessedSeq`; inputs advance one step per sent sequence instead of replaying every render frame. Small errors are absorbed smoothly over subsequent frames; larger disagreements snap immediately.
 - After a page refresh the client continues from the snapshot's acknowledged sequence, so reconnects do not discard every input as stale.
-- Remote entities extrapolate for at most 80ms between snapshots, then blend toward the new position.
+- Remote players render about 100ms in the past by interpolating buffered server timestamps; gaps extrapolate for at most 250ms before holding, and a delayed burst is caught up by gently speeding up the playhead.
+- Snapshots are compact binary frames on both WebTransport and WebSocket fallback (about 1.1KB for six players instead of ~4.3KB of JSON). The HUD timer shows UDP or WS for the active transport, and fallback reasons are logged to the console.
 - If the server receives no new input for 500ms it treats the player as standing still; hidden tabs or open menus do not keep moving or firing.
 - Disconnects keep the session for 30 seconds: both the waiting room and a live match can resume by token; the character is frozen and damage-immune during the grace period.
 - Room chat works in the waiting room and during a match; the server throttles it to one message every 600ms.
@@ -236,7 +240,7 @@ Required repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_H
 
 ## Match transport
 
-Room management, chat, match start and results, and session resume stay on WebSocket/TCP. During play, browsers with WebTransport use QUIC datagrams for inputs and full snapshots. Incomplete snapshots expire when a newer frame arrives. A separate ordered QUIC stream delivers combat events reliably over UDP. On failure the server replays unacknowledged events over WebSocket and keeps the match running there.
+Room management, chat, match start and results, and session resume stay on WebSocket/TCP. During play, browsers with WebTransport use QUIC datagrams for inputs and compact binary snapshots. Incomplete snapshots expire when a newer frame arrives. A separate ordered QUIC stream delivers combat events reliably over UDP. On failure the server replays unacknowledged events over WebSocket and keeps the match running there with binary snapshots as well.
 
 - The Rust server listens on UDP at the same port number as TCP by default (3000 locally). Set `UDP_PORT` to override it or use `UDP_PORT=0` for TCP only.
 - Use HTTPS or localhost. The browser connects directly to the WebSocket hostname on the advertised UDP port. Set `VITE_UDP_HOST` at build time to a directly reachable hostname if the web host is behind a proxy. Allow the UDP port through the firewall and forward it unchanged. The HTTP reverse proxy does not forward these packets.
@@ -244,7 +248,7 @@ Room management, chat, match start and results, and session resume stay on WebSo
 
 ## Known limitations
 
-- Snapshots are still full JSON broadcasts; fine for up to 10 players, but larger player/bullet counts need a binary or delta protocol.
+- Snapshots are still full-state broadcasts (compact binary, about 1.1KB for six players at 30Hz); very large player or bullet counts would benefit from delta encoding.
 - AI is rule-based, does not learn player habits, and difficulty is a fixed tier rather than dynamic matchmaking.
 - Players have no physical collision and may overlap (bullets only hit the nearest target).
 - Characters are frozen and damage-immune during the disconnect grace period.

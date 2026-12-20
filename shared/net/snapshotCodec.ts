@@ -1,0 +1,306 @@
+/**
+ * Binary decoder for `game:snapshot` payloads.
+ *
+ * Mirrors `backend/src/snapshot_codec.rs`; both sides share the fixture bytes
+ * in their tests. Keep field order and flags in lockstep with the encoder.
+ */
+
+import type {
+  BulletSnapshot,
+  GameMode,
+  GameSnapshot,
+  GameStatus,
+  KillFeedEntry,
+  MonsterSnapshot,
+  PackSnapshot,
+  PlayerAnimState,
+  PlayerSnapshot,
+  Vec2,
+} from "../sim/types";
+
+export const SNAPSHOT_CODEC_VERSION = 1;
+
+const MODES: readonly GameMode[] = ["ffa", "team", "bomb"];
+const STATUSES: readonly GameStatus[] = [
+  "waiting",
+  "countdown",
+  "playing",
+  "finished",
+];
+const PLAYER_STATES: readonly PlayerAnimState[] = [
+  "idle",
+  "walk",
+  "attack",
+  "block",
+  "hit",
+];
+
+const decoder = new TextDecoder();
+
+class SnapshotReader {
+  private readonly view: DataView;
+  private offset = 0;
+
+  constructor(private readonly bytes: Uint8Array) {
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+
+  public get remaining(): number {
+    return this.bytes.length - this.offset;
+  }
+
+  private ensure(size: number): void {
+    if (size < 0 || this.offset + size > this.bytes.length) {
+      throw new Error("truncated snapshot");
+    }
+  }
+
+  public u8(): number {
+    this.ensure(1);
+    return this.view.getUint8(this.offset++);
+  }
+
+  public u16(): number {
+    this.ensure(2);
+    const value = this.view.getUint16(this.offset, true);
+    this.offset += 2;
+    return value;
+  }
+
+  public u32(): number {
+    this.ensure(4);
+    const value = this.view.getUint32(this.offset, true);
+    this.offset += 4;
+    return value;
+  }
+
+  public i32(): number {
+    this.ensure(4);
+    const value = this.view.getInt32(this.offset, true);
+    this.offset += 4;
+    return value;
+  }
+
+  public i64(): number {
+    this.ensure(8);
+    const value = Number(this.view.getBigInt64(this.offset, true));
+    this.offset += 8;
+    return value;
+  }
+
+  public f32(): number {
+    this.ensure(4);
+    const value = this.view.getFloat32(this.offset, true);
+    this.offset += 4;
+    return value;
+  }
+
+  public f64(): number {
+    this.ensure(8);
+    const value = this.view.getFloat64(this.offset, true);
+    this.offset += 8;
+    return value;
+  }
+
+  public string(): string {
+    const length = this.u16();
+    this.ensure(length);
+    const start = this.offset;
+    this.offset += length;
+    return decoder.decode(this.bytes.subarray(start, this.offset));
+  }
+
+  public optionalString(): string | undefined {
+    return this.u8() === 1 ? this.string() : undefined;
+  }
+
+  public point(): Vec2 {
+    return { x: this.f32(), y: this.f32() };
+  }
+}
+
+function readEnum<T extends string>(
+  names: readonly T[],
+  value: number,
+  label: string,
+): T {
+  const name = names[value];
+  if (name === undefined)
+    throw new Error(`invalid snapshot ${label}: ${value}`);
+  return name;
+}
+
+function readMonster(reader: SnapshotReader): MonsterSnapshot {
+  const id = reader.string();
+  const x = reader.f32();
+  const y = reader.f32();
+  const aim = reader.f32();
+  const health = reader.f32();
+  const maxHealth = reader.f32();
+  const ranged = reader.u8() === 1;
+  return { id, x, y, aim, ranged, health, maxHealth };
+}
+
+function readPlayer(reader: SnapshotReader): PlayerSnapshot {
+  const id = reader.string();
+  const name = reader.string();
+  const color = reader.u32();
+  const flags = reader.u8();
+  const state = readEnum(PLAYER_STATES, reader.u8(), "player state");
+  const team = reader.u8();
+  const skin = reader.u8();
+  const level = reader.u8();
+  const x = reader.f32();
+  const y = reader.f32();
+  const aim = reader.f32();
+  const health = reader.f32();
+  const maxHealth = reader.f32();
+  const ammo = reader.f32();
+  const protectedUntil = reader.f32();
+  const respawnAt = reader.f32();
+  const weaponIndex = reader.i32();
+  const kills = reader.u32();
+  const deaths = reader.u32();
+  const gold = reader.u32();
+  const lastProcessedSeq = reader.i64();
+  return {
+    id,
+    name,
+    color,
+    isAI: (flags & 1) !== 0,
+    connected: (flags & 2) !== 0,
+    isHost: (flags & 4) !== 0,
+    reloading: (flags & 8) !== 0,
+    isDead: (flags & 16) !== 0,
+    driving: (flags & 32) !== 0,
+    state,
+    team,
+    skin,
+    level,
+    x,
+    y,
+    aim,
+    health,
+    maxHealth,
+    ammo,
+    protectedUntil,
+    respawnAt,
+    weaponIndex,
+    kills,
+    deaths,
+    gold,
+    lastProcessedSeq,
+  };
+}
+
+function readBullet(reader: SnapshotReader): BulletSnapshot {
+  return {
+    id: reader.string(),
+    ownerId: reader.string(),
+    weaponIndex: reader.i32(),
+    x: reader.f32(),
+    y: reader.f32(),
+    vx: reader.f32(),
+    vy: reader.f32(),
+  };
+}
+
+function readPack(reader: SnapshotReader): PackSnapshot {
+  return {
+    id: reader.string(),
+    x: reader.f32(),
+    y: reader.f32(),
+    healAmount: reader.f32(),
+    expiresAt: reader.f32(),
+  };
+}
+
+function readKill(reader: SnapshotReader): KillFeedEntry {
+  return {
+    killerName: reader.string(),
+    victimName: reader.string(),
+    weaponName: reader.string(),
+    at: reader.f32(),
+  };
+}
+
+export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
+  const reader = new SnapshotReader(bytes);
+  const version = reader.u8();
+  if (version !== SNAPSHOT_CODEC_VERSION) {
+    throw new Error(`unsupported snapshot version ${version}`);
+  }
+  const mode = readEnum(MODES, reader.u8(), "mode");
+  const status = readEnum(STATUSES, reader.u8(), "status");
+  const teamScores: [number, number] = [reader.u32(), reader.u32()];
+  const shop = reader.point();
+  const bombSite = reader.point();
+  const bomb = {
+    site: bombSite,
+    planted: reader.u8() === 1,
+    explodesAt: reader.f32(),
+    progress: reader.f32(),
+    actorId: reader.string(),
+  };
+  const tick = reader.u32();
+  const serverTime = reader.f64();
+  const elapsedMs = reader.f32();
+  const timeLeftMs = reader.f32();
+  const scoreLimit = reader.u32();
+
+  const coins: Vec2[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    coins.push(reader.point());
+  }
+  const vehicles: Vec2[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    vehicles.push(reader.point());
+  }
+  const monsters: MonsterSnapshot[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    monsters.push(readMonster(reader));
+  }
+  const players: PlayerSnapshot[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    players.push(readPlayer(reader));
+  }
+  const bullets: BulletSnapshot[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    bullets.push(readBullet(reader));
+  }
+  const packs: PackSnapshot[] = [];
+  for (let i = 0, count = reader.u16(); i < count; i += 1) {
+    packs.push(readPack(reader));
+  }
+  const killFeed: KillFeedEntry[] = [];
+  for (let i = 0, count = reader.u8(); i < count; i += 1) {
+    killFeed.push(readKill(reader));
+  }
+  const winnerId = reader.optionalString();
+  const winnerName = reader.optionalString();
+  if (reader.remaining !== 0) {
+    throw new Error(`snapshot has ${reader.remaining} trailing bytes`);
+  }
+
+  return {
+    mode,
+    teamScores,
+    monsters,
+    vehicles,
+    coins,
+    shop,
+    bomb,
+    tick,
+    serverTime,
+    status,
+    elapsedMs,
+    timeLeftMs,
+    scoreLimit,
+    players,
+    bullets,
+    packs,
+    killFeed,
+    ...(winnerId === undefined ? {} : { winnerId }),
+    ...(winnerName === undefined ? {} : { winnerName }),
+  };
+}

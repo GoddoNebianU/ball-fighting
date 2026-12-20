@@ -107,15 +107,15 @@ impl Drop for Lane {
 }
 
 impl Lane {
-    fn snapshot(&mut self, text: &str) -> bool {
-        let count = text.len().div_ceil(CHUNK);
-        if count > 56 {
+    fn snapshot(&mut self, bytes: &[u8]) -> bool {
+        let count = bytes.len().div_ceil(CHUNK);
+        if count == 0 || count > 56 {
             return false;
         }
         self.frame = self.frame.wrapping_add(1);
-        // Big endian frame id, fragment index, fragment count, UTF-8 bytes.
+        // Big endian frame id, fragment index, fragment count, payload bytes.
         let mut packet = Vec::with_capacity(CHUNK + 6);
-        for (index, bytes) in text.as_bytes().chunks(CHUNK).enumerate() {
+        for (index, bytes) in bytes.chunks(CHUNK).enumerate() {
             packet.clear();
             packet.extend(self.frame.to_be_bytes());
             packet.extend([index as u8, count as u8]);
@@ -142,14 +142,19 @@ impl Lane {
 }
 
 impl SocketHandle {
-    pub fn gameplay(&mut self, text: &str, snapshot: bool) {
+    pub fn snapshot(&mut self, bytes: &[u8]) {
         if let Some(lane) = self.lane.as_mut().filter(|lane| lane.ready) {
-            let sent = if snapshot {
-                lane.snapshot(text)
-            } else {
-                lane.event(text)
-            };
-            if sent {
+            if lane.snapshot(bytes) {
+                return;
+            }
+            self.fallback();
+        }
+        let _ = self.tx.send(SocketMessage::Binary(bytes.to_vec()));
+    }
+
+    pub fn event(&mut self, text: &str) {
+        if let Some(lane) = self.lane.as_mut().filter(|lane| lane.ready) {
+            if lane.event(text) {
                 return;
             }
             self.fallback();
@@ -339,8 +344,8 @@ mod tests {
         {
             let mut st = state.inner.lock().unwrap();
             let socket = st.sockets.get_mut("test").unwrap();
-            socket.gameplay(&"x".repeat(CHUNK + 1), true);
-            socket.gameplay("{}", false);
+            socket.snapshot("x".repeat(CHUNK + 1).as_bytes());
+            socket.event("{}");
         }
         let mut parts = [
             conn.receive_datagram().await.unwrap(),
@@ -358,9 +363,9 @@ mod tests {
         {
             let mut st = state.inner.lock().unwrap();
             let socket = st.sockets.get_mut("test").unwrap();
-            socket.gameplay("{}", false);
+            socket.event("{}");
             socket.fallback();
-            socket.gameplay("final", true);
+            socket.snapshot(b"final");
         }
         let SocketMessage::Text(replay) = ws.recv().await.unwrap() else {
             panic!()
@@ -368,7 +373,7 @@ mod tests {
         let replay: serde_json::Value = serde_json::from_str(&replay).unwrap();
         assert_eq!(replay["event"], "game:replay");
         assert_eq!(replay["data"][0], 2);
-        assert!(matches!(ws.recv().await,Some(SocketMessage::Text(s)) if s=="final"));
+        assert!(matches!(ws.recv().await,Some(SocketMessage::Binary(bytes)) if bytes==b"final"));
         accept.abort();
     }
 }

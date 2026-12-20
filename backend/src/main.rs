@@ -4,6 +4,7 @@ mod realtime;
 mod rng;
 mod room;
 mod sim;
+mod snapshot_codec;
 mod state;
 
 use std::collections::HashSet;
@@ -226,6 +227,11 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, ip: IpAddr) {
             match message {
                 SocketMessage::Text(text) => {
                     if sender.send(Message::Text(text.into())).await.is_err() {
+                        break;
+                    }
+                }
+                SocketMessage::Binary(bytes) => {
+                    if sender.send(Message::Binary(bytes.into())).await.is_err() {
                         break;
                     }
                 }

@@ -1,6 +1,6 @@
 /**
  * 快照驱动的玩家视图。
- * - 远程玩家：指数插值（k≈12）
+ * - 远程玩家：服务器时间戳缓冲插值 + 有界外推
  * - 本地玩家：位置/朝向由 LocalPredictor 直接驱动
  * - 名称、血条、武器、格挡/攻击/受击表现全部来自 PlayerSnapshot
  */
@@ -21,18 +21,9 @@ import {
 } from "../../../ui/theme";
 import { drawVehicle } from "./IslandEntities";
 import { NETWORK_THEME } from "./NetworkTheme";
+import { RemoteInterpolator } from "./RemoteInterpolator";
 
-const REMOTE_LERP_K = 20;
-const MAX_EXTRAPOLATION_SECONDS = 0.08;
-const MAX_REMOTE_SPEED = 520;
 const BODY_RADIUS = ARENA.playerRadius;
-
-function lerpAngle(from: number, to: number, t: number): number {
-  let diff = to - from;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  return from + diff * t;
-}
 
 export class PlayerView extends Container {
   public readonly playerId: string;
@@ -54,13 +45,7 @@ export class PlayerView extends Container {
   private readonly deadMarker = new Graphics();
   private readonly flash = new Graphics();
 
-  private targetX = 0;
-  private targetY = 0;
-  private targetAim = 0;
-  private serverVx = 0;
-  private serverVy = 0;
-  private snapshotAt = 0;
-  private lastTargetAt = 0;
+  private readonly remote = new RemoteInterpolator();
   private currentAim = 0;
   private hasSnapshot = false;
   private isLocal = false;
@@ -80,7 +65,7 @@ export class PlayerView extends Container {
   private protectedUntil = 0;
   private uiScale = 1;
 
-  constructor(snapshot: PlayerSnapshot, isLocal: boolean) {
+  constructor(snapshot: PlayerSnapshot, isLocal: boolean, serverTime: number) {
     super();
 
     this.playerId = snapshot.id;
@@ -133,52 +118,31 @@ export class PlayerView extends Container {
     this.localRing.visible = isLocal;
     this.deadMarker.visible = false;
 
-    this.applySnapshot(snapshot, isLocal);
+    this.applySnapshot(snapshot, isLocal, serverTime);
   }
 
   /** 每个快照调用（包括本地玩家，用于填充服务器状态）。 */
   public applySnapshot(
     snapshot: PlayerSnapshot,
     isLocal: boolean,
-    now: number = performance.now(),
+    serverTime: number,
   ): void {
     const deadChanged = snapshot.isDead !== this.wasDead;
     const localChanged = this.isLocal !== isLocal;
     this.isLocal = isLocal;
     if (localChanged) {
       this.nameText.style.fill = isLocal ? RED_DEEP : INK;
+      this.remote.reset();
     }
     this.isDead = snapshot.isDead;
     this.protectedUntil = snapshot.protectedUntil ?? 0;
-    const deltaSeconds =
-      this.lastTargetAt > 0 ? (now - this.lastTargetAt) / 1000 : 0;
-    if (
-      this.hasSnapshot &&
-      !isLocal &&
-      !snapshot.isDead &&
-      deltaSeconds > 0.004 &&
-      deltaSeconds < 0.4
-    ) {
-      this.serverVx = Math.max(
-        -MAX_REMOTE_SPEED,
-        Math.min(MAX_REMOTE_SPEED, (snapshot.x - this.targetX) / deltaSeconds),
-      );
-      this.serverVy = Math.max(
-        -MAX_REMOTE_SPEED,
-        Math.min(MAX_REMOTE_SPEED, (snapshot.y - this.targetY) / deltaSeconds),
-      );
-    } else {
-      this.serverVx = 0;
-      this.serverVy = 0;
-    }
-    this.targetX = snapshot.x;
-    this.targetY = snapshot.y;
-    this.targetAim = snapshot.aim;
     this.animState = snapshot.state;
-    this.snapshotAt = now;
-    this.lastTargetAt = now;
+    if (deadChanged) this.remote.reset();
+    const resetRemote = !isLocal
+      ? this.remote.push(serverTime, snapshot.x, snapshot.y, snapshot.aim)
+      : false;
 
-    if (!this.hasSnapshot || deadChanged) {
+    if (!this.hasSnapshot || deadChanged || localChanged || resetRemote) {
       this.x = snapshot.x;
       this.y = snapshot.y;
       this.currentAim = snapshot.aim;
@@ -218,16 +182,11 @@ export class PlayerView extends Container {
     this.updateDeadState();
   }
 
-  /** 本地预测位置/朝向，直接覆盖插值目标。 */
+  /** 本地预测位置/朝向，直接驱动视图。 */
   public syncLocal(x: number, y: number, aim: number): void {
-    this.serverVx = 0;
-    this.serverVy = 0;
     this.x = x;
     this.y = y;
-    this.targetX = x;
-    this.targetY = y;
     this.currentAim = aim;
-    this.targetAim = aim;
     this.hasSnapshot = true;
   }
 
@@ -241,24 +200,16 @@ export class PlayerView extends Container {
     usePrediction: boolean,
     estimatedServerTime = 0,
   ): void {
-    if (!usePrediction && !this.isDead) {
-      // 在最后一个快照上做有上限的航位推算，再平滑逼近。这样远程玩家
-      // 不会永远落在服务器时间 80ms 之后；网络抖动时最多外推 80ms。
-      const age = Math.max(
-        0,
-        Math.min(MAX_EXTRAPOLATION_SECONDS, (now - this.snapshotAt) / 1000),
-      );
-      const predictedX = this.targetX + this.serverVx * age;
-      const predictedY = this.targetY + this.serverVy * age;
-      const t = 1 - Math.exp(-REMOTE_LERP_K * dt);
-      this.x += (predictedX - this.x) * t;
-      this.y += (predictedY - this.y) * t;
-      this.currentAim = lerpAngle(this.currentAim, this.targetAim, t);
+    if (!usePrediction) {
+      const pose = this.remote.advance(dt);
+      if (pose) {
+        this.x = pose.x;
+        this.y = pose.y;
+        this.currentAim = pose.aim;
+      }
     }
 
     if (this.isDead) {
-      this.x = usePrediction ? this.x : this.targetX;
-      this.y = usePrediction ? this.y : this.targetY;
       this.deadMarker.y = -10 + Math.sin(now * 0.006 + this.walkPhase) * 2;
       this.shield.visible = false;
       return;

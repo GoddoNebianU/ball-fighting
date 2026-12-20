@@ -238,6 +238,7 @@ export class NetworkFightingGame extends Container {
         ? Math.min(MAX_FRAME_DT, Math.max(0, (now - this.lastFrameAt) / 1000))
         : 1 / 60;
     this.lastFrameAt = now;
+    this.predictor.decay(dt);
 
     this.localPlayerId = this.client.playerId ?? this.localPlayerId;
     const status = this.client.status;
@@ -353,6 +354,7 @@ export class NetworkFightingGame extends Container {
       pointer: this.input.getPointer(),
       estimatedServerTime: this.estimatedServerTime(now),
       latencyMs: this.client.latencyMs,
+      transport: this.client.transport,
       now,
       aimGuide,
     });
@@ -711,11 +713,11 @@ export class NetworkFightingGame extends Container {
       const isLocal = player.id === this.localPlayerId;
       let view = this.players.get(player.id);
       if (!view) {
-        view = new PlayerView(player, isLocal);
+        view = new PlayerView(player, isLocal, snapshot.serverTime);
         this.players.set(player.id, view);
         this.playerLayer.addChild(view);
       }
-      view.applySnapshot(player, isLocal, now);
+      view.applySnapshot(player, isLocal, snapshot.serverTime);
     }
     for (const [id, view] of this.players) {
       if (!playerIds.has(id)) {

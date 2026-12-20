@@ -28,6 +28,7 @@ const HEARTBEAT_TIMEOUT_MS: u64 = 30_000;
 #[derive(Debug)]
 pub enum SocketMessage {
     Text(String),
+    Binary(Vec<u8>),
     Close,
 }
 
@@ -598,7 +599,7 @@ impl AppState {
         }
         st.broadcast_room_state(&room_id);
         st.broadcast_room_list();
-        st.send_event(socket_id, SERVER_GAME_SNAPSHOT, &snapshot);
+        st.send_snapshot(socket_id, &snapshot);
     }
 
     fn start_game(self: &Arc<Self>, socket_id: &str) {
@@ -863,9 +864,35 @@ impl ServerState {
                     if finished {
                         socket.fallback();
                     }
-                    socket.gameplay(&text, event == SERVER_GAME_SNAPSHOT);
+                    socket.event(&text);
                 }
             }
+        }
+    }
+
+    fn gameplay_snapshot(
+        &mut self,
+        room_id: &str,
+        snapshot: &crate::sim::types::GameSnapshot,
+        finished: bool,
+    ) {
+        let bytes = crate::snapshot_codec::encode_snapshot(snapshot);
+        if let Some(members) = self.room_members.get(room_id) {
+            for id in members {
+                if let Some(socket) = self.sockets.get_mut(id) {
+                    if finished {
+                        socket.fallback();
+                    }
+                    socket.snapshot(&bytes);
+                }
+            }
+        }
+    }
+
+    fn send_snapshot(&self, socket_id: &str, snapshot: &crate::sim::types::GameSnapshot) {
+        let bytes = crate::snapshot_codec::encode_snapshot(snapshot);
+        if let Some(socket) = self.sockets.get(socket_id) {
+            let _ = socket.tx.send(SocketMessage::Binary(bytes));
         }
     }
 
@@ -1065,7 +1092,7 @@ pub fn spawn_room_loop(state: Arc<AppState>, room_id: String) {
             let output = room.tick(Instant::now());
             let finished = output.finished;
             if let Some(snapshot) = output.snapshot {
-                st.gameplay(&room_id, SERVER_GAME_SNAPSHOT, &snapshot, finished);
+                st.gameplay_snapshot(&room_id, &snapshot, finished);
             }
             if let Some(events) = output.events {
                 st.gameplay(&room_id, SERVER_GAME_EVENTS, &events, finished);

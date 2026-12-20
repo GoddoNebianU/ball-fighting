@@ -1,5 +1,7 @@
 import { strict as assert } from "node:assert";
 
+import { decodeSnapshot } from "../shared/net/snapshotCodec";
+
 type WireMessage = { event: string; data?: unknown };
 
 class TestClient {
@@ -17,21 +19,45 @@ class TestClient {
 
   constructor(private url: string) {
     this.ws = new WebSocket(url);
+    this.ws.binaryType = "arraybuffer";
     this.opened = new Promise((resolve, reject) => {
       this.ws.onopen = () => resolve();
       this.ws.onerror = () => reject(new Error(`cannot connect to ${url}`));
     });
     this.ws.onmessage = (event: MessageEvent) => {
+      const data: unknown = event.data;
+      if (typeof data !== "string") {
+        let bytes: Uint8Array | null = null;
+        if (data instanceof ArrayBuffer) {
+          bytes = new Uint8Array(data);
+        } else if (ArrayBuffer.isView(data)) {
+          bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        }
+        if (!bytes) return;
+        try {
+          this.push({
+            event: "game:snapshot",
+            data: decodeSnapshot(bytes),
+          });
+        } catch {
+          return;
+        }
+        return;
+      }
       try {
-        const message = JSON.parse(String(event.data)) as WireMessage;
+        const message = JSON.parse(data) as WireMessage;
         if (!message || typeof message.event !== "string") return;
-        this.buffer.push(message);
-        if (this.buffer.length > 1000) this.buffer.shift();
-        this.flush();
+        this.push(message);
       } catch {
         return;
       }
     };
+  }
+
+  private push(message: WireMessage): void {
+    this.buffer.push(message);
+    if (this.buffer.length > 1000) this.buffer.shift();
+    this.flush();
   }
 
   public clearBuffer(): void {
