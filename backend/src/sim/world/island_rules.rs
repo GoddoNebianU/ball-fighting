@@ -379,6 +379,34 @@ impl World {
                 m.y = m.home.y;
                 m.health = m.max_health;
                 m.next_attack = now + 1000.;
+                m.push_vx = 0.0;
+                m.push_vy = 0.0;
+            }
+            let (push_vx, push_vy) = {
+                let m = &self.monsters[i];
+                (m.push_vx, m.push_vy)
+            };
+            if push_vx != 0.0 || push_vy != 0.0 {
+                let m = &mut self.monsters[i];
+                let (mx, my) = resolve_obstacles(
+                    m.x,
+                    m.y,
+                    push_vx * dt,
+                    push_vy * dt,
+                    m.kind.radius(),
+                    &self.obstacles,
+                );
+                m.x = mx;
+                m.y = my;
+                let decay = (-9.0 * dt).exp();
+                m.push_vx *= decay;
+                m.push_vy *= decay;
+                if m.push_vx.abs() < 0.5 {
+                    m.push_vx = 0.0;
+                }
+                if m.push_vy.abs() < 0.5 {
+                    m.push_vy = 0.0;
+                }
             }
             let (x, y, home, id) = {
                 let m = &self.monsters[i];
@@ -475,11 +503,29 @@ impl World {
     }
 
     pub(super) fn hurt_monster(&mut self, i: usize, owner: &str, weapon_index: i32, damage: f64) {
+        self.hurt_monster_with_push(i, owner, weapon_index, damage, 0.0, 0.0, 0.0);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn hurt_monster_with_push(
+        &mut self,
+        i: usize,
+        owner: &str,
+        weapon_index: i32,
+        damage: f64,
+        dir_x: f64,
+        dir_y: f64,
+        push: f64,
+    ) {
         let (kind, id, x, y) = {
             let m = &self.monsters[i];
             (m.kind, m.id.clone(), m.x, m.y)
         };
         self.monsters[i].health -= damage;
+        if push > 0.0 {
+            self.monsters[i].push_vx += dir_x * push;
+            self.monsters[i].push_vy += dir_y * push;
+        }
         self.events.push(SimEvent::Damage {
             target_id: id,
             attacker_id: owner.to_string(),
@@ -489,7 +535,10 @@ impl World {
             y,
         });
         if self.monsters[i].health <= 0. {
-            self.monsters[i].respawn_at = self.server_time + kind.respawn_ms();
+            let m = &mut self.monsters[i];
+            m.respawn_at = self.server_time + kind.respawn_ms();
+            m.push_vx = 0.0;
+            m.push_vy = 0.0;
             let drops = kind.coin_drops();
             for drop in 0..drops {
                 let angle = drop as f64 * std::f64::consts::TAU / drops.max(1) as f64;

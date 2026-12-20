@@ -339,6 +339,17 @@ impl MonsterKind {
             Self::ElderThing => 3,
         }
     }
+
+    /// Heavier creatures take less launch velocity from a vehicle ram.
+    pub fn ram_knockback_multiplier(self) -> f64 {
+        match self {
+            Self::StarSpawn => 1.0,
+            Self::DeepOne => 1.05,
+            Self::Shoggoth => 0.55,
+            Self::Nightgaunt => 1.2,
+            Self::ElderThing => 0.7,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -839,6 +850,10 @@ pub struct Monster {
     pub next_attack: f64,
     #[serde(skip)]
     pub respawn_at: f64,
+    #[serde(skip)]
+    pub push_vx: f64,
+    #[serde(skip)]
+    pub push_vy: f64,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

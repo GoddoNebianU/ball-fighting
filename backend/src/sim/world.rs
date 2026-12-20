@@ -857,7 +857,27 @@ impl World {
                     Some(index)
                 })
                 .collect();
-            if targets.is_empty() {
+            let monster_targets: Vec<(usize, f64)> = self
+                .monsters
+                .iter()
+                .enumerate()
+                .filter_map(|(index, monster)| {
+                    if monster.health <= 0.0 {
+                        return None;
+                    }
+                    let reach = kind.ram_radius() + monster.kind.radius() + 1.0;
+                    let rel_x = monster.x - vehicle_x;
+                    let rel_y = monster.y - vehicle_y;
+                    if rel_x.hypot(rel_y) > reach {
+                        return None;
+                    }
+                    if rel_x * motion_x + rel_y * motion_y < -reach * 0.25 {
+                        return None;
+                    }
+                    Some((index, reach))
+                })
+                .collect();
+            if targets.is_empty() && monster_targets.is_empty() {
                 continue;
             }
 
@@ -894,6 +914,34 @@ impl World {
                 target.x = next_x;
                 target.y = next_y;
             }
+            for &(monster_index, contact_reach) in &monster_targets {
+                let monster = &self.monsters[monster_index];
+                let (monster_x, monster_y, radius) = (monster.x, monster.y, monster.kind.radius());
+                let rel_x = monster_x - vehicle_x;
+                let rel_y = monster_y - vehicle_y;
+                let dist = rel_x.hypot(rel_y);
+                let (radial_x, radial_y) = if dist > 1e-6 {
+                    (rel_x / dist, rel_y / dist)
+                } else {
+                    (motion_x, motion_y)
+                };
+                let blend_x = motion_x * 0.75 + radial_x * 0.25;
+                let blend_y = motion_y * 0.75 + radial_y * 0.25;
+                let blend_len = blend_x.hypot(blend_y).max(1e-6);
+                let goal_x = vehicle_x + blend_x / blend_len * contact_reach;
+                let goal_y = vehicle_y + blend_y / blend_len * contact_reach;
+                let (next_x, next_y) = resolve_obstacles(
+                    monster_x,
+                    monster_y,
+                    goal_x - monster_x,
+                    goal_y - monster_y,
+                    radius,
+                    &self.obstacles,
+                );
+                let monster = &mut self.monsters[monster_index];
+                monster.x = next_x;
+                monster.y = next_y;
+            }
 
             if ram_ready && vehicle_speed.abs() >= kind.ram_min_speed() {
                 let mut ram = get_weapon(VEHICLE_RAM_WEAPON_INDEX);
@@ -916,6 +964,28 @@ impl World {
                     hit = true;
                     if self.status != GameStatus::Playing {
                         break;
+                    }
+                }
+                if self.status == GameStatus::Playing {
+                    for &(monster_index, _) in &monster_targets {
+                        let monster = &self.monsters[monster_index];
+                        if monster.health <= 0.0 {
+                            continue;
+                        }
+                        let damage = (kind.ram_damage() * (1.0 + speed_ratio)).round().max(1.0);
+                        let push = kind.ram_knockback()
+                            * (0.2 + speed_ratio)
+                            * monster.kind.ram_knockback_multiplier();
+                        self.hurt_monster_with_push(
+                            monster_index,
+                            &driver_id,
+                            VEHICLE_RAM_WEAPON_INDEX,
+                            damage,
+                            motion_x,
+                            motion_y,
+                            push,
+                        );
+                        hit = true;
                     }
                 }
                 if hit {
@@ -3506,6 +3576,66 @@ mod tests {
                 weapon_index,
                 ..
             } if target_id == "target"
+                && attacker_id == "attacker"
+                && *weapon_index == VEHICLE_RAM_WEAPON_INDEX
+        )));
+    }
+
+    #[test]
+    fn moving_vehicles_ram_and_launch_monsters() {
+        let mut world = make_fixture();
+        world.players[0].x = 0.0;
+        world.players[0].y = 0.0;
+        world.players[0].gold = 100;
+        world.players[1].x = 1800.0;
+        world.players[1].y = 1500.0;
+        world.monsters.clear();
+        world.monsters.push(Monster {
+            id: "wild-test".to_string(),
+            kind: MonsterKind::DeepOne,
+            ranged: false,
+            x: 58.0,
+            y: 0.0,
+            home: Point { x: 58.0, y: 0.0 },
+            health: 500.0,
+            max_health: 500.0,
+            ..Monster::default()
+        });
+        assert!(world.buy_shop_item("attacker", "buggy"));
+        let vehicle_id = world.players[0].vehicle_id.clone().unwrap();
+        let vi = world
+            .vehicles
+            .iter()
+            .position(|vehicle| vehicle.id == vehicle_id)
+            .unwrap();
+        world.vehicles[vi].aim = 0.0;
+        world.vehicles[vi].speed = 200.0;
+        world.vehicles[vi].turn_rate = 0.0;
+        world.vehicles[vi].ram_ready_at = 0.0;
+        world.players[0].input = MoveInput {
+            move_x: 1.0,
+            ..Default::default()
+        };
+        step_for(&mut world, 0.25);
+        let monster = &world.monsters[0];
+        assert!(
+            monster.health < 500.0,
+            "ram should damage a monster: {}",
+            monster.health
+        );
+        assert!(
+            monster.x > 120.0,
+            "ram should launch the monster forward: {}",
+            monster.x
+        );
+        assert!(world.events.iter().any(|event| matches!(
+            event,
+            SimEvent::Damage {
+                target_id,
+                attacker_id,
+                weapon_index,
+                ..
+            } if target_id == "wild-test"
                 && attacker_id == "attacker"
                 && *weapon_index == VEHICLE_RAM_WEAPON_INDEX
         )));
