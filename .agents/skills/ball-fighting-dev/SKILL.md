@@ -17,6 +17,7 @@ description: 开发与验收 ball-fighting（Rust 权威服务器 + TypeScript/P
 
 - 服务器权威：客户端只发输入/意图；坐标、伤害、金币、车辆耐久、怪物/树/宝箱状态都以服务端快照和事件为准。
 - 视野公平：相机缩放使用 `cameraScaleForViewport(viewportW, viewportH)`，按 `WORLD_VIEW_AREA = 1600×900` 保持可见世界面积恒定；传给屏幕的视口必须是逻辑 CSS 像素（`app.screen`），不能让 DPR/物理像素改变视野。
+- 渲染性能：`getResolution()` 按 `resolutionForDevicePixelRatio(dpr)` 在 1–2× DPR 取值，不能强制 1× 屏使用 2× 画布；否则 1440p/4K 高刷屏像素量翻 4 倍，会把 120Hz 掉到 30–40 FPS。
 - 新动态世界状态（如野怪、树、`searchedHouses`、`VehicleSnapshot.health/maxHealth`）必须同时进入：Rust 快照类型与编码、TS 快照类型与解码、`NetworkFightingGame`/`NetworkHud`/`IslandEntities` 消费、smoke 断言。
 - 二进制快照布局改变时，同步修改 `backend/src/snapshot_codec.rs` 和 `shared/net/snapshotCodec.ts`，并更新 Rust 侧 fixture hex 与 `shared/net/snapshotCodec.test.ts` 的 `FIXTURE_HEX`；跑 `cargo test` 和 `bun test` 保证 fixture 完全一致。
 - 野怪/树/房屋等生成内容用拒绝采样，必须满足固定数量测试（当前 20 只野怪、14 棵树）；生成失败要重试而不是静默少放。

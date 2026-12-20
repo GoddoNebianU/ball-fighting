@@ -1,9 +1,15 @@
+/**
+ * Backing-store resolution for the Pixi canvas.
+ *
+ * Logical viewport size stays in CSS pixels so camera area is unchanged; this
+ * value only controls sharpness. Never force a minimum of 2× on 1× displays:
+ * that quadruples rendered pixels and can drop a 120 Hz screen to ~30–40 FPS.
+ */
+export function resolutionForDevicePixelRatio(dpr: number): number {
+  if (!Number.isFinite(dpr) || dpr <= 0) return 1;
+  return Math.min(2, Math.max(1, dpr));
+}
+
 export function getResolution(): number {
-  let resolution = Math.max(window.devicePixelRatio, 2);
-
-  if (resolution % 1 !== 0) {
-    resolution = 2;
-  }
-
-  return resolution;
+  return resolutionForDevicePixelRatio(window.devicePixelRatio);
 }
