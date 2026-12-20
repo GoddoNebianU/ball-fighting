@@ -2490,6 +2490,11 @@ mod tests {
         w.regenerate_map();
         w.start_match();
         let tree = w.trees[0].clone();
+        // The map is seeded from entropy; isolate the tree mechanics from
+        // random nearby cover, monsters and other trees in melee range.
+        w.obstacles.clear();
+        w.monsters.clear();
+        w.trees.truncate(1);
         w.players[0].x = tree.x - 40.0;
         w.players[0].y = tree.y;
         w.players[0].aim = 0.0;
