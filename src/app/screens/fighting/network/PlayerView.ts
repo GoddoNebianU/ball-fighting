@@ -329,8 +329,8 @@ export class PlayerView extends Container {
     const alive = !this.isDead;
     this.visual.visible = alive;
     this.shadow.visible = alive;
-    this.nameText.visible = alive;
-    this.hpBar.visible = alive;
+    this.nameText.visible = alive && !this.isLocal;
+    this.hpBar.visible = alive && !this.isLocal;
     this.localRing.visible = this.isLocal && alive;
     this.deadMarker.visible = !alive;
     this.flash.visible = alive;

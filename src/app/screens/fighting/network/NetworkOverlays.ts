@@ -1,5 +1,5 @@
 /**
- * Match overlays: pause menu and game-over scorecard, printed on paper.
+ * Game-over scorecard.
  */
 
 import { Container, Graphics, Text, type DestroyOptions } from "pixi.js";
@@ -31,14 +31,8 @@ export interface GameOverOptions {
   scores: GameOverScore[];
   isHost: boolean;
   onRestart: () => void;
+  onRoom: () => void;
   onLeave: () => void;
-}
-
-export interface GameMenuOptions {
-  onResume: () => void;
-  onLeave: () => void;
-  onHelp: () => void;
-  onSettings: () => void;
 }
 
 type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
@@ -190,141 +184,6 @@ class HudButton extends Container {
   }
 }
 
-/** ESC menu. The server match keeps running; only local input pauses. */
-export class GameMenuOverlay extends Container {
-  private readonly dim = new Graphics();
-  private readonly panel = new Graphics();
-  private readonly title: Text;
-  private readonly subtitle: Text;
-  private readonly resumeButton: HudButton;
-  private readonly helpButton: HudButton;
-  private readonly settingsButton: HudButton;
-  private readonly leaveButton: HudButton;
-  private readonly language = new LanguageSwitch();
-  private readonly unsubscribeLanguage: () => void;
-
-  private viewW = 1280;
-  private viewH = 720;
-
-  constructor(options: GameMenuOptions) {
-    super();
-
-    this.dim.eventMode = "static";
-    this.dim.cursor = "default";
-
-    this.title = uiText(t("overlay.menuTitle"), {
-      fontSize: 26,
-      fontWeight: "900",
-      fill: INK,
-      fontFamily: FONT_DISPLAY,
-    });
-    this.title.anchor.set(0.5);
-
-    this.subtitle = uiText(t("overlay.menuSubtitle"), {
-      fontSize: 12,
-      fontWeight: "600",
-      fill: 0x6b5a44,
-    });
-    this.subtitle.anchor.set(0.5);
-
-    this.resumeButton = new HudButton(
-      t("overlay.resume"),
-      320,
-      50,
-      "primary",
-      options.onResume,
-    );
-    this.helpButton = new HudButton(
-      t("overlay.help"),
-      155,
-      42,
-      "secondary",
-      options.onHelp,
-    );
-    this.settingsButton = new HudButton(
-      t("overlay.settings"),
-      155,
-      42,
-      "secondary",
-      options.onSettings,
-    );
-    this.leaveButton = new HudButton(
-      t("overlay.leave"),
-      320,
-      42,
-      "danger",
-      options.onLeave,
-    );
-
-    this.addChild(
-      this.dim,
-      this.panel,
-      this.title,
-      this.subtitle,
-      this.resumeButton,
-      this.helpButton,
-      this.settingsButton,
-      this.leaveButton,
-      this.language,
-    );
-
-    this.unsubscribeLanguage = i18n.onLanguageChange(() =>
-      this.refreshLanguage(),
-    );
-  }
-
-  public override destroy(options?: DestroyOptions): void {
-    this.unsubscribeLanguage();
-    super.destroy(options);
-  }
-
-  public refreshLanguage(): void {
-    this.title.text = t("overlay.menuTitle");
-    this.subtitle.text = t("overlay.menuSubtitle");
-    this.resumeButton.setLabel(t("overlay.resume"));
-    this.helpButton.setLabel(t("overlay.help"));
-    this.settingsButton.setLabel(t("overlay.settings"));
-    this.leaveButton.setLabel(t("overlay.leave"));
-  }
-
-  public setViewport(width: number, height: number): void {
-    this.viewW = Math.max(1, width);
-    this.viewH = Math.max(1, height);
-    this.layout();
-  }
-
-  private layout(): void {
-    const w = this.viewW;
-    const h = this.viewH;
-    const panelW = Math.min(440, w - 32);
-    const panelH = 350;
-    const x = (w - panelW) / 2;
-    const y = Math.max(16, (h - panelH) / 2);
-
-    this.dim.clear();
-    this.dim.rect(0, 0, w, h).fill({ color: INK, alpha: 0.55 });
-
-    this.panel.position.set(x, y);
-    drawSurface(this.panel, panelW, panelH, {
-      fill: PAPER,
-      border: INK,
-      radius: 4,
-      shadow: true,
-      shadowOffset: 8,
-    });
-    this.panel.rect(24, 70, panelW - 48, 2).fill({ color: INK, alpha: 0.18 });
-
-    this.title.position.set(w / 2, y + 36);
-    this.subtitle.position.set(w / 2, y + 56);
-
-    this.resumeButton.position.set(w / 2 - 160, y + 88);
-    this.helpButton.position.set(w / 2 - 160, y + 154);
-    this.settingsButton.position.set(w / 2 + 5, y + 154);
-    this.leaveButton.position.set(w / 2 - 160, y + panelH - 84);
-    this.language.position.set(x + 24, y + panelH - 40);
-  }
-}
-
 function winnerLabel(name: string): string {
   if (name === "平局") return t("result.draw");
   if (name.length === 0) return t("result.noWinner");
@@ -348,6 +207,7 @@ export class GameOverOverlay extends Container {
   private readonly headerKills: Text;
   private readonly headerDeaths: Text;
   private readonly waitingText: Text;
+  private readonly roomButton: HudButton | null;
   private readonly restartButton: HudButton | null;
   private readonly leaveButton: HudButton;
   private readonly language = new LanguageSwitch();
@@ -455,6 +315,16 @@ export class GameOverOverlay extends Container {
     this.waitingText.anchor.set(0.5);
     this.waitingText.visible = !options.isHost;
 
+    this.roomButton = options.isHost
+      ? new HudButton(
+          t("roomSettings.title"),
+          150,
+          34,
+          "secondary",
+          options.onRoom,
+        )
+      : null;
+
     this.restartButton = options.isHost
       ? new HudButton(t("overlay.restart"), 150, 44, "primary", () => {
           if (this.restartRequested) return;
@@ -485,6 +355,7 @@ export class GameOverOverlay extends Container {
       this.waitingText,
     );
     for (const row of this.rows) this.addChild(row.root);
+    if (this.roomButton) this.addChild(this.roomButton);
     if (this.restartButton) this.addChild(this.restartButton);
     this.addChild(this.leaveButton, this.language);
 
@@ -515,6 +386,7 @@ export class GameOverOverlay extends Container {
           : t("overlay.restart"),
       );
     }
+    this.roomButton?.setLabel(t("roomSettings.title"));
     this.leaveButton.setLabel(t("overlay.leave"));
     this.setScores(this.options.scores);
   }
@@ -555,10 +427,16 @@ export class GameOverOverlay extends Container {
   }
 
   private layout(): void {
-    const w = this.viewW;
-    const h = this.viewH;
     const rowHeight = 26;
     const visibleRows = this.rows.filter((row) => row.root.visible).length;
+    const scale = Math.min(
+      1,
+      this.viewW / 350,
+      this.viewH / (310 + visibleRows * rowHeight),
+    );
+    this.scale.set(scale);
+    const w = this.viewW / scale;
+    const h = this.viewH / scale;
     const panelW = Math.min(580, w - 32);
     const panelH = 274 + visibleRows * rowHeight;
     const x = w / 2 - panelW / 2;
@@ -601,6 +479,7 @@ export class GameOverOverlay extends Container {
     }
 
     const buttonY = y + panelH - 96;
+    this.roomButton?.position.set(w / 2 + 10, buttonY + 52);
     this.waitingText.position.set(w / 2, buttonY - 18);
     this.language.position.set(x + 24, y + panelH - 40);
 

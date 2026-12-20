@@ -33,21 +33,121 @@
 .match-panel button:disabled {
   color: #ffdc8d;
 }
-.match-rank {
-  position: absolute;
-  right: 16px;
-  top: 14px;
+body:has(.match-panel) .bf-fullscreen {
+  display: none;
 }
-.match-rank:before {
-  content: "Tab";
-  color: #a8e6d9;
-  margin-right: 10px;
+.match-panel .match-toggle {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  font-size: 21px;
+  padding: 0;
+  background: #142c3ac9;
+}
+.match-menu {
+  width: min(390px, 94vw);
+  max-height: 90dvh;
+  box-sizing: border-box;
+  color: #192f40;
+  background: #fafaf6;
+  border: none;
+  border-radius: 18px;
+  padding: 0;
+  box-shadow: 0 14px 60px #071e3259;
+  font:
+    600 15px/1.4 system-ui,
+    sans-serif;
+}
+.match-menu::backdrop {
+  background: #10283957;
+}
+.match-menu > div {
+  padding: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+.match-menu strong {
+  font-size: 19px;
+}
+.match-menu button {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  cursor: pointer;
+  border: 1px solid #dbe4e3;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: white;
+}
+.match-menu button:hover {
+  border-color: #087565;
+}
+.match-menu button:focus-visible {
+  outline: 2px solid #0f9886;
+  outline-offset: 1px;
+}
+.match-menu .resume,
+.match-menu .host {
+  grid-column: 1/-1;
+}
+.match-menu .resume {
+  background: #087565;
+  color: white;
+}
+.match-menu .host {
+  background: #dfefea;
+  color: #095e56;
+}
+.match-menu .leave {
+  color: #ae402c;
+}
+.match-menu .leave:nth-child(odd) {
+  grid-column: 1/-1;
+}
+.match-menu kbd {
+  font: 500 11px system-ui;
+  opacity: 0.8;
+}
+.match-menu small {
+  text-align: right;
+  color: #526775;
+}
+@media (pointer: coarse) {
+  .match-menu kbd {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .match-menu {
+    width: min(550px, 94vw);
+  }
+  .match-menu > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 10px;
+    gap: 5px;
+  }
+  .match-menu strong {
+    grid-column: span 2;
+  }
+  .match-menu .resume,
+  .match-menu .host,
+  .match-menu .leave:nth-child(odd) {
+    grid-column: auto;
+  }
 }
 .match-actions {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 21%;
+  bottom: 24px;
   display: flex;
   gap: 6px;
   white-space: nowrap;
@@ -107,40 +207,20 @@
   .match-panel {
     font-size: 12px;
   }
-  .match-rank:before {
-    display: none;
-  }
-  .match-rank {
-    top: 65px;
-    right: 10px;
-  }
   .match-board {
     padding: 10px;
   }
-  .match-panel button {
-    padding: 8px 10px;
-  }
-  .bf-touch-controls .bf-touch-chat {
-    left: 12px;
-    top: 88px;
-  }
-  .bf-touch-controls .bf-touch-weapon {
-    height: 32px;
-    width: 48px;
-  }
   .match-actions {
-    bottom: 30%;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    flex-direction: column;
+  }
+  .match-actions button {
+    padding: 10px;
+    white-space: normal;
+    width: clamp(62px, calc(100vw - 310px), 180px);
   }
 }
 @media (orientation: landscape) and (max-height: 560px) {
-  .bf-touch-controls .bf-touch-chat {
-    top: 10px;
-    left: 140px;
-  }
-  .bf-touch-controls .bf-touch-weapon {
-    width: clamp(36px, 6vw, 50px);
-    font-size: 10px;
-  }
   .match-board :is(td, th) {
     padding: 3px;
   }

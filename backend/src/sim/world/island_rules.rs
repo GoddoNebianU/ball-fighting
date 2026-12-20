@@ -5,7 +5,8 @@ pub(super) fn team_spawn(p: &mut SimPlayer, index: usize) {
         return;
     }
     p.x = if p.team == 1 { -1580. } else { 1580. };
-    p.y = [0., -240., 240., -480., 480.][index / 2];
+    // Slot is relative to the team, even when the host picks uneven sides.
+    p.y = [0., -240., 240., -480., 480., -120., 120., -360., 360.][index];
 }
 
 impl World {
@@ -16,9 +17,14 @@ impl World {
             ..Bomb::default()
         };
         if self.mode != GameMode::Ffa {
-            for (i, p) in self.players.iter_mut().enumerate() {
-                p.team = 1 + (i % 2) as u8;
-                team_spawn(p, i);
+            let mut slots = [0; 2];
+            for p in &mut self.players {
+                if p.team == 0 {
+                    p.team = if slots[0] <= slots[1] { 1 } else { 2 };
+                }
+                let slot = &mut slots[p.team as usize - 1];
+                team_spawn(p, *slot);
+                *slot += 1;
             }
         }
         self.coins.clear();

@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use crate::protocol::{
     GameEventsPayload, GameOverPayload, GameOverScore, GameStartedPayload, RoomPlayerInfo,
+    RoomSettings,
 };
 use crate::sim::config::ARENA;
 use crate::sim::types::{AiDifficulty, GameMap, GameSnapshot, GameStatus, MoveInput};
@@ -109,12 +110,53 @@ impl GameRoom {
         self.allow_ai_takeover
     }
 
-    pub fn set_allow_ai_takeover(&mut self, allow: bool) {
-        self.allow_ai_takeover = allow;
+    /// Validate the entire proposed roster first so two players can swap teams
+    /// without producing a transient empty side or partially applying settings.
+    pub fn update_settings(&mut self, settings: RoomSettings) -> bool {
+        if settings.teams.is_empty()
+            && settings.allow_ai_takeover.is_none()
+            && settings.ai_difficulty.is_none()
+        {
+            return false;
+        }
+        if !settings.teams.is_empty() {
+            if self.mode() == GameMode::Ffa
+                || settings
+                    .teams
+                    .iter()
+                    .any(|(id, team)| !matches!(team, 1 | 2) || self.world.get_player(id).is_none())
+            {
+                return false;
+            }
+            let players = &self.world.players;
+            if players.len() == self.max_players
+                || matches!(self.status(), GameStatus::Countdown | GameStatus::Playing)
+            {
+                for team in [1, 2] {
+                    if !players
+                        .iter()
+                        .any(|p| settings.teams.get(&p.id).copied().unwrap_or(p.team) == team)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        if let Some(allow) = settings.allow_ai_takeover {
+            self.allow_ai_takeover = allow;
+        }
+        let difficulty = settings.ai_difficulty.unwrap_or(self.ai_difficulty);
+        if difficulty != self.ai_difficulty || !settings.teams.is_empty() {
+            self.ai_difficulty = difficulty;
+            self.world.update_roster(difficulty, &settings.teams);
+        }
+        true
     }
 
-    pub fn has_ai(&self) -> bool {
-        self.world.players.iter().any(|player| player.is_ai)
+    pub fn can_take_over_ai(&self) -> bool {
+        self.allow_ai_takeover
+            && matches!(self.status(), GameStatus::Countdown | GameStatus::Playing)
+            && self.world.players.iter().any(|player| player.is_ai)
     }
 
     pub fn has_password(&self) -> bool {
@@ -206,6 +248,9 @@ impl GameRoom {
     pub fn remove_player(&mut self, player_id: &str) {
         let was_host = self.host_id.as_deref() == Some(player_id);
         self.world.remove_player(player_id);
+        if self.status() == GameStatus::Countdown && self.player_count() > 0 {
+            self.fill_with_ai();
+        }
         if was_host {
             self.host_id = None;
             self.transfer_host();
@@ -268,6 +313,7 @@ impl GameRoom {
     fn player_info_from(&self, player_id: &str) -> RoomPlayerInfo {
         let Some(player) = self.world.get_player(player_id) else {
             return RoomPlayerInfo {
+                team: 0,
                 id: player_id.to_string(),
                 name: "Unknown".to_string(),
                 color: 0xffffff,
@@ -280,6 +326,7 @@ impl GameRoom {
             };
         };
         RoomPlayerInfo {
+            team: player.team,
             id: player.id.clone(),
             name: player.name.clone(),
             color: player.color,
@@ -344,13 +391,18 @@ impl GameRoom {
     }
 
     fn fill_with_ai(&mut self) {
-        self.world.players.retain(|player| !player.is_ai);
-        let human_count = self.world.get_human_count();
-        let ai_needed = self.max_players.saturating_sub(human_count);
-        for i in 0..ai_needed {
+        // Keep existing AI identities and their host-assigned teams on restart.
+        for i in 0..self.max_players {
+            if self.world.players.len() >= self.max_players {
+                break;
+            }
+            let id = format!("ai_{}_{}", self.id, i);
+            if self.world.get_player(&id).is_some() {
+                continue;
+            }
             let name = format!("AI {}·{}", i + 1, self.ai_difficulty.label());
             let added = self.world.add_player(AddPlayerOptions {
-                id: format!("ai_{}_{}", self.id, i),
+                id,
                 name,
                 color: AI_COLORS[i % AI_COLORS.len()],
                 is_ai: true,
@@ -474,5 +526,109 @@ impl GameRoom {
         self.game_over_emitted = true;
         self.last_snapshot = None;
         self.world.reset_to_waiting();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn room(mode: GameMode, size: usize) -> GameRoom {
+        let mut room = GameRoom::new(
+            "r".into(),
+            "test".into(),
+            None,
+            size,
+            AiDifficulty::Normal,
+            true,
+        );
+        room.configure(mode, "summer");
+        for id in ["a", "b"] {
+            assert!(room.add_player(
+                id.into(),
+                RoomPlayerConfig {
+                    name: id.into(),
+                    skin: 0,
+                    color: 0
+                },
+                id == "a"
+            ));
+        }
+        room
+    }
+
+    #[test]
+    fn settings_are_atomic_and_swaps_preserve_life_and_score() {
+        let mut room = room(GameMode::Bomb, 2);
+        room.start_game().unwrap();
+        room.begin_match().unwrap();
+        for teams in [json!({"a":2}), json!({"b":3}), json!({"unknown":1})] {
+            let patch = json!({"teams": teams,"aiDifficulty":"hard","allowAiTakeover":false});
+            assert!(!room.update_settings(serde_json::from_value(patch).unwrap()));
+            assert!(room.allow_ai_takeover());
+            assert_eq!(room.ai_difficulty(), AiDifficulty::Normal);
+            assert_eq!(room.world.players[0].team, 1);
+        }
+        room.world.players[0].health = 42.;
+        room.world.players[0].kills = 3;
+        assert!(
+            room.update_settings(serde_json::from_value(json!({"teams":{"a":2,"b":1}})).unwrap())
+        );
+        let a = &room.world.players[0];
+        assert_eq!((a.team, a.health, a.kills), (2, 42., 3));
+        assert_eq!(room.world.players[1].team, 1);
+    }
+
+    #[test]
+    fn assignments_survive_fill_countdown_and_restart() {
+        let mut room = room(GameMode::Team, 10);
+        assert!(room.update_settings(serde_json::from_value(json!({"teams":{"b":1}})).unwrap()));
+        room.start_game().unwrap();
+        assert_eq!(room.world.players[2].team, 2);
+        let teams: std::collections::HashMap<_, _> = room
+            .world
+            .players
+            .iter()
+            .skip(3)
+            .map(|p| (p.id.clone(), 1))
+            .collect();
+        assert!(room.update_settings(serde_json::from_value(json!({"teams":teams})).unwrap()));
+        room.begin_match().unwrap();
+        assert!(
+            room.update_settings(serde_json::from_value(json!({"aiDifficulty":"hard"})).unwrap())
+        );
+        for bot in room.world.players.iter().filter(|p| p.is_ai) {
+            assert_eq!(bot.ai.difficulty, AiDifficulty::Hard);
+            assert!(bot.name.ends_with("·困难"));
+        }
+        let roster = |r: &GameRoom| {
+            r.world
+                .players
+                .iter()
+                .map(|p| (p.id.clone(), p.team, p.x, p.y))
+                .collect::<Vec<_>>()
+        };
+        let before = roster(&room);
+        for (i, p) in room.world.players.iter().enumerate() {
+            assert!(!room.world.players[..i]
+                .iter()
+                .any(|q| p.x == q.x && p.y == q.y));
+        }
+        room.world.status = GameStatus::Finished;
+        room.restart_game().unwrap();
+        room.begin_match().unwrap();
+        assert_eq!(before, roster(&room));
+    }
+
+    #[test]
+    fn ffa_rejects_team_edits_but_accepts_partial_legacy_settings() {
+        let mut room = room(GameMode::Ffa, 4);
+        assert!(!room.update_settings(serde_json::from_value(json!({"teams":{"a":1}})).unwrap()));
+        assert!(
+            room.update_settings(serde_json::from_value(json!({"allowAiTakeover":false})).unwrap())
+        );
+        assert!(!room.allow_ai_takeover());
+        assert_eq!(room.players_info()[0].team, 0);
     }
 }

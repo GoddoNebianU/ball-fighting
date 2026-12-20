@@ -8,7 +8,7 @@ import {
   type GameOverPayload,
   type GameStartedPayload,
   type GameStartingPayload,
-  type InputPayload,
+  type TransportOffer,
   type JoinRoomPayload,
   type PingPayload,
   type RoomClosedPayload,
@@ -29,6 +29,8 @@ import type {
   GameStatus,
   MoveInput,
 } from "@shared/sim/types";
+
+import { MatchTransport, type EventRecord } from "./MatchTransport";
 
 type EventHandler = (data: unknown) => void;
 type ConnectionState = "connecting" | "connected" | "disconnected";
@@ -59,6 +61,7 @@ export class NetworkClient {
     return NetworkClient.instance;
   }
 
+  private match?: MatchTransport;
   private ws: WebSocket | null = null;
   private readonly handlers = new Map<string, Set<EventHandler>>();
   private queue: string[] = [];
@@ -148,6 +151,7 @@ export class NetworkClient {
 
     ws.onclose = () => {
       if (this.ws !== ws) return;
+      this.match?.close();
       this.ws = null;
       this.connectionState = "disconnected";
       this.dispatch("disconnected", undefined);
@@ -209,10 +213,12 @@ export class NetworkClient {
     // Inputs are ephemeral: queueing them while offline would replay stale
     // movement later. The next frame sends the latest intent instead.
     if (!this.connected) return;
+    const data = { seq, input };
+    if (this.match?.input(data)) return;
     this.sendRaw(
       JSON.stringify({
         event: CLIENT_EVENTS.playerInput,
-        data: { seq, input } satisfies InputPayload,
+        data,
       }),
       false,
     );
@@ -247,6 +253,31 @@ export class NetworkClient {
 
   private handleMessage(event: string, data: unknown): void {
     switch (event) {
+      case SERVER_EVENTS.gameTransport: {
+        this.match?.close();
+        if (
+          !this.roomId ||
+          this.status !== "playing" ||
+          !globalThis.WebTransport
+        )
+          return;
+        this.match = new MatchTransport(
+          (name, payload) => this.handleMessage(name, payload),
+          () =>
+            this.sendRaw(
+              JSON.stringify({ event: CLIENT_EVENTS.gameFallback }),
+              false,
+            ),
+        );
+        void this.match.open(
+          import.meta.env.VITE_UDP_HOST || new URL(this.serverUrl).hostname,
+          data as TransportOffer,
+        );
+        break;
+      }
+      case SERVER_EVENTS.gameReplay:
+        this.match?.event(data as EventRecord);
+        break;
       case SERVER_EVENTS.session: {
         // The session id is not used by the client; identity is the token.
         break;
@@ -378,6 +409,12 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.gameSnapshot: {
         const payload = data as GameSnapshot;
+        if (
+          payload.status === "playing" &&
+          (this.status !== "playing" ||
+            (this.snapshot && payload.tick <= this.snapshot.tick))
+        )
+          return;
         this.snapshot = payload;
         this.status = payload.status;
         this.dispatch(event, payload);
@@ -389,6 +426,7 @@ export class NetworkClient {
       }
       case SERVER_EVENTS.gameOver: {
         const payload = data as GameOverPayload;
+        this.match?.close();
         this.status = "finished";
         this.gameOver = payload;
         this.dispatch(event, payload);
@@ -438,6 +476,8 @@ export class NetworkClient {
   }
 
   private clearSession(): void {
+    this.match?.close();
+    this.match = undefined;
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
     this.resumeToken = null;
     this.roomId = null;

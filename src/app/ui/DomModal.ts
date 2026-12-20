@@ -7,9 +7,21 @@
  * restores the previously focused element and never leaves listeners behind.
  */
 
-import type { AiDifficulty, RoomListEntry } from "@shared/net/protocol";
+import type {
+  AiDifficulty,
+  RoomListEntry,
+  RoomSettingsPayload,
+} from "@shared/net/protocol";
+import type { NetworkClient } from "../multiplayer/NetworkClient";
+import "./roomSettings.css";
 import { gameAudio } from "../audio/gameAudio";
-import { i18n, t, type TranslationKey } from "../i18n";
+import {
+  aiDifficultyLabel,
+  localizedPlayerName,
+  i18n,
+  t,
+  type TranslationKey,
+} from "../i18n";
 import { userSettings } from "../utils/userSettings";
 
 export interface PromptTextOptions {
@@ -230,30 +242,124 @@ export function createRoomDialog(
   );
 }
 
-/** Room settings for the host. Resolves to null on cancel. */
-export function roomSettingsDialog(
-  allowAiTakeover: boolean,
-): Promise<boolean | null> {
-  return openDialog<boolean>(t("roomSettings.title"), (card, api) => {
-    const row = document.createElement("label");
-    row.className = "bf-modal-check";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.id = "bf-room-setting-takeover";
-    checkbox.checked = allowAiTakeover;
-    const text = document.createElement("span");
-    text.textContent = t("roomSettings.takeover");
-    row.append(checkbox, text);
-    card.appendChild(row);
+/** The waiting room and the in-game menu share one host editor. */
+export async function roomSettingsDialog(net: NetworkClient): Promise<void> {
+  const roomId = net.roomId;
+  if (!net.isHost || !roomId) return;
 
-    card.appendChild(buildHint(t("roomSettings.hint")));
-    card.appendChild(buildActions(t("common.save"), t("common.cancel"), api));
+  const cleanup: Array<() => void> = [];
+  try {
+    const patch = await openDialog<RoomSettingsPayload>(
+      t("roomSettings.title"),
+      (card, api) => {
+        card.classList.add("bf-room-settings");
+        const difficulty = document.createElement("select");
+        difficulty.className = "bf-modal-select";
+        difficulty.id = "bf-room-setting-difficulty";
+        for (const tier of ["easy", "normal", "hard"] as const)
+          difficulty.add(new Option(aiDifficultyLabel(tier), tier));
+        difficulty.value = net.aiDifficulty;
+        card.append(
+          buildFieldLabel(t("createRoom.aiDifficulty"), difficulty.id),
+          difficulty,
+        );
 
-    return {
-      initialFocus: checkbox,
-      submit: () => checkbox.checked,
-    };
-  });
+        const row = document.createElement("label");
+        row.className = "bf-modal-check";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.id = "bf-room-setting-takeover";
+        checkbox.checked = net.allowAiTakeover;
+        row.append(checkbox, t("roomSettings.takeover"));
+        card.append(row);
+
+        const roster = document.createElement("div");
+        const selections = new Map<string, HTMLSelectElement>();
+        if (net.mode !== "ffa") {
+          const heading = document.createElement("strong");
+          heading.textContent = t("roomSettings.teams");
+          roster.className = "bf-team-list";
+          card.append(heading, roster);
+        }
+
+        // A player may replace a bot while this dialog is open. Never transfer an
+        // unsaved assignment to a different identity.
+        function refreshRoster() {
+          if (!net.isHost || net.roomId !== roomId) return api.close();
+          if (net.mode === "ffa") return;
+          const previous = new Map(selections);
+          selections.clear();
+          roster.replaceChildren();
+          for (const player of net.players) {
+            const label = document.createElement("label");
+            const name = document.createElement("span");
+            name.textContent =
+              localizedPlayerName(player.name) +
+              (player.id === net.playerId ? " · " + t("badge.you") : "");
+            const team = document.createElement("select");
+            team.className = "bf-modal-select";
+            team.add(new Option(t("roomSettings.red"), "1"));
+            team.add(new Option(t("roomSettings.blue"), "2"));
+            team.value = previous.get(player.id)?.value ?? String(player.team);
+            selections.set(player.id, team);
+            label.append(name, team);
+            roster.append(label);
+          }
+        }
+        refreshRoster();
+        cleanup.push(
+          net.on("room:state", refreshRoster),
+          net.on("room:closed", api.close),
+          net.on("disconnected", api.close),
+          net.on("game:over", api.close),
+        );
+        card.append(buildActions(t("common.save"), t("common.cancel"), api));
+
+        return {
+          initialFocus: difficulty,
+          submit: () => {
+            const changes: RoomSettingsPayload = {};
+            if (checkbox.checked !== net.allowAiTakeover)
+              changes.allowAiTakeover = checkbox.checked;
+            if (difficulty.value !== net.aiDifficulty)
+              changes.aiDifficulty = difficulty.value as AiDifficulty;
+            const teams: Record<string, 1 | 2> = {};
+            const sides = new Set<number>();
+            for (const player of net.players) {
+              const team = selections.get(player.id);
+              if (!team) continue;
+              const side = team.value === "1" ? 1 : 2;
+              sides.add(side);
+              if (side !== player.team) teams[player.id] = side;
+            }
+            if (Object.keys(teams).length) {
+              const needsBoth =
+                net.players.length >= net.maxPlayers ||
+                net.status === "playing" ||
+                net.status === "countdown";
+              if (needsBoth && sides.size < 2) {
+                api.setError(t("roomSettings.bothTeams"));
+                card.scrollTop = 0;
+                return null;
+              }
+              changes.teams = teams;
+            }
+            return changes;
+          },
+        };
+      },
+    );
+    if (
+      patch &&
+      Object.keys(patch).length &&
+      net.connected &&
+      net.isHost &&
+      net.roomId === roomId
+    )
+      net.updateRoomSettings(patch);
+  } finally {
+    for (const off of cleanup) off();
+  }
 }
 
 /** Copy text to the clipboard, falling back to a hidden textarea. */
@@ -561,7 +667,12 @@ function openDialog<T>(
     }
 
     function onCardKeyDown(event: KeyboardEvent): void {
-      if (event.key !== "Enter") return;
+      if (
+        event.key !== "Enter" ||
+        event.target instanceof HTMLSelectElement ||
+        event.target instanceof HTMLButtonElement
+      )
+        return;
       if (event.isComposing || composing || event.keyCode === 229) return;
       event.preventDefault();
       runSubmit();

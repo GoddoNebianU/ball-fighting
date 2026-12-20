@@ -2,7 +2,10 @@
 	# The admin page ships with the SPA bundle; only its JSON API and SSE
 	# stream are proxied to the Rust server. The backend never serves HTML.
 	handle /admin/api/* {
-		reverse_proxy 127.0.0.1:43225 {
+		reverse_proxy https://127.0.0.1:${TLS_PORT} {
+			transport http {
+				tls_server_name ${PUBLIC_BACKEND}
+			}
 			# Tunnel origin is always HTTPS at the edge; the Rust server uses
 			# this to mark the session cookie Secure.
 			header_up X-Forwarded-Proto https

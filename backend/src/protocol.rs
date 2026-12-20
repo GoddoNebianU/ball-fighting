@@ -12,6 +12,7 @@ pub const CLIENT_GAME_START: &str = "game:start";
 pub const CLIENT_GAME_RESTART: &str = "game:restart";
 pub const CLIENT_PLAYER_INPUT: &str = "player:input";
 pub const CLIENT_SESSION_RESUME: &str = "session:resume";
+pub const CLIENT_FALLBACK: &str = "game:fallback";
 pub const CLIENT_PONG: &str = "pong";
 
 pub const SERVER_SESSION: &str = "session";
@@ -45,6 +46,7 @@ pub fn is_client_event(event: &str) -> bool {
             | CLIENT_GAME_RESTART
             | CLIENT_PLAYER_INPUT
             | CLIENT_SESSION_RESUME
+            | CLIENT_FALLBACK
             | CLIENT_PONG
     )
 }
@@ -58,6 +60,7 @@ pub fn wire<T: Serialize>(event: &str, data: &T) -> String {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomPlayerInfo {
+    pub team: u8,
     pub id: String,
     pub name: String,
     pub color: u32,
@@ -94,6 +97,7 @@ pub struct RoomListEntry {
     pub name: String,
     pub has_password: bool,
     pub player_count: usize,
+    pub can_take_over_ai: bool,
     pub max_players: usize,
     pub status: GameStatus,
 }
@@ -229,4 +233,13 @@ pub struct GameOverPayload {
     pub winner_id: String,
     pub winner_name: String,
     pub scores: Vec<GameOverScore>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoomSettings {
+    pub allow_ai_takeover: Option<bool>,
+    pub ai_difficulty: Option<AiDifficulty>,
+    #[serde(default)]
+    pub teams: std::collections::HashMap<String, u8>,
 }

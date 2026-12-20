@@ -1,7 +1,7 @@
 /**
  * Tiny two-language dictionary for every user-facing string.
  *
- * English is the default. The chosen language lives in localStorage and is
+ * An explicit choice overrides the preferred browser language and is
  * mirrored onto `document.documentElement.lang`, so both the UI and assistive
  * technology agree on the current language.
  */
@@ -95,6 +95,7 @@ const en = {
   "roomList.full": "Full",
   "roomList.open": "Open",
   "roomList.inProgress": "In progress",
+  "roomList.takeOverAi": "Take over AI",
   "roomList.password": "Password",
   "roomList.showing": "Showing {visible} of {total} rooms",
   "roomList.players": "{current}/{max} players",
@@ -142,7 +143,7 @@ const en = {
   "roomError.already_in_room": "You're already in a room",
   "roomError.game_already_started": "The match has already started",
   "roomError.not_in_room": "You're not in a room",
-  "roomError.not_host": "Only the host can start the match",
+  "roomError.not_host": "Only the host can do this",
   "roomError.invalid_request": "Invalid request, please try again",
 
   "toast.enteringMatch": "Entering the match…",
@@ -162,11 +163,9 @@ const en = {
   "toast.creatingRoom": "Creating room…",
   "toast.inviteMissing": "The invited room does not exist or has closed",
   "toast.inviteCopied": "Invite link copied. Send it to a friend.",
-  "toast.takeoverOn": "AI takeover on: players can join mid-match",
-  "toast.takeoverOff": "AI takeover off: players can't join mid-match",
   "toast.notConnectedRetry": "Not connected to the server yet. Try again.",
   "toast.notConnected": "Not connected to the server",
-  "toast.hostOnlyStart": "Only the host can start the match",
+  "toast.hostOnlyStart": "Only the host can do this",
   "toast.needOnePlayer": "At least one player is needed to start",
   "toast.startingGame": "Starting the match…",
   "toast.leftRoom": "Left the room",
@@ -202,8 +201,10 @@ const en = {
   "roomSettings.title": "Room settings",
   "roomSettings.takeover":
     "Allow players to join mid-match by taking over an AI",
-  "roomSettings.hint":
-    "When on, other players can join a live match and take over an AI, inheriting its score and position.",
+  "roomSettings.teams": "Teams",
+  "roomSettings.red": "Red",
+  "roomSettings.blue": "Blue",
+  "roomSettings.bothTeams": "Keep at least one player on each team.",
   "invite.title": "Invite friends",
   "invite.linkAria": "Invite link",
   "invite.copy": "Copy link",
@@ -260,7 +261,9 @@ const en = {
   "hud.chatPlaceholder": "Say something… Enter to send · Esc to cancel",
   "hud.chatAria": "Match chat",
 
-  "overlay.menuTitle": "Paused",
+  "overlay.menuTitle": "Match menu",
+  "overlay.minimap": "Minimap",
+  "overlay.hideMap": "Hide map",
   "overlay.menuSubtitle": "The match continues",
   "overlay.resume": "Resume",
   "overlay.help": "How to play",
@@ -384,6 +387,7 @@ const zh: Record<TranslationKey, string> = {
   "roomList.full": "已满",
   "roomList.open": "可以加入",
   "roomList.inProgress": "进行中",
+  "roomList.takeOverAi": "顶替 AI",
   "roomList.password": "密码房",
   "roomList.showing": "仅显示 {visible} / {total} 间",
   "roomList.players": "{current}/{max} 人",
@@ -431,7 +435,7 @@ const zh: Record<TranslationKey, string> = {
   "roomError.already_in_room": "你已经在房间中了",
   "roomError.game_already_started": "游戏已经开始，无法加入",
   "roomError.not_in_room": "你当前不在房间中",
-  "roomError.not_host": "只有房主可以开始游戏",
+  "roomError.not_host": "仅房主可以进行此操作",
   "roomError.invalid_request": "请求无效，请重试",
 
   "toast.enteringMatch": "正在进入对战…",
@@ -450,11 +454,9 @@ const zh: Record<TranslationKey, string> = {
   "toast.creatingRoom": "正在创建房间…",
   "toast.inviteMissing": "邀请的房间不存在或已关闭",
   "toast.inviteCopied": "邀请链接已复制，发给朋友即可加入",
-  "toast.takeoverOn": "已开启 AI 顶替：玩家可中途加入",
-  "toast.takeoverOff": "已关闭 AI 顶替：对局中无法加入",
   "toast.notConnectedRetry": "尚未连接服务器，请稍后再试",
   "toast.notConnected": "尚未连接服务器",
-  "toast.hostOnlyStart": "只有房主可以开始游戏",
+  "toast.hostOnlyStart": "仅房主可以进行此操作",
   "toast.needOnePlayer": "至少需要一名玩家才能开始",
   "toast.startingGame": "正在开始游戏…",
   "toast.leftRoom": "已离开房间",
@@ -488,8 +490,10 @@ const zh: Record<TranslationKey, string> = {
   "createRoom.create": "创建房间",
   "roomSettings.title": "房间设置",
   "roomSettings.takeover": "允许玩家中途加入，顶替一名 AI",
-  "roomSettings.hint":
-    "开启后，对局进行中其他玩家可以加入并顶替一名 AI，战绩与位置会被继承。",
+  "roomSettings.teams": "阵营",
+  "roomSettings.red": "红队",
+  "roomSettings.blue": "蓝队",
+  "roomSettings.bothTeams": "红蓝两队都需要至少一名成员。",
   "invite.title": "邀请好友",
   "invite.linkAria": "邀请链接",
   "invite.copy": "复制链接",
@@ -546,6 +550,8 @@ const zh: Record<TranslationKey, string> = {
   "hud.chatAria": "对局聊天",
 
   "overlay.menuTitle": "对局菜单",
+  "overlay.minimap": "小地图",
+  "overlay.hideMap": "收起地图",
   "overlay.menuSubtitle": "对局还在继续",
   "overlay.resume": "回到对局",
   "overlay.help": "怎么玩",
@@ -588,14 +594,20 @@ const zh: Record<TranslationKey, string> = {
 
 export type TranslateParams = Record<string, string | number>;
 
+export function preferredLanguage(locale?: string): Language {
+  return /^zh(?:-|_|$)/i.test(locale ?? "") ? "zh" : "en";
+}
+
 function readStoredLanguage(): Language {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "en" || stored === "zh") return stored;
   } catch {
-    // Storage can be unavailable in private modes; default English still works.
+    // Private browsing may block storage. Browser preferences still apply.
   }
-  return "en";
+  return preferredLanguage(
+    globalThis.navigator?.languages?.[0] || globalThis.navigator?.language,
+  );
 }
 
 class I18n {
@@ -623,13 +635,13 @@ class I18n {
   }
 
   public setLanguage(language: Language): void {
-    if (language === this.current) return;
-    this.current = language;
     try {
       localStorage.setItem(STORAGE_KEY, language);
     } catch {
       // Persistence is best-effort; the live switch still applies.
     }
+    if (language === this.current) return;
+    this.current = language;
     this.applyDocumentLanguage();
     for (const listener of this.listeners) listener();
   }

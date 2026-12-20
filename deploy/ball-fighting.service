@@ -8,9 +8,11 @@ Type=simple
 User=ball-fighting
 Group=ball-fighting
 WorkingDirectory=/opt/ball-fighting
-Environment=PORT=43225
+Environment=TLS_CERT=/etc/ball-fighting/tls/fullchain.pem
+Environment=TLS_KEY=/etc/ball-fighting/tls/key.pem
 EnvironmentFile=/opt/ball-fighting/deploy/generated/ball-fighting.env
 ExecStart=/opt/ball-fighting/bin/ball-fighting-server
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true

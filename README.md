@@ -16,7 +16,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Cream, navy and teal interface with four selectable characters and two illustrated islands
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - Twin-stick touch controls for phones and tablets, with in-match chat
-- English / 简体中文 UI switch that applies instantly and persists locally
+- Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
 
 ![Lobby with room actions](screenshots/lobby.png)
@@ -49,7 +49,7 @@ Melee and ranged monsters patrol and attack nearby players. Walk over a monster 
 
 When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
 
-Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. The host can uncheck it when creating the room, or toggle it in the waiting room at any time. "Invite friends" in the waiting room produces a `?room=<room id>` link that joins the same room when opened; password rooms ask for the password first.
+Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. Choose Take over AI in the room list. Quick match prefers open waiting rooms before replacing a bot in a public match. Hosts can change AI difficulty, takeover and team assignments from Room settings before, during and after a match. Team and demolition matches require at least one player or bot on each side during play. "Invite friends" in the waiting room produces a `?room=<room id>` link that joins the same room when opened; password rooms ask for the password first.
 
 ## Controls
 
@@ -62,6 +62,7 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | `1`–`7`          | Switch weapon                                        |
 | E                | Enter or exit buggy, hold to plant or defuse         |
 | F                | Upgrade at the trading post                          |
+| M                | Toggle minimap                                       |
 | Tab              | Hold for live standings                              |
 | `R`              | Reload                                               |
 | `Enter` / `T`    | In-match chat                                        |
@@ -71,15 +72,13 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 
 ### Touch
 
-| Input                   | Action                             |
-| ----------------------- | ---------------------------------- |
-| Left stick              | Move (analogue)                    |
-| Right stick             | Aim; auto-fire once pushed outward |
-| "Block" / "Reload"      | Hold to activate                   |
-| Weapon bar on the right | Switch weapon directly             |
-| "Chat"                  | Open the in-match chat input       |
-| "Menu"                  | Match menu                         |
-| Fullscreen button       | Enter / exit fullscreen            |
+| Input              | Action                                                           |
+| ------------------ | ---------------------------------------------------------------- |
+| Left stick         | Move (analogue)                                                  |
+| Right stick        | Aim; auto-fire once pushed outward                               |
+| "Block" / "Reload" | Hold to activate                                                 |
+| Swap               | Open the weapon picker. Selecting a weapon closes it             |
+| Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls |
 
 ## Visuals
 
@@ -182,13 +181,15 @@ The smoke test covers: create room → second player joins → host starts → A
 
 ## Deployment
 
-Production has three layers:
+Production uses two port numbers.
 
-| Role            | Description                                                                               |
-| --------------- | ----------------------------------------------------------------------------------------- |
-| Static frontend | Serves `dist/`; unknown paths fall back to `index.html`                                   |
-| TLS edge        | Terminates TLS and proxies WebSocket traffic to the Rust service                          |
-| Rust authority  | Long-running process; exposes only its port to the edge, no HTML, health at `GET /health` |
+| Listener  | Purpose                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| TCP 43223 | Cloudflare Tunnel origin for Caddy, serving the frontend and proxying the admin API               |
+| TCP 43224 | Rust serves HTTPS, WSS and health checks directly. Caddy reaches the admin API via loopback HTTPS |
+| UDP 43224 | Browsers connect directly to Rust WebTransport on the backend hostname                            |
+
+Use DNS Only for the backend and allow both TCP and UDP on 43224. Deployment installs the DNS-01 certificate, releases the legacy Caddy backend listener and restarts Rust. Certificate renewal triggers a live reload via SIGHUP.
 
 ```bash
 bun install --frozen-lockfile
@@ -198,7 +199,7 @@ bun run server:build
 
 Runtime environment variables are supplied by the deployment environment and are not hard-coded in docs:
 
-- `PORT`: Rust HTTP/WS listen port
+- `PORT` sets the TCP and default UDP port. Set both `TLS_CERT` and `TLS_KEY` in production. Omit both for local HTTP/WS.
 - `ALLOWED_ORIGINS`: comma-separated frontend origins; must match the real address or WebSocket upgrades return 403
 - `ADMIN_PASSWORD`: when set, enables the `/admin` console; when unset the admin login returns 503 and the game is unaffected
 - `GEOIP_ENDPOINT`: batch IP geolocation endpoint, defaults to ip-api.com; a self-hosted service must accept a JSON array of strings and return an array with `status`, `query`, `country`, `regionName`, `city` and `isp`
@@ -233,10 +234,17 @@ bun run dev                             # Terminal B: pages, /admin/api proxied 
 
 Required repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`, `PUBLIC_FRONTEND`, `PUBLIC_BACKEND`, `PUBLIC_ZONE`, `ORIGIN_IP`, plus optional `ADMIN_PASSWORD` (blank leaves the console disabled). Concrete values live only in repository settings; `deploy/render-config.sh` renders them into the ignored `deploy/generated/` at build time.
 
+## Match transport
+
+Room management, chat, match start and results, and session resume stay on WebSocket/TCP. During play, browsers with WebTransport use QUIC datagrams for inputs and full snapshots. Incomplete snapshots expire when a newer frame arrives. A separate ordered QUIC stream delivers combat events reliably over UDP. On failure the server replays unacknowledged events over WebSocket and keeps the match running there.
+
+- The Rust server listens on UDP at the same port number as TCP by default (3000 locally). Set `UDP_PORT` to override it or use `UDP_PORT=0` for TCP only.
+- Use HTTPS or localhost. The browser connects directly to the WebSocket hostname on the advertised UDP port. Set `VITE_UDP_HOST` at build time to a directly reachable hostname if the web host is behind a proxy. Allow the UDP port through the firewall and forward it unchanged. The HTTP reverse proxy does not forward these packets.
+- Each match or resume gets a one-use ticket and the current certificate fingerprint over WebSocket. The server rotates its short-lived certificate weekly. Unsupported browsers and blocked UDP networks continue on WebSocket.
+
 ## Known limitations
 
 - Snapshots are still full JSON broadcasts; fine for up to 10 players, but larger player/bullet counts need a binary or delta protocol.
-- WebSocket runs over TCP; there is no UDP fast path.
 - AI is rule-based, does not learn player habits, and difficulty is a fixed tier rather than dynamic matchmaking.
 - Players have no physical collision and may overlap (bullets only hit the nearest target).
 - Characters are frozen and damage-immune during the disconnect grace period.

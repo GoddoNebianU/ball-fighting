@@ -639,11 +639,13 @@ export class LobbyScreen extends Container {
       );
       const join = button(
         t(
-          this.isJoinable(room)
-            ? "common.join"
-            : room.status === "waiting"
-              ? "roomList.full"
-              : "roomList.inProgress",
+          room.canTakeOverAi
+            ? "roomList.takeOverAi"
+            : this.isJoinable(room)
+              ? "common.join"
+              : room.status === "waiting"
+                ? "roomList.full"
+                : "roomList.inProgress",
         ),
         () => this.joinRoom(room),
       );
@@ -694,6 +696,11 @@ export class LobbyScreen extends Container {
     for (const player of this.waitingPlayers) {
       const row = element("div", "person");
       const badges = [
+        player.team === 1
+          ? t("roomSettings.red")
+          : player.team === 2
+            ? t("roomSettings.blue")
+            : "",
         player.isHost ? t("badge.host") : "",
         player.id === net.playerId ? t("badge.you") : "",
         !player.connected && !player.isAI ? t("badge.offline") : "",
@@ -818,12 +825,10 @@ export class LobbyScreen extends Container {
   }
 
   private resolveQuickStart(rooms: RoomListEntry[]): void {
-    const target = rooms.find(
-      (room) =>
-        room.status === "waiting" &&
-        room.playerCount < room.maxPlayers &&
-        !room.hasPassword,
+    const open = rooms.filter(
+      (room) => !room.hasPassword && this.isJoinable(room),
     );
+    const target = open.find((room) => room.status === "waiting") ?? open[0];
 
     this.quickStart = null;
     if (!target) {
@@ -1003,17 +1008,11 @@ export class LobbyScreen extends Container {
     if (this.dialogOpen || !this.net.isHost) return;
 
     this.dialogOpen = true;
-    let value: boolean | null = null;
     try {
-      value = await roomSettingsDialog(this.net.allowAiTakeover);
+      await roomSettingsDialog(this.net);
     } finally {
       this.dialogOpen = false;
     }
-
-    if (value === null || value === this.net.allowAiTakeover) return;
-
-    this.net.updateRoomSettings({ allowAiTakeover: value });
-    this.toast(value ? t("toast.takeoverOn") : t("toast.takeoverOff"));
   }
 
   private startGame(): void {
@@ -1121,7 +1120,10 @@ export class LobbyScreen extends Container {
   }
 
   private isJoinable(room: RoomListEntry): boolean {
-    return room.status === "waiting" && room.playerCount < room.maxPlayers;
+    return (
+      room.canTakeOverAi ||
+      (room.status === "waiting" && room.playerCount < room.maxPlayers)
+    );
   }
 
   private buildCreatePayload(
@@ -1266,6 +1268,7 @@ function toRoomPlayer(value: unknown): RoomPlayerInfo | null {
   return {
     id: value.id,
     name: value.name,
+    team: value.team === 1 || value.team === 2 ? value.team : 0,
     skin: typeof value.skin === "number" ? value.skin : 0,
     color: typeof value.color === "number" ? value.color : 0xffffff,
     isAI: value.isAI === true,
@@ -1296,6 +1299,7 @@ function readRoomList(data: unknown): RoomListEntry[] | null {
       id: value.id,
       name: value.name,
       hasPassword: value.hasPassword === true,
+      canTakeOverAi: value.canTakeOverAi === true,
       playerCount:
         typeof value.playerCount === "number" ? value.playerCount : 0,
       mapId: value.mapId === "winter" ? "winter" : "summer",

@@ -559,10 +559,11 @@ fn clear_cookie(secure: bool) -> String {
 }
 
 fn request_is_secure(headers: &HeaderMap) -> bool {
-    headers
-        .get("x-forwarded-proto")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("https"))
+    std::env::var_os("TLS_CERT").is_some()
+        || headers
+            .get("x-forwarded-proto")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.eq_ignore_ascii_case("https"))
 }
 
 fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -578,7 +579,7 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 
 /// Resolve the client address, trusting proxy headers only from a local peer.
 ///
-/// The server listens on a private port behind Caddy, so the leftmost
+/// Caddy forwards local admin requests. The leftmost
 /// `X-Forwarded-For` entry is attacker-controlled; walk from the right and
 /// take the first hop that is not itself a proxy.
 pub fn client_ip(headers: &HeaderMap, peer: SocketAddr) -> IpAddr {

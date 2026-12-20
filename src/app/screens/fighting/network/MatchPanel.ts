@@ -23,7 +23,7 @@ function set(el: HTMLElement, text: string) {
 /** Transient match UI. Server snapshots determine which interactions are offered. */
 export class MatchPanel {
   private root = node("div", document.body, "match-panel");
-  private toggle = node("button", this.root, "match-rank");
+  private toggle = node("button", this.root, "match-toggle");
   private board = node("div", this.root, "match-board");
   private actions = node("div", this.root, "match-actions");
   private use = node("button", this.actions, "");
@@ -31,16 +31,29 @@ export class MatchPanel {
   private abort = new AbortController();
   private open = false;
   private lastRows = "";
-  constructor(private input: NetworkInputController) {
+  constructor(
+    private input: NetworkInputController,
+    onMenu: () => void,
+  ) {
     this.root.hidden = true;
     this.board.hidden = true;
-    this.toggle.onclick = () => (this.open = !this.open);
+    this.toggle.onclick = () => {
+      if (!this.dismissRank()) onMenu();
+    };
+    this.toggle.setAttribute("aria-haspopup", "dialog");
     this.board.onclick = () => (this.open = false);
     const options = { signal: this.abort.signal };
     window.addEventListener(
       "keydown",
       (e) => {
-        if (this.root.hidden || e.code !== "Tab" || e.altKey || e.ctrlKey)
+        if (
+          e.code !== "Tab" ||
+          e.altKey ||
+          e.ctrlKey ||
+          e.defaultPrevented ||
+          this.root.hidden ||
+          document.querySelector("dialog[open], .bf-modal-backdrop")
+        )
           return;
         e.preventDefault();
         this.open = true;
@@ -67,6 +80,17 @@ export class MatchPanel {
       button.onlostpointercapture = () => this.input.action(key, false);
     }
   }
+  get rankVisible() {
+    return this.open;
+  }
+  showRank() {
+    this.open = true;
+  }
+  dismissRank() {
+    const wasOpen = this.open;
+    this.open = false;
+    return wasOpen;
+  }
   destroy() {
     this.abort.abort();
     this.root.remove();
@@ -77,13 +101,18 @@ export class MatchPanel {
     paused: boolean,
     room: string,
   ) {
-    this.root.hidden = paused || !s || !p || s.status !== "playing";
-    if (!s || !p || this.root.hidden) {
+    this.root.hidden = paused;
+    set(this.toggle, this.open ? "×" : "☰");
+    const labelText = this.open ? t("overlay.resume") : t("touch.menu");
+    if (this.toggle.getAttribute("aria-label") !== labelText)
+      this.toggle.setAttribute("aria-label", labelText);
+    if (!s || !p || this.root.hidden || s.status !== "playing") {
+      this.actions.hidden = this.board.hidden = true;
       this.open = false;
       return;
     }
     this.board.hidden = !this.open;
-    set(this.toggle, t("hud.scoreboard"));
+
     if (this.open) this.rank(s, p, room);
     const near = (v: Vec2, r: number) => Math.hypot(p.x - v.x, p.y - v.y) <= r;
     const atSite = s.mode === "bomb" && near(s.bomb.site, 100);

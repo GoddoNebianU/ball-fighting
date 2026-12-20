@@ -3,9 +3,7 @@
  *
  * - 左摇杆：移动（模拟量）
  * - 右摇杆：瞄准，拖动时自动开火（双摇杆）
- * - 右侧按钮：格挡、换弹
- * - 底部武器栏：直接切换 1-5 号武器
- * - 右上角菜单：打开对局菜单（代替 ESC）
+ * - 右侧按钮：格挡、换弹及按需打开的武器选择器
  *
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
@@ -21,8 +19,6 @@ export interface TouchControlHandlers {
   onBlock(active: boolean): void;
   onReload(active: boolean): void;
   onWeaponSelect(index: number): void;
-  onMenu(): void;
-  onChat(): void;
 }
 
 interface StickCallbacks {
@@ -219,8 +215,11 @@ export class TouchControls {
   private readonly aimStick: StickHandle;
   private readonly blockButton: HoldHandle;
   private readonly reloadButton: HoldHandle;
-  private readonly chatButton: HTMLButtonElement;
-  private readonly menuButton: HTMLButtonElement;
+  private readonly weaponToggle = createElement(
+    "button",
+    "bf-touch-button bf-touch-button--switch",
+  );
+  private readonly weapons = createElement("div", "bf-touch-weapons");
   private readonly weaponButtons: HTMLButtonElement[] = [];
   private readonly cleanups: Array<() => void> = [];
   private readonly holdHandles: HoldHandle[] = [];
@@ -284,7 +283,40 @@ export class TouchControls {
     this.holdHandles.push(block, reload);
     this.cleanups.push(block.cleanup, reload.cleanup);
 
-    const weapons = createElement("div", "bf-touch-weapons");
+    const { weapons, weaponToggle } = this;
+    weaponToggle.type = "button";
+    weaponToggle.setAttribute("aria-controls", "bf-weapon-list");
+    weaponToggle.addEventListener("click", () =>
+      this.setPickerOpen(!!weapons.hidden),
+    );
+    weapons.id = "bf-weapon-list";
+    weapons.setAttribute("role", "group");
+    this.setPickerOpen(false);
+    root.append(weaponToggle, weapons);
+    const signal = this.windowAbort.signal;
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (weapons.hidden || !(event.target instanceof Node)) return;
+        if (
+          !weapons.contains(event.target) &&
+          !weaponToggle.contains(event.target)
+        )
+          this.setPickerOpen(false);
+      },
+      { signal, capture: true },
+    );
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.code !== "Escape" || weapons.hidden) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.setPickerOpen(false);
+        weaponToggle.focus({ preventScroll: true });
+      },
+      { signal, capture: true },
+    );
     for (let index = 0; index < WEAPONS.length; index += 1) {
       const button = createElement(
         "button",
@@ -293,33 +325,14 @@ export class TouchControls {
       );
       button.type = "button";
       button.dataset.weapon = String(index);
-      button.addEventListener("pointerdown", (event) => {
-        suppress(event);
+      button.addEventListener("click", () => {
         this.handlers.onWeaponSelect(index);
+        this.setPickerOpen(false);
       });
       weapons.appendChild(button);
       this.weaponButtons.push(button);
     }
-    root.appendChild(weapons);
-
-    const chat = createElement("button", "bf-touch-chat", t("touch.chat"));
-    chat.type = "button";
-    chat.addEventListener("pointerdown", (event) => {
-      suppress(event);
-      this.handlers.onChat();
-    });
-    root.appendChild(chat);
-    this.chatButton = chat;
-
-    const menu = createElement("button", "bf-touch-menu", t("touch.menu"));
-    menu.type = "button";
-    menu.addEventListener("pointerdown", (event) => {
-      suppress(event);
-      this.handlers.onMenu();
-    });
-    root.appendChild(menu);
-    this.menuButton = menu;
-
+    this.refreshLanguage();
     window.addEventListener("blur", () => this.reset(), {
       signal: this.windowAbort.signal,
     });
@@ -350,8 +363,9 @@ export class TouchControls {
     this.aimStick.setLabel(t("touch.aim"));
     this.blockButton.setLabel(t("touch.block"));
     this.reloadButton.setLabel(t("touch.reload"));
-    this.chatButton.textContent = t("touch.chat");
-    this.menuButton.textContent = t("touch.menu");
+    this.weaponToggle.textContent = i18n.language === "zh" ? "切枪" : "Swap";
+    this.weaponToggle.setAttribute("aria-label", t("help.weapons"));
+    this.weapons.setAttribute("aria-label", t("help.weapons"));
     for (let index = 0; index < this.weaponButtons.length; index += 1) {
       this.weaponButtons[index].textContent = weaponShortName(index);
     }
@@ -377,8 +391,13 @@ export class TouchControls {
     if (hidden) this.reset();
   }
 
-  /** 清空摇杆和按钮状态，不动武器选择。 */
+  private setPickerOpen(open: boolean): void {
+    this.weapons.hidden = !open;
+    this.weaponToggle.setAttribute("aria-expanded", String(open));
+  }
+
   public reset(): void {
+    this.setPickerOpen(false);
     this.moveStick.reset();
     this.aimStick.reset();
     for (const handle of this.holdHandles) handle.release();
@@ -389,7 +408,7 @@ export class TouchControls {
     if (index === this.activeWeapon) return;
     this.activeWeapon = index;
     for (let i = 0; i < this.weaponButtons.length; i += 1) {
-      this.weaponButtons[i].classList.toggle("is-active", i === index);
+      this.weaponButtons[i].setAttribute("aria-pressed", String(i === index));
     }
   }
 }

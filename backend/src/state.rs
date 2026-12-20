@@ -32,6 +32,8 @@ pub enum SocketMessage {
 }
 
 pub struct SocketHandle {
+    pub ticket: Option<String>,
+    pub lane: Option<crate::realtime::Lane>,
     pub tx: UnboundedSender<SocketMessage>,
     pub ip: IpAddr,
     pub connected_at: Instant,
@@ -43,7 +45,7 @@ pub struct SocketHandle {
 }
 
 impl SocketHandle {
-    fn allow_inbound(&mut self, now: Instant) -> bool {
+    pub fn allow_inbound(&mut self, now: Instant) -> bool {
         if now.duration_since(self.rate_start).as_millis() as u64 >= INBOUND_RATE_WINDOW_MS {
             self.rate_start = now;
             self.rate_count = 0;
@@ -73,6 +75,7 @@ struct GraceEntry {
 
 #[derive(Default)]
 pub struct ServerState {
+    pub advertisement: Option<crate::realtime::Advertisement>,
     pub rooms: HashMap<String, GameRoom>,
     pub room_members: HashMap<String, HashSet<String>>,
     pub sockets: HashMap<String, SocketHandle>,
@@ -112,6 +115,8 @@ impl AppState {
         st.sockets.insert(
             socket_id.to_string(),
             SocketHandle {
+                ticket: None,
+                lane: None,
                 tx,
                 ip,
                 connected_at: now,
@@ -201,6 +206,7 @@ impl AppState {
         }
 
         match parsed.event.as_str() {
+            CLIENT_FALLBACK => self.inner.lock().unwrap().stop_transport(socket_id),
             CLIENT_PONG => self.handle_pong(socket_id),
             CLIENT_ROOM_CREATE => self.create_room(socket_id, &parsed.data),
             CLIENT_ROOM_JOIN => self.join_room(socket_id, &parsed.data),
@@ -381,7 +387,7 @@ impl AppState {
                     st.emit_error(socket_id, "game_already_started");
                     return;
                 }
-                if !room.has_ai() {
+                if !room.can_take_over_ai() {
                     st.emit_error(socket_id, "room_full");
                     return;
                 }
@@ -465,6 +471,9 @@ impl AppState {
             )
         };
         st.send_event(socket_id, SERVER_ROOM_JOINED, &payload);
+        if status == GameStatus::Playing {
+            st.offer(socket_id);
+        }
         if let Some(player) = player {
             st.broadcast_room(
                 room_id,
@@ -481,6 +490,7 @@ impl AppState {
         let Some(binding) = st.bindings.remove(socket_id) else {
             return;
         };
+        st.stop_transport(socket_id);
         st.clear_grace(&binding.player_id);
         if let Some(members) = st.room_members.get_mut(&binding.room_id) {
             members.remove(socket_id);
@@ -526,6 +536,7 @@ impl AppState {
             .map(|(id, _)| id.clone())
             .collect();
         for stale_socket in stale_sockets {
+            st.stop_transport(&stale_socket);
             st.bindings.remove(&stale_socket);
             if let Some(members) = st.room_members.get_mut(&session.room_id) {
                 members.remove(&stale_socket);
@@ -582,6 +593,9 @@ impl AppState {
         };
         let room_id = session.room_id.clone();
         st.send_event(socket_id, SERVER_ROOM_RESUMED, &payload);
+        if status == GameStatus::Playing {
+            st.offer(socket_id);
+        }
         st.broadcast_room_state(&room_id);
         st.broadcast_room_list();
         st.send_event(socket_id, SERVER_GAME_SNAPSHOT, &snapshot);
@@ -655,23 +669,15 @@ impl AppState {
     }
 
     fn handle_input(&self, socket_id: &str, data: &Value) {
-        let mut st = self.inner.lock().unwrap();
-        let Some(binding) = st.bindings.get(socket_id).cloned() else {
-            return;
-        };
-        let Some(room) = st.rooms.get_mut(&binding.room_id) else {
-            return;
-        };
         let Some(seq) = data.get("seq").and_then(Value::as_i64) else {
             return;
         };
         let Some(input_value) = data.get("input") else {
             return;
         };
-        let Ok(input) = serde_json::from_value::<MoveInput>(input_value.clone()) else {
-            return;
-        };
-        room.handle_input(&binding.player_id, seq, &input);
+        if let Ok(input) = serde_json::from_value::<MoveInput>(input_value.clone()) {
+            self.inner.lock().unwrap().input(socket_id, seq, &input);
+        }
     }
 
     fn handle_chat(&self, socket_id: &str, data: &Value) {
@@ -724,13 +730,15 @@ impl AppState {
             st.emit_error(socket_id, "not_host");
             return;
         }
-        let Some(allow_ai_takeover) = data.get("allowAiTakeover").and_then(Value::as_bool) else {
+        if !serde_json::from_value::<RoomSettings>(data.clone())
+            .is_ok_and(|settings| room.update_settings(settings))
+        {
             st.emit_error(socket_id, "invalid_request");
             return;
-        };
-        room.set_allow_ai_takeover(allow_ai_takeover);
+        }
         let room_id = binding.room_id.clone();
         st.broadcast_room_state(&room_id);
+        st.broadcast_room_list();
     }
 
     fn list_rooms(&self, socket_id: &str) {
@@ -837,6 +845,30 @@ struct WireMessage {
 }
 
 impl ServerState {
+    pub fn input(&mut self, socket_id: &str, seq: i64, input: &MoveInput) {
+        let Some(binding) = self.bindings.get(socket_id).cloned() else {
+            return;
+        };
+        let Some(room) = self.rooms.get_mut(&binding.room_id) else {
+            return;
+        };
+        room.handle_input(&binding.player_id, seq, input);
+    }
+
+    fn gameplay<T: Serialize>(&mut self, room_id: &str, event: &str, data: &T, finished: bool) {
+        let text = wire(event, data);
+        if let Some(members) = self.room_members.get(room_id) {
+            for id in members {
+                if let Some(socket) = self.sockets.get_mut(id) {
+                    if finished {
+                        socket.fallback();
+                    }
+                    socket.gameplay(&text, event == SERVER_GAME_SNAPSHOT);
+                }
+            }
+        }
+    }
+
     fn send_text(&self, socket_id: &str, payload: String) {
         if let Some(socket) = self.sockets.get(socket_id) {
             let _ = socket.tx.send(SocketMessage::Text(payload));
@@ -892,6 +924,7 @@ impl ServerState {
                 name: room.name().to_string(),
                 has_password: room.has_password(),
                 player_count: room.player_count(),
+                can_take_over_ai: room.can_take_over_ai(),
                 max_players: room.max_players(),
                 status: room.status(),
             })
@@ -932,6 +965,7 @@ impl ServerState {
             .map(|(id, _)| id.clone())
             .collect();
         for stale_socket in stale_sockets {
+            self.stop_transport(&stale_socket);
             self.bindings.remove(&stale_socket);
             if let Some(members) = self.room_members.get_mut(room_id) {
                 members.remove(&stale_socket);
@@ -1031,10 +1065,10 @@ pub fn spawn_room_loop(state: Arc<AppState>, room_id: String) {
             let output = room.tick(Instant::now());
             let finished = output.finished;
             if let Some(snapshot) = output.snapshot {
-                st.broadcast_room(&room_id, SERVER_GAME_SNAPSHOT, &snapshot);
+                st.gameplay(&room_id, SERVER_GAME_SNAPSHOT, &snapshot, finished);
             }
             if let Some(events) = output.events {
-                st.broadcast_room(&room_id, SERVER_GAME_EVENTS, &events);
+                st.gameplay(&room_id, SERVER_GAME_EVENTS, &events, finished);
             }
             if let Some(game_over) = output.game_over {
                 st.broadcast_room(&room_id, SERVER_GAME_OVER, &game_over);
@@ -1083,6 +1117,9 @@ pub fn spawn_countdown(state: Arc<AppState>, room_id: String, generation: u64) {
             };
             room.mark_loop_running();
             st.broadcast_room(&room_id, SERVER_GAME_STARTED, &payload);
+            for id in st.room_members.get(&room_id).cloned().unwrap_or_default() {
+                st.offer(&id);
+            }
             st.broadcast_room_state(&room_id);
             st.broadcast_room_list();
             true
@@ -1091,4 +1128,42 @@ pub fn spawn_countdown(state: Arc<AppState>, room_id: String, generation: u64) {
             spawn_room_loop(state, room_id);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_host_can_edit_the_roster_and_broadcasts_the_result() {
+        let state = AppState::new(crate::allowed_origins(), AdminAuth::from_env(), false);
+        let (tx, mut messages) = tokio::sync::mpsc::unbounded_channel();
+        state.register_socket("guest", tx, "127.0.0.1".parse().unwrap());
+        state.create_room(
+            "host",
+            &json!({"roomName":"arena","mode":"team","playerName":"host","maxPlayers":4}),
+        );
+        let host = state.inner.lock().unwrap().bindings["host"].clone();
+        state.join_room(
+            "guest",
+            &json!({"roomId":host.room_id,"playerName":"guest"}),
+        );
+        while messages.try_recv().is_ok() {}
+        let patch = json!({"aiDifficulty":"hard","teams":{(host.player_id):2}});
+        state.update_room_settings("guest", &patch);
+        assert!(
+            matches!(messages.try_recv(), Ok(SocketMessage::Text(s)) if s.contains("not_host"))
+        );
+        assert_eq!(
+            state.inner.lock().unwrap().rooms[&host.room_id].ai_difficulty(),
+            AiDifficulty::Normal
+        );
+        state.update_room_settings("host", &patch);
+        let SocketMessage::Text(message) = messages.try_recv().unwrap() else {
+            panic!()
+        };
+        let event: Value = serde_json::from_str(&message).unwrap();
+        assert_eq!(event["event"], SERVER_ROOM_STATE);
+        assert_eq!(event["data"]["aiDifficulty"], "hard");
+        assert_eq!(event["data"]["players"][0]["team"], 2);
+    }
 }

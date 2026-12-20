@@ -1,0 +1,36 @@
+.bf-room-settings > * {
+  flex-shrink: 0;
+}
+.bf-team-list label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  gap: 12px;
+  align-items: center;
+  padding: 5px 0;
+  border-top: 1px solid var(--bf-line);
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.bf-team-list select {
+  border-left-width: 5px;
+  padding-right: 26px;
+  font-size: 14px;
+}
+.bf-team-list select:has(option[value="1"]:checked) {
+  border-left-color: #c7442d;
+}
+.bf-team-list select:has(option[value="2"]:checked) {
+  border-left-color: #2676dd;
+}
+.bf-room-settings .bf-modal-actions {
+  position: sticky;
+  bottom: -24px;
+  background: white;
+  padding: 10px 0;
+}
+@media (max-width: 520px) {
+  .bf-room-settings .bf-modal-actions {
+    bottom: -20px;
+  }
+}

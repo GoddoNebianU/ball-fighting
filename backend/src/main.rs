@@ -1,5 +1,6 @@
 mod admin;
 mod protocol;
+mod realtime;
 mod rng;
 mod room;
 mod sim;
@@ -17,6 +18,8 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
+use axum_server::accept::NoDelayAcceptor;
+use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use futures_util::{SinkExt, StreamExt};
 use tower_http::cors::{Any, CorsLayer};
 
@@ -57,6 +60,11 @@ async fn main() {
     let admin = AdminAuth::from_env();
     let geo_enabled = admin::geo_enabled_from_env();
     let state = AppState::new(allowed_origins(), admin, geo_enabled);
+    let udp_port = std::env::var("UDP_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(port);
+    realtime::start(state.clone(), udp_port);
     spawn_heartbeat(Arc::clone(&state));
     if state.admin.enabled() {
         admin::spawn_tasks(Arc::clone(&state), admin::geo_endpoint_from_env());
@@ -78,16 +86,15 @@ async fn main() {
         .with_state(Arc::clone(&state));
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .unwrap_or_else(|error| panic!("failed to bind {addr}: {error}"));
+    let tls = load_tls().await;
+    let scheme = if tls.is_some() { "s" } else { "" };
 
     println!("=================================");
     println!("🎮 多人格斗游戏服务器 (Rust)");
     println!("=================================");
     println!("✅ 服务器运行在端口 {port}");
-    println!("📍 WebSocket: ws://localhost:{port}/ws");
-    println!("📍 健康检查: http://localhost:{port}/health");
+    println!("📍 WebSocket: ws{scheme}://localhost:{port}/ws");
+    println!("📍 健康检查: http{scheme}://localhost:{port}/health");
     if state.admin.enabled() {
         println!("📍 管理后台 API: /admin/api/*（页面由前端 /admin/ 托管）");
         if state.geo_enabled {
@@ -100,18 +107,55 @@ async fn main() {
     }
     println!("=================================");
 
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown_signal(Arc::clone(&state)))
-    .await
+    let handle = axum_server::Handle::new();
+    let stop = handle.clone();
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        stop.graceful_shutdown(Some(std::time::Duration::from_secs(5)));
+    });
+    let server = axum_server::bind(addr).handle(handle);
+    let service = app.into_make_service_with_connect_info::<SocketAddr>();
+    if let Some(config) = tls {
+        server
+            .acceptor(RustlsAcceptor::new(config).acceptor(NoDelayAcceptor::new()))
+            .serve(service)
+            .await
+    } else {
+        server.acceptor(NoDelayAcceptor::new()).serve(service).await
+    }
     .expect("server failed");
-
     state.destroy_all();
 }
 
-async fn shutdown_signal(state: Arc<AppState>) {
+// Development uses plain HTTP. A broken production certificate must never
+// silently downgrade the public listener to plaintext.
+async fn load_tls() -> Option<RustlsConfig> {
+    let (cert, key) = match (std::env::var_os("TLS_CERT"), std::env::var_os("TLS_KEY")) {
+        (None, None) => return None,
+        (Some(cert), Some(key)) => (cert, key),
+        _ => panic!("TLS_CERT and TLS_KEY must be set together"),
+    };
+    let config = RustlsConfig::from_pem_file(&cert, &key)
+        .await
+        .expect("invalid server certificate or key");
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut hup = signal(SignalKind::hangup()).expect("cannot listen for SIGHUP");
+        let active = config.clone();
+        tokio::spawn(async move {
+            while hup.recv().await.is_some() {
+                match active.reload_from_pem_file(&cert, &key).await {
+                    Ok(()) => println!("TLS certificate reloaded"),
+                    Err(error) => eprintln!("Keeping previous TLS certificate: {error}"),
+                }
+            }
+        });
+    }
+    Some(config)
+}
+
+async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };
@@ -132,9 +176,6 @@ async fn shutdown_signal(state: Arc<AppState>) {
         _ = terminate => {},
     }
     println!("[Server] 收到退出信号，正在关闭…");
-    // destroy_all is called after axum::serve returns; this keeps the signal
-    // future owning a state reference so shutdown order is explicit.
-    let _ = state;
 }
 
 async fn health_handler(State(state): State<Arc<AppState>>) -> Response {

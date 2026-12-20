@@ -36,6 +36,8 @@ import { engine } from "../../../getEngine";
 import { closedReasonLabel, i18n, t } from "../../../i18n";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
 import {
+  closeAllModals,
+  roomSettingsDialog,
   confirmDialog,
   openHelpDialog,
   openSettingsDialog,
@@ -45,16 +47,13 @@ import { BulletView } from "./BulletView";
 import { HealthPackView } from "./HealthPackView";
 import { LocalPredictor } from "./LocalPredictor";
 import { IslandEntities } from "./IslandEntities";
+import { MatchMenu } from "./MatchMenu";
 import { MatchPanel } from "./MatchPanel";
 import { NetworkArena } from "./NetworkArena";
 import { NetworkEffects } from "./NetworkEffects";
 import { NetworkHud, type AimGuide } from "./NetworkHud";
 import { NetworkInputController } from "./NetworkInputController";
-import {
-  GameMenuOverlay,
-  GameOverOverlay,
-  type GameOverScore,
-} from "./NetworkOverlays";
+import { GameOverOverlay, type GameOverScore } from "./NetworkOverlays";
 import { NETWORK_THEME } from "./NetworkTheme";
 import { PlayerView } from "./PlayerView";
 import { TouchControls } from "./TouchControls";
@@ -109,7 +108,9 @@ export class NetworkFightingGame extends Container {
 
   private gameOverPayload: GameOverPayload | null = null;
   private gameOverOverlay: GameOverOverlay | null = null;
-  private gameMenuOverlay: GameMenuOverlay | null = null;
+  private gameMenuOverlay: MatchMenu | null = null;
+  private dialogOpen = false;
+  private mapVisible = false;
   private roomClosed = false;
   private navigating = false;
   private navigationTimer: number | null = null;
@@ -165,7 +166,7 @@ export class NetworkFightingGame extends Container {
     this.activated = true;
 
     this.input.attach();
-    this.panel = new MatchPanel(this.input);
+    this.panel = new MatchPanel(this.input, () => this.toggleGameMenu());
     this.subscribe();
     window.addEventListener("keydown", this.handleMenuKeyDown);
     this.setupTouchControls();
@@ -201,8 +202,6 @@ export class NetworkFightingGame extends Container {
       onBlock: (active) => this.input.setTouchBlock(active),
       onReload: (active) => this.input.setTouchReload(active),
       onWeaponSelect: (index) => this.input.setWeaponIndex(index),
-      onMenu: () => this.toggleGameMenu(),
-      onChat: () => this.openChat(),
     });
     this.touchControls.mount();
     this.hud.setTouchMode(true);
@@ -220,13 +219,13 @@ export class NetworkFightingGame extends Container {
     this.hud.setViewport(this.viewportW, this.viewportH);
     this.arena.minimap.setViewport(this.viewportW, this.viewportH);
     if (this.touchControls || width < 520) {
-      this.arena.minimap.position.set(10, 10);
+      this.arena.minimap.position.set(10, width < 520 ? 138 : 78);
       this.arena.minimap.scale.set(
         Math.min(0.62, Math.max(0.4, (width / 2 - 91) / 160)),
       );
     } else this.arena.minimap.position.set(16, 16);
     this.gameOverOverlay?.setViewport(this.viewportW, this.viewportH);
-    this.gameMenuOverlay?.setViewport(this.viewportW, this.viewportH);
+
     this.input.setDefaultPointer(this.viewportW / 2, this.viewportH / 2);
     this.applyCameraNow();
   }
@@ -323,15 +322,26 @@ export class NetworkFightingGame extends Container {
     const localPlayer = this.getLocalPlayer(snapshot);
     this.touchControls?.setWeaponIndex(localPlayer?.weaponIndex ?? -1);
     this.touchControls?.setPlayable(
-      status === "playing" && !!localPlayer && !localPlayer.isDead,
+      status === "playing" &&
+        !!localPlayer &&
+        !localPlayer.isDead &&
+        !this.panel?.rankVisible,
     );
 
     this.updateBanner();
-    this.arena.minimap.update(snapshot, this.localPlayerId ?? "");
+    const covered =
+      this.dialogOpen || !!this.gameMenuOverlay || !!this.gameOverOverlay;
+    this.hud.visible = !covered && !this.panel?.rankVisible;
+    this.arena.minimap.update(
+      this.mapVisible && this.hud.visible && status === "playing"
+        ? snapshot
+        : null,
+      this.localPlayerId ?? "",
+    );
     this.panel?.update(
       snapshot,
       localPlayer,
-      !!this.gameMenuOverlay || this.chatOpen || !!this.gameOverOverlay,
+      covered || this.chatOpen,
       this.client.roomName,
     );
     this.hud.update(dt, {
@@ -368,6 +378,7 @@ export class NetworkFightingGame extends Container {
     window.removeEventListener("keydown", this.handleMenuKeyDown);
     this.closeChat();
     this.closeGameMenu();
+    if (this.dialogOpen) closeAllModals();
     this.panel?.destroy();
     this.input.destroy();
     this.touchControls?.destroy();
@@ -498,7 +509,6 @@ export class NetworkFightingGame extends Container {
   }
 
   private handleStarted(payload: GameStartedPayload): void {
-    this.closeGameMenu();
     this.resetDynamic();
     this.lastSnapshotStatus = payload.status;
     this.gameOverPayload = null;
@@ -515,6 +525,8 @@ export class NetworkFightingGame extends Container {
   private handleGameOver(payload: GameOverPayload): void {
     if (this.disposed) return;
     this.closeGameMenu();
+    this.closeChat();
+    if (this.dialogOpen) closeAllModals();
     this.gameOverPayload = payload;
     this.lastSnapshotStatus = "finished";
     this.hud.hideCountdown();
@@ -665,6 +677,7 @@ export class NetworkFightingGame extends Container {
     const isHost =
       payload.hostId !== null && payload.hostId === this.client.playerId;
     if (isHost === this.lastIsHost) return;
+    this.closeGameMenu();
     this.lastIsHost = isHost;
     if (this.gameOverPayload && this.gameOverOverlay) {
       this.showGameOver(this.gameOverPayload);
@@ -838,8 +851,16 @@ export class NetworkFightingGame extends Container {
   }
 
   private handleMenuKeyDown = (event: KeyboardEvent): void => {
-    if (this.disposed) return;
-
+    if (
+      this.disposed ||
+      this.dialogOpen ||
+      event.defaultPrevented ||
+      this.gameMenuOverlay
+    )
+      return;
+    if (event.code === "Escape" && this.panel?.dismissRank()) return;
+    if (event.target instanceof HTMLButtonElement && event.code === "Enter")
+      return;
     if (this.chatOpen) {
       if (event.code === "Escape") {
         event.preventDefault();
@@ -855,9 +876,13 @@ export class NetworkFightingGame extends Container {
       return;
     }
 
-    if (event.code === "Enter" && this.gameMenuOverlay) {
-      event.preventDefault();
-      this.closeGameMenu();
+    if (
+      event.code === "KeyM" &&
+      !event.repeat &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      this.mapVisible = !this.mapVisible;
       return;
     }
 
@@ -966,10 +991,23 @@ export class NetworkFightingGame extends Container {
     }
     if (this.gameOverOverlay || this.roomClosed || this.navigating) return;
 
-    const overlay = new GameMenuOverlay({
+    const select = (action: () => void) => () => {
+      this.closeGameMenu();
+      action();
+    };
+    const overlay = new MatchMenu({
+      isHost: this.client.isHost,
+      mapVisible: this.mapVisible,
       onResume: () => this.closeGameMenu(),
-      onLeave: () => {
-        this.closeGameMenu();
+      onMap: select(() => {
+        this.mapVisible = !this.mapVisible;
+      }),
+      onRank: select(() => this.panel?.showRank()),
+      onChat: select(() => this.openChat()),
+      onRoom: select(() =>
+        this.suspendForDialog(roomSettingsDialog(this.client)),
+      ),
+      onLeave: select(() => {
         this.suspendForDialog(
           confirmDialog(
             t("leave.title"),
@@ -980,12 +1018,10 @@ export class NetworkFightingGame extends Container {
             if (confirmed && !this.disposed) this.navigateToLobby(true);
           }),
         );
-      },
-      onHelp: () => this.suspendForDialog(openHelpDialog()),
-      onSettings: () => this.suspendForDialog(openSettingsDialog()),
+      }),
+      onHelp: select(() => this.suspendForDialog(openHelpDialog())),
+      onSettings: select(() => this.suspendForDialog(openSettingsDialog())),
     });
-    overlay.setViewport(this.viewportW, this.viewportH);
-    this.overlayLayer.addChild(overlay);
     this.gameMenuOverlay = overlay;
     this.input.setSuspended(true);
     this.touchControls?.setSuspended(true);
@@ -993,11 +1029,13 @@ export class NetworkFightingGame extends Container {
 
   /** Keep the game input neutral while a native DOM dialog owns the screen. */
   private suspendForDialog(promise: Promise<unknown>): void {
+    this.dialogOpen = true;
     this.input.setSuspended(true);
     this.touchControls?.setSuspended(true);
     void promise.finally(() => {
       if (this.disposed) return;
-      const suspended = !!this.gameMenuOverlay;
+      this.dialogOpen = false;
+      const suspended = !!this.gameMenuOverlay || !!this.gameOverOverlay;
       this.input.setSuspended(suspended);
       this.touchControls?.setSuspended(suspended);
     });
@@ -1005,8 +1043,7 @@ export class NetworkFightingGame extends Container {
 
   private closeGameMenu(): void {
     if (!this.gameMenuOverlay) return;
-    this.gameMenuOverlay.removeFromParent();
-    this.gameMenuOverlay.destroy({ children: true });
+    this.gameMenuOverlay.destroy();
     this.gameMenuOverlay = null;
     if (!this.disposed) {
       this.input.setSuspended(false);
@@ -1030,6 +1067,7 @@ export class NetworkFightingGame extends Container {
       localId: this.localPlayerId,
       scores,
       isHost: this.client.isHost,
+      onRoom: () => this.suspendForDialog(roomSettingsDialog(this.client)),
       onRestart: () => {
         if (this.disposed) return;
         this.client.restartGame();

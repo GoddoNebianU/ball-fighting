@@ -271,6 +271,19 @@ try {
   const clientD = new TestClient(url);
   await clientD.opened;
   clientD.waitFor("session");
+  const takeoverListed = (enabled: boolean) => (payload: unknown) =>
+    (
+      payload as {
+        rooms: { id: string; status: string; canTakeOverAi: boolean }[];
+      }
+    ).rooms.some(
+      (room) =>
+        room.id === created.roomId &&
+        room.status === "playing" &&
+        room.canTakeOverAi === enabled,
+    );
+  await clientD.send("room:list", {});
+  await clientD.waitFor("room:list", takeoverListed(false));
   await clientD.send("room:join", {
     roomId: created.roomId,
     playerName: "SmokeD",
@@ -282,13 +295,25 @@ try {
     "game_already_started",
     "mid-game join allowed with takeover disabled",
   );
-  clientD.close();
-
-  await clientA.send("room:settings", { allowAiTakeover: true });
-  await clientA.waitFor(
-    "room:state",
-    (data) => (data as { allowAiTakeover?: boolean }).allowAiTakeover === true,
-  );
+  await clientA.send("room:settings", {
+    allowAiTakeover: true,
+    aiDifficulty: "easy",
+    teams: { [created.yourPlayerId]: 2, [joined.yourPlayerId]: 1 },
+  });
+  await clientD.waitFor("room:list", takeoverListed(true));
+  await clientA.waitFor("room:state", (data) => {
+    const state = data as {
+      allowAiTakeover: boolean;
+      aiDifficulty: string;
+      players: { id: string; team: number }[];
+    };
+    return (
+      state.allowAiTakeover &&
+      state.aiDifficulty === "easy" &&
+      state.players.find((p) => p.id === created.yourPlayerId)?.team === 2 &&
+      state.players.find((p) => p.id === joined.yourPlayerId)?.team === 1
+    );
+  });
 
   // A third player joins mid-match and takes over one of the AI slots.
   const clientC = new TestClient(url);
@@ -318,6 +343,29 @@ try {
       (p) => p.id === midJoin.yourPlayerId,
     ),
   );
+
+  assert.equal(
+    midJoin.snapshot.players.find((p) => p.id === created.yourPlayerId)?.team,
+    2,
+  );
+  await clientD.send("room:join", {
+    roomId: created.roomId,
+    playerName: "SmokeD",
+  });
+  await clientD.waitFor("room:joined");
+  await clientD.waitFor("room:list", takeoverListed(false));
+  const late = new TestClient(url);
+  await late.send("room:join", {
+    roomId: created.roomId,
+    playerName: "SmokeLate",
+  });
+  assert.equal(
+    (await late.waitFor<{ error: string }>("room:error")).error,
+    "room_full",
+  );
+  late.close();
+  clientD.close();
+  clientC.close();
 
   // Drop countdown pings buffered before the match started.
   clientA.clearBuffer();

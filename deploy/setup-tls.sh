@@ -8,7 +8,7 @@ DOMAIN="${DOMAIN:?DOMAIN is required}"
 ZONE="${ZONE:?ZONE is required}"
 ORIGIN_IP="${ORIGIN_IP:?ORIGIN_IP is required}"
 TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
-CERT_DIR="${CERT_DIR:-/etc/caddy/certs}"
+CERT_DIR="${CERT_DIR:-/etc/ball-fighting/tls}"
 
 api() {
   curl -fsS -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$@"
@@ -86,13 +86,10 @@ if [ "$issue_rc" -ne 0 ] && [ "$issue_rc" -ne 2 ]; then
   exit "$issue_rc"
 fi
 
-install -d -m 755 "$CERT_DIR"
+install -d -o root -g ball-fighting -m 750 "$CERT_DIR"
+install -o root -g root -m 700 "$(dirname -- "$0")/reload-tls.sh" "$CERT_DIR/reload-tls.sh"
 /root/.acme.sh/acme.sh --install-cert -d "$DOMAIN" --ecc \
-  --key-file "$CERT_DIR/$DOMAIN.key" \
-  --fullchain-file "$CERT_DIR/$DOMAIN.crt" \
-  --reloadcmd "systemctl reload caddy || true"
-
-chown root:caddy "$CERT_DIR/$DOMAIN.key" "$CERT_DIR/$DOMAIN.crt"
-chmod 640 "$CERT_DIR/$DOMAIN.key"
-chmod 644 "$CERT_DIR/$DOMAIN.crt"
+  --key-file "$CERT_DIR/key.pem" \
+  --fullchain-file "$CERT_DIR/fullchain.pem" \
+  --reloadcmd "$CERT_DIR/reload-tls.sh"
 echo "installed certificate for $DOMAIN"

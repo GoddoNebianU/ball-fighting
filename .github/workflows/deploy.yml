@@ -20,8 +20,6 @@ permissions:
 env:
   BUN_VERSION: "1.4.5"
   REMOTE_PATH: /opt/ball-fighting
-  FRONTEND_PORT: "43223"
-  BACKEND_PORT: "43225"
   TLS_PORT: "43224"
 
 jobs:
@@ -187,70 +185,50 @@ jobs:
           ssh "$VPS_USER@$VPS_HOST" bash -s <<'REMOTE'
           set -euo pipefail
           cd /opt/ball-fighting
-          set -a
-          . deploy/generated/ball-fighting.env
-          set +a
+          while IFS='=' read -r key value; do
+            case "$key" in
+              PUBLIC_FRONTEND|PUBLIC_BACKEND|PUBLIC_ZONE|ORIGIN_IP|PORT) export "$key=$value" ;;
+            esac
+          done < deploy/generated/ball-fighting.env
 
           if ! id -u ball-fighting >/dev/null 2>&1; then
             useradd --system --user-group --home-dir /opt/ball-fighting --shell /usr/sbin/nologin ball-fighting
           fi
 
           chmod 755 bin bin/ball-fighting-server
-          chown -R ball-fighting:ball-fighting /opt/ball-fighting
+          chown -R root:root /opt/ball-fighting
           chmod 755 /opt/ball-fighting
+
+          # Provision the certificate before releasing the current WSS port.
+          DOMAIN="$PUBLIC_BACKEND" ZONE="$PUBLIC_ZONE" ORIGIN_IP="$ORIGIN_IP" \
+            CLOUDFLARE_API_TOKEN="$(cat /root/.cloudflare_token)" bash deploy/setup-tls.sh
 
           install -m 644 deploy/ball-fighting.service /etc/systemd/system/ball-fighting.service
           systemctl daemon-reload
           systemctl enable ball-fighting.service
 
-          # 43223 is only the Cloudflare Tunnel origin; 43224 is the public WSS edge.
+          # Only the frontend and admin proxy remain in Caddy. Release the
+          # legacy TCP listener before Rust binds TCP and UDP on the same port.
           install -d -m 755 /etc/caddy/conf.d
           install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
-          install -m 644 deploy/ball-fighting.caddy /etc/caddy/conf.d/ball-fighting.caddy
+          install -m 644 deploy/generated/ball-fighting.caddy /etc/caddy/conf.d/ball-fighting.caddy
+          rm -f "/etc/caddy/conf.d/${PUBLIC_BACKEND}.caddy" /etc/caddy/conf.d/ball-fighting-backend.caddy
           caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-          systemctl restart ball-fighting.service
           systemctl reload caddy || systemctl restart caddy
+          systemctl restart ball-fighting.service
 
           for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:43225/health >/dev/null; then
-              echo "backend healthy"
+            if curl -fsS --resolve "$PUBLIC_BACKEND:$PORT:127.0.0.1" "https://$PUBLIC_BACKEND:$PORT/health" >/dev/null; then
               break
             fi
             sleep 1
           done
-          if ! curl -fsS http://127.0.0.1:43225/health >/dev/null; then
-            echo "backend health check failed" >&2
-            journalctl -u ball-fighting.service -n 80 --no-pager >&2 || true
+          if ! curl -fsS --resolve "$PUBLIC_BACKEND:$PORT:127.0.0.1" "https://$PUBLIC_BACKEND:$PORT/health" >/dev/null; then
+            journalctl -u ball-fighting -n 80 --no-pager >&2 || true
             exit 1
           fi
-
-          if ! curl -fsS http://127.0.0.1:43223/ | grep -q 'id="pixi-container"'; then
-            echo "frontend static check failed" >&2
-            exit 1
-          fi
-          echo "frontend static healthy"
-
-          # DNS-01 certificate for the direct backend hostname.
-          DOMAIN="$PUBLIC_BACKEND" ZONE="$PUBLIC_ZONE" ORIGIN_IP="$ORIGIN_IP" \
-            CLOUDFLARE_API_TOKEN="$(cat /root/.cloudflare_token)" bash deploy/setup-tls.sh
-          # Drop the legacy domain-named site block, then install the rendered one.
-          rm -f "/etc/caddy/conf.d/${PUBLIC_BACKEND}.caddy"
-          install -m 644 deploy/generated/backend.caddy /etc/caddy/conf.d/ball-fighting-backend.caddy
-          caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-          systemctl reload caddy || systemctl restart caddy
-
-          for _ in $(seq 1 60); do
-            if curl -fsS --resolve "$PUBLIC_BACKEND:43224:127.0.0.1" "https://$PUBLIC_BACKEND:43224/health" >/dev/null; then
-              echo "backend TLS healthy"
-              break
-            fi
-            sleep 1
-          done
-          if ! curl -fsS --resolve "$PUBLIC_BACKEND:43224:127.0.0.1" "https://$PUBLIC_BACKEND:43224/health" >/dev/null; then
-            echo "backend TLS health check failed" >&2
-            journalctl -u caddy -n 80 --no-pager >&2 || true
-            exit 1
-          fi
+          ss -H -lun "sport = :$PORT" | grep -q . || { echo "UDP listener missing" >&2; exit 1; }
+          curl -fsS http://127.0.0.1:43223/ | grep -q 'id="pixi-container"'
 
           for _ in $(seq 1 60); do
             if curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'; then

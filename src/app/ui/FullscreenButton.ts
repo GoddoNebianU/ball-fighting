@@ -20,7 +20,7 @@ function getFullscreenElement(): Element | null {
   return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
 }
 
-function supportsFullscreen(): boolean {
+export function supportsFullscreen(): boolean {
   const doc = document as FullscreenDocument;
   const element = document.documentElement as FullscreenElement;
   return Boolean(
@@ -84,15 +84,16 @@ export function mountFullscreenButton(): void {
   button.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (getFullscreenElement()) {
-      void exitFullscreen();
-    } else {
-      void enterFullscreen();
-    }
+    toggleFullscreen();
   });
 
   document.addEventListener("fullscreenchange", sync);
   document.addEventListener("webkitfullscreenchange", sync);
   sync();
   document.body.appendChild(button);
+}
+
+export function toggleFullscreen(): void {
+  if (getFullscreenElement()) void exitFullscreen();
+  else void enterFullscreen();
 }

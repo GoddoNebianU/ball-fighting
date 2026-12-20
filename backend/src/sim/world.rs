@@ -155,8 +155,18 @@ impl World {
         let wants_host = options.is_host.unwrap_or(false);
         let is_host = wants_host && self.get_host_id().is_none();
 
+        let team = if self.mode == GameMode::Ffa {
+            0
+        } else {
+            let red = self.players.iter().filter(|p| p.team == 1).count();
+            if red * 2 <= self.players.len() {
+                1
+            } else {
+                2
+            }
+        };
         let player = SimPlayer {
-            team: 0,
+            team,
             level: 0,
             gold: 0,
             driving: false,
@@ -306,6 +316,31 @@ impl World {
         }
         if let Some(player) = self.players.iter_mut().find(|p| p.id == player_id) {
             player.is_host = false;
+        }
+    }
+
+    pub fn update_roster(
+        &mut self,
+        difficulty: AiDifficulty,
+        teams: &std::collections::HashMap<String, u8>,
+    ) {
+        for player in &mut self.players {
+            if let Some(&team) = teams.get(&player.id).filter(|&&team| team != player.team) {
+                player.team = team;
+                // Shots fired before a switch must not score for the new side.
+                self.bullets.retain(|b| b.owner_id != player.id);
+                if self.bomb.actor_id == player.id {
+                    self.bomb.actor_id.clear();
+                    self.bomb.progress = 0.;
+                }
+            }
+            if player.is_ai {
+                if let Some((name, _)) = player.name.split_once('·') {
+                    player.name = format!("{}·{}", name, difficulty.label());
+                }
+                // A cached target may now be an ally. Re-evaluate immediately.
+                player.ai = create_ai_state(difficulty);
+            }
         }
     }
 
@@ -1194,10 +1229,14 @@ impl World {
 
     fn respawn_player(&mut self, index: usize) {
         let spawn = get_spawn_point(self.players[index].spawn_index);
+        let slot = self.players[..index]
+            .iter()
+            .filter(|p| p.team == self.players[index].team)
+            .count();
         let player = &mut self.players[index];
         player.x = spawn.x;
         player.y = spawn.y;
-        island_rules::team_spawn(player, index);
+        island_rules::team_spawn(player, slot);
         player.vx = 0.0;
         player.vy = 0.0;
         player.push_vx = 0.0;
@@ -1309,7 +1348,6 @@ impl World {
 }
 
 fn reset_player(player: &mut SimPlayer) {
-    player.team = 0;
     player.level = 0;
     player.gold = 0;
     player.driving = false;
@@ -1974,7 +2012,7 @@ mod tests {
                         _ => {}
                     }
                 }
-                if steps % 60 == 0 {
+                if steps.is_multiple_of(60) {
                     for (index, player) in world.players.iter().enumerate() {
                         if player.is_dead {
                             last_positions[index] = (player.x, player.y);

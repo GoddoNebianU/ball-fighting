@@ -25,10 +25,13 @@ export const CLIENT_EVENTS = {
   gameRestart: "game:restart",
   playerInput: "player:input",
   sessionResume: "session:resume",
+  gameFallback: "game:fallback",
   pong: "pong",
 } as const;
 
 export const SERVER_EVENTS = {
+  gameTransport: "game:transport",
+  gameReplay: "game:replay",
   session: "session",
   roomCreated: "room:created",
   roomJoined: "room:joined",
@@ -76,7 +79,9 @@ export interface CreateRoomPayload {
 }
 
 export interface RoomSettingsPayload {
-  allowAiTakeover: boolean;
+  allowAiTakeover?: boolean;
+  aiDifficulty?: AiDifficulty;
+  teams?: Record<string, 1 | 2>;
 }
 
 export interface JoinRoomPayload {
@@ -88,6 +93,7 @@ export interface JoinRoomPayload {
 }
 
 export interface RoomPlayerInfo {
+  team: number;
   skin: number;
   id: string;
   name: string;
@@ -106,6 +112,7 @@ export interface RoomListEntry {
   name: string;
   hasPassword: boolean;
   playerCount: number;
+  canTakeOverAi: boolean;
   maxPlayers: number;
   status: GameStatus;
 }
@@ -248,4 +255,10 @@ export interface PingPayload {
 
 export interface PongPayload {
   t: number;
+}
+
+export interface TransportOffer {
+  port: number;
+  hash: number[];
+  path: string;
 }
