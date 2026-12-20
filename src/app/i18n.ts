@@ -273,11 +273,11 @@ const en = {
   "help.keyReload": "R",
   "help.keyChat": "Enter / T",
   "help.keyMenu": "Esc",
-  "help.keyDrive": "W / S · A / D",
+  "help.keyDrive": "W A S D / left stick",
   "help.drive":
-    "Driving: W accelerates, S brakes or reverses, A/D steer; mouse/right stick still aims and fires. Vehicles have heading and inertia and cannot strafe; moving vehicles ram and launch enemies away. Tank drivers fire the cannon, others use personal guns.",
+    "Driving: WASD or the left stick only sets the direction you want to move. The game projects it onto the chassis heading to derive throttle and steering (behind the nose brakes/reverses); mouse/right stick still aims and fires. Vehicles have heading and inertia and cannot strafe; moving vehicles ram and launch enemies away. Tank drivers fire the cannon, others use personal guns.",
   "help.touchHint":
-    "Phones and tablets use twin sticks: left to move (throttle and steer while driving), right to aim and auto-fire.",
+    "Phones and tablets use twin sticks: the left stick sets your desired movement direction (throttle and steering are derived from the vehicle heading), right aims and auto-fires.",
   "help.done": "Got it",
 
   "hud.statusWaiting": "Waiting to start",
@@ -618,11 +618,11 @@ const zh: Record<TranslationKey, string> = {
   "help.keyReload": "R",
   "help.keyChat": "Enter / T",
   "help.keyMenu": "Esc",
-  "help.keyDrive": "W / S · A / D",
+  "help.keyDrive": "W A S D / 左摇杆",
   "help.drive":
-    "驾驶：W 加速，S 刹车或倒车，A/D 转向；鼠标/右摇杆仍负责瞄准与开火。载具带朝向与惯性，不能横移；移动中的载具会撞飞敌人。坦克司机使用坦克炮，其余乘员使用个人武器。",
+    "驾驶：WASD 或左摇杆只表示想往哪个方向移动，系统按当前车头朝向解算出油门与转向（指向车尾则刹车/倒车）；鼠标/右摇杆仍负责瞄准与开火。载具带朝向与惯性，不能横移；移动中的载具会撞飞敌人。坦克司机使用坦克炮，其余乘员使用个人武器。",
   "help.touchHint":
-    "手机与平板使用双摇杆：左摇杆移动（驾驶时控制油门与转向），右摇杆瞄准并自动开火。",
+    "手机与平板使用双摇杆：左摇杆只给期望移动方向（系统按车头朝向解算油门与转向），右摇杆瞄准并自动开火。",
   "help.done": "知道了",
 
   "hud.statusWaiting": "等待开始",

@@ -129,9 +129,9 @@ impl VehicleKind {
 
     pub fn min_steer_factor(self) -> f64 {
         match self {
-            Self::Buggy => 0.0,
+            Self::Buggy => 0.35,
             Self::Tank => 0.45,
-            Self::Horse => 0.2,
+            Self::Horse => 0.55,
             Self::Heli => 1.0,
         }
     }

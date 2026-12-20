@@ -3337,7 +3337,7 @@ mod tests {
         assert_eq!(world.vehicles[0].passenger_id.as_deref(), Some("target"));
         assert_eq!(world.players[1].vehicle_seat, Some(VehicleSeat::Passenger));
         world.players[0].input = MoveInput {
-            move_y: -1.0,
+            move_x: 1.0,
             ..Default::default()
         };
         world.step(STEP);
@@ -3415,7 +3415,7 @@ mod tests {
         }];
         assert!(world.buy_shop_item("attacker", "heli"));
         world.players[0].input = MoveInput {
-            move_y: -1.0,
+            move_x: 1.0,
             ..Default::default()
         };
         step_for(&mut world, 0.6);
@@ -3483,7 +3483,7 @@ mod tests {
         world.players[1].y = 0.0;
         world.players[1].protected_until = 0.0;
         world.players[0].input = MoveInput {
-            move_y: -1.0,
+            move_x: 1.0,
             aim: 0.0,
             ..Default::default()
         };
@@ -3573,7 +3573,7 @@ mod tests {
         world.players[1].max_health = 10_000.0;
         world.players[1].protected_until = 0.0;
         world.players[0].input = MoveInput {
-            move_y: -1.0,
+            move_x: 1.0,
             ..Default::default()
         };
         step_for(&mut world, 0.4);

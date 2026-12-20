@@ -81,7 +81,12 @@ describe("stepVehicleMotion", () => {
     turnRate: 0,
   });
 
-  test("accelerates forward along the chassis heading", () => {
+  const tangentRight = (state: VehicleMotionState) => {
+    const angle = state.heading + Math.PI / 2;
+    return input({ moveX: Math.cos(angle), moveY: Math.sin(angle) });
+  };
+
+  test("accelerates forward when the stick points along the chassis", () => {
     let state = idle();
     for (let i = 0; i < 60; i += 1) {
       state = stepVehicleMotion(
@@ -90,7 +95,7 @@ describe("stepVehicleMotion", () => {
         state.heading,
         state.speed,
         state.turnRate,
-        input({ moveY: -1 }),
+        input({ moveX: 1 }),
         1 / 60,
         "buggy",
       );
@@ -104,7 +109,7 @@ describe("stepVehicleMotion", () => {
     expect(state.heading).toBe(0);
   });
 
-  test("partial throttle accelerates slower but does not cap top speed", () => {
+  test("partial stick magnitude accelerates slower but does not cap top speed", () => {
     let state = idle();
     for (let i = 0; i < 180; i += 1) {
       state = stepVehicleMotion(
@@ -113,7 +118,7 @@ describe("stepVehicleMotion", () => {
         state.heading,
         state.speed,
         state.turnRate,
-        input({ moveY: -0.5 }),
+        input({ moveX: 0.5 }),
         1 / 60,
         "buggy",
       );
@@ -131,7 +136,7 @@ describe("stepVehicleMotion", () => {
         state.heading,
         state.speed,
         state.turnRate,
-        input({ moveY: -1 }),
+        input({ moveY: 1 }),
         1 / 60,
         "horse",
       );
@@ -140,7 +145,63 @@ describe("stepVehicleMotion", () => {
     expect(state.x).toBeCloseTo(0, 9);
   });
 
-  test("steering only changes heading and heli can yaw in place", () => {
+  test("sideways stick steers the chassis toward the desired direction without strafing", () => {
+    let state: VehicleMotionState = {
+      x: 0,
+      y: 0,
+      heading: 0,
+      speed: 120,
+      turnRate: 0,
+    };
+    const first = stepVehicleMotion(
+      state.x,
+      state.y,
+      state.heading,
+      state.speed,
+      state.turnRate,
+      input({ moveY: 1 }),
+      1 / 60,
+      "horse",
+    );
+    expect(first.turnRate).toBeGreaterThan(0);
+    expect(first.x).toBeGreaterThan(0);
+    expect(Math.abs(first.y)).toBeLessThan(0.05);
+    expect(first.speed).toBeLessThan(120);
+
+    state = first;
+    for (let i = 0; i < 180; i += 1) {
+      state = stepVehicleMotion(
+        state.x,
+        state.y,
+        state.heading,
+        state.speed,
+        state.turnRate,
+        input({ moveY: 1 }),
+        1 / 60,
+        "horse",
+      );
+    }
+    expect(state.heading).toBeCloseTo(Math.PI / 2, 2);
+    expect(state.y).toBeGreaterThan(100);
+  });
+
+  test("joystick direction is decomposed into throttle and steering relative to heading", () => {
+    const state = stepVehicleMotion(
+      0,
+      0,
+      0,
+      0,
+      0,
+      input({ moveX: 1, moveY: -1 }),
+      0.1,
+      "horse",
+    );
+    expect(state.speed).toBeGreaterThan(0);
+    expect(state.heading).toBeLessThan(0);
+    expect(state.x).toBeGreaterThan(0);
+  });
+
+  test("heli can yaw in place with angular acceleration", () => {
     let state = idle();
     const first = stepVehicleMotion(
       state.x,
@@ -148,15 +209,16 @@ describe("stepVehicleMotion", () => {
       state.heading,
       state.speed,
       state.turnRate,
-      input({ moveX: 1 }),
+      tangentRight(state),
       1 / 60,
       "heli",
     );
     expect(first.turnRate).toBeGreaterThan(0);
     expect(first.turnRate).toBeLessThan(VEHICLE_SPECS.heli.maxTurnRate);
-    expect(first.x).toBe(0);
-    expect(first.y).toBe(0);
+    expect(Math.abs(first.x)).toBeLessThan(1e-9);
+    expect(Math.abs(first.y)).toBeLessThan(1e-9);
 
+    state = first;
     for (let i = 0; i < 120; i += 1) {
       state = stepVehicleMotion(
         state.x,
@@ -164,15 +226,15 @@ describe("stepVehicleMotion", () => {
         state.heading,
         state.speed,
         state.turnRate,
-        input({ moveX: 1 }),
+        tangentRight(state),
         1 / 60,
         "heli",
       );
     }
     expect(state.turnRate).toBeCloseTo(VEHICLE_SPECS.heli.maxTurnRate, 6);
     expect(Math.abs(state.heading)).toBeGreaterThan(1);
-    expect(state.x).toBe(0);
-    expect(state.y).toBe(0);
+    expect(Math.abs(state.x)).toBeLessThan(1e-9);
+    expect(Math.abs(state.y)).toBeLessThan(1e-9);
   });
 
   test("tank pivots slowly while stationary", () => {
@@ -184,7 +246,7 @@ describe("stepVehicleMotion", () => {
         state.heading,
         state.speed,
         state.turnRate,
-        input({ moveX: 1 }),
+        tangentRight(state),
         1 / 60,
         "tank",
       );
@@ -193,6 +255,7 @@ describe("stepVehicleMotion", () => {
       VEHICLE_SPECS.tank.maxTurnRate * VEHICLE_SPECS.tank.minSteerFactor,
       6,
     );
+    expect(state.speed).toBeCloseTo(0, 9);
   });
 
   test("reverse steering inverts the yaw direction", () => {
@@ -202,7 +265,7 @@ describe("stepVehicleMotion", () => {
       0,
       -150,
       0,
-      input({ moveX: 1, moveY: -1 }),
+      input({ moveY: 1 }),
       0.1,
       "buggy",
     );
@@ -226,7 +289,7 @@ describe("stepVehicleMotion", () => {
         state.heading,
         state.speed,
         state.turnRate,
-        input({ moveY: -1 }),
+        input({ moveX: 1 }),
         1 / 60,
         "buggy",
         [wall],
@@ -242,7 +305,7 @@ describe("stepVehicleMotion", () => {
       0,
       300,
       0,
-      input({ moveY: -1 }),
+      input({ moveX: 1 }),
       0.1,
       "heli",
       [wall],
@@ -257,7 +320,7 @@ describe("stepVehicleMotion", () => {
       0,
       300,
       0,
-      input({ moveY: -1 }),
+      input({ moveX: 1 }),
       0.1,
       "heli",
     );
@@ -267,7 +330,7 @@ describe("stepVehicleMotion", () => {
       0,
       300,
       0,
-      input({ moveY: -1 }),
+      input({ moveX: 1 }),
       5,
       "heli",
     );

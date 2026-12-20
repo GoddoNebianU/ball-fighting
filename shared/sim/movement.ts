@@ -132,11 +132,26 @@ export function stepVehicleMotion(
   );
   const startX = Number.isFinite(x) ? x : 0;
   const startY = Number.isFinite(y) ? y : 0;
-  const throttle = clampAxis(-input.moveY);
-  const steer = clampAxis(input.moveX);
   let currentSpeed = Number.isFinite(speed) ? speed : 0;
-  let currentTurnRate = Number.isFinite(turnRate) ? turnRate : 0;
   let currentHeading = normalizeAngle(Number.isFinite(heading) ? heading : 0);
+  // The stick is a desired world movement vector, not raw throttle/steer.
+  // Project it onto the chassis forward/right axes; reverse steering is
+  // handled by the speed sign below.
+  const rawX = clampAxis(input.moveX);
+  const rawY = clampAxis(input.moveY);
+  const rawMagnitude = Math.hypot(rawX, rawY);
+  const stickMagnitude = Math.min(1, rawMagnitude);
+  let throttle = 0;
+  let steer = 0;
+  if (rawMagnitude >= 0.05) {
+    const dirX = rawX / rawMagnitude;
+    const dirY = rawY / rawMagnitude;
+    const forwardX = Math.cos(currentHeading);
+    const forwardY = Math.sin(currentHeading);
+    throttle = (dirX * forwardX + dirY * forwardY) * stickMagnitude;
+    steer = (-dirX * forwardY + dirY * forwardX) * stickMagnitude;
+  }
+  let currentTurnRate = Number.isFinite(turnRate) ? turnRate : 0;
 
   if (throttle > 0) {
     if (currentSpeed < 0) {

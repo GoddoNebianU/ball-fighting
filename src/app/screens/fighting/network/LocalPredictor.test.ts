@@ -116,7 +116,7 @@ function drivenSnapshot(
   });
 }
 
-test("driver moves along chassis heading with W/S throttle while player aim stays separate", () => {
+test("driver follows joystick direction along its heading while player aim stays separate", () => {
   const predictor = new LocalPredictor();
   predictor.sync(
     drivenSnapshot({ x: 10, y: 20, aim: 0.4 }),
@@ -125,9 +125,9 @@ test("driver moves along chassis heading with W/S throttle while player aim stay
   expect(predictor.getHeading()).toBeCloseTo(Math.PI / 2, 5);
   expect(predictor.getAim()).toBeCloseTo(0.4, 5);
 
-  // W/up is moveY = -1 (forward), independent of player aim.
+  // Heading is down/south (PI/2): push the stick down to move forward.
   predictor.step(
-    { ...createEmptyInput(), moveX: 0, moveY: -1, aim: 1.1 },
+    { ...createEmptyInput(), moveX: 0, moveY: 1, aim: 1.1 },
     1 / 60,
     1,
   );
@@ -138,20 +138,21 @@ test("driver moves along chassis heading with W/S throttle while player aim stay
   expect(predictor.getAim()).toBeCloseTo(1.1, 5);
 });
 
-test("driver cannot strafe sideways without throttle", () => {
+test("sideways joystick starts turning the chassis without strafing", () => {
   const predictor = new LocalPredictor();
   predictor.sync(
     drivenSnapshot({ x: 10, y: 20 }),
     vehicleSnapshot({ x: 10, y: 20, aim: 0, speed: 0 }),
   );
   predictor.step(
-    { ...createEmptyInput(), moveX: 1, moveY: 0, aim: 0 },
+    { ...createEmptyInput(), moveX: 0, moveY: 1, aim: 0 },
     1 / 60,
     1,
   );
   const position = predictor.getPosition();
   expect(position.x).toBeCloseTo(10, 5);
   expect(position.y).toBeCloseTo(20, 5);
+  expect(predictor.getHeading()).toBeGreaterThan(0);
 });
 
 test("yaw rate accelerates and steering reverses when backing up", () => {
@@ -165,8 +166,8 @@ test("yaw rate accelerates and steering reverses when backing up", () => {
   );
   const steer = {
     ...createEmptyInput(),
-    moveX: 1,
-    moveY: -1,
+    moveX: 0,
+    moveY: 1,
   };
   forward.step(steer, dt, 1);
   const heading1 = forward.getHeading();
@@ -182,7 +183,7 @@ test("yaw rate accelerates and steering reverses when backing up", () => {
     drivenSnapshot(),
     vehicleSnapshot({ speed: -spec.maxReverseSpeed }),
   );
-  reverse.step({ ...createEmptyInput(), moveX: 1, moveY: 1 }, dt, 1);
+  reverse.step({ ...createEmptyInput(), moveX: 0, moveY: 1 }, dt, 1);
   expect(reverse.getHeading()).toBeLessThan(0);
 });
 
@@ -191,8 +192,8 @@ test("driver snapshots seed heading and speed, and unacked inputs replay", () =>
   const dt = 1 / 60;
   const base = vehicleSnapshot({ x: 10, y: 20, aim: 0, speed: 0 });
   predictor.sync(drivenSnapshot({ x: 10, y: 20, aim: 0.2 }), base);
-  predictor.step({ ...createEmptyInput(), moveY: -1, aim: 0.6 }, dt, 1);
-  predictor.step({ ...createEmptyInput(), moveY: -1, aim: 0.9 }, dt, 2);
+  predictor.step({ ...createEmptyInput(), moveX: 1, aim: 0.6 }, dt, 1);
+  predictor.step({ ...createEmptyInput(), moveX: 1, aim: 0.9 }, dt, 2);
   const predicted = predictor.getPosition();
   const heading = predictor.getHeading();
   expect(predicted.x).toBeGreaterThan(10);

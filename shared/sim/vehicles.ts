@@ -58,9 +58,9 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     maxTurnRate: 3,
     turnAccel: 16,
     minTurnSpeed: 100,
-    minSteerFactor: 0,
+    minSteerFactor: 0.35,
     ramMinSpeed: 110,
-    ramKnockback: 1550,
+    ramKnockback: 2400,
   },
   tank: {
     damageTaken: 0.55,
@@ -81,7 +81,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     minTurnSpeed: 140,
     minSteerFactor: 0.45,
     ramMinSpeed: 80,
-    ramKnockback: 1950,
+    ramKnockback: 3000,
   },
   horse: {
     damageTaken: 1.15,
@@ -100,9 +100,9 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     maxTurnRate: 3.6,
     turnAccel: 22,
     minTurnSpeed: 80,
-    minSteerFactor: 0.2,
+    minSteerFactor: 0.55,
     ramMinSpeed: 130,
-    ramKnockback: 1400,
+    ramKnockback: 2200,
   },
   heli: {
     damageTaken: 1.1,
@@ -123,7 +123,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     minTurnSpeed: 0,
     minSteerFactor: 1,
     ramMinSpeed: 100,
-    ramKnockback: 1150,
+    ramKnockback: 1800,
   },
 };
 

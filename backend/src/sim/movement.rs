@@ -126,8 +126,6 @@ pub fn step_vehicle_motion(
     };
     let start_x = if x.is_finite() { x } else { 0.0 };
     let start_y = if y.is_finite() { y } else { 0.0 };
-    let throttle = clamp_axis(-input.move_y);
-    let steer = clamp_axis(input.move_x);
     let mut current_speed = if speed.is_finite() { speed } else { 0.0 };
     let mut current_turn_rate = if turn_rate.is_finite() {
         turn_rate
@@ -135,6 +133,23 @@ pub fn step_vehicle_motion(
         0.0
     };
     let mut current_heading = normalize_angle(if heading.is_finite() { heading } else { 0.0 });
+    // The stick is a desired world movement vector, not raw throttle/steer.
+    // Project it onto the chassis forward/right axes; reverse steering is
+    // handled by the speed sign below.
+    let raw_x = clamp_axis(input.move_x);
+    let raw_y = clamp_axis(input.move_y);
+    let raw_magnitude = raw_x.hypot(raw_y);
+    let stick_magnitude = raw_magnitude.min(1.0);
+    let mut throttle = 0.0;
+    let mut steer = 0.0;
+    if raw_magnitude >= 0.05 {
+        let dir_x = raw_x / raw_magnitude;
+        let dir_y = raw_y / raw_magnitude;
+        let forward_x = current_heading.cos();
+        let forward_y = current_heading.sin();
+        throttle = (dir_x * forward_x + dir_y * forward_y) * stick_magnitude;
+        steer = (-dir_x * forward_y + dir_y * forward_x) * stick_magnitude;
+    }
 
     if throttle > 0.0 {
         if current_speed < 0.0 {
@@ -215,6 +230,11 @@ mod tests {
         }
     }
 
+    fn tangent_right(state: &VehicleMotionState) -> MoveInput {
+        let angle = state.heading + std::f64::consts::FRAC_PI_2;
+        drive_input(angle.cos(), angle.sin())
+    }
+
     #[test]
     fn vehicle_accelerates_along_heading() {
         let mut state = VehicleMotionState::default();
@@ -225,7 +245,7 @@ mod tests {
                 state.heading,
                 state.speed,
                 state.turn_rate,
-                &drive_input(0.0, -1.0),
+                &drive_input(1.0, 0.0),
                 1.0 / 60.0,
                 VehicleKind::Buggy,
                 &[],
@@ -253,7 +273,7 @@ mod tests {
                 state.heading,
                 state.speed,
                 state.turn_rate,
-                &drive_input(1.0, -1.0),
+                &drive_input(0.0, 1.0),
                 1.0 / 60.0,
                 VehicleKind::Horse,
                 &[],
@@ -264,6 +284,24 @@ mod tests {
     }
 
     #[test]
+    fn joystick_direction_decomposes_into_throttle_and_steering() {
+        let state = step_vehicle_motion(
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            &drive_input(1.0, -1.0),
+            0.1,
+            VehicleKind::Horse,
+            &[],
+        );
+        assert!(state.speed > 0.0);
+        assert!(state.heading < 0.0);
+        assert!(state.x > 0.0);
+    }
+
+    #[test]
     fn vehicle_yaw_uses_angular_acceleration() {
         let first = step_vehicle_motion(
             0.0,
@@ -271,7 +309,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
-            &drive_input(1.0, 0.0),
+            &drive_input(0.0, 1.0),
             1.0 / 60.0,
             VehicleKind::Heli,
             &[],
@@ -289,7 +327,7 @@ mod tests {
                 state.heading,
                 state.speed,
                 state.turn_rate,
-                &drive_input(1.0, 0.0),
+                &tangent_right(&state),
                 1.0 / 60.0,
                 VehicleKind::Heli,
                 &[],
@@ -316,7 +354,7 @@ mod tests {
             0.0,
             -150.0,
             0.0,
-            &drive_input(1.0, -1.0),
+            &drive_input(0.0, 1.0),
             0.1,
             VehicleKind::Buggy,
             &[],
@@ -344,7 +382,7 @@ mod tests {
                 state.heading,
                 state.speed,
                 state.turn_rate,
-                &drive_input(0.0, -1.0),
+                &drive_input(1.0, 0.0),
                 1.0 / 60.0,
                 VehicleKind::Buggy,
                 &[wall.clone()],
@@ -363,7 +401,7 @@ mod tests {
             0.0,
             300.0,
             0.0,
-            &drive_input(0.0, -1.0),
+            &drive_input(1.0, 0.0),
             0.1,
             VehicleKind::Heli,
             &[wall],

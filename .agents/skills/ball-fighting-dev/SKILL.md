@@ -22,7 +22,7 @@ description: 开发与验收 ball-fighting（Rust 权威服务器 + TypeScript/P
 - 二进制快照布局改变时，同步修改 `backend/src/snapshot_codec.rs` 和 `shared/net/snapshotCodec.ts`（含协议版本号、fixture hex 与测试期望），并更新 Rust 侧 fixture hex 与 `shared/net/snapshotCodec.test.ts` 的 `FIXTURE_HEX`；跑 `cargo test` 和 `bun test` 保证 fixture 完全一致。
 - 野怪/树/房屋等生成内容用拒绝采样，必须满足固定数量测试（当前 20 只野怪、14 棵树）；生成失败要重试而不是静默少放。
 - 房间/匹配逻辑：`LobbyScreen.ts` 快速匹配先找可加入的公开等待房，再找允许顶替 AI 的对局；没有可加入房间时打开建房弹窗让玩家选模式/地图等（见 `DomModal.ts`），不要顺手建房。
-- 载具规则：司机与乘客都不能被禁止攻击（坦克司机用坦克炮，其余车型用个人武器）；驾驶采用油门/转向（`MoveInput` 中 throttle = -moveY、steer = moveX，不能横移），共享 `stepVehicleMotion` 与 Rust 镜像负责加减速、转向惯性与障碍碰撞，本地预测使用快照下发的 `VehicleSnapshot.speed/turnRate` 与车体朝向 `aim`（`PlayerSnapshot.aim` 仍是乘员武器瞄准）；只有达到最小速度的载具通过 `update_vehicle_rams` 按车型造成撞击伤害，击退方向取实际移动向量（倒车为车尾方向）并随车速增大，每 tick 还要把接触中的敌人钉在车头前方持续顶推（即使冷却中），队友与受保护目标免伤；司机离开且无乘客接任时清零速度和转向率（手刹），无人载具保持静止。
+- 载具规则：司机与乘客都不能被禁止攻击（坦克司机用坦克炮，其余车型用个人武器）；`MoveInput.moveX/moveY`（左摇杆/WASD）是期望的世界移动方向而非油门/转向轴：`stepVehicleMotion` 与 Rust 镜像按车体 heading 投影得到 `throttle = dot(dir, forward) * mag`、`steer = dot(dir, right) * mag`（倒车由速度符号翻转转向），再负责加减速、转向惯性与障碍碰撞，载具不能横移；本地预测使用快照下发的 `VehicleSnapshot.speed/turnRate` 与车体朝向 `aim`（`PlayerSnapshot.aim` 仍是乘员武器瞄准）；只有达到最小速度的载具通过 `update_vehicle_rams` 按车型造成撞击伤害，击退方向取实际移动向量（倒车为车尾方向）并随车速增大，每 tick 还要把接触中的敌人钉在车头前方持续顶推（即使冷却中），队友与受保护目标免伤；司机离开且无乘客接任时清零速度和转向率（手刹），无人载具保持静止。
 - 玩家加入/离开、击杀、炸弹、车辆耗尽/爆炸、搜索房屋、砍树、击杀野怪等反馈必须走本地化消息（`localizedPlayerName`/`t`），不能直接写中文或英文硬编码字符串。
 
 ## 验证命令

@@ -67,36 +67,36 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 
 ## Controls
 
-| Input            | Action                                                                                    |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| `W` `A` `S` `D`  | Move on foot; while driving `W`/`S` = throttle forward / brake & reverse, `A`/`D` = steer |
-| Mouse            | Aim (while riding, aims the crew weapon independently of the chassis)                     |
-| Left click / `J` | Attack (hold to keep firing; tank drivers fire the cannon, other crew their own weapon)   |
-| `Space`          | Block                                                                                     |
-| `1`–`7`          | Switch weapon                                                                             |
-| E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse               |
-| F                | Open the shop at the trading post                                                         |
-| M                | Toggle minimap                                                                            |
-| Tab              | Hold for live standings                                                                   |
-| `R`              | Reload                                                                                    |
-| `Enter` / `T`    | In-match chat                                                                             |
-| `Esc`            | Match menu (resume / how to play / settings / leave)                                      |
+| Input            | Action                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `W` `A` `S` `D`  | Move on foot; while driving, sets the desired movement direction (throttle and steering are derived from chassis heading) |
+| Mouse            | Aim (while riding, aims the crew weapon independently of the chassis)                                                     |
+| Left click / `J` | Attack (hold to keep firing; tank drivers fire the cannon, other crew their own weapon)                                   |
+| `Space`          | Block                                                                                                                     |
+| `1`–`7`          | Switch weapon                                                                                                             |
+| E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse                                               |
+| F                | Open the shop at the trading post                                                                                         |
+| M                | Toggle minimap                                                                                                            |
+| Tab              | Hold for live standings                                                                                                   |
+| `R`              | Reload                                                                                                                    |
+| `Enter` / `T`    | In-match chat                                                                                                             |
+| `Esc`            | Match menu (resume / how to play / settings / leave)                                                                      |
 
 Click the name row in the lobby to change your name; the input at the bottom sends room chat. The settings panel adjusts sound volume and saves it locally.
 
 ### Driving
 
-Vehicles use throttle-and-steer driving rather than free movement: `W` accelerates forward, `S` brakes and then reverses, `A` and `D` steer the chassis, and the mouse/right stick still aims and fires your crew weapon independently. Each kind has its own acceleration, braking, top speed, steering rate and inertia — buggies are nimble, tanks are sluggish but can pivot slowly, horses are fastest and most agile, and helicopters can yaw in place and fly over obstacles. Reversing steers opposite to forward motion, collisions with obstacles or the arena edges slow the vehicle, and vehicles cannot strafe sideways. Only moving vehicles ram enemies; faster hits launch targets farther in the direction of travel, and continuing to drive into someone keeps pushing them forward. Tank drivers use the tank cannon while all other crew use their own weapons. Exit a vehicle with `E` (or the Exit button): a passenger is promoted and keeps the coasting speed, while an empty vehicle engages the handbrake and stops.
+`W` `A` `S` `D` and the left stick only describe the direction you want to move, like on foot. Each tick the game projects that world-space direction onto the chassis: the component along the nose becomes throttle (positive forward, negative braking/reverse), while the sideways component steers toward the stick direction. Steering uses angular acceleration and speed-dependent authority, and the mouse/right stick still aims and fires your crew weapon independently. Each kind has its own acceleration, braking, top speed, steering rate and inertia — buggies are nimble, tanks are sluggish but can pivot slowly, horses are fastest and most agile, and helicopters can yaw in place and fly over obstacles. Reversing steers opposite to forward motion, collisions with obstacles or the arena edges slow the vehicle, and vehicles cannot strafe sideways. Only moving vehicles ram enemies; faster hits launch targets farther in the direction of travel, and continuing to drive into someone keeps pushing them forward. Tank drivers use the tank cannon while all other crew use their own weapons. Exit a vehicle with `E` (or the Exit button): a passenger is promoted and keeps the coasting speed, while an empty vehicle engages the handbrake and stops.
 
 ### Touch
 
-| Input              | Action                                                                                         |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| Left stick         | Move on foot (analogue); while driving, up/down = throttle/brake & reverse, left/right = steer |
-| Right stick        | Aim; auto-fire once pushed outward (crew weapon while riding)                                  |
-| "Block" / "Reload" | Hold to activate                                                                               |
-| Swap               | Open the weapon picker. Selecting a weapon closes it                                           |
-| Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls                               |
+| Input              | Action                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering |
+| Right stick        | Aim; auto-fire once pushed outward (crew weapon while riding)                                                        |
+| "Block" / "Reload" | Hold to activate                                                                                                     |
+| Swap               | Open the weapon picker. Selecting a weapon closes it                                                                 |
+| Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls                                                     |
 
 ## Visuals
 
