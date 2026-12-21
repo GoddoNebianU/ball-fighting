@@ -295,12 +295,7 @@ impl AppState {
             Some("bomb") => GameMode::Bomb,
             _ => GameMode::Ffa,
         };
-        let season = if data.get("mapId").and_then(Value::as_str) == Some("winter") {
-            "winter"
-        } else {
-            "summer"
-        };
-        room.configure(mode, season);
+        room.configure(mode);
         if !room.add_player(
             player_id.clone(),
             RoomPlayerConfig {

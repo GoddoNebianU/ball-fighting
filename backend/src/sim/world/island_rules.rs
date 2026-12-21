@@ -44,13 +44,15 @@ impl World {
             (VehicleKind::Buggy, -1300., 0.),
             (VehicleKind::Buggy, 1300., 0.),
             (VehicleKind::Tank, -1300., -400.),
-            (VehicleKind::Horse, 1300., -400.),
+            (VehicleKind::Tank, 1300., -400.),
+            (VehicleKind::Horse, -1780., 400.),
+            (VehicleKind::Horse, 1780., 400.),
             (VehicleKind::Heli, -1300., 400.),
             (VehicleKind::Heli, 1300., 400.),
         ] {
             self.spawn_vehicle(kind, x, y, 0.0, 1.0);
         }
-        let plan = layout(&self.season);
+        let plan = layout();
         for (placed_monsters, (x, y)) in plan.monsters.into_iter().enumerate() {
             let kind = MONSTER_KINDS[placed_monsters % MONSTER_KINDS.len()];
             let (x, y) = (x.into(), y.into());
@@ -93,6 +95,65 @@ impl World {
                 .is_some_and(|p| p.team == target.team)
     }
 
+    // E starts a climb. The server locks horizontal movement until the landing.
+    fn ladder(&mut self, index: usize) -> bool {
+        let p = &mut self.players[index];
+        if p.vehicle_kind.is_some() {
+            return false;
+        }
+        if p.z > 0. || p.climb != 0 {
+            if p.climb == 0
+                && self
+                    .houses
+                    .iter()
+                    .any(|h| distance(p.x, p.y, h.x + 85., h.y + 59.) <= 65.)
+            {
+                p.climb = -1;
+            }
+            return true;
+        }
+        if let Some(h) = self.houses.iter().find(|h| {
+            h.integrity[3] > 0
+                && distance(p.x, p.y, h.x + 85., h.y + 135.) <= 62.
+                && p.y > h.y + 100.
+        }) {
+            p.x = h.x + 85.;
+            p.y = h.y + 135.;
+            p.climb = 1;
+            return true;
+        }
+        false
+    }
+    pub(super) fn step_ladder(&mut self, index: usize, dt: f64) -> bool {
+        let p = &mut self.players[index];
+        if p.climb == 0 {
+            return false;
+        }
+        let Some(h) = self
+            .houses
+            .iter()
+            .find(|h| (p.x - h.x - 85.).abs() < 66. && (p.y - h.y - 100.).abs() < 110.)
+        else {
+            p.climb = 0;
+            p.z = 0.;
+            return false;
+        };
+        let top = crate::sim::map::roof_height(h);
+        p.vx = 0.;
+        p.vy = 0.;
+        p.push_vx = 0.;
+        p.push_vy = 0.;
+        p.x = h.x + 85.;
+        p.y = h.y + 135.;
+        p.z = (p.z + f64::from(p.climb) * dt * 180.).clamp(0., top);
+        if p.z == top {
+            p.y = h.y + 59.;
+            p.climb = 0;
+        } else if p.z == 0. {
+            p.climb = 0;
+        }
+        true
+    }
     pub(super) fn interactions(&mut self, index: usize) {
         let p = &self.players[index];
         let (x, y, team, was_interacting, upgrade, interact) = (
@@ -115,7 +176,12 @@ impl World {
         let bomb_priority = self.mode == GameMode::Bomb
             && team == if self.bomb.planted { 2 } else { 1 }
             && distance(x, y, self.bomb.site.x, self.bomb.site.y) <= 100.;
-        if interact && !was_interacting && !bomb_priority && !self.handle_vehicle_interact(index) {
+        if interact
+            && !was_interacting
+            && !bomb_priority
+            && !self.ladder(index)
+            && !self.handle_vehicle_interact(index)
+        {
             self.try_search_house(index);
         }
         self.players[index].interacting = interact;
@@ -130,7 +196,8 @@ impl World {
             .houses
             .iter()
             .find(|house| {
-                !self.searched_houses.contains(&house.id)
+                house.integrity.iter().any(|hp| *hp > 0)
+                    && !self.searched_houses.contains(&house.id)
                     && (px - house.x).abs() <= house.width / 2.0 - 8.0
                     && (py - house.y).abs() <= house.height / 2.0 - 8.0
             })
@@ -364,6 +431,7 @@ impl World {
                 .filter(|(_, p)| {
                     !p.is_dead
                         && p.connected
+                        && p.z <= 0.
                         && distance(home.x, home.y, p.x, p.y) < 550.
                         && distance(x, y, p.x, p.y) < 460.
                         && self.path_clear(x, y, p.x, p.y, 5.)
@@ -401,6 +469,9 @@ impl World {
                             aim,
                         });
                         self.bullets.push(SimBullet {
+                            z: elevation(x, y),
+                            vz: (elevation(gx, gy) - elevation(x, y)) * kind.projectile_speed()
+                                / d.max(1.),
                             id: format!("b{}", self.bullet_serial),
                             owner_id: id,
                             weapon_index: 2,
@@ -526,7 +597,9 @@ impl World {
             if let Some(p) = self
                 .players
                 .iter_mut()
-                .filter(|p| !p.is_dead && p.connected && distance(p.x, p.y, c.x, c.y) <= 48.)
+                .filter(|p| {
+                    !p.is_dead && p.connected && p.z <= 0. && distance(p.x, p.y, c.x, c.y) <= 48.
+                })
                 .min_by_key(|p| distance(p.x, p.y, c.x, c.y) as u32)
             {
                 p.gold += 10;
@@ -538,7 +611,7 @@ impl World {
     }
     pub(super) fn tree_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
         let b = &self.bullets[index];
-        if b.owner_id.starts_with("wild-") {
+        if (b.z - elevation(b.x, b.y)).abs() > 36. || b.owner_id.starts_with("wild-") {
             return None;
         }
         let (dx, dy) = (x - b.x, y - b.y);
@@ -559,7 +632,7 @@ impl World {
 
     pub(super) fn monster_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
         let b = &self.bullets[index];
-        if b.owner_id.starts_with("wild-") {
+        if (b.z - elevation(b.x, b.y)).abs() > 36. || b.owner_id.starts_with("wild-") {
             return None;
         }
         let (dx, dy) = (x - b.x, y - b.y);
@@ -581,7 +654,14 @@ impl World {
     pub(super) fn explode(&mut self, b: &SimBullet, x: f64, y: f64) {
         let weapon_index = b.weapon_index;
         self.events.push(SimEvent::Impact { weapon_index, x, y });
-        self.blast_at(&b.owner_id, weapon_index, b.damage, x, y);
+        self.blast_at(
+            &b.owner_id,
+            weapon_index,
+            b.damage,
+            x,
+            y,
+            b.z - elevation(x, y),
+        );
     }
     pub(super) fn blast_at(
         &mut self,
@@ -590,6 +670,7 @@ impl World {
         power: f64,
         x: f64,
         y: f64,
+        z: f64,
     ) {
         let name = if weapon_index == 0 {
             MonsterKind::Shoggoth.name().to_string()
@@ -604,14 +685,14 @@ impl World {
             155.0
         };
         let weapon = get_weapon(weapon_index);
-        let blast = |px, py| {
-            (power * (1. - distance(x, y, px, py) / radius))
+        let blast = |px, py, pz: f64| {
+            (power * (1. - distance(x, y, px, py).hypot(z - pz) / radius))
                 .round()
                 .max(0.)
         };
         for i in 0..self.monsters.len() {
             let m = &self.monsters[i];
-            let damage = blast(m.x, m.y);
+            let damage = blast(m.x, m.y, 0.);
             if weapon_index != 0
                 && m.health > 0.
                 && damage > 0.
@@ -622,7 +703,7 @@ impl World {
         }
         for i in 0..self.trees.len() {
             let tree = &self.trees[i];
-            let damage = blast(tree.x, tree.y);
+            let damage = blast(tree.x, tree.y, 0.);
             if tree.health > 0. && damage > 0. && self.path_clear(x, y, tree.x, tree.y, 0.) {
                 self.hurt_tree(i, owner_id, &name, weapon_index, damage);
             }
@@ -632,6 +713,9 @@ impl World {
         let mut hit_vehicles = Vec::new();
         for (i, seat) in seats.iter().enumerate() {
             let p = &self.players[i];
+            if (p.z - z).abs() >= radius {
+                continue;
+            }
             if let Some(id) = seat {
                 if hit_vehicles.contains(&id)
                     || p.is_dead
@@ -644,7 +728,7 @@ impl World {
                 }
                 hit_vehicles.push(id);
             }
-            let damage = blast(p.x, p.y);
+            let damage = blast(p.x, p.y, p.z);
             if damage > 0. && self.path_clear(x, y, p.x, p.y, 0.) {
                 self.apply_damage(owner_id, &name, i, weapon, damage, p.x - x, p.y - y);
                 if self.is_finished() {

@@ -80,15 +80,14 @@ impl GameRoom {
         }
     }
 
-    pub fn configure(&mut self, mode: GameMode, season: &str) {
+    pub fn configure(&mut self, mode: GameMode) {
         self.world.mode = mode;
-        self.world.season = season.to_owned();
     }
     pub fn mode(&self) -> GameMode {
         self.world.mode
     }
     pub fn map_id(&self) -> String {
-        self.world.season.clone()
+        crate::sim::map::MAP_ID.into()
     }
     pub fn id(&self) -> &str {
         &self.id
@@ -558,7 +557,7 @@ mod tests {
             AiDifficulty::Normal,
             true,
         );
-        room.configure(mode, "summer");
+        room.configure(mode);
         for id in ["a", "b"] {
             assert!(room.add_player(
                 id.into(),

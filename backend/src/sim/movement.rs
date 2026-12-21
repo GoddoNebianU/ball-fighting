@@ -75,6 +75,11 @@ pub fn step_movement(
         options.speed.unwrap_or(ARENA.player_speed) * if options.blocking { 0.5 } else { 1.0 };
     let radius = options.radius.unwrap_or(ARENA.player_radius);
     let (dir_x, dir_y) = normalize_move_input(input.move_x, input.move_y);
+    let speed = if obstacles.is_empty() {
+        speed
+    } else {
+        speed * super::terrain::stride(x, y, dir_x, dir_y)
+    };
     let dt = delta_seconds.clamp(0.0, 0.1);
     resolve_obstacles(
         x,

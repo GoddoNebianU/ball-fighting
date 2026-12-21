@@ -5,8 +5,13 @@ const KEY_VOLUME_SFX = "volume-sfx";
 
 /** Persistent user settings. */
 class UserSettings {
+  public showMinimap = true;
+  public setMinimap(visible: boolean): void {
+    this.showMinimap = visible;
+    storage.setNumber("bf_minimap", Number(visible));
+  }
   public init(): void {
-    separateFire = storage.getNumber(FIRE_KEY) === 1;
+    this.showMinimap = storage.getNumber("bf_minimap") !== 0;
     gameAudio.setVolume(this.getSfxVolume());
     gameAudio.setMusicVolume(this.getMusicVolume());
   }
@@ -38,13 +43,3 @@ class UserSettings {
 }
 
 export const userSettings = new UserSettings();
-
-const FIRE_KEY = "bf_separate_fire";
-let separateFire = false;
-export function isSeparateFire() {
-  return separateFire;
-}
-export function setSeparateFire(enabled: boolean) {
-  separateFire = enabled;
-  storage.setNumber(FIRE_KEY, Number(enabled));
-}

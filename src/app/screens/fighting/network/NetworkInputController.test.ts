@@ -34,3 +34,25 @@ test("cancel and switching to the tank do not fire a pending throw", () => {
   input.setTouchAttack(true);
   expect(frame(input).attack).toBe(true);
 });
+test("touch sniper holds fire until release and preserves the resolved pitch", () => {
+  const input = new NetworkInputController(() => {});
+  input.setWeaponIndex(4);
+  input.setTouchAim(0.1);
+  input.resolveAim = (angle) => ({
+    aim: angle + 0.02,
+    slope: 0.35,
+    distance: 500,
+    locked: true,
+  });
+  input.setThrow(0.7, false);
+  expect(frame(input).attack).toBe(false);
+  input.setThrow(0.7, true);
+  const shot = frame(input);
+  expect(shot.attack).toBe(true);
+  expect(shot.aim).toBeCloseTo(0.12);
+  expect(shot.slope).toBe(0.35);
+  input.setTouchAim(0.5);
+  expect(frame(input).aim).toBe(shot.aim);
+  input.setWeaponIndex(2);
+  expect(frame(input).attack).toBe(false);
+});

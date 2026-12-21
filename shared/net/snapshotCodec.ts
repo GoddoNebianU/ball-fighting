@@ -24,7 +24,7 @@ import type {
   VehicleSnapshot,
 } from "../sim/types";
 
-export const SNAPSHOT_CODEC_VERSION = 5;
+export const SNAPSHOT_CODEC_VERSION = 6;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "bomb"];
 const VEHICLE_KINDS: readonly VehicleKind[] = [
@@ -214,6 +214,7 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
   const x = reader.f32();
   const y = reader.f32();
   const aim = reader.f32();
+  const z = reader.f32();
   const health = reader.f32();
   const maxHealth = reader.f32();
   const ammo = reader.f32();
@@ -257,6 +258,7 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     x,
     y,
     aim,
+    z,
     health,
     maxHealth,
     ammo,
@@ -287,6 +289,7 @@ function readBullet(reader: SnapshotReader): BulletSnapshot {
     y: reader.f32(),
     vx: reader.f32(),
     vy: reader.f32(),
+    z: reader.f32(),
   };
 }
 

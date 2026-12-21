@@ -1,6 +1,57 @@
 use super::*;
 
 impl World {
+    fn blocks_shot(&self, obstacle: &Obstacle, z: f64) -> bool {
+        let limit = match obstacle.kind {
+            "sea" | "lake" => return false,
+            "rock" | "sandbag" => 18.,
+            "pine" => 100.,
+            "wall" => {
+                let h = self.houses.iter().find(|h| {
+                    (h.x - obstacle.x).abs() <= h.width / 2.
+                        && (h.y - obstacle.y).abs() <= h.height / 2.
+                });
+                h.map_or(300., |h| crate::sim::map::roof_height(h) - 35.)
+            }
+            _ => 450.,
+        };
+        z < limit + elevation(obstacle.x, obstacle.y)
+    }
+    // Only the ground floor is open. Upper floors form one solid slab.
+    fn crosses_floor(&self, x: f64, y: f64, z: f64) -> bool {
+        let z = z - elevation(x, y);
+        z > 23.
+            && self.houses.iter().any(|h| {
+                h.supports(x, y)
+                    && z < h.roof_height - 32.
+                    && (h.x - x).abs() < h.width / 2.
+                    && (h.y - y).abs() < h.height / 2.
+            })
+    }
+    pub(crate) fn shot_clear(&self, source: &SimPlayer, target: &SimPlayer) -> bool {
+        let base = source.z + elevation(source.x, source.y);
+        let rise = target.z + elevation(target.x, target.y) - base;
+        let steps = (distance(source.x, source.y, target.x, target.y) / 25.).ceil() as usize;
+        for i in 1..steps {
+            let t = i as f64 / steps as f64;
+            let x = source.x + (target.x - source.x) * t;
+            let y = source.y + (target.y - source.y) * t;
+            if base + rise * t + 30. < elevation(x, y) && !crate::sim::map::trench(x, y) {
+                return false;
+            }
+        }
+        !self.obstacles.iter().any(|o| {
+            segment_rect_t(
+                source.x,
+                source.y,
+                target.x,
+                target.y,
+                o,
+                ARENA.bullet_radius,
+            )
+            .is_some_and(|t| self.blocks_shot(o, base + rise * t))
+        })
+    }
     pub(super) fn try_attack(&mut self, index: usize, weapon: WeaponDef) {
         let now = self.server_time;
         let vehicle_only = weapon.vehicle_only;
@@ -86,7 +137,8 @@ impl World {
 
         for i in 0..self.monsters.len() {
             let m = &self.monsters[i];
-            if m.health > 0.
+            if self.players[shooter_index].z <= 0.
+                && m.health > 0.
                 && distance(shooter_x, shooter_y, m.x, m.y) <= weapon.range + m.kind.radius()
                 && angle_difference(shooter_aim, (m.y - shooter_y).atan2(m.x - shooter_x)) <= 0.9
                 && self.path_clear(shooter_x, shooter_y, m.x, m.y, 0.)
@@ -96,7 +148,8 @@ impl World {
         }
         for i in 0..self.trees.len() {
             let tree = &self.trees[i];
-            if tree.health > 0.
+            if self.players[shooter_index].z <= 0.
+                && tree.health > 0.
                 && distance(shooter_x, shooter_y, tree.x, tree.y) <= weapon.range + 26.0
                 && angle_difference(shooter_aim, (tree.y - shooter_y).atan2(tree.x - shooter_x))
                     <= 0.9
@@ -114,7 +167,9 @@ impl World {
                 continue;
             }
             let dist = distance(shooter_x, shooter_y, target.x, target.y);
-            if dist > weapon.range + ARENA.player_radius {
+            if (target.z - self.players[shooter_index].z).abs() > 40.
+                || dist > weapon.range + ARENA.player_radius
+            {
                 continue;
             }
             let angle_to_target = (target.y - shooter_y).atan2(target.x - shooter_x);
@@ -140,14 +195,34 @@ impl World {
     }
 
     pub(super) fn spawn_bullet(&mut self, shooter_index: usize, weapon: WeaponDef) {
-        let shooter = &self.players[shooter_index];
+        let shooter = &mut self.players[shooter_index];
         let speed = weapon.projectile_speed;
         let muzzle_x = shooter.x + shooter.aim.cos() * (ARENA.player_radius + 8.0);
         let muzzle_y = shooter.y + shooter.aim.sin() * (ARENA.player_radius + 8.0);
-        let spread = if weapon.index == 1 { 3 } else { 0 };
-        for offset in -spread..=spread {
-            let aim = shooter.aim + offset as f64 * 0.055;
+        let fan = weapon.index == 1;
+        // Keep one pellet in each sector so the fan cannot collapse to a single ray.
+        let count = if fan { 7 } else { 1 };
+        let spread = weapon.spread_deg.to_radians()
+            * if weapon.index == 3 {
+                shooter.burst_count = if self.server_time - shooter.last_burst_at > 240. {
+                    0
+                } else {
+                    shooter.burst_count
+                };
+                let factor = 0.25 + 0.125 * f64::from(shooter.burst_count);
+                shooter.burst_count = (shooter.burst_count + 1).min(6);
+                shooter.last_burst_at = self.server_time;
+                factor
+            } else {
+                shooter.burst_count = 0;
+                1.
+            };
+        for pellet in 0..count {
+            let unit = (f64::from(pellet) + self.rng.random()) / f64::from(count);
+            let aim = shooter.aim + (unit * 2. - 1.) * spread;
             let bullet = SimBullet {
+                z: elevation(shooter.x, shooter.y) + shooter.z + 33. * shooter.input.slope,
+                vz: speed * shooter.input.slope,
                 id: format!("b{}", self.bullet_serial),
                 owner_id: shooter.id.clone(),
                 weapon_index: weapon.index,
@@ -198,6 +273,17 @@ impl World {
             let new_x = old_x + vx * dt;
             let new_y = old_y + vy * dt;
             let bullet_radius = self.bullets[index].radius;
+            let b = &self.bullets[index];
+            if self.crosses_floor(old_x, old_y, b.z)
+                || self.crosses_floor(new_x, new_y, b.z + b.vz * dt)
+            {
+                let b = self.bullets.remove(index);
+                if b.weapon_index == VEHICLE_WEAPON_INDEX {
+                    self.explode(&b, old_x, old_y);
+                    self.structural_hit(new_x, new_y, b.damage, true);
+                }
+                continue;
+            }
             let hit = self.find_bullet_hit(index, old_x, old_y, new_x, new_y);
             let player_t = hit.map_or(f64::INFINITY, |(_, t)| t);
             let obstacle_hit = self
@@ -205,8 +291,10 @@ impl World {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, obstacle)| {
-                    segment_rect_t(old_x, old_y, new_x, new_y, obstacle, bullet_radius)
-                        .map(|t| (i, t))
+                    let t = segment_rect_t(old_x, old_y, new_x, new_y, obstacle, bullet_radius)?;
+                    let b = &self.bullets[index];
+                    let z = b.z + b.vz * dt * t;
+                    self.blocks_shot(obstacle, z).then_some((i, t))
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let obstacle_t = obstacle_hit.map_or(f64::INFINITY, |(_, t)| t);
@@ -225,10 +313,17 @@ impl World {
                 );
                 // Resolve splash against intact cover, then open the route.
                 if let Some((i, t)) = obstacle_hit {
-                    if t == nearest && matches!(self.obstacles[i].kind, "pine" | "rock") {
+                    if t == nearest && matches!(self.obstacles[i].kind, "pine" | "rock" | "sandbag")
+                    {
                         self.destroy_cover(i);
                     }
                 }
+                self.structural_hit(
+                    old_x + (new_x - old_x) * nearest,
+                    old_y + (new_y - old_y) * nearest,
+                    b.damage,
+                    true,
+                );
                 continue;
             }
             if let Some((m, t)) = monster_hit {
@@ -257,6 +352,14 @@ impl World {
             }
             if obstacle_t.is_finite() && obstacle_t <= player_t {
                 let weapon_index = self.bullets[index].weapon_index;
+                if obstacle_hit.is_some_and(|(i, _)| self.obstacles[i].kind == "wall") {
+                    self.structural_hit(
+                        old_x + (new_x - old_x) * obstacle_t,
+                        old_y + (new_y - old_y) * obstacle_t,
+                        self.bullets[index].damage,
+                        false,
+                    );
+                }
                 self.events.push(SimEvent::Impact {
                     weapon_index,
                     x: old_x + (new_x - old_x) * obstacle_t,
@@ -293,6 +396,21 @@ impl World {
                 continue;
             }
 
+            if b.z + b.vz * dt + 31. < elevation(new_x, new_y)
+                && !crate::sim::map::trench(new_x, new_y)
+            {
+                let b = self.bullets.remove(index);
+                if b.weapon_index == VEHICLE_WEAPON_INDEX {
+                    self.explode(&b, new_x, new_y);
+                } else {
+                    self.events.push(SimEvent::Impact {
+                        weapon_index: b.weapon_index,
+                        x: new_x,
+                        y: new_y,
+                    });
+                }
+                continue;
+            }
             if new_x < -half_width
                 || new_x > half_width
                 || new_y < -half_height
@@ -303,6 +421,7 @@ impl World {
             }
 
             let bullet = &mut self.bullets[index];
+            bullet.z += bullet.vz * dt;
             bullet.x = new_x;
             bullet.y = new_y;
             index += 1;
@@ -348,7 +467,13 @@ impl World {
                 t = ((player.x - x1) * dx + (player.y - y1) * dy) / length_sq;
             }
             t = t.clamp(0.0, 1.0);
-            if t < best_t {
+            if (bullet.z + bullet.vz * t * length_sq.sqrt() / bullet.vx.hypot(bullet.vy).max(1.)
+                - player.z
+                - elevation(player.x, player.y))
+            .abs()
+                <= 26.
+                && t < best_t
+            {
                 best_t = t;
                 best = Some((player_index, t));
             }

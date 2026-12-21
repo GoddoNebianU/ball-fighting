@@ -7,7 +7,7 @@ import { Container, Graphics } from "pixi.js";
 import { WEAPONS } from "@shared/sim/weapons";
 
 import { INK, PAPER, RED, RED_DEEP, YELLOW } from "../../../ui/theme";
-import { drawTree } from "./NetworkArena";
+
 import { bulletColor } from "./NetworkTheme";
 
 interface Particle {
@@ -53,16 +53,6 @@ export class NetworkEffects extends Container {
     this.spawnBurst(x, y, YELLOW, 12, 350, 720, 0.18, 0.36, 3, 7);
     this.spawnBurst(x, y, 0xff9637, 18, 220, 560, 0.18, 0.35, 4, 10);
   }
-  public toppleTree(x: number, y: number, winter: boolean): void {
-    const tree = new Graphics();
-    drawTree(tree, 0, 0, winter);
-    tree.pivot.set(0, 30);
-    tree.position.set(x, y + 30);
-    tree.label = "fallingTree";
-    this.addChild(tree);
-    this.pushParticle(tree, 0, 0, 0.48, 0.48, 0, x < 0 ? -1 : 1);
-  }
-
   public breakCover(x: number, y: number, wood: boolean): void {
     this.spawnBurst(
       x,

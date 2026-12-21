@@ -3,13 +3,12 @@ import { element } from "../../../ui/dom";
  * 移动端触屏操作层。
  *
  * - 左摇杆：移动（模拟量）
- * - 右摇杆：瞄准，可选独立开火键
+ * - 右摇杆：瞄准，按武器自动开火或松手开火
  * - 右侧按钮：格挡、换弹及按需打开的武器选择器
  *
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
 
-import { isSeparateFire } from "../../../utils/userSettings";
 import { WEAPONS } from "@shared/sim/weapons";
 
 import { i18n, t, weaponShortName } from "../../../i18n";
@@ -36,6 +35,7 @@ interface StickHandle {
   setLabel(text: string): void;
 }
 
+const releaseWeapon = (index: number) => index === 4 || index === 6;
 const MOVE_DEADZONE = 0.18;
 const AIM_DEADZONE = 0.12;
 const FIRE_THRESHOLD = 0.35;
@@ -212,8 +212,6 @@ export class TouchControls {
   private readonly root: HTMLDivElement;
   private readonly moveStick: StickHandle;
   private readonly aimStick: StickHandle;
-  private separateFire = isSeparateFire();
-  private readonly fireButton: HoldHandle;
   private readonly blockButton: HoldHandle;
   private readonly reloadButton: HoldHandle;
   private readonly weaponToggle = element(
@@ -258,7 +256,7 @@ export class TouchControls {
       range = 0;
     this.aimStick = createStick(root, "aim", {
       onDrag: (event, dx, dy, travel) => {
-        if (this.activeWeapon !== 6) return false;
+        if (!releaseWeapon(this.activeWeapon)) return false;
         throwing = true;
         root.classList.add("throwing");
         const rect = cancel.getBoundingClientRect();
@@ -283,26 +281,17 @@ export class TouchControls {
         this.handlers.onThrow(released ? range : 0, released && range > 0);
       },
       onChange: (nx, ny, strength) => {
-        if (this.activeWeapon === 6) return;
+        if (releaseWeapon(this.activeWeapon)) return;
         if (strength <= AIM_DEADZONE) {
-          if (!this.separateFire) this.handlers.onAttack(false);
+          this.handlers.onAttack(false);
           return;
         }
         this.handlers.onAim(Math.atan2(ny, nx));
-        if (!this.separateFire)
-          this.handlers.onAttack(strength >= FIRE_THRESHOLD);
+
+        this.handlers.onAttack(strength >= FIRE_THRESHOLD);
       },
     });
 
-    this.fireButton = createHoldButton(
-      root,
-      "bf-touch-button--fire",
-      t("touch.fire"),
-      (active) => this.handlers.onAttack(active),
-    );
-    root.classList.toggle("separate-fire", this.separateFire);
-    this.holdHandles.push(this.fireButton);
-    this.cleanups.push(this.fireButton.cleanup);
     const block = createHoldButton(
       root,
       "bf-touch-button--block",
@@ -403,9 +392,8 @@ export class TouchControls {
     this.root.setAttribute("aria-label", t("touch.aria"));
     this.moveStick.setLabel(t("touch.move"));
     this.aimStick.setLabel(
-      t(this.activeWeapon === 6 ? "touch.release" : "touch.aim"),
+      t(releaseWeapon(this.activeWeapon) ? "touch.release" : "touch.aim"),
     );
-    this.fireButton.setLabel(t("touch.fire"));
     this.blockButton.setLabel(t("touch.block"));
     this.reloadButton.setLabel(t("touch.reload"));
     this.weaponToggle.textContent = i18n.language === "zh" ? "切枪" : "Swap";
@@ -434,10 +422,6 @@ export class TouchControls {
     const hidden = this.overlaySuspended || !this.playable;
     this.root.classList.toggle("is-hidden", hidden);
     if (hidden) this.reset();
-    else {
-      this.separateFire = isSeparateFire();
-      this.root.classList.toggle("separate-fire", this.separateFire);
-    }
   }
 
   private setPickerOpen(open: boolean): void {
@@ -455,11 +439,12 @@ export class TouchControls {
   /** 根据服务器快照高亮当前武器。 */
   public setWeaponIndex(index: number): void {
     if (index === this.activeWeapon) return;
-    if (index === 6 || this.activeWeapon === 6) {
+    if (releaseWeapon(index) || releaseWeapon(this.activeWeapon)) {
       this.aimStick.reset();
-      this.fireButton.release();
-      this.root.classList.toggle("grenade", index === 6);
-      this.aimStick.setLabel(t(index === 6 ? "touch.release" : "touch.aim"));
+      this.root.classList.toggle("grenade", releaseWeapon(index));
+      this.aimStick.setLabel(
+        t(releaseWeapon(index) ? "touch.release" : "touch.aim"),
+      );
     }
     this.activeWeapon = index;
     for (let i = 0; i < this.weaponButtons.length; i += 1) {

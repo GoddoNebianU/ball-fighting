@@ -150,10 +150,11 @@ interface Snapshot {
     isAI: boolean;
     isDead: boolean;
     x: number;
+    z: number;
     kills: number;
     lastProcessedSeq: number;
   }>;
-  bullets: Array<{ id: string; ownerId: string }>;
+  bullets: Array<{ z: number; id: string; ownerId: string }>;
   packs: unknown[];
 }
 interface RoomResumed {
@@ -183,7 +184,7 @@ try {
   await clientA.send("room:create", {
     roomName: "Smoke Room",
     mode: "team",
-    mapId: "winter",
+    mapId: "strait",
     skin: 2,
     maxPlayers: 4,
     aiDifficulty: "hard",
@@ -224,15 +225,24 @@ try {
       season: string;
       width: number;
       obstacles: unknown[];
-      houses: unknown[];
+      houses: { roofHeight: number }[];
+      roads: number[][];
+      height: number;
     };
   }>("game:started");
-  assert.equal(started.map.season, "winter");
-  assert.equal(started.map.width, 3840);
+  assert.equal(started.map.season, "strait");
+  assert.equal(started.map.width, 12000);
   assert.ok(started.map.obstacles.length);
-  assert.ok(started.map.houses.length > 0, "houses missing");
+  assert.equal(started.map.height, 7680);
+  assert.equal(started.map.roads.length, 15);
+  assert.equal(started.map.houses.length, 68);
+  assert.deepEqual(
+    new Set(started.map.houses.map((h) => h.roofHeight)),
+    new Set([90, 120, 180, 240, 300]),
+  );
+  assert.ok(started.snapshot.players.every((p) => Number.isFinite(p.z)));
   assert.equal(started.snapshot.mode, "team");
-  assert.equal(started.snapshot.vehicles.length, 6);
+  assert.equal(started.snapshot.vehicles.length, 8);
   const vehicleKinds = new Set(
     started.snapshot.vehicles.map((vehicle) => vehicle.kind),
   );
@@ -333,6 +343,7 @@ try {
     (data) => (data as Snapshot).bullets.length > 0,
     10000,
   );
+  assert.ok(withBullets.bullets.every((b) => Number.isFinite(b.z)));
   assert.ok(withBullets.bullets.length > 0, "no bullets after firing");
 
   // Non-hosts cannot change room settings.
@@ -477,7 +488,7 @@ try {
     6000,
   );
   assert.equal(resumed.roomId, created.roomId);
-  assert.equal(resumed.map.season, "winter");
+  assert.equal(resumed.map.season, "strait");
   assert.equal(resumed.snapshot.mode, "team");
   assert.equal(
     resumed.snapshot.players.find((p) => p.id === joined.yourPlayerId)?.skin,
@@ -490,7 +501,7 @@ try {
   clientA.close();
 
   console.log(
-    "SMOKE PASS: winter/team/skin/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
+    "SMOKE PASS: strait/team/skin/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
   );
   process.exit(0);
 } catch (error) {

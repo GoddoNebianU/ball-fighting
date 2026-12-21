@@ -187,6 +187,7 @@ impl World {
             };
             ai_state.path = path;
             clear_action_input(&mut input);
+            input.slope = 0.;
             if ai_state.stuck_since == 0.0 {
                 ai_state.stuck_x = ai_x;
                 ai_state.stuck_y = ai_y;
@@ -300,6 +301,11 @@ impl World {
             // ---- Aim ----
             if let Some(current_target) = target.as_ref() {
                 let (mut aim_x, mut aim_y) = (current_target.x, current_target.y);
+                input.slope = (super::terrain::elevation(aim_x, aim_y)
+                    - super::terrain::elevation(ai_x, ai_y)
+                    + self.players[current_target.index].z
+                    - self.players[index].z)
+                    / current_target.distance.max(1.);
                 if weapon.index == 6 && current_target.visible {
                     let flight = super::weapons::grenade_flight_ms(current_target.distance) / 1000.;
                     aim_x += current_target.vx * flight * profile.lead_accuracy;

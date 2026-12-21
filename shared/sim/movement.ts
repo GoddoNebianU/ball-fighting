@@ -3,6 +3,7 @@
  * 障碍物使用轴对齐矩形 + 分轴回退，保证贴墙滑动手感一致。
  */
 
+import { stride } from "./terrain";
 import { ARENA } from "./config";
 import { circleRectOverlap, normalizeAngle } from "./geometry";
 import type { MoveInput, Obstacle, Vec2, VehicleKind } from "./types";
@@ -88,10 +89,12 @@ export function stepMovement(
   deltaSeconds: number,
   options: MovementOptions = {},
 ): Vec2 {
-  const speed =
+  let speed =
     (options.speed ?? ARENA.playerSpeed) * (options.blocking ? 0.5 : 1);
   const radius = options.radius ?? ARENA.playerRadius;
   const direction = normalizeMoveInput(input.moveX, input.moveY);
+  if (options.obstacles?.length)
+    speed *= stride(x, y, direction.x, direction.y);
 
   const dt = Math.max(0, Math.min(0.1, deltaSeconds));
   return resolveObstacles(

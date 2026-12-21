@@ -22,11 +22,7 @@ import {
   t,
   type TranslationKey,
 } from "../i18n";
-import {
-  isSeparateFire,
-  setSeparateFire,
-  userSettings,
-} from "../utils/userSettings";
+import { userSettings } from "../utils/userSettings";
 
 export interface PromptTextOptions {
   title: string;
@@ -158,11 +154,6 @@ export function createRoomDialog(
         ["team", "mode.team"],
         ["bomb", "mode.bomb"],
       ]);
-      const map = choice("createRoom.map", "bf-room-map", [
-        ["summer", "map.summer"],
-        ["winter", "map.winter"],
-      ]);
-
       const maxSelect = choice("createRoom.maxPlayers", "bf-room-max", []);
       for (let count = 2; count <= 10; count++)
         maxSelect.add(
@@ -229,7 +220,7 @@ export function createRoomDialog(
               mode.value === "bomb" || mode.value === "team"
                 ? mode.value
                 : "ffa",
-            mapId: map.value === "winter" ? "winter" : "summer",
+            mapId: "strait",
             roomName: rawName.length > 0 ? rawName : fallback,
             maxPlayers,
             aiDifficulty,
@@ -500,33 +491,20 @@ export function openSettingsDialog(): Promise<void> {
     card.append(credit);
     card.appendChild(buildLanguageControl());
 
-    const fire = document.createElement("div");
-    fire.className = "bf-modal-lang";
-    const label = document.createElement("span");
-    label.dataset.i18n = "settings.fire";
-    label.textContent = t("settings.fire");
-    const options = document.createElement("div");
-    options.className = "bf-lang-options";
-    for (const key of ["settings.stick", "settings.button"] as const) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "bf-lang-option";
-      button.dataset.i18n = key;
-      button.textContent = t(key);
-      const separate = key === "settings.button";
-      button.setAttribute(
-        "aria-pressed",
-        String(isSeparateFire() === separate),
-      );
-      button.onclick = () => {
-        setSeparateFire(separate);
-        for (const option of options.children)
-          option.setAttribute("aria-pressed", String(option === button));
-      };
-      options.append(button);
-    }
-    fire.append(label, options);
-    card.append(fire);
+    const minimap = document.createElement("label");
+    minimap.className = "bf-modal-lang bf-minimap-setting";
+    const title = document.createElement("span");
+    title.dataset.i18n = "settings.minimap";
+    title.textContent = t("settings.minimap");
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.checked = userSettings.showMinimap;
+    toggle.addEventListener("change", () =>
+      userSettings.setMinimap(toggle.checked),
+    );
+    minimap.append(title, toggle);
+    card.append(minimap);
+    card.append(buildHint(t("help.touchHint")));
     card.appendChild(buildSingleAction(t("common.done"), api, "common.done"));
 
     return {

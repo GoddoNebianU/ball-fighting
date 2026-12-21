@@ -1,3 +1,5 @@
+import { elevation, sectionAt } from "@shared/sim/terrain";
+import { userSettings } from "../../../utils/userSettings";
 import { SnapshotIndex } from "./SnapshotIndex";
 /**
  * 服务器权威的多人对战渲染层。
@@ -9,7 +11,7 @@ import { SnapshotIndex } from "./SnapshotIndex";
  * - 完整订阅/退订，可被 Pixi Navigation 池复用
  */
 
-import { Container, Graphics } from "pixi.js";
+import { Container } from "pixi.js";
 import type { DestroyOptions } from "pixi.js";
 import type {
   ChatMessagePayload,
@@ -24,7 +26,9 @@ import type {
   RoomStatePayload,
 } from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
-import { rayRectDistance } from "@shared/sim/geometry";
+import { resolveAim, screenPoint, coverRange } from "./aim3d";
+import { Battlefield } from "./Battlefield";
+import { IslandMinimap } from "./IslandMinimap";
 import type {
   GameMap,
   GameSnapshot,
@@ -54,19 +58,18 @@ import {
   openSettingsDialog,
 } from "../../../ui/DomModal";
 import { isTouchDevice } from "../../../utils/device";
-import { BulletView } from "./BulletView";
-import { HealthPackView } from "./HealthPackView";
+
 import { LocalPredictor } from "./LocalPredictor";
-import { IslandEntities } from "./IslandEntities";
+
 import { MatchMenu } from "./MatchMenu";
 import { MatchPanel } from "./MatchPanel";
-import { NetworkArena } from "./NetworkArena";
+
 import { NetworkEffects } from "./NetworkEffects";
 import { NetworkHud, type AimGuide } from "./NetworkHud";
 import { NetworkInputController } from "./NetworkInputController";
 import { GameOverOverlay, type GameOverScore } from "./NetworkOverlays";
 import { NETWORK_THEME } from "./NetworkTheme";
-import { PlayerView } from "./PlayerView";
+
 import { nearShop } from "@shared/sim/shop";
 import { ShopPanel } from "./ShopPanel";
 import { TouchControls } from "./TouchControls";
@@ -79,21 +82,13 @@ const TOUCH_CAMERA_LEAD = 130;
 export class NetworkFightingGame extends Container {
   public readonly isNetworkMode = true;
 
-  private readonly paperField = new Graphics();
+  private readonly field = new Battlefield();
+  private readonly minimap = new IslandMinimap();
   private readonly worldContainer = new Container();
-  private readonly packLayer = new Container();
-  private readonly bulletLayer = new Container();
-  private readonly playerLayer = new Container();
   private readonly effectLayer = new NetworkEffects();
-  private readonly island = new IslandEntities();
   private panel?: MatchPanel;
-  private readonly arena = new NetworkArena();
   private readonly hud = new NetworkHud();
   private readonly overlayLayer = new Container();
-
-  private readonly players = new Map<string, PlayerView>();
-  private readonly bullets = new Map<string, BulletView>();
-  private readonly packs = new Map<string, HealthPackView>();
 
   private readonly predictor = new LocalPredictor();
   private readonly input: NetworkInputController;
@@ -128,7 +123,7 @@ export class NetworkFightingGame extends Container {
   private gameOverOverlay: GameOverOverlay | null = null;
   private gameMenuOverlay: MatchMenu | null = null;
   private dialogOpen = false;
-  private mapVisible = false;
+
   private roomClosed = false;
   private navigating = false;
   private navigationTimer: number | null = null;
@@ -155,25 +150,17 @@ export class NetworkFightingGame extends Container {
     this.unsubscribeLanguage = i18n.onLanguageChange(() => {
       if (this.disposed) return;
       this.updateBanner();
-      for (const view of this.players.values()) view.refreshName();
       const input = this.chatInput?.querySelector<HTMLInputElement>("input");
       if (input) input.placeholder = t("hud.chatPlaceholder");
       const button = this.chatInput?.querySelector<HTMLButtonElement>("button");
       if (button) button.textContent = t("chat.send");
     });
 
-    this.worldContainer.addChild(
-      this.arena,
-      this.island,
-      this.packLayer,
-      this.bulletLayer,
-      this.playerLayer,
-      this.effectLayer,
-    );
+    this.worldContainer.addChild(this.effectLayer);
     this.addChild(
-      this.paperField,
+      this.field.overlay,
       this.worldContainer,
-      this.arena.minimap,
+      this.minimap,
       this.hud,
       this.overlayLayer,
     );
@@ -242,18 +229,9 @@ export class NetworkFightingGame extends Container {
     this.viewportW = Math.max(1, width);
     this.viewportH = Math.max(1, height);
     this.input.setViewport(this.viewportW, this.viewportH);
-    this.paperField
-      .clear()
-      .rect(0, 0, this.viewportW, this.viewportH)
-      .fill({ color: NETWORK_THEME.colors.arenaBase });
+    this.field.resize(this.viewportW, this.viewportH);
     this.hud.setViewport(this.viewportW, this.viewportH);
-    this.arena.minimap.setViewport(this.viewportW, this.viewportH);
-    if (this.touchControls || width < 520) {
-      this.arena.minimap.position.set(10, width < 520 ? 138 : 78);
-      this.arena.minimap.scale.set(
-        Math.min(0.62, Math.max(0.4, (width / 2 - 91) / 160)),
-      );
-    } else this.arena.minimap.position.set(16, 16);
+    this.minimap.setViewport(width, height, !!this.touchControls);
     this.gameOverOverlay?.setViewport(this.viewportW, this.viewportH);
 
     this.input.setDefaultPointer(this.viewportW / 2, this.viewportH / 2);
@@ -288,6 +266,7 @@ export class NetworkFightingGame extends Container {
       this.wasReloading = reloading;
     }
 
+    this.input.turn(dt);
     const inputOffset = this.computeCameraOffset(
       this.cameraReady ? this.cameraFocus : origin,
     );
@@ -302,6 +281,22 @@ export class NetworkFightingGame extends Container {
         "info",
       );
     }
+    this.input.resolveAim =
+      snapshot && localSnapshot
+        ? (angle, touch, x, y, weapon) =>
+            resolveAim(
+              this.map,
+              snapshot,
+              localSnapshot,
+              origin,
+              angle,
+              touch,
+              x,
+              y,
+              weapon,
+              this.input.yaw,
+            )
+        : undefined;
     const input = this.input.update(dt, origin, inputOffset, status);
 
     if (
@@ -347,7 +342,8 @@ export class NetworkFightingGame extends Container {
     );
     const camera = this.computeCameraOffset(this.cameraFocus);
     this.updateShake(dt);
-    this.worldContainer.scale.set(camera.scale);
+    this.worldContainer.scale.set(camera.scale, 0.8 * camera.scale);
+    this.effectLayer.rotation = -this.input.yaw;
     this.worldContainer.position.set(
       camera.x + this.shakeX(),
       camera.y + this.shakeY(),
@@ -359,10 +355,23 @@ export class NetworkFightingGame extends Container {
       status,
     );
 
-    this.updateViews(dt, now, camera.scale);
-    if (snapshot?.strikes.length)
-      this.island.drawWarnings(snapshot, this.estimatedServerTime(now));
-
+    this.effectLayer.update(dt);
+    if (snapshot && this.map)
+      this.field.render(
+        this.map,
+        snapshot,
+        localSnapshot,
+        focus,
+        input.aim,
+        this.predictor.getHeading(),
+        this.worldContainer.position,
+        camera.scale,
+        this.viewportW,
+        this.viewportH,
+        dt,
+        this.estimatedServerTime(now),
+        this.input.yaw,
+      );
     this.touchControls?.setWeaponIndex(
       tank ? 7 : (localSnapshot?.weaponIndex ?? -1),
     );
@@ -377,12 +386,9 @@ export class NetworkFightingGame extends Container {
     const covered =
       this.dialogOpen || !!this.gameMenuOverlay || !!this.gameOverOverlay;
     this.hud.visible = !covered && !this.panel?.rankVisible;
-    this.arena.minimap.update(
-      this.mapVisible && this.hud.visible && status === "playing"
-        ? snapshot
-        : null,
-      this.localPlayerId ?? "",
-    );
+    this.minimap.visible = userSettings.showMinimap;
+    if (this.minimap.visible)
+      this.minimap.update(snapshot, this.localPlayerId ?? "", this.input.yaw);
     this.panel?.update(
       snapshot,
       localSnapshot,
@@ -406,6 +412,7 @@ export class NetworkFightingGame extends Container {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.field.dispose();
     gameAudio.setMusic(false);
     this.activated = false;
 
@@ -433,7 +440,7 @@ export class NetworkFightingGame extends Container {
     this.touchControls = null;
     this.removeGameOverOverlay();
     this.clearEntities();
-    this.island.clear();
+    this.field.clear();
     this.effectLayer.clear();
 
     this.gameOverPayload = null;
@@ -546,8 +553,6 @@ export class NetworkFightingGame extends Container {
       this.hud.hideCountdown();
     }
 
-    this.island.sync(snapshot);
-    this.syncEntities(snapshot, now);
     this.reconcilePrediction(current);
 
     if (snapshot.status === "finished") {
@@ -620,6 +625,16 @@ export class NetworkFightingGame extends Container {
     }
   }
 
+  // Pixi rotates this layer with the map. Apply the height offset in the
+  // inverse direction so that a raised muzzle always moves up on screen.
+  private effectPoint(x: number, y: number, z = 0): [number, number] {
+    const lift = 0.75 * (elevation(x, y) + z);
+    return [
+      x + Math.sin(this.input.yaw) * lift,
+      y - Math.cos(this.input.yaw) * lift,
+    ];
+  }
+
   private handleSimEvent(event: SimEvent): void {
     switch (event.type) {
       case "damage": {
@@ -627,14 +642,22 @@ export class NetworkFightingGame extends Container {
         const color = getWeapon(event.weaponIndex).projectileColor;
         const hitLocal = event.targetId === this.localPlayerId;
         const hitByLocal = event.attackerId === this.localPlayerId;
-        this.effectLayer.spawnHitSpark(event.x, event.y, color);
+        this.effectLayer.spawnHitSpark(
+          ...this.effectPoint(
+            event.x,
+            event.y,
+            (this.index.player(event.targetId)?.z ?? 0) + 32,
+          ),
+          color,
+        );
 
         if (hitLocal) {
           const local = this.index.player(this.localPlayerId);
           const attacker = this.index.player(event.attackerId);
           const angle =
             local && attacker
-              ? Math.atan2(attacker.y - local.y, attacker.x - local.x)
+              ? Math.atan2(attacker.y - local.y, attacker.x - local.x) -
+                this.input.yaw
               : null;
           this.hud.flashDamage(angle);
           this.applyShake(ram ? 12 : 7, ram ? 0.32 : 0.22);
@@ -656,8 +679,7 @@ export class NetworkFightingGame extends Container {
       case "death": {
         const victim = this.index.player(event.playerId);
         this.effectLayer.spawnDeathBurst(
-          event.x,
-          event.y,
+          ...this.effectPoint(event.x, event.y, victim?.z),
           victim?.color ?? NETWORK_THEME.colors.danger,
         );
         if (event.playerId === this.localPlayerId) {
@@ -692,7 +714,7 @@ export class NetworkFightingGame extends Container {
         break;
       }
       case "respawn":
-        this.effectLayer.spawnPickup(event.x, event.y);
+        this.effectLayer.spawnPickup(...this.effectPoint(event.x, event.y));
         gameAudio.play(
           event.playerId === this.localPlayerId ? "respawn" : "pickup",
           { x: event.x, y: event.y, volume: 0.6 },
@@ -708,8 +730,11 @@ export class NetworkFightingGame extends Container {
         if (localPreviewed) break;
 
         this.effectLayer.spawnMuzzleFlash(
-          event.x,
-          event.y,
+          ...this.effectPoint(
+            event.x,
+            event.y,
+            (this.index.player(event.playerId)?.z ?? 0) + 32,
+          ),
           event.aim,
           event.weaponIndex,
         );
@@ -724,14 +749,16 @@ export class NetworkFightingGame extends Container {
       case "impact": {
         if (event.weaponIndex === 6 || event.weaponIndex === 7) {
           this.effectLayer.explosion(
-            event.x,
-            event.y,
+            ...this.effectPoint(event.x, event.y),
             event.weaponIndex === 7 ? 175 : 155,
           );
           gameAudio.play("crash", event);
         }
         const color = getWeapon(event.weaponIndex).projectileColor;
-        this.effectLayer.spawnHitSpark(event.x, event.y, color);
+        this.effectLayer.spawnHitSpark(
+          ...this.effectPoint(event.x, event.y),
+          color,
+        );
         break;
       }
       case "bomb_planted":
@@ -763,7 +790,7 @@ export class NetworkFightingGame extends Container {
         break;
       }
       case "vehicle_destroyed": {
-        this.effectLayer.explosion(event.x, event.y, 190);
+        this.effectLayer.explosion(...this.effectPoint(event.x, event.y), 190);
         gameAudio.play("crash", {
           x: event.x,
           y: event.y,
@@ -789,13 +816,20 @@ export class NetworkFightingGame extends Container {
           t("hud.elite", { name: localizedPlayerName(event.playerName) }),
           "warning",
         );
-        this.effectLayer.explosion(event.x, event.y, 210);
+        this.effectLayer.explosion(...this.effectPoint(event.x, event.y), 210);
         gameAudio.play("crash", event);
         break;
       }
       case "strike_landed": {
-        if (event.kind === 2) this.effectLayer.lightning(event.x, event.y);
-        this.effectLayer.explosion(event.x, event.y, 155);
+        const roof = this.map?.houses.find(
+          (h) =>
+            Math.abs(h.x - event.x) < h.width / 2 &&
+            Math.abs(h.y - event.y) < h.height / 2 &&
+            h.integrity[sectionAt(h, event.x, event.y)],
+        );
+        const impact = this.effectPoint(event.x, event.y, roof?.roofHeight);
+        if (event.kind === 2) this.effectLayer.lightning(...impact);
+        this.effectLayer.explosion(...impact, 155);
         gameAudio.play(event.kind === 2 ? "thunder" : "crash", event);
         const local = this.index.player(this.localPlayerId);
         if (local) {
@@ -813,7 +847,7 @@ export class NetworkFightingGame extends Container {
           }),
           "info",
         );
-        this.effectLayer.spawnPickup(event.x, event.y);
+        this.effectLayer.spawnPickup(...this.effectPoint(event.x, event.y));
         gameAudio.play("pickup", {
           x: event.x,
           y: event.y,
@@ -821,15 +855,24 @@ export class NetworkFightingGame extends Container {
         });
         break;
       }
+      case "building_damaged": {
+        const { house, section } = event;
+        if (!house.integrity[section]) {
+          this.field.collapse(house.id, section);
+          gameAudio.play("crash", house);
+          const me = this.index.player(this.localPlayerId);
+          if (me && Math.hypot(me.x - house.x, me.y - house.y) < 600)
+            this.applyShake(7, 0.35);
+        }
+        break;
+      }
       case "cover_destroyed": {
         const wood = event.kind === "pine";
-        if (wood)
-          this.effectLayer.toppleTree(
-            event.x,
-            event.y,
-            this.map?.season === "winter",
-          );
-        this.effectLayer.breakCover(event.x, event.y, wood);
+
+        this.effectLayer.breakCover(
+          ...this.effectPoint(event.x, event.y),
+          wood,
+        );
         gameAudio.play(wood ? "wood" : "crash", event);
         break;
       }
@@ -840,7 +883,10 @@ export class NetworkFightingGame extends Container {
           }),
           "info",
         );
-        this.effectLayer.breakCover(event.x, event.y, true);
+        this.effectLayer.breakCover(
+          ...this.effectPoint(event.x, event.y),
+          true,
+        );
         gameAudio.play("wood", {
           x: event.x,
           y: event.y,
@@ -849,7 +895,7 @@ export class NetworkFightingGame extends Container {
         break;
       }
       case "pack_pickup":
-        this.effectLayer.spawnPickup(event.x, event.y);
+        this.effectLayer.spawnPickup(...this.effectPoint(event.x, event.y));
         gameAudio.play("pickup", {
           x: event.x,
           y: event.y,
@@ -953,68 +999,6 @@ export class NetworkFightingGame extends Container {
     this.hud.pushChat(message, this.localPlayerId);
   }
 
-  private syncEntities(snapshot: GameSnapshot, now: number): void {
-    for (const player of snapshot.players) {
-      const isLocal = player.id === this.localPlayerId;
-      let view = this.players.get(player.id);
-      if (!view) {
-        view = new PlayerView(player, isLocal, snapshot.serverTime);
-        this.players.set(player.id, view);
-        this.playerLayer.addChild(view);
-      }
-      view.applySnapshot(
-        player,
-        isLocal,
-        snapshot.serverTime,
-        this.index.vehicleFor(player.id),
-      );
-    }
-    for (const [id, view] of this.players) {
-      if (!this.index.player(id)) {
-        view.removeFromParent();
-        view.destroy({ children: true });
-        this.players.delete(id);
-      }
-    }
-
-    const bulletIds = new Set<string>();
-    for (const bullet of snapshot.bullets) {
-      bulletIds.add(bullet.id);
-      const view = this.bullets.get(bullet.id);
-      if (!view) {
-        const created = new BulletView(bullet, now);
-        this.bullets.set(bullet.id, created);
-        this.bulletLayer.addChild(created);
-      } else {
-        view.sync(bullet, now);
-      }
-    }
-    for (const [id, view] of this.bullets) {
-      if (!bulletIds.has(id)) {
-        view.removeFromParent();
-        view.destroy({ children: true });
-        this.bullets.delete(id);
-      }
-    }
-
-    const packIds = new Set<string>();
-    for (const pack of snapshot.packs) {
-      packIds.add(pack.id);
-      if (!this.packs.has(pack.id)) {
-        const view = new HealthPackView(pack);
-        this.packs.set(pack.id, view);
-        this.packLayer.addChild(view);
-      }
-    }
-    for (const [id, view] of this.packs) {
-      if (!packIds.has(id)) {
-        view.removeFromParent();
-        view.destroy({ children: true });
-        this.packs.delete(id);
-      }
-    }
-  }
-
   private reconcilePrediction(local: PlayerSnapshot | undefined): void {
     if (!local) {
       this.predictor.reset();
@@ -1024,38 +1008,6 @@ export class NetworkFightingGame extends Container {
     this.predictor.sync(local, this.index.vehicleFor(local.id));
   }
 
-  private updateViews(dt: number, now: number, cameraScale: number): void {
-    const serverTime = this.estimatedServerTime(now);
-    for (const [id, view] of this.players) {
-      const usePrediction =
-        id === this.localPlayerId && this.predictor.isReady();
-      if (usePrediction) {
-        const position = this.predictor.getPosition();
-        view.syncLocal(
-          position.x,
-          position.y,
-          this.predictor.getAim(),
-          this.predictor.getHeading(),
-        );
-      }
-      view.setCameraScale(cameraScale);
-      view.update(dt, now, usePrediction, serverTime);
-    }
-
-    for (const view of this.bullets.values()) {
-      view.update(now, dt);
-    }
-    for (const view of this.packs.values()) {
-      view.update(now, serverTime);
-    }
-    this.effectLayer.update(dt);
-    this.arena.update(now);
-  }
-
-  /**
-   * 本地开火即时反馈：不等服务器快照/事件，先画出枪口特效。
-   * 伤害仍由服务器判定；这里只负责手感。
-   */
   private previewLocalFire(
     input: { attack: boolean; block: boolean; aim: number },
     localSnapshot: PlayerSnapshot,
@@ -1086,8 +1038,7 @@ export class NetworkFightingGame extends Container {
       const muzzleX = position.x + Math.cos(input.aim) * offset;
       const muzzleY = position.y + Math.sin(input.aim) * offset;
       this.effectLayer.spawnMuzzleFlash(
-        muzzleX,
-        muzzleY,
+        ...this.effectPoint(muzzleX, muzzleY, localSnapshot.z + 32),
         input.aim,
         weapon.index,
       );
@@ -1107,7 +1058,7 @@ export class NetworkFightingGame extends Container {
     if (!snapshot || snapshot.status !== "playing") return false;
     const local = this.index.player(this.localPlayerId);
     if (!local || local.isDead) return false;
-    return nearShop(local, snapshot.shops);
+    return local.z <= 0 && nearShop(local, snapshot.shops);
   }
 
   private openShop(): void {
@@ -1170,16 +1121,6 @@ export class NetworkFightingGame extends Container {
       event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLTextAreaElement
     ) {
-      return;
-    }
-
-    if (
-      event.code === "KeyM" &&
-      !event.repeat &&
-      !event.ctrlKey &&
-      !event.metaKey
-    ) {
-      this.mapVisible = !this.mapVisible;
       return;
     }
 
@@ -1306,11 +1247,8 @@ export class NetworkFightingGame extends Container {
     };
     const overlay = new MatchMenu({
       isHost: this.client.isHost,
-      mapVisible: this.mapVisible,
+
       onResume: () => this.closeGameMenu(),
-      onMap: select(() => {
-        this.mapVisible = !this.mapVisible;
-      }),
       onRank: select(() => this.panel?.showRank()),
       onChat: select(() => this.openChat()),
       onRoom: select(() =>
@@ -1427,14 +1365,13 @@ export class NetworkFightingGame extends Container {
 
   private applyMap(map: GameMap): void {
     this.map = map;
-    this.arena.setMap(map);
-    this.island.setMap(map);
-    this.predictor.setObstacles(map.obstacles);
+    this.minimap.setMap(map);
+    this.predictor.setObstacles(map.obstacles, map.houses);
   }
 
   private resetDynamic(): void {
     this.clearEntities();
-    this.island.clear();
+    this.field.clear();
     this.effectLayer.clear();
     this.predictor.reset();
 
@@ -1454,25 +1391,7 @@ export class NetworkFightingGame extends Container {
 
   private clearEntities(): void {
     this.index.replace(null);
-    for (const view of this.players.values()) {
-      view.removeFromParent();
-      view.destroy({ children: true });
-    }
-    this.players.clear();
-
-    for (const view of this.bullets.values()) {
-      view.removeFromParent();
-      view.destroy({ children: true });
-    }
-    this.bullets.clear();
-
-    for (const view of this.packs.values()) {
-      view.removeFromParent();
-      view.destroy({ children: true });
-    }
-    this.packs.clear();
   }
-
   private estimatedServerTime(now: number): number {
     if (!this.latestSnapshot) return 0;
     return this.latestSnapshot.serverTime + (now - this.snapshotReceivedAt);
@@ -1480,7 +1399,9 @@ export class NetworkFightingGame extends Container {
 
   /** 不同尺寸/宽高比/像素密度的屏幕必须看到相同的世界面积。 */
   private worldScale(): number {
-    return cameraScaleForViewport(this.viewportW, this.viewportH);
+    return (
+      cameraScaleForViewport(this.viewportW, this.viewportH) / Math.sqrt(0.8)
+    );
   }
 
   /** 触屏相机朝瞄准方向前瞻，扩大实际能看到的交战距离。 */
@@ -1491,8 +1412,14 @@ export class NetworkFightingGame extends Container {
     dt: number,
   ): void {
     const lead = this.touchControls && aimActive ? TOUCH_CAMERA_LEAD : 0;
-    const targetX = base.x + Math.cos(aim) * lead;
-    const targetY = base.y + Math.sin(aim) * lead;
+    const lift =
+      0.75 *
+      ((this.index.player(this.localPlayerId)?.z ?? 0) +
+        elevation(base.x, base.y));
+    const targetX =
+      base.x + Math.cos(aim) * lead + Math.sin(this.input.yaw) * lift;
+    const targetY =
+      base.y + Math.sin(aim) * lead - Math.cos(this.input.yaw) * lift;
     if (!this.cameraReady) {
       this.cameraFocus.x = targetX;
       this.cameraFocus.y = targetY;
@@ -1550,10 +1477,14 @@ export class NetworkFightingGame extends Container {
       else if (dirY < -1e-4)
         distance = Math.min(distance, (-halfH - focus.y) / dirY);
 
-      for (const obstacle of this.map?.obstacles ?? []) {
-        const hit = rayRectDistance(focus.x, focus.y, dirX, dirY, obstacle);
-        if (hit !== null) distance = Math.min(distance, hit);
-      }
+      distance = coverRange(
+        this.map,
+        focus,
+        localSnapshot.z + elevation(focus.x, focus.y),
+        aim,
+        this.input.slope,
+        distance,
+      );
     }
     distance = Math.max(0, distance);
 
@@ -1561,15 +1492,20 @@ export class NetworkFightingGame extends Container {
     const offsetX = this.worldContainer.position.x;
     const offsetY = this.worldContainer.position.y;
 
+    const base = elevation(focus.x, focus.y) + localSnapshot.z;
+    const start = screenPoint(focus.x, focus.y, base + 32, this.input.yaw);
+    const end = screenPoint(
+      focus.x + dirX * distance,
+      focus.y + dirY * distance,
+      base + (weapon.index === 6 ? 0 : 32) + distance * this.input.slope,
+      this.input.yaw,
+    );
     return {
-      x0: focus.x * scale + offsetX,
-      y0: focus.y * scale + offsetY,
-      x1:
-        Math.max(-halfW, Math.min(halfW, focus.x + dirX * distance)) * scale +
-        offsetX,
-      y1:
-        Math.max(-halfH, Math.min(halfH, focus.y + dirY * distance)) * scale +
-        offsetY,
+      x0: start.x * scale + offsetX,
+      y0: start.y * scale + offsetY,
+      x1: end.x * scale + offsetX,
+      y1: end.y * scale + offsetY,
+      spread: weapon.spreadDeg,
       blast: weapon.index === 6 ? 155 * scale : 0,
       barrage: localSnapshot.barrage > 0,
       color: weapon.projectileColor,
@@ -1581,33 +1517,14 @@ export class NetworkFightingGame extends Container {
     y: number;
     scale: number;
   } {
-    const halfW = ARENA.width / 2 + 180;
-    const halfH = ARENA.height / 2 + 180;
-    const scale = this.worldScale();
-    const viewW = this.viewportW / scale;
-    const viewH = this.viewportH / scale;
-
-    let camX = 0;
-    let camY = 0;
-
-    if (viewW < halfW * 2) {
-      const minX = -halfW + viewW / 2;
-      const maxX = halfW - viewW / 2;
-      camX = Math.max(minX, Math.min(maxX, focus.x));
-    }
-    if (viewH < halfH * 2) {
-      const minY = -halfH + viewH / 2;
-      const maxY = halfH - viewH / 2;
-      camY = Math.max(minY, Math.min(maxY, focus.y));
-    }
-
+    const scale = this.worldScale(),
+      center = screenPoint(focus.x, focus.y, 0, this.input.yaw);
     return {
-      x: this.viewportW / 2 - camX * scale,
-      y: this.viewportH / 2 - camY * scale,
+      x: this.viewportW / 2 - center.x * scale,
+      y: this.viewportH / 2 - center.y * scale,
       scale,
     };
   }
-
   private applyCameraNow(): void {
     const local = this.index.player(this.localPlayerId);
     const focus = this.predictor.isReady()
@@ -1619,7 +1536,8 @@ export class NetworkFightingGame extends Container {
     this.cameraFocus.y = focus.y;
     this.cameraReady = true;
     const camera = this.computeCameraOffset(this.cameraFocus);
-    this.worldContainer.scale.set(camera.scale);
+    this.worldContainer.scale.set(camera.scale, 0.8 * camera.scale);
+    this.effectLayer.rotation = -this.input.yaw;
     this.worldContainer.position.set(camera.x, camera.y);
   }
 

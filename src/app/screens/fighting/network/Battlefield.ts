@@ -1,0 +1,1310 @@
+import { elevation, sectionAt } from "@shared/sim/terrain";
+import { finish, noiseAtlas, slimeGeometry, makeLand } from "./Surfaces";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import * as T from "three";
+import type {
+  GameMap,
+  GameSnapshot,
+  PlayerSnapshot,
+  Vec2,
+  HouseDef,
+  VehicleSnapshot,
+} from "@shared/sim/types";
+import { cutaway, roof, screenPoint, groundPoint } from "./aim3d";
+import { RemoteInterpolator } from "./RemoteInterpolator";
+import { Container, Text, Graphics } from "pixi.js";
+import { localizedPlayerName } from "../../../i18n";
+import { getWeapon } from "@shared/sim/weapons";
+
+const steel = 0x303736,
+  rubber = 0x202322,
+  olive = 0x65694c,
+  brass = 0xe6aa39;
+type Shape =
+  | "box"
+  | "round"
+  | "ball"
+  | "rock"
+  | "cone"
+  | "crater"
+  | "ring"
+  | "jelly"
+  | "asphalt"
+  | "water"
+  | "panel"
+  | "tire"
+  | "dust";
+export class Battlefield {
+  private readonly renderer = new T.WebGLRenderer({
+    antialias: true,
+    alpha: false,
+  });
+  private readonly scene = new T.Scene();
+  private readonly camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
+  private readonly sun = new T.DirectionalLight(0xffecd0, 2.65);
+  private readonly atlas = noiseAtlas();
+  private readonly clock = { value: 0 };
+  private readonly material = finish("stone", this.atlas, this.clock);
+  private readonly landMaterial = finish("ground", this.atlas, this.clock);
+  private ground?: T.Group;
+  private readonly finishes = {
+    jelly: finish("jelly", this.atlas, this.clock),
+    asphalt: finish("road", this.atlas, this.clock),
+    water: finish("water", this.atlas, this.clock),
+    dust: new T.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+    }),
+  };
+  private angle = 0;
+  private collapses = new Map<string, number>();
+  private readonly shapes = {
+    box: new T.BoxGeometry(),
+    jelly: slimeGeometry(),
+    asphalt: new T.BoxGeometry(),
+    water: new T.BoxGeometry(),
+    panel: new RoundedBoxGeometry(1, 1, 1, 2, 0.12),
+    tire: new T.CylinderGeometry(0.5, 0.5, 1, 24).rotateX(Math.PI / 2),
+    dust: new T.IcosahedronGeometry(0.5, 1),
+    round: new T.CylinderGeometry(0.5, 0.5, 1, 24),
+    ball: new T.SphereGeometry(0.5, 18, 12),
+    rock: new T.DodecahedronGeometry(0.55),
+    cone: new T.ConeGeometry(0.5, 1, 9),
+    crater: new T.CylinderGeometry(0.15, 0.5, 1, 18),
+    ring: new T.TorusGeometry(0.49, 0.012, 5, 42).rotateX(Math.PI / 2),
+  };
+  private readonly batches = new Map<Shape, T.InstancedMesh>();
+  private readonly pose = new T.Object3D();
+  private readonly tint = new T.Color();
+  private readonly remotes = new Map<string, RemoteInterpolator>();
+  public readonly overlay = new Container();
+  private readonly bars = new Graphics();
+  private readonly labels = new Map<string, Text>();
+  private cx = 0;
+  private cy = 0;
+  private rx = 0;
+  private ry = 0;
+  private ox = 0;
+  private oy = 0;
+  private yaw = 0;
+  private oz = 0;
+  constructor() {
+    const canvas = this.renderer.domElement;
+    const container = document.getElementById("pixi-container")!;
+    container.style.position = "relative";
+    Object.assign(canvas.style, {
+      position: "absolute",
+      inset: "0",
+      width: "100%",
+      height: "100%",
+      pointerEvents: "none",
+    });
+    container.prepend(canvas);
+    const hud = container.querySelector(
+      "canvas:last-child",
+    ) as HTMLCanvasElement;
+    hud.style.position = "relative";
+    this.scene.background = new T.Color(0x326576);
+    this.scene.add(
+      new T.HemisphereLight(0xe3f0ff, 0x988777, 1.35),
+      this.sun,
+      this.sun.target,
+    );
+    this.sun.castShadow = true;
+    const shadowSize = matchMedia("(pointer: coarse)").matches ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
+    Object.assign(this.sun.shadow.camera, {
+      near: 10,
+      far: 5400,
+      left: -1250,
+      right: 1250,
+      top: 1250,
+      bottom: -1250,
+    });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.shadow.normalBias = 1.6;
+    this.sun.shadow.bias = -0.00025;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.overlay.addChild(this.bars);
+    for (const shape of Object.keys(this.shapes) as Shape[]) {
+      const mesh = new T.InstancedMesh(
+        this.shapes[shape],
+        this.finishes[shape as keyof typeof this.finishes] ?? this.material,
+        shape === "box" ? 12288 : shape === "jelly" ? 96 : 1024,
+      );
+      mesh.frustumCulled = false;
+      mesh.castShadow =
+        shape !== "ring" && shape !== "water" && shape !== "dust";
+      mesh.receiveShadow = true;
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.batches.set(shape, mesh);
+      this.scene.add(mesh);
+    }
+  }
+  resize(w: number, h: number) {
+    this.renderer.setPixelRatio(Math.max(1, Math.min(2, devicePixelRatio)));
+    this.renderer.setSize(w, h, false);
+  }
+  clear() {
+    this.remotes.clear();
+    this.collapses.clear();
+    for (const label of this.labels.values()) label.destroy();
+    this.labels.clear();
+    this.bars.clear();
+  }
+  dispose() {
+    this.clear();
+    for (const b of this.batches.values()) b.dispose();
+    for (const g of Object.values(this.shapes)) g.dispose();
+    this.ground?.children.forEach((mesh) =>
+      (mesh as T.Mesh).geometry.dispose(),
+    );
+    this.landMaterial.dispose();
+    this.atlas.dispose();
+    for (const m of Object.values(this.finishes)) m.dispose();
+    this.material.dispose();
+    this.sun.shadow.dispose();
+    this.renderer.domElement.remove();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+  private at(x: number, y: number, yaw = 0, z = 0) {
+    this.ox = x;
+    this.oy = y;
+    this.yaw = yaw;
+    this.oz = z + elevation(x, y);
+  }
+  private part(
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    shape: Shape = "box",
+    turn = 0,
+    tilt = 0,
+  ) {
+    const b = this.batches.get(shape)!;
+    if (b.count >= b.instanceMatrix.count) return;
+    const c = Math.cos(this.yaw),
+      s = Math.sin(this.yaw);
+    this.pose.position.set(
+      this.ox + c * x - s * y,
+      this.oz + z,
+      this.oy + c * y + s * x,
+    );
+    this.pose.rotation.set(0, -this.yaw - turn, tilt, "YXZ");
+    this.pose.scale.set(w, h, d);
+    this.pose.updateMatrix();
+    b.setMatrixAt(b.count, this.pose.matrix);
+    b.setColorAt(b.count++, this.tint.setHex(color));
+  }
+  private visible(p: Vec2, r = 140) {
+    const dx = p.x - this.cx,
+      dy = p.y - this.cy,
+      c = Math.cos(this.angle),
+      s = Math.sin(this.angle);
+    return (
+      Math.abs(dx * c + dy * s) < this.rx + r &&
+      Math.abs(dy * c - dx * s - elevation(p.x, p.y) * 0.75) < this.ry + r
+    );
+  }
+  private road(x: number, y: number, length: number, vertical = false) {
+    const b = this.part.bind(this);
+    const step = 30,
+      count = Math.ceil(length / step);
+    for (let i = 0; i < count; i++) {
+      const u = -length / 2 + i * step,
+        len = Math.min(step, length / 2 - u),
+        d = u + len / 2;
+      const cx = x + (vertical ? 0 : d),
+        cy = y + (vertical ? d : 0);
+      if (!this.visible({ x: cx, y: cy }, 190)) continue;
+      this.at(cx, cy, vertical ? Math.PI / 2 : 0);
+      const slope =
+        (elevation(
+          cx + (vertical ? 0 : len / 2),
+          cy + (vertical ? len / 2 : 0),
+        ) -
+          elevation(
+            cx - (vertical ? 0 : len / 2),
+            cy - (vertical ? len / 2 : 0),
+          )) /
+        len;
+      const tilt = Math.atan(slope),
+        span = len / Math.cos(tilt) + 0.4;
+      b(0x535557, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
+      for (const side of [-1, 1]) {
+        b(0x96958b, 0, side * 101, 1, span - 0.55, 24, 6, "box", 0, tilt);
+        b(0xb9b5a6, 0, side * 90, 2, span - 1, 4, 6, "box", 0, tilt);
+        b(0xb9b5a2, 0, side * 79, 3.8, span, 2, 0.35, "box", 0, tilt);
+        if (i % 7 === 3) {
+          b(0x323837, 0, side * 85, 4, 21, 6, 1, "box", 0, tilt);
+          for (let j = -3; j <= 3; j++)
+            b(0x77786f, j * 3, side * 85, 4.6 + j * 3 * slope, 1, 6, 1);
+        }
+      }
+      if (i % 2 === 0)
+        b(0xceb477, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
+      if (i % 13 === 5) {
+        b(0x393c3a, 0, 20, 4, 21, 21, 1, "round");
+        b(0x61615d, 0, 20, 4.6, 17, 17, 1, "round");
+      }
+    }
+  }
+  private district(map: GameMap) {
+    for (const [x, y, width, depth] of map.roads)
+      this.road(x, y, Math.max(width, depth), depth > width);
+    for (const sign of [-1, 1]) {
+      // Keep crossing markings clear of the junction. Place lamps at the curb.
+      for (const x of [1580, 3870]) {
+        this.at(sign * x, 0);
+        this.part(0x525455, 0, 0, 4.4, 183, 183, 0.6, "asphalt");
+        for (const side of [-1, 1]) {
+          this.part(steel, side * 104, side * 104, 50, 5, 5, 99, "round");
+          this.part(steel, side * 104, side * 87, 99, 6, 38, 5);
+          this.part(0xdedac1, side * 104, side * 64, 98, 14, 21, 6);
+          for (let i = -3; i <= 3; i++)
+            this.part(0xd1cebd, side * 125, i * 20, 5, 36, 9, 1);
+        }
+      }
+      this.at(sign * 1300, 0);
+      for (const side of [-1, 1]) {
+        this.part(0x898983, 0, side * 302, 1, 205, 395, 2);
+        for (let i = 0; i < 5; i++)
+          this.part(0xeee2bc, 0, side * (140 + 86 * i), 2.2, 148, 3, 0.3);
+      }
+    }
+    this.at(0, 0);
+    this.part(0x285d69, 0, 0, -29, 560, 7680, 6, "water");
+    for (const side of [-1, 1]) {
+      this.part(0x70695a, side * 281, 0, -16, 6, 7680, 32);
+      for (let i = -48; i <= 48; i++) {
+        const y = i * 80;
+        if (!this.visible({ x: side * 280, y })) continue;
+        this.part(0x837c6a, side * 280, y, -9, 19, 77, 22);
+        this.part(0x5d6059, side * 268, y + 6, -21, 21, 42, 28, "rock", i);
+      }
+    }
+    for (const y of [-2080, 0, 2080]) {
+      if (!this.visible({ x: 0, y }, 480)) continue;
+      this.at(0, y);
+      this.part(0x878781, 0, 0, -8, 568, 360, 18);
+      for (const side of [-1, 1]) {
+        for (const x of [-272, 272, -96, 96]) {
+          this.part(0x686b64, x, side * 164, -15, 37, 52, 44, "round");
+          this.part(0xbcb7a9, x, side * 167, 12, 21, 20, 28);
+        }
+        this.part(steel, 0, side * 170, 24, 560, 6, 6);
+        this.part(0x7c4833, 0, side * 172, 58, 560, 9, 8);
+        for (let j = -6; j <= 6; j++) {
+          const x = j * 43;
+          this.part(0x924c34, x, side * 172, 29, 6, 7, 62);
+          this.part(
+            0x874734,
+            x,
+            side * 172,
+            31,
+            68,
+            6,
+            6,
+            "box",
+            0,
+            j % 2 ? 0.84 : -0.84,
+          );
+          this.part(0xffc759, x, side * 172, 64, 7, 7, 5);
+        }
+      }
+    }
+  }
+  public collapse(id: string, section: number) {
+    this.collapses.set(id + "/" + section, this.clock.value);
+  }
+  // Fracture one bay into slabs and small fragments. Each storey loses support
+  // after the one beneath it. The final rubble is seeded by the bay, including on reconnect.
+  private rubble(h: HouseDef, i: number, x: number, y: number) {
+    const b = this.part.bind(this),
+      key = h.id + "/" + i;
+    const t = this.clock.value - (this.collapses.get(key) ?? -10);
+    const hash = (k: number) => {
+      const value = Math.sin(k * 92.7 + h.x + h.y + i * 17) * 27314;
+      return value - Math.floor(value);
+    };
+    for (let level = 1; level <= Math.ceil(h.roofHeight / 60); level++) {
+      const age = Math.max(0, t - 0.085 * level);
+      const height = Math.min(h.roofHeight, 60 * level);
+      for (let j = 0; j < 5; j++) {
+        const seed = j + level * 7;
+        const roll = hash(seed) - 0.5;
+        const floor = 4 + hash(seed + 53) * 7;
+        const impact = Math.sqrt((2 * (height - floor)) / 770);
+        const fall = Math.min(age, impact);
+        const z = Math.max(floor, height - 385 * fall * fall);
+        const dx = ((j % 3) - 1) * 41 + roll * 45 * fall,
+          dy = ((j % 2) - 0.5) * 46 + (hash(seed + 11) - 0.5) * 65 * fall;
+        b(
+          j === 2 ? 0x575755 : 0x90877a,
+          x + dx,
+          y + dy,
+          z,
+          43,
+          42,
+          7,
+          "box",
+          roll * fall * 2.2,
+          roll * fall * 0.9,
+        );
+      }
+    }
+    for (let j = 0; j < 32; j++) {
+      const r = hash(j + 7),
+        a = hash(j + 12) * 6.283,
+        age = Math.max(0, t - r * 0.24);
+      const launch = 90 * r,
+        initial = 12 + hash(j + 25) * h.roofHeight * 0.62;
+      const dur = (launch + Math.sqrt(launch * launch + 1540 * initial)) / 770;
+      const flight = Math.min(age, dur),
+        range = ((28 + hash(j) * 60) * flight) / dur;
+      const z = initial + launch * flight - 385 * flight * flight;
+      b(
+        j % 4 === 1 ? 0x794f3a : 0x675f58,
+        x + Math.cos(a) * range,
+        y + Math.sin(a) * range * 0.72,
+        5 + z,
+        12 + 15 * r,
+        10 + r * 8,
+        10 + r * 8,
+        "rock",
+        a + flight * 8,
+        flight * 5,
+      );
+    }
+    if (t < 2.7)
+      for (let j = 0; j < 18; j++) {
+        const age = t - hash(j) * 0.8;
+        if (age <= 0 || age >= 1.9) continue;
+        const size = (40 + hash(j + 6) * 88) * Math.sin((age * Math.PI) / 1.9);
+        b(
+          0xb3a18b,
+          x + Math.cos(j * 2) * age * 59,
+          y + Math.sin(j * 2) * age * 46,
+          14 + age * (30 + hash(j + 2) * 65),
+          size,
+          size,
+          size * 0.82,
+          "dust",
+        );
+      }
+    else this.collapses.delete(key);
+  }
+  private building(h: HouseDef, p: Vec2, z: number, looted: boolean) {
+    this.at(h.x, h.y);
+    const b = this.part.bind(this),
+      top = h.roofHeight,
+      inside = cutaway(h, p, z, this.angle);
+    const id = Number(h.id.split("-")[1]),
+      kind = h.style;
+    const accent = [0x2f625e, 0x9a4935, 0x33516a, 0x896036][id % 4];
+    b(0x9e998c, 0, 0, 0.5, 313, 229, 2);
+    b(0x706557, 0, 0, 2, 254, 176, 2);
+    if (inside && !looted && h.integrity.some(Boolean)) {
+      b(0x99602f, 0, 0, 18, 50, 37, 30, "panel");
+      for (const x of [-16, 16]) b(brass, x, 0, 19, 6, 39, 32);
+    }
+    for (let i = 0; i < 4; i++) {
+      const sx = i % 2 ? 1 : -1,
+        sy = i < 2 ? -1 : 1,
+        x = 70 * sx,
+        y = 50 * sy,
+        hp = h.integrity[i];
+      if (!hp) {
+        this.rubble(h, i, x, y);
+        continue;
+      }
+      if (inside) continue;
+      const wall =
+        hp < 40
+          ? 0x675e55
+          : kind === "clinic"
+            ? 0xd6d1bb
+            : kind === "warehouse"
+              ? 0x798485
+              : [0xb2a68e, 0xc1b4a3, 0x966e55, 0x888f87][id % 4];
+      b(wall, x, y, (top + 54) / 2, 140, 100, top - 54);
+      b(0x625f59, x, sy * 102, 55, 142, 6, 6);
+      // Broken partitions expose floor slabs, doorways and bent reinforcement.
+      for (const across of [true, false]) {
+        if (h.integrity[i ^ (across ? 1 : 2)]) continue;
+        const face = (
+          color: number,
+          u: number,
+          v: number,
+          z: number,
+          w: number,
+          d: number,
+          height: number,
+          tilt = 0,
+        ) =>
+          b(
+            color,
+            across ? -sx * v : x + u,
+            across ? y + u : -sy * v,
+            z,
+            w,
+            d,
+            height,
+            "box",
+            across ? Math.PI / 2 : 0,
+            tilt,
+          );
+        for (let level = 54; level < top; level += 60) {
+          face(0x57504a, 0, 1, level + 26, across ? 99 : 139, 3, 51);
+          face(0x252421, 16, 4, level + 19, 28, 4, 38);
+          face(0x998e7a, -24, 4, level + 23, 13, 6, 46);
+          face(0x81796a, 0, 4, level, across ? 99 : 139, 13, 8);
+          for (let k = -2; k <= 2; k++) {
+            face(0x4c4239, k * 18, 14, level, 2, 14 + k * 3, 2);
+            face(
+              0x797367,
+              k * 18,
+              9,
+              level + 4,
+              14,
+              11,
+              8,
+              Math.sin(level + k),
+            );
+          }
+        }
+      }
+      // Recessed windows, mullions and projecting sills on all four faces.
+      for (let floor = 1; floor < top / 60; floor++) {
+        const base = floor * 60,
+          glazing = kind === "warehouse" ? 17 : 31;
+        if (kind === "cottage") break;
+        b(0x77726b, x, y, base + 56, 143, 104, 5);
+        for (let k = 0; k < 2; k++) {
+          const paneX = x + (k ? 31 : -31);
+          const broken = hp < 80 && (i + floor + k) % 2 === 0;
+          const glass = broken
+            ? 0x131817
+            : (id + k + i * 3 + floor) % 7 === 2
+              ? 0x997347
+              : 0x3e585f;
+          b(0x272e2b, paneX, sy * 101, base + 27, 42, 5, glazing + 4);
+          b(glass, paneX, sy * 104, base + 27, 36, 2, glazing);
+          b(0xc5bcaa, paneX, sy * 106, base + 27, 2, 2, glazing);
+          b(0xb1ad9b, paneX, sy * 107, base + 34, 38, 2, 2);
+          b(0xc2baa7, paneX, sy * 106, base + 10, 45, 13, 4);
+          if (broken)
+            b(0x61594f, paneX, sy * 108, base + 25, 32, 2, 4, "box", 0, 0.55);
+        }
+        b(0x2d3a3c, sx * 141, y, base + 27, 5, 39, 34);
+        b(0x577178, sx * 144, y, base + 28, 2, 33, 28);
+        b(0xc8c0aa, sx * 146, y, base + 28, 3, 2, 29);
+        b(0xbdb6a7, sx * 144, y, base + 12, 11, 43, 4);
+        if (kind === "apartments" && i !== 3 && (floor + i) % 2 === 0) {
+          b(0x9d9586, x, sy * 116, base + 6, 110, 30, 5);
+          b(steel, x, sy * 130, base + 26, 110, 3, 3);
+          for (let j = -4; j <= 4; j++)
+            b(steel, x + j * 13, sy * 130, base + 16, 2, 2, 18);
+        }
+      }
+      b(0x565854, sx * 132, sy * 104, top / 2, 5, 6, top, "round");
+      for (let k = 18; k < top; k += 54)
+        b(0x737875, sx * 132, sy * 104, k, 9, 8, 4, "round");
+      b(hp < 50 ? 0x494846 : 0x747570, x, y, top, 140, 100, 4);
+      b(0xbab4a5, x, sy * 98, top + 6, 141, 6, 11);
+      b(0xbab4a5, sx * 138, y, top + 6, 6, 99, 11);
+      if (hp < 100) {
+        for (let k = 0; k < Math.ceil((100 - hp) / 12); k++) {
+          const dx = x - 26 + k * 7,
+            dy = y + Math.sin(k * 4) * 7;
+          b(
+            0x292722,
+            dx,
+            dy,
+            top + 2.7,
+            17,
+            2.6,
+            1,
+            "box",
+            k % 2 ? 0.86 : -0.86,
+          );
+          b(
+            0x302621,
+            dx,
+            sy * 105,
+            top - 13 - k * 7,
+            18,
+            3,
+            3,
+            "box",
+            0,
+            k % 2 ? 0.75 : -0.75,
+          );
+        }
+        if (hp < 60) {
+          b(0x3c3632, x + 12, y - 13, top + 3, 42, 36, 2, "rock");
+          for (let r = 0; r < 7; r++)
+            b(
+              0x5c544a,
+              x + 12 + Math.cos(r) * 21,
+              y - 13 + Math.sin(r) * 17,
+              top + 6,
+              10,
+              9,
+              7,
+              "rock",
+              r,
+            );
+        }
+      }
+      // Different rooflines and functional details identify districts at play scale.
+      if (kind === "cottage") {
+        for (let j = 0; j < 8; j++)
+          b(
+            j % 2 ? 0x934930 : 0x9d533c,
+            x + 8.6 * (j - 3.5) * 2,
+            y,
+            top + 8,
+            17,
+            103,
+            6,
+            "box",
+            Math.PI / 2,
+            sy * 0.12,
+          );
+        if (i === 0) {
+          b(0x764734, x, y, top + 25, 22, 19, 41);
+          b(steel, x, y, top + 46, 25, 22, 4);
+        }
+      } else if (kind === "warehouse" || kind === "garage") {
+        for (let j = 0; j < 11; j++)
+          b(0x687674, x - 62 + j * 12.4, y, top + 4, 10, 99, 4);
+        if (i < 2) {
+          b(0x324647, x, y, top + 9, 92, 40, 8);
+          for (let j = -3; j <= 3; j++)
+            b(0x9fa49c, x + j * 14, y, top + 14, 3, 42, 3);
+        }
+        if (kind === "garage" && i === 1) {
+          b(brass, x, y, top + 18, 56, 9, 5, "box", -0.64);
+          for (const side of [-1, 1])
+            b(
+              brass,
+              x + side * 23,
+              y - side * 17,
+              top + 18,
+              19,
+              19,
+              4,
+              "round",
+            );
+        }
+      } else if (kind === "clinic") {
+        b(0xd3d4c6, x, y, top + 3, 136, 96, 3);
+        for (const turn of [0, Math.PI / 2])
+          b(0x117a63, x, y, top + 6, 58, 16, 3, "box", turn);
+      } else if (i === 0) {
+        b(0xb5b19f, x, y, top + 16, 62, 47, 27, "panel");
+        b(steel, x, y, top + 31, 36, 36, 4, "round");
+        for (let j = 0; j < 5; j++)
+          b(0x878a83, x, y, top + 34, 32, 2, 2, "box", (j * Math.PI) / 5);
+        for (let j = 0; j < 6; j++)
+          b(0x464b49, x + 32, y, top + 6 + j * 4, 2, 37, 2);
+      } else if (i === 1) {
+        b(0x404e4d, x, y, top + 19, 47, 47, 37, "round");
+        for (const dz of [8, 31, 39])
+          b(0x262c2d, x, y, top + dz, 49, 49, 3, "round");
+        b(0x707d71, x, y, top + 41, 39, 39, 3, "round");
+        b(steel, x + 39, y, top + 41, 2, 2, 78, "round");
+        for (let dz = 52; dz < 80; dz += 8)
+          b(steel, x + 39, y, top + dz, 34, 2, 2);
+      } else {
+        for (let j = -1; j <= 1; j++) {
+          b(0x344d57, x + j * 32, y, top + 6, 30, 52, 6);
+          for (const r of [-13, 0, 13])
+            b(0x829398, x + j * 32, y + r, top + 10, 30, 1, 1);
+        }
+      }
+      if (kind === "market" || kind === "garage" || kind === "clinic") {
+        for (let j = 0; j < (i === 3 ? 3 : 7); j++)
+          b(
+            j % 2 ? 0xdacea6 : accent,
+            x - 60 + j * 20,
+            sy * 116,
+            58,
+            20,
+            34,
+            6,
+            "box",
+            Math.PI / 2,
+            sy * 0.2,
+          );
+        b(accent, x, sy * 108, 100, 111, 5, 11);
+      }
+      if (i === 3) {
+        for (const sign of [-1, 1])
+          b(brass, 85 + sign * 19, 111, top / 2, 5, 5, top + 36, "round");
+        for (let r = 12; r <= top + 10; r += 17)
+          b(0xfac055, 85, 111, r, 36, 5, 4);
+        b(brass, 85, 85, top + 17, 43, 6, 3);
+      }
+    }
+  }
+  private terrain(map: GameMap, p: Vec2, z: number, s: GameSnapshot) {
+    if (!this.ground) {
+      this.ground = makeLand(map, this.landMaterial);
+      this.scene.add(this.ground);
+    }
+    this.district(map);
+    for (const x of [-525, 525])
+      for (const y of [-1180, 1180]) {
+        this.at(x, y);
+
+        this.part(0x594838, 0, 0, -35, 130, 420, 6);
+        for (let j = -9; j <= 9; j++)
+          this.part(j % 2 ? 0x786448 : 0x716045, 0, j * 21, -32, 101, 19, 3);
+        for (const sign of [-1, 1]) {
+          this.part(0x624831, sign * 65, 0, -16, 8, 420, 32);
+          this.part(0x695742, 0, sign * 210, -16, 130, 5, 32);
+        }
+      }
+
+    for (const h of map.houses)
+      if (this.visible(h, 440))
+        this.building(h, p, z, s.searchedHouses.includes(h.id));
+    for (const o of map.obstacles) {
+      if (!this.visible(o, Math.max(o.width, o.height) / 2 + 300)) continue;
+      this.at(o.x, o.y);
+      switch (o.kind) {
+        case "sea":
+        case "lake":
+          if (o.kind === "sea" && o.x === 0) break;
+          this.oz = 0;
+          this.part(
+            o.kind === "sea" ? 0x285d69 : 0x357669,
+            0,
+            0,
+            -6,
+            o.width,
+            o.height,
+            8,
+            "water",
+          );
+          break;
+        case "wall":
+          this.part(0x998e7d, 0, 0, 27, o.width, o.height, 54);
+          this.part(0x564f46, 0, 0, 7, o.width + 2, o.height + 2, 10);
+          if (o.width > 64 || o.height > 64) {
+            const wide = o.width > o.height;
+            for (const side of [-1, 1]) {
+              this.part(
+                0x293c40,
+                wide ? 0 : side * 9,
+                wide ? side * 9 : 0,
+                32,
+                wide ? 53 : 3,
+                wide ? 3 : 53,
+                30,
+              );
+              for (const k of [-1, 1])
+                this.part(
+                  0x618188,
+                  wide ? k * 12 : side * 11,
+                  wide ? side * 11 : k * 12,
+                  32,
+                  wide ? 21 : 2,
+                  wide ? 2 : 21,
+                  24,
+                );
+              this.part(
+                0xc1b7a2,
+                wide ? 0 : side * 11,
+                wide ? side * 11 : 0,
+                17,
+                wide ? 58 : 10,
+                wide ? 10 : 58,
+                4,
+              );
+            }
+          }
+          break;
+        case "sandbag":
+          for (let i = -5; i <= 5; i++)
+            for (let j = 0; j < 3; j++)
+              this.part(
+                j === 2 ? 0x978964 : 0x796749,
+                0,
+                i * 38,
+                7 + j * 12,
+                32,
+                45,
+                18,
+                "ball",
+              );
+          break;
+        case "volcano":
+          this.part(0x524b45, 0, 0, 210, 880, 880, 420, "crater");
+          this.part(0xd54719, 0, 0, 420, 258, 258, 6, "round");
+          this.part(0xffad29, 0, 0, 424, 210, 210, 4, "round");
+          for (let i = 0; i < 22; i++) {
+            this.at(o.x, o.y, i * 2.4);
+            this.part(0x615549, 276, 0, 162, 540, 105, 90, "rock", 0, -0.91);
+            if (i % 4 === 0)
+              this.part(0xdb501a, 254, 0, 242, 495, 16, 10, "box", 0, -0.93);
+          }
+          break;
+        case "rock":
+          this.part(0x73716a, 0, 0, 19, o.width, o.height, 70, "rock", o.x);
+          break;
+        case "pine":
+          for (let j = 0; j < 16; j++) {
+            const turn = o.x + j * 2.4,
+              r = 31 - j;
+            this.part(
+              [0x294734, 0x36533a, 0x486644][j % 3],
+              r * Math.cos(turn),
+              r * Math.sin(turn),
+              46 + j * 5,
+              r * 1.25,
+              r * 1.15,
+              61,
+              "cone",
+              turn,
+              -0.52,
+            );
+          }
+          this.part(0x604e39, 0, 0, 44, 16, 16, 88, "round");
+          for (let i = 0; i < 3; i++)
+            this.part(
+              [0x304a34, 0x415d3c, 0x577040][i],
+              0,
+              0,
+              65 + 30 * i,
+              94 - i * 19,
+              94 - i * 19,
+              90,
+              "cone",
+              o.x,
+            );
+      }
+    }
+  }
+  private vehicle(v: VehicleSnapshot, aim: number, time: number) {
+    const b = this.part.bind(this);
+    if (v.kind === "horse") {
+      b(0x6e422a, 0, 0, 40, 72, 28, 34, "ball");
+      b(0x32241e, 0, 0, 54, 32, 35, 12, "panel");
+      for (const side of [-1, 1]) {
+        b(0x452e20, 34, side * 7, 88, 8, 7, 14, "cone");
+        b(rubber, 43, side * 8, 81, 4, 4, 4, "ball");
+        b(0x251d17, 1, side * 15, 39, 4, 4, 28);
+      }
+      b(0x573325, 29, 0, 59, 21, 22, 46, "ball", 0, 0.35);
+      b(0x855135, 40, 0, 77, 34, 17, 22, "ball");
+      b(0x302720, -35, 0, 37, 10, 12, 42, "ball", 0, -0.4);
+      for (const i of [-1, 1])
+        for (const j of [-1, 1])
+          b(
+            0x4e3121,
+            i * 20,
+            j * 9,
+            18,
+            9,
+            9,
+            38,
+            "round",
+            0,
+            Math.sin(time * 0.016) *
+              i *
+              j *
+              Math.min(0.55, Math.abs(v.speed) / 550),
+          );
+    } else if (v.kind === "heli") {
+      b(olive, 0, 0, 36, 103, 56, 52, "ball");
+      b(steel, 0, 0, 76, 9, 9, 35, "round");
+      for (const side of [-1, 1]) {
+        b(0x52666b, 12, side * 21, 47, 25, 7, 20, "panel");
+        b(0x485444, -19, side * 19, 56, 36, 14, 11, "panel");
+        b(0x1c2423, -36, side * 19, 56, 8, 12, 9, "panel");
+        for (const x of [-18, 17]) b(steel, x, side * 22, 17, 4, 5, 18);
+        b(side > 0 ? 0xdd4a2b : 0x36e98e, -38, side * 22, 42, 5, 5, 5, "ball");
+      }
+      b(0x324950, 26, 0, 42, 60, 52, 37, "ball");
+      b(olive, -74, 0, 39, 86, 13, 14);
+      b(olive, -110, 0, 57, 17, 9, 43);
+      for (const i of [-1, 1]) b(steel, 0, 25 * i, 9, 80, 5, 5);
+      for (const i of [0, 1])
+        b(
+          rubber,
+          0,
+          0,
+          93,
+          190,
+          7,
+          3,
+          "box",
+          (i * Math.PI) / 2 + (v.driverId ? time * 0.025 : 0),
+        );
+    } else if (v.kind === "tank") {
+      for (const i of [-1, 1]) {
+        b(rubber, 0, i * 33, 15, 104, 19, 29, "panel");
+        for (let j = -2; j <= 2; j++) {
+          b(0x484c39, j * 19, i * 42, 15, 17, 5, 17, "tire");
+          b(0x8c8867, j * 19, i * 45, 15, 8, 2, 8, "tire");
+        }
+        b(0x828265, -32, i * 18, 47, 25, 12, 9, "panel");
+        for (let j = -3; j <= 3; j++)
+          b(steel, -32 + j * 3, i * 18, 52, 1, 10, 1);
+        for (let j = -4; j <= 4; j++) b(steel, j * 11, i * 33, 30, 8, 19, 3);
+      }
+      b(olive, 0, 0, 29, 103, 56, 34, "panel");
+      for (const side of [-1, 1])
+        b(0xffdcc0, 48, side * 19, 45, 9, 9, 5, "panel");
+      b(steel, -29, -19, 71, 2, 2, 46, "round");
+      b(0x51583e, -6, 0, 51, 54, 47, 25, "round");
+      this.yaw = aim;
+      b(steel, 51, 0, 55, 86, 8, 9, "panel");
+      b(olive, 31, 0, 55, 24, 17, 14, "panel");
+      for (let i = 0; i < 4; i++)
+        b(0x595d4d, 46 + i * 6, 0, 55, 3, 10, 11, "panel");
+      b(rubber, 90, 0, 55, 14, 11, 12);
+    } else {
+      b(0x8b7c57, 0, 0, 23, 91, 49, 27, "panel");
+      b(0x293e42, -4, 0, 42, 52, 44, 24, "panel");
+      b(steel, -44, 0, 37, 26, 26, 12, "round");
+      b(olive, -44, 0, 44, 13, 13, 3, "round");
+      b(olive, 30, 0, 36, 21, 40, 6, "panel");
+      for (let i = -3; i <= 3; i++) b(rubber, 46, i * 3, 23, 3, 2, 13);
+      for (const side of [-1, 1]) {
+        b(0x982d20, -45, side * 18, 25, 4, 9, 6);
+        b(olive, 15, side * 26, 46, 8, 6, 5, "panel");
+        b(olive, -4, side * 22, 44, 4, 3, 20);
+        b(steel, 0, side * 22, 35, 77, 4, 3);
+      }
+
+      b(olive, -6, 0, 56, 42, 47, 5);
+      for (const i of [-1, 1]) {
+        b(0xffeabd, 46, i * 16, 27, 4, 11, 8);
+        for (const j of [-1, 1]) {
+          b(rubber, j * 28, i * 28, 15, 30, 15, 30, "tire");
+          b(0x706e62, j * 28, i * 36, 15, 19, 3, 19, "tire");
+          b(steel, j * 28, i * 38, 15, 9, 2, 9, "tire");
+        }
+      }
+    }
+  }
+  // Face the camera, then move the pupils independently toward the weapon.
+  // Keep the volume approximately constant as the body lands and compresses.
+  private slime(p: PlayerSnapshot, local: boolean, time: number) {
+    const aim = this.yaw,
+      dir = aim - this.angle;
+    const phase = time * 0.015 + (p.color % 29);
+    const walking = p.state === "walk";
+    const pulse = walking
+      ? Math.sin(phase) * 0.105
+      : Math.sin(phase * 0.22) * 0.024;
+    const squash =
+      p.state === "hit" ? 0.78 : p.state === "block" ? 0.84 : 1 + pulse;
+    const radius = p.vehicleKind && p.vehicleKind !== "horse" ? 16 : 27;
+    const width = radius / Math.sqrt(squash),
+      height = radius * squash;
+    const lift = walking ? Math.max(0, Math.sin(phase)) * 6 : 0;
+    const mid = height * 0.86 + lift + 4;
+    const color = p.state === "hit" ? 0xff8268 : p.color;
+    const b = this.part.bind(this);
+    this.yaw = this.angle;
+    b(color, 0, 0, mid, width * 2, width * 2, height * 2, "jelly");
+    // Position features on the hemisphere facing the camera.
+    const face = (
+      tint: number,
+      u: number,
+      v: number,
+      r: number,
+      w: number,
+      d: number,
+      h: number,
+      shape: Shape = "ball",
+    ) =>
+      b(
+        tint,
+        u * width,
+        (0.6 * r - 0.8 * v) * width,
+        mid + (0.8 * r + 0.6 * v) * height,
+        w * radius,
+        d * radius,
+        h * radius,
+        shape,
+      );
+    for (const side of [-1, 1]) {
+      if (p.skin === 1) {
+        face(color, side * 0.65, 0.72, 0.08, 0.68, 0.73, 1.05, "cone");
+        face(0xe58b88, side * 0.65, 0.78, 0.28, 0.42, 0.42, 0.52, "cone");
+      }
+      if (p.skin === 2) {
+        b(
+          color,
+          side * width * 0.49,
+          -width * 0.8,
+          mid + height * 0.84,
+          0.48 * width,
+          width * 0.79,
+          height * 1.38,
+          "ball",
+          0,
+          -side * 0.24,
+        );
+        b(
+          0xf5a3b6,
+          side * width * 0.54,
+          -width * 0.65,
+          mid + height * 1.03,
+          0.26 * width,
+          width * 0.47,
+          height * 0.87,
+          "ball",
+          0,
+          -side * 0.24,
+        );
+      }
+      if (p.skin === 3) {
+        face(color, side * 0.68, 0.7, 0.12, 0.69, 0.71, 0.71);
+        face(0x794638, side * 0.68, 0.7, 0.39, 0.39, 0.38, 0.4);
+      }
+      const blink = (time + p.color) % 3850 < 105;
+      const u = side * 0.324 + Math.cos(dir) * 0.085,
+        v = 0.025 - Math.sin(dir) * 0.06;
+      if (blink) {
+        face(0x16212a, u, v, 0.971, 0.33, 0.08, 0.09);
+        continue;
+      }
+      face(0x1a2430, u, v, 0.922, 0.534, 0.52, 0.6);
+      face(0xfff9ec, u, v, 0.961, 0.465, 0.478, 0.53);
+      face(
+        0x101b25,
+        u + Math.cos(dir) * 0.084,
+        v - Math.sin(dir) * 0.094,
+        1.137,
+        0.273,
+        0.26,
+        0.34,
+      );
+      face(
+        0xffffff,
+        u + Math.cos(dir) * 0.084 - 0.047,
+        v - Math.sin(dir) * 0.094 + 0.048,
+        1.247,
+        0.089,
+        0.089,
+        0.09,
+      );
+      face(0xe67a66, side * 0.57, -0.29, 0.782, 0.22, 0.084, 0.094);
+    }
+    for (let i = -2; i <= 2; i++)
+      face(
+        0x542a2b,
+        0.082 * i,
+        -0.435 + 0.021 * i * i,
+        0.918,
+        0.115,
+        0.1,
+        0.098,
+      );
+    face(0xfffbee, -0.22, 0.64, 0.746, 0.23, 0.12, 0.14);
+    face(0xfffbee, -0.42, 0.52, 0.741, 0.085, 0.085, 0.09);
+    if (local || p.shield > 0 || p.protectedUntil > time)
+      b(local ? 0xffdf77 : 0x77ccff, 0, 0, 6, 65, 65, 45, "ring");
+    this.yaw = aim;
+    if (p.vehicleKind === "tank") return;
+    const w = p.weaponIndex,
+      l = [0, 42, 22, 45, 61, 51, 32][w];
+    const z = mid + 3,
+      y = 9,
+      x = radius * 0.78 - (p.state === "attack" ? 3 : 0);
+    b(0x272c29, x + l / 2, y, z, l, 7, 8, "panel");
+    b(0x474944, x + 7, y, z + 3, 18, 10, 7, "panel");
+    b(0x171e1d, x + l - 1, y, z, 7, 9, 10, "panel");
+    if (w === 4) {
+      b(0x171b1b, x + 16, y, z + 9, 23, 8, 8, "panel");
+      b(0x608697, x + 28, y, z + 9, 3, 6, 6);
+    }
+    if (w === 1) {
+      b(0x784527, x + 17, y, z, 19, 12, 9, "panel");
+      b(steel, x + 32, y + 5, z, 19, 5, 6);
+    }
+    if (w === 3) b(rubber, x + 16, y, z - 4, 11, 14, 17, "panel");
+    if (w === 6) b(olive, x + 19, y, z, 23, 16, 17, "panel");
+    if (w === 5) {
+      b(brass, x + 7, y, z, 4, 17, 14);
+      b(0xe0e3e5, x + 30, y, z + 1, 43, 7, 8);
+    }
+    if (p.state === "attack" && w !== 5)
+      b(0xffb338, x + 6 + l, y, z, 18, 11, 12, "rock", time);
+    if (p.state === "block") b(0x687f85, 32, 0, 30, 7, 53, 50, "panel");
+  }
+  render(
+    map: GameMap,
+    s: GameSnapshot,
+    me: PlayerSnapshot | undefined,
+    pos: Vec2,
+    aim: number,
+    heading: number,
+    offset: Vec2,
+    scale: number,
+    w: number,
+    h: number,
+    dt: number,
+    time: number,
+    yaw: number,
+  ) {
+    this.angle = yaw;
+    this.clock.value = time * 0.001;
+    this.rx = w / (2 * scale);
+    this.ry = h / (1.6 * scale);
+    const center = groundPoint(
+      (w / 2 - offset.x) / scale,
+      (h / 2 - offset.y) / scale,
+      0,
+      yaw,
+    );
+    this.cx = center.x;
+    this.cy = center.y;
+    const cam = this.camera;
+    Object.assign(cam, {
+      left: -this.rx,
+      right: this.rx,
+      top: this.ry * 0.8,
+      bottom: -this.ry * 0.8,
+    });
+    cam.updateProjectionMatrix();
+    cam.position.set(
+      this.cx - 2400 * Math.sin(yaw),
+      3200,
+      this.cy + 2400 * Math.cos(yaw),
+    );
+    cam.lookAt(this.cx, 0, this.cy);
+    this.sun.position.set(this.cx - 900, 1850, this.cy + 610);
+    this.sun.target.position.set(this.cx, 0, this.cy);
+    for (const b of this.batches.values()) b.count = 0;
+    this.bars.clear();
+    for (const label of this.labels.values()) label.visible = false;
+    this.terrain(map, pos, me?.z ?? 0, s);
+    const b = this.part.bind(this);
+    const condition = (
+      v: Vec2 & { health: number; maxHealth: number },
+      height: number,
+    ) => {
+      if (v.health >= v.maxHealth) return;
+      const point = screenPoint(v.x, v.y, height + elevation(v.x, v.y), yaw),
+        x = point.x * scale + offset.x - 18,
+        y = point.y * scale + offset.y - 15;
+      this.bars
+        .rect(x - 1, y - 1, 38, 5)
+        .fill(0x24231e)
+        .rect(x, y, (36 * v.health) / v.maxHealth, 3)
+        .fill(0xf7b44c);
+    };
+    for (const v of s.vehicles)
+      if (this.visible(v)) {
+        const driver = s.players.find((p) => p.id === v.driverId),
+          local = !!me && me.id === v.driverId;
+        const { x, y } = local ? pos : v;
+        this.at(
+          x,
+          y,
+          local ? heading : v.aim,
+          v.kind === "heli" && driver ? 65 : 3,
+        );
+        this.vehicle(v, local ? aim : (driver?.aim ?? v.aim), time);
+        condition(v, this.oz - elevation(x, y) + 75);
+      }
+    for (const p of s.players) {
+      if (p.isDead) continue;
+      const local = p.id === me?.id;
+      let remote = this.remotes.get(p.id);
+      if (!remote) {
+        remote = new RemoteInterpolator();
+        this.remotes.set(p.id, remote);
+      }
+      remote.push(s.serverTime, p.x, p.y, p.aim);
+      const pose = remote.advance(dt) ?? p;
+      const { x, y } = local ? pos : p.vehicleKind ? p : pose;
+      if (!this.visible({ x, y })) continue;
+      if (
+        !local &&
+        p.z <= 0 &&
+        map.houses.some(
+          (h) =>
+            Math.abs(h.x - x) < 140 &&
+            Math.abs(h.y - y) < 100 &&
+            h.integrity[sectionAt(h, x, y)] > 0 &&
+            !cutaway(h, pos, me?.z ?? 0, yaw),
+        )
+      )
+        continue;
+      const z =
+        p.z +
+        (p.vehicleKind === "heli"
+          ? 24
+          : p.vehicleKind === "horse"
+            ? 53
+            : p.vehicleKind === "tank"
+              ? 62
+              : p.vehicleKind
+                ? 54
+                : 0);
+      const rider =
+        p.vehicleKind && p.vehicleKind !== "horse" && p.vehicleKind !== "tank"
+          ? p.vehicleSeat === "passenger"
+            ? 16
+            : -16
+          : 0;
+      this.at(
+        x + Math.cos(yaw) * rider,
+        y + Math.sin(yaw) * rider,
+        local ? aim : pose.aim,
+        z,
+      );
+      this.slime(p, local, time);
+      let label = this.labels.get(p.id);
+      if (!label) {
+        label = new Text({
+          style: {
+            fontSize: 13,
+            fontWeight: "bold",
+            fill: 0xffffff,
+            stroke: { color: 0x182020, width: 3 },
+          },
+        });
+        label.anchor.set(0.5, 1);
+        this.overlay.addChild(label);
+        this.labels.set(p.id, label);
+      }
+      label.visible = true;
+      label.text = localizedPlayerName(p.name);
+      const pt = screenPoint(x, y, z + 60 + elevation(x, y), yaw),
+        px = pt.x * scale + offset.x,
+        py = pt.y * scale + offset.y - 16;
+      label.position.set(px, py - 4);
+      this.bars
+        .rect(px - 23, py - 1, 46, 6)
+        .fill(0x191e1a)
+        .rect(px - 22, py, (44 * p.health) / p.maxHealth, 4)
+        .fill(
+          local
+            ? 0xffcf52
+            : me?.team && me.team === p.team
+              ? 0x70d2ba
+              : 0xeb6543,
+        );
+    }
+    for (const v of s.bullets) {
+      this.at(v.x, v.y, Math.atan2(v.vy, v.vx), v.z + 32 - elevation(v.x, v.y));
+      b(getWeapon(v.weaponIndex).projectileColor, 0, 0, 0, 26, 6, 6, "ball");
+    }
+    for (const v of s.monsters)
+      if (this.visible(v) && v.health > 0) {
+        this.at(v.x, v.y, v.aim);
+        const r = v.kind === "shoggoth" ? 52 : v.kind === "deep_one" ? 24 : 32;
+        condition(v, 2 * r);
+        const color = v.ranged ? 0x633947 : 0x344e49;
+        b(color, 0, 0, r, r * 2, r * 2, r * 2, "rock");
+        b(0xe7ae40, r * 0.6, 0, r * 1.6, r * 0.6, r * 0.88, r * 0.6, "ball");
+        for (let i = 0; i < 8; i++) {
+          this.yaw = v.aim + i * 0.785;
+          b(
+            color,
+            r,
+            0,
+            15 + 6 * Math.sin(time * 0.006 + i),
+            r * 1.7,
+            13,
+            16,
+            "ball",
+            0.4,
+            -0.4,
+          );
+        }
+      }
+    for (const v of s.trees)
+      if (this.visible(v) && v.health > 0) {
+        condition(v, 115);
+        this.at(v.x, v.y);
+        b(0x533329, 0, 0, 44, 32, 32, 83, "round");
+        for (let i = 0; i < 6; i++) {
+          this.yaw = i * 1.05;
+          b(0x433333, 21, 0, 64, 22, 21, 78, "ball", 0, 0.65);
+        }
+        b(
+          v.kind === "eye_tree" ? 0xac5642 : 0x644161,
+          0,
+          0,
+          94,
+          50,
+          50,
+          55,
+          "ball",
+        );
+        b(brass, 0, 9, 118, 20, 20, 11, "ball");
+      }
+    for (const v of s.shops) {
+      this.at(v.x, v.y);
+      b(0x71482e, 0, 0, 18, 66, 43, 31);
+      for (let i = -2; i <= 2; i++)
+        b(i % 2 ? 0xe4d4ae : 0x9a422b, i * 16, 0, 53, 16, 53, 7);
+      for (const side of [-1, 1]) {
+        b(steel, side * 31, 0, 40, 4, 5, 32);
+        b(0xb48453, 0, side * 22, 29, 71, 5, 6);
+        for (let j = -2; j <= 2; j++)
+          b(j % 2 ? 0xb0482f : 0xe2d3ad, j * 16, side * 25, 47, 16, 3, 9);
+      }
+      b(brass, 0, 0, 71, 26, 10, 26, "tire");
+      b(0xffda78, 0, 0, 71, 20, 12, 20, "tire");
+    }
+    for (const v of s.coins) {
+      this.at(v.x, v.y);
+      b(brass, 0, 0, 17, 22, 22, 8, "round", 0, time * 0.004);
+    }
+    for (const v of s.packs) {
+      this.at(v.x, v.y);
+      b(0xe2e0cb, 0, 0, 13, 41, 32, 21);
+      for (const i of [0, 1]) b(0xb63921, 0, 0, 24, 23, 7, 2, "box", i * 1.57);
+    }
+    if (s.mode === "bomb") {
+      this.at(s.bomb.site.x, s.bomb.site.y);
+      b(0xff7632, 0, 0, 6, 200, 200, 60, "ring");
+      if (s.bomb.planted) b(rubber, 0, 0, 18, 56, 38, 30);
+    }
+    for (const v of s.strikes) {
+      const t = Math.min(1, Math.max(0, (time - v.start) / (v.due - v.start)));
+      const building = map.houses.find(
+        (h) =>
+          Math.abs(v.target.x - h.x) < h.width / 2 &&
+          Math.abs(v.target.y - h.y) < h.height / 2 &&
+          h.integrity[sectionAt(h, v.target.x, v.target.y)] > 0,
+      );
+      this.at(v.target.x, v.target.y, 0, building ? roof(building) : 0);
+      b(0xff5437, 0, 0, 8, 310, 310, 95, "ring");
+      b(
+        steel,
+        (v.origin.x - v.target.x) * (1 - t),
+        (v.origin.y - v.target.y) * (1 - t),
+        15 + 600 * t * (1 - t),
+        18,
+        18,
+        18,
+        "ball",
+      );
+    }
+    for (const mesh of this.batches.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    this.renderer.render(this.scene, cam);
+  }
+}

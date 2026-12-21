@@ -2,12 +2,15 @@ use super::*;
 
 pub(super) const SHOPS: [Point; 7] = [
     Point { x: 0., y: 0. },
-    Point { x: -1440., y: 0. },
-    Point { x: 1440., y: 0. },
-    Point { x: -625., y: -715. },
-    Point { x: 625., y: 715. },
-    Point { x: -660., y: 750. },
-    Point { x: 660., y: -750. },
+    Point { x: -1430., y: 154. },
+    Point { x: 1430., y: -154. },
+    Point {
+        x: -4390.,
+        y: -660.,
+    },
+    Point { x: 4390., y: 660. },
+    Point { x: -730., y: 2220. },
+    Point { x: 730., y: -2220. },
 ];
 impl World {
     /// Purchase an item from the nearest stall. The server validates position,
@@ -21,7 +24,11 @@ impl World {
         };
         {
             let player = &self.players[index];
-            if player.is_dead || !player.connected || !Self::near_shop(player.x, player.y) {
+            if player.z > 0.
+                || player.is_dead
+                || !player.connected
+                || !Self::near_shop(player.x, player.y)
+            {
                 return false;
             }
         }

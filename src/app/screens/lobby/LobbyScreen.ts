@@ -1056,7 +1056,7 @@ export class LobbyScreen extends Container {
     aiDifficulty: AiDifficulty = "normal",
     allowAiTakeover = true,
     mode: RoomListEntry["mode"] = "ffa",
-    mapId: RoomListEntry["mapId"] = "summer",
+    mapId: RoomListEntry["mapId"] = "strait",
   ): CreateRoomPayload {
     const payload: CreateRoomPayload = {
       roomName: roomName.trim().slice(0, 24) || t("roomList.newRoom"),

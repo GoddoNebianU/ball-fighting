@@ -49,6 +49,7 @@ const VITALS_SCALE_COMPACT = 0.68;
 const HP_SEGMENTS = 10;
 
 export interface AimGuide {
+  spread: number;
   blast: number;
   barrage: boolean;
   /** Screen-space start (local player centre). */
@@ -679,7 +680,7 @@ export class NetworkHud extends Container {
       return;
     }
 
-    const key = `${guide.blast},${guide.barrage},${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
+    const key = `${guide.spread},${guide.blast},${guide.barrage},${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
     if (key === this.aimLineKey) return;
     this.aimLineKey = key;
 
@@ -703,6 +704,18 @@ export class NetworkHud extends Container {
         });
     }
 
+    if (guide.spread > 0) {
+      const r = length * Math.tan((guide.spread * Math.PI) / 180);
+      if (r > 3)
+        g.poly([
+          guide.x0,
+          guide.y0,
+          guide.x1 - uy * r,
+          guide.y1 + ux * r,
+          guide.x1 + uy * r,
+          guide.y1 - ux * r,
+        ]).fill({ color: 0xffdf92, alpha: 0.085 });
+    }
     if (guide.blast) {
       const r = guide.blast;
       for (const [dx, dy] of guide.barrage

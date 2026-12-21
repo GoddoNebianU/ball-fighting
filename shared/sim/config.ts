@@ -6,11 +6,11 @@
 
 export const ARENA = {
   /** 世界坐标以 (0, 0) 为中心，x 向右，y 向下 */
-  width: 3840,
-  height: 2400,
+  width: 12000,
+  height: 7680,
   playerRadius: 25,
   playerSpeed: 210,
-  maxHealth: 120,
+  maxHealth: 100,
   maxPlayers: 10,
   defaultPlayers: 6,
 

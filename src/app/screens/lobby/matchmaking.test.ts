@@ -7,7 +7,7 @@ const waiting: RoomListEntry = {
   id: "open",
   name: "Open",
   mode: "ffa",
-  mapId: "summer",
+  mapId: "strait",
   playerCount: 1,
   maxPlayers: 2,
   status: "waiting",

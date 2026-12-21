@@ -141,6 +141,7 @@ impl World {
             VehicleSeat::Driver => vehicle.driver_id = Some(player.id.clone()),
             VehicleSeat::Passenger => vehicle.passenger_id = Some(player.id.clone()),
         }
+        player.z = if vehicle.kind.flying() { 95. } else { 0. };
         player.driving = true;
         player.vehicle_id = Some(vehicle.id.clone());
         player.vehicle_kind = Some(vehicle.kind);
@@ -447,7 +448,7 @@ impl World {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, target)| {
-                    if target.is_dead || !target.connected {
+                    if target.z > 0. || target.is_dead || !target.connected {
                         return None;
                     }
                     if target.vehicle_id.as_deref() == Some(vehicle_id.as_str()) {
@@ -537,7 +538,7 @@ impl World {
                 let mut hit = false;
                 for target_index in targets {
                     let target = &self.players[target_index];
-                    if target.is_dead || !target.connected {
+                    if target.z > 0. || target.is_dead || !target.connected {
                         continue;
                     }
                     self.apply_damage(
@@ -596,6 +597,7 @@ impl World {
 
 impl SimPlayer {
     pub(super) fn clear_vehicle(&mut self) {
+        self.z = 0.;
         self.driving = false;
         self.vehicle_id = None;
         self.vehicle_kind = None;

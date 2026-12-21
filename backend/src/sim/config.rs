@@ -23,11 +23,11 @@ pub struct ArenaConfig {
 }
 
 pub const ARENA: ArenaConfig = ArenaConfig {
-    width: 3840.0,
-    height: 2400.0,
+    width: 12000.0,
+    height: 7680.0,
     player_radius: 25.0,
     player_speed: 210.0,
-    max_health: 120.0,
+    max_health: 100.0,
     max_players: 10,
     default_players: 6,
     tick_rate: 60,

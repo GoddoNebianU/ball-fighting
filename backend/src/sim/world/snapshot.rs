@@ -17,6 +17,7 @@ impl World {
                     -1.0
                 };
                 PlayerSnapshot {
+                    z: player.z,
                     team: player.team,
                     shield: player.shield,
                     frenzy: player.frenzy,
@@ -59,6 +60,7 @@ impl World {
             .bullets
             .iter()
             .map(|bullet| BulletSnapshot {
+                z: bullet.z,
                 id: bullet.id.clone(),
                 owner_id: bullet.owner_id.clone(),
                 weapon_index: bullet.weapon_index,

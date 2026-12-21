@@ -54,7 +54,7 @@ export const SERVER_EVENTS = {
 } as const;
 
 export type { GameMode } from "../sim/types";
-export type MapId = "summer" | "winter";
+export type MapId = "strait";
 export type AiDifficulty = "easy" | "normal" | "hard";
 
 export type RoomErrorCode =

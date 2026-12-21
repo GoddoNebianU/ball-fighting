@@ -92,6 +92,7 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         x: 10.5,
         y: -20.25,
         aim: 1.25,
+        z: 240,
         health: 175.5,
         maxHealth: 200,
         ammo: 7,
@@ -121,6 +122,7 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         y: -20.25,
         vx: 900,
         vy: -120.5,
+        z: 120,
       },
     ],
     packs: [
@@ -147,11 +149,11 @@ test("decodes the encoder fixture shared with the Rust server", () => {
 
 test("rejects unknown versions, truncation, and trailing bytes", () => {
   const bytes = fixtureBytes();
-  expect(bytes[0]).toBe(5);
+  expect(bytes[0]).toBe(6);
   expect(() => decodeSnapshot(bytes.subarray(0, bytes.length - 1))).toThrow();
   expect(() =>
-    decodeSnapshot(new Uint8Array([6, ...bytes.subarray(1)])),
-  ).toThrow("unsupported snapshot version 6");
+    decodeSnapshot(new Uint8Array([7, ...bytes.subarray(1)])),
+  ).toThrow("unsupported snapshot version 7");
   expect(() => decodeSnapshot(new Uint8Array([...bytes, 0]))).toThrow(
     "trailing bytes",
   );

@@ -96,44 +96,35 @@ fn plant_interrupt_defuse_and_fuse() {
 
 #[test]
 fn bots_can_plant_on_both_islands() {
-    for season in ["summer", "winter"] {
-        let mut w = World::with_seed(2, 99);
-        add_bot(&mut w, "bot", AiDifficulty::Normal);
-        add_human(&mut w, "defender");
-        w.mode = GameMode::Bomb;
-        w.season = season.into();
-        w.regenerate_map();
-        w.start_match();
-        for _ in 0..900 {
-            w.step(0.05);
-            if w.bomb.planted {
-                break;
-            }
+    let mut w = World::with_seed(2, 99);
+    add_bot(&mut w, "bot", AiDifficulty::Normal);
+    add_human(&mut w, "defender");
+    w.mode = GameMode::Bomb;
+
+    w.regenerate_map();
+    w.start_match();
+    for _ in 0..900 {
+        w.step(0.05);
+        if w.bomb.planted {
+            break;
         }
-        assert!(w.bomb.planted, "{season} {:?}", w.players[0]);
     }
+    assert!(w.bomb.planted, "{:?}", w.players[0]);
 }
 
 #[test]
 fn bots_can_defuse_on_both_islands() {
-    for season in ["summer", "winter"] {
-        let mut w = World::with_seed(2, 99);
-        add_human(&mut w, "attacker");
-        add_bot(&mut w, "bot", AiDifficulty::Normal);
-        w.mode = GameMode::Bomb;
-        w.season = season.into();
-        w.regenerate_map();
-        w.start_match();
-        w.bomb.planted = true;
-        w.bomb.explodes_at = 35000.;
-        step_for(&mut w, 36.);
-        assert_eq!(
-            w.winner_id.as_deref(),
-            Some("team2"),
-            "{season} {:?}",
-            w.players[1]
-        );
-    }
+    let mut w = World::with_seed(2, 99);
+    add_human(&mut w, "attacker");
+    add_bot(&mut w, "bot", AiDifficulty::Normal);
+    w.mode = GameMode::Bomb;
+
+    w.regenerate_map();
+    w.start_match();
+    w.bomb.planted = true;
+    w.bomb.explodes_at = 35000.;
+    step_for(&mut w, 36.);
+    assert_eq!(w.winner_id.as_deref(), Some("team2"), "{:?}", w.players[1]);
 }
 
 #[test]
@@ -636,6 +627,8 @@ fn ai_dodges_a_collision_course_bullet() {
     world.players[bot].x = 0.0;
     world.players[bot].y = 0.0;
     world.bullets.push(SimBullet {
+        z: 0.,
+        vz: 0.,
         id: "threat".to_string(),
         owner_id: "human".to_string(),
         weapon_index: 2,
@@ -1459,6 +1452,7 @@ fn drivers_can_attack_with_personal_weapons() {
         world.players[0].input = MoveInput {
             weapon_index: 2,
             aim: 0.0,
+            slope: -world.players[0].z / 400.,
             attack: true,
             ..Default::default()
         };
@@ -1601,27 +1595,15 @@ fn lethal_vehicle_blast_spares_both_seats() {
 
 #[test]
 fn seven_stalls_and_one_elite_are_clear_on_both_islands() {
-    for season in ["summer", "winter"] {
-        let mut w = make_fixture();
-        w.season = season.into();
-        w.regenerate_map();
-        w.start_match();
-        let shops = w.get_snapshot().shops;
-        assert_eq!(shops.len(), 7);
-        for p in shops {
-            assert!(
-                w.obstacles.iter().all(|o| !circle_rect_overlap(
-                    p.x,
-                    p.y,
-                    62.,
-                    o.x,
-                    o.y,
-                    o.width / 2.,
-                    o.height / 2.
-                )),
-                "blocked stall {season} {p:?}"
-            );
-            assert!(w.houses.iter().all(|o| !circle_rect_overlap(
+    let mut w = make_fixture();
+
+    w.regenerate_map();
+    w.start_match();
+    let shops = w.get_snapshot().shops;
+    assert_eq!(shops.len(), 7);
+    for p in shops {
+        assert!(
+            w.obstacles.iter().all(|o| !circle_rect_overlap(
                 p.x,
                 p.y,
                 62.,
@@ -1629,32 +1611,42 @@ fn seven_stalls_and_one_elite_are_clear_on_both_islands() {
                 o.y,
                 o.width / 2.,
                 o.height / 2.
-            )));
-            w.players[0].x = p.x;
-            w.players[0].y = p.y;
-            w.players[0].shield = 0;
-            w.players[0].gold = 10;
-            assert!(w.buy_shop_item("attacker", "shield"));
-            assert_eq!(w.players[0].gold, 0);
-        }
-        let bosses: Vec<_> = w
-            .monsters
-            .iter()
-            .filter(|m| m.kind == MonsterKind::Shoggoth)
-            .collect();
-        assert_eq!(bosses.len(), 1);
-        let boss = bosses[0];
-        assert!(boss.kind.radius() > ARENA.player_radius * 2.);
-        assert!(w.obstacles.iter().all(|o| !circle_rect_overlap(
-            boss.x,
-            boss.y,
-            boss.kind.radius(),
+            )),
+            "blocked stall {p:?}"
+        );
+        assert!(w.houses.iter().all(|o| !circle_rect_overlap(
+            p.x,
+            p.y,
+            62.,
             o.x,
             o.y,
             o.width / 2.,
             o.height / 2.
         )));
+        w.players[0].x = p.x;
+        w.players[0].y = p.y;
+        w.players[0].shield = 0;
+        w.players[0].gold = 10;
+        assert!(w.buy_shop_item("attacker", "shield"));
+        assert_eq!(w.players[0].gold, 0);
     }
+    let bosses: Vec<_> = w
+        .monsters
+        .iter()
+        .filter(|m| m.kind == MonsterKind::Shoggoth)
+        .collect();
+    assert_eq!(bosses.len(), 1);
+    let boss = bosses[0];
+    assert!(boss.kind.radius() > ARENA.player_radius * 2.);
+    assert!(w.obstacles.iter().all(|o| !circle_rect_overlap(
+        boss.x,
+        boss.y,
+        boss.kind.radius(),
+        o.x,
+        o.y,
+        o.width / 2.,
+        o.height / 2.
+    )));
 }
 
 #[test]
@@ -1739,7 +1731,7 @@ fn aimed_barrage_has_one_ammo_cost_five_delayed_hits_and_resets() {
         ),
         (1., 0, 7)
     );
-    assert_eq!(w.players[0].next_attack_at, 930.);
+    assert_eq!(w.players[0].next_attack_at, get_weapon(6).cooldown_ms * 0.6);
     assert_eq!(w.players[1].health, ARENA.max_health);
     w.server_time = 500.;
     w.resolve_strikes();
@@ -1774,4 +1766,161 @@ fn storm_spends_only_on_block_press_with_nearby_target() {
     w.server_time = 600.;
     w.resolve_strikes();
     assert_eq!(w.players[1].health, ARENA.max_health);
+}
+
+#[test]
+fn ladder_round_trip_keeps_player_on_roof_and_out_of_loot() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    for h in w.houses.clone() {
+        let top = crate::sim::map::roof_height(&h);
+        let p = &mut w.players[0];
+        p.x = h.x + 85.;
+        p.y = h.y + 135.;
+        p.input.interact = true;
+        w.interactions(0);
+        assert!(w.step_ladder(0, 0.25));
+        assert_eq!(w.get_snapshot().players[0].z, 45.);
+        w.players[0].input.interact = false;
+        w.interactions(0);
+        assert!(w.step_ladder(0, 2.));
+        assert_eq!(w.players[0].z, top);
+        w.players[0].input.move_y = 1.;
+        w.update_player(0, 0.2);
+        assert_eq!(w.players[0].y, h.y + 59.);
+        w.players[0].input.interact = true;
+        w.interactions(0);
+        assert!(w.step_ladder(0, 2.));
+        assert_eq!((w.players[0].y, w.players[0].z), (h.y + 135., 0.));
+        w.players[0].input = MoveInput::default();
+        w.interactions(0);
+    }
+    assert!(w.searched_houses.is_empty());
+}
+
+#[test]
+fn elevated_fire_needs_correct_pitch_and_cannot_hit_through_floors() {
+    let mut w = make_fixture();
+    w.players[0].x = 0.;
+    w.players[0].y = 0.;
+    w.players[0].z = 240.;
+    w.players[1].x = 400.;
+    w.players[1].y = 0.;
+    for pitch in [0., -0.6] {
+        w.players[0].input.slope = pitch;
+        w.spawn_bullet(0, get_weapon(2));
+        for _ in 0..28 {
+            w.update_bullets(STEP);
+        }
+        assert_eq!(w.players[1].health < ARENA.max_health, pitch != 0.);
+    }
+    let hp = w.players[1].health;
+    w.blast_at("attacker", 6, 80., 400., 0., 240.);
+    assert_eq!(w.players[1].health, hp);
+}
+
+#[test]
+fn trench_covers_a_player_from_level_fire() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    w.players[0].x = 525.;
+    w.players[0].y = 800.;
+    w.players[0].aim = std::f64::consts::FRAC_PI_2;
+    w.players[1].x = 525.;
+    w.players[1].y = 1180.;
+    w.update_player(1, STEP);
+    assert_eq!(w.players[1].z, -32.);
+    for slope in [0., -32. / 380.] {
+        w.players[0].input.slope = slope;
+        w.spawn_bullet(0, get_weapon(2));
+        for _ in 0..30 {
+            w.update_bullets(STEP);
+        }
+        assert_eq!(w.players[1].health < ARENA.max_health, slope < 0.);
+    }
+}
+
+#[test]
+fn roof_blocks_downward_fire_into_its_own_interior() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    let h = &w.houses[0];
+    w.players[0].x = h.x - 70.;
+    w.players[0].y = h.y;
+    w.players[0].z = h.roof_height;
+    w.players[0].input.slope = -h.roof_height / 140.;
+    w.players[1].x = h.x + 70.;
+    w.players[1].y = h.y;
+    w.spawn_bullet(0, get_weapon(4));
+    for _ in 0..12 {
+        w.update_bullets(STEP);
+    }
+    assert_eq!(w.players[1].health, ARENA.max_health);
+    assert!(w.bullets.is_empty());
+}
+
+#[test]
+fn damaged_bay_releases_rooftop_and_removes_only_its_walls() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    let h = w.houses[4].clone();
+    let (x, y) = (h.x + 85., h.y + 60.);
+    let p = &mut w.players[0];
+    p.x = x;
+    p.y = y;
+    p.z = h.roof_height;
+    w.structural_hit(x, y, 82., true);
+    assert!(w.houses[4].integrity[3] > 0 && w.houses[4].integrity[3] < 100);
+    assert_eq!(w.players[0].z, h.roof_height);
+    w.structural_hit(x, y, 82., true);
+    let map = w.map();
+    assert_eq!(map.houses[4].integrity[3], 0);
+    assert!(map.houses[4].integrity[..3].iter().all(|hp| *hp > 0));
+    assert_eq!(w.players[0].z, 0.);
+    assert!(!map.obstacles.iter().any(|o| o.kind == "wall"
+        && o.x > h.x
+        && o.x <= h.x + 140.
+        && o.y > h.y
+        && o.y <= h.y + 100.));
+    assert!(w
+        .events
+        .iter()
+        .any(|e| matches!(e,SimEvent::BuildingDamaged{house,section:3} if house.integrity[3]==0)));
+    w.regenerate_map();
+    assert_eq!(w.houses[4].integrity, [100; 4]);
+}
+
+#[test]
+fn projectiles_keep_weapon_velocity_and_burst_spread_resets() {
+    let mut w = make_fixture();
+    w.players[0].aim = 0.;
+    for (index, speed, cooldown) in [
+        (1, 1150., 900.),
+        (2, 1050., 360.),
+        (3, 1400., 105.),
+        (4, 2600., 2000.),
+        (7, 900., 2300.),
+    ] {
+        let weapon = get_weapon(index);
+        assert_eq!(weapon.cooldown_ms, cooldown);
+        w.spawn_bullet(0, weapon);
+        assert_eq!(w.bullets.len(), if index == 1 { 7 } else { 1 });
+        for (i, b) in w.bullets.drain(..).enumerate() {
+            assert!((b.vx.hypot(b.vy) - speed).abs() < 1e-6);
+            let angle = b.vy.atan2(b.vx).to_degrees();
+            assert!(angle.abs() <= weapon.spread_deg);
+            if index == 1 {
+                let sector = (angle + 13.) * 7. / 26.;
+                assert!((i as f64..=i as f64 + 1.).contains(&sector));
+            }
+        }
+    }
+    for _ in 0..8 {
+        w.server_time += 105.;
+        w.spawn_bullet(0, get_weapon(3));
+    }
+    assert_eq!(w.players[0].burst_count, 6);
+    w.server_time += 250.;
+    w.spawn_bullet(0, get_weapon(3));
+    assert_eq!(w.players[0].burst_count, 1);
 }

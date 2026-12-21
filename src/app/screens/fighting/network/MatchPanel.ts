@@ -126,7 +126,7 @@ export class MatchPanel {
     const bomb = atSite && p.team === (s.bomb.planted ? 2 : 1);
     const inVehicle = p.vehicleKind !== null;
     const usableVehicle =
-      !atSite && !inVehicle
+      p.z <= 0 && !atSite && !inVehicle
         ? s.vehicles.find(
             (v) =>
               near(v, 80) &&
@@ -138,18 +138,28 @@ export class MatchPanel {
           )
         : undefined;
     const car = !atSite && (inVehicle || usableVehicle !== undefined);
+    const ladder =
+      !inVehicle &&
+      map?.houses.some(
+        (h) =>
+          h.integrity[3] > 0 &&
+          (p.z > 0 ? p.z === h.roofHeight : p.y > h.y + 100) &&
+          Math.hypot(p.x - h.x - 85, p.y - h.y - (p.z > 0 ? 59 : 135)) <=
+            (p.z > 0 ? 65 : 62),
+      );
     const searchableHouse =
-      !atSite && !inVehicle && !usableVehicle
+      p.z <= 0 && !atSite && !inVehicle && !usableVehicle
         ? map?.houses.find(
             (house) =>
+              house.integrity.some(Boolean) &&
               !s.searchedHouses.includes(house.id) &&
               Math.abs(p.x - house.x) <= house.width / 2 - 8 &&
               Math.abs(p.y - house.y) <= house.height / 2 - 8,
           )
         : undefined;
-    const nearShop = inShopRange(p, s.shops);
+    const nearShop = p.z <= 0 && inShopRange(p, s.shops);
     this.actions.hidden = p.isDead || this.open;
-    this.use.hidden = !bomb && !car && !searchableHouse;
+    this.use.hidden = !ladder && !bomb && !car && !searchableHouse;
     this.buy.hidden = !nearShop;
     if (!this.use.hidden) {
       let text = inVehicle
@@ -160,6 +170,7 @@ export class MatchPanel {
           : usableVehicle
             ? label("驾驶", "Drive")
             : label("搜刮", "Loot");
+      if (ladder) text = t(p.z > 0 ? "hud.descend" : "hud.climb");
       if (bomb)
         text =
           (s.bomb.planted

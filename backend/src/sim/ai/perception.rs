@@ -13,7 +13,7 @@ impl World {
                     && !other.is_dead
                     && other.connected
                     && distance_sq(ai.x, ai.y, other.x, other.y) <= sight_sq
-                    && self.path_clear(ai.x, ai.y, other.x, other.y, ARENA.bullet_radius)
+                    && self.shot_clear(ai, other)
             })
             .count()
     }
@@ -44,14 +44,8 @@ impl World {
             target.x,
             target.y,
         );
-        let visible = live_distance <= profile.sight_range
-            && self.path_clear(
-                self.players[index].x,
-                self.players[index].y,
-                target.x,
-                target.y,
-                ARENA.bullet_radius,
-            );
+        let visible =
+            live_distance <= profile.sight_range && self.shot_clear(&self.players[index], target);
         if visible {
             if !ai_state.target_visible {
                 ai_state.reaction_until = ai_state
@@ -113,8 +107,7 @@ impl World {
                 continue;
             }
             let live_distance = distance(ai.x, ai.y, other.x, other.y);
-            let visible = live_distance <= profile.sight_range
-                && self.path_clear(ai.x, ai.y, other.x, other.y, ARENA.bullet_radius);
+            let visible = live_distance <= profile.sight_range && self.shot_clear(ai, other);
             let remembered = ai_state.target_id.as_deref() == Some(other.id.as_str())
                 && now - ai_state.last_seen_at <= TARGET_MEMORY_MS;
             if !visible && !remembered {

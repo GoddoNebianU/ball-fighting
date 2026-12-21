@@ -97,7 +97,7 @@ impl World {
                 // Blasts clear destructible cover at the impact site. Buildings still shield occupants.
                 for j in (0..self.obstacles.len()).rev() {
                     let o = &self.obstacles[j];
-                    if matches!(o.kind, "pine" | "rock")
+                    if matches!(o.kind, "pine" | "rock" | "sandbag")
                         && circle_rect_overlap(x, y, 45., o.x, o.y, o.width / 2., o.height / 2.)
                     {
                         self.destroy_cover(j);
@@ -106,7 +106,19 @@ impl World {
             }
             self.events
                 .push(SimEvent::StrikeLanded { kind: s.kind, x, y });
-            self.blast_at(&s.owner, if s.kind == 3 { 0 } else { 6 }, s.damage, x, y);
+            let z = self
+                .houses
+                .iter()
+                .find(|h| {
+                    h.supports(x, y)
+                        && (h.x - x).abs() < h.width / 2.
+                        && (h.y - y).abs() < h.height / 2.
+                })
+                .map_or(0., crate::sim::map::roof_height);
+            self.blast_at(&s.owner, if s.kind == 3 { 0 } else { 6 }, s.damage, x, y, z);
+            if s.kind < 2 {
+                self.structural_hit(x, y, s.damage, true);
+            }
             if self.is_finished() {
                 return;
             }

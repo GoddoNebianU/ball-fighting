@@ -6,11 +6,11 @@ import {
 
 interface Options {
   isHost: boolean;
-  mapVisible: boolean;
+
   onResume(): void;
   onChat(): void;
   onRank(): void;
-  onMap(): void;
+
   onRoom(): void;
   onHelp(): void;
   onSettings(): void;
@@ -61,11 +61,6 @@ export class MatchMenu {
     action(t("overlay.resume"), o.onResume, "Esc", "resume").autofocus = true;
     if (o.isHost) action(t("roomSettings.title"), o.onRoom, "", "host");
     action(t("hud.scoreboard"), o.onRank, "Tab");
-    action(
-      t(o.mapVisible ? "overlay.hideMap" : "overlay.minimap"),
-      o.onMap,
-      "M",
-    );
     action(t("chat.title"), o.onChat, "T");
     action(t("overlay.settings"), o.onSettings);
     action(t("overlay.help"), o.onHelp);

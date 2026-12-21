@@ -1,8 +1,10 @@
+use super::terrain::elevation;
 mod combat;
 mod island_rules;
 mod shop;
 mod snapshot;
 mod strikes;
+mod structures;
 mod vehicles;
 
 use super::config::{get_spawn_point, ARENA};
@@ -58,6 +60,11 @@ fn sanitize_axis(value: f64) -> f64 {
 pub fn sanitize_input(input: &MoveInput) -> MoveInput {
     let weapon_index = input.weapon_index;
     MoveInput {
+        slope: if input.slope.is_finite() {
+            input.slope.clamp(-6., 6.)
+        } else {
+            0.
+        },
         move_x: sanitize_axis(input.move_x),
         move_y: sanitize_axis(input.move_y),
         aim: if input.aim.is_finite() {
@@ -80,7 +87,6 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
 }
 
 pub struct World {
-    pub season: String,
     pub mode: GameMode,
     pub(crate) bomb: Bomb,
     pub(crate) monsters: Vec<Monster>,
@@ -125,7 +131,6 @@ impl World {
     /// Deterministic world used by tests and the AI benchmark.
     pub fn with_seed(max_players: usize, seed: u64) -> Self {
         Self {
-            season: "summer".into(),
             mode: GameMode::Ffa,
             bomb: Bomb::default(),
             monsters: Vec::new(),
@@ -195,6 +200,8 @@ impl World {
             }
         };
         let player = SimPlayer {
+            z: 0.,
+            climb: 0,
             team,
             level: 0,
             gold: 0,
@@ -231,6 +238,8 @@ impl World {
             weapon_index: DEFAULT_WEAPON_INDEX,
             ammo: WEAPONS.iter().map(|w| w.max_ammo).collect(),
             next_attack_at: 0.0,
+            burst_count: 0,
+            last_burst_at: 0.,
             attack_until: 0.0,
             reload_end_at: 0.0,
             hit_until: 0.0,
@@ -300,7 +309,7 @@ impl World {
 
     /// 加载固定岛屿（倒计时阶段即广播给客户端）。
     pub fn regenerate_map(&mut self) {
-        let map = island(&self.season);
+        let map = island();
         self.obstacles = map.obstacles;
         self.houses = map.houses;
         self.refresh_navigation();
@@ -328,7 +337,8 @@ impl World {
 
     pub fn map(&self) -> GameMap {
         GameMap {
-            season: self.season.clone(),
+            season: super::map::MAP_ID.into(),
+            roads: super::map::roads(),
             width: ARENA.width,
             height: ARENA.height,
             obstacles: self.obstacles.clone(),
@@ -538,7 +548,9 @@ impl World {
             }
 
             self.interactions(index);
-            self.update_player(index, dt);
+            if !self.step_ladder(index, dt) {
+                self.update_player(index, dt);
+            }
             if self.status != GameStatus::Playing {
                 return;
             }
@@ -665,8 +677,27 @@ impl World {
                     ARENA.player_radius,
                     obstacles,
                 );
-                player.x = resolved.0;
-                player.y = resolved.1;
+                if player.z > 0. {
+                    let h = self.houses.iter().find(|h| {
+                        (old_x - h.x).abs() <= h.width / 2. && (old_y - h.y).abs() <= h.height / 2.
+                    });
+                    if let Some(h) = h {
+                        player.x = resolved.0.clamp(h.x - 99., h.x + 99.);
+                        player.y = resolved.1.clamp(h.y - 59., h.y + 59.);
+                        if !h.supports(player.x, player.y) {
+                            player.z = 0.;
+                        }
+                    }
+                } else {
+                    player.z =
+                        if !obstacles.is_empty() && super::map::trench(resolved.0, resolved.1) {
+                            -32.
+                        } else {
+                            0.
+                        };
+                    player.x = resolved.0;
+                    player.y = resolved.1;
+                }
                 if dt > 0.0 {
                     player.vx = (player.x - old_x) / dt;
                     player.vy = (player.y - old_y) / dt;
@@ -806,7 +837,11 @@ impl World {
             // join order.
             let mut best_player: Option<(usize, f64)> = None;
             for (player_index, player) in self.players.iter().enumerate() {
-                if player.is_dead || !player.connected || player.health >= player.max_health {
+                if player.is_dead
+                    || !player.connected
+                    || player.z > 0.
+                    || player.health >= player.max_health
+                {
                     continue;
                 }
                 let d = distance(player.x, player.y, pack_x, pack_y);
@@ -853,13 +888,8 @@ impl World {
             .map(|player| (player.x, player.y))
             .collect();
         let packs: Vec<(f64, f64)> = self.packs.iter().map(|pack| (pack.x, pack.y)).collect();
-        let Some((x, y)) = pack_position(
-            &self.season,
-            self.pack_serial,
-            &self.obstacles,
-            &players,
-            &packs,
-        ) else {
+        let Some((x, y)) = pack_position(self.pack_serial, &self.obstacles, &players, &packs)
+        else {
             return;
         };
         let pack = SimPack {
@@ -885,6 +915,8 @@ impl World {
             .filter(|p| p.team == self.players[index].team)
             .count();
         let player = &mut self.players[index];
+        player.z = 0.;
+        player.climb = 0;
         player.x = spawn.x;
         player.y = spawn.y;
         island_rules::team_spawn(player, slot);
@@ -895,6 +927,8 @@ impl World {
         player.health = player.max_health;
         player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
         player.next_attack_at = 0.0;
+        player.burst_count = 0;
+        player.last_burst_at = 0.;
         player.attack_until = 0.0;
         player.reload_end_at = 0.0;
         player.hit_until = 0.0;
@@ -1009,6 +1043,8 @@ fn reset_player(player: &mut SimPlayer) {
     player.interacting = false;
     player.upgrading = false;
     let spawn = get_spawn_point(player.spawn_index);
+    player.z = 0.;
+    player.climb = 0;
     player.x = spawn.x;
     player.y = spawn.y;
     player.vx = 0.0;
@@ -1019,6 +1055,8 @@ fn reset_player(player: &mut SimPlayer) {
     player.weapon_index = DEFAULT_WEAPON_INDEX;
     player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
     player.next_attack_at = 0.0;
+    player.burst_count = 0;
+    player.last_burst_at = 0.;
     player.attack_until = 0.0;
     player.reload_end_at = 0.0;
     player.hit_until = 0.0;

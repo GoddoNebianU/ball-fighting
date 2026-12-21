@@ -12,6 +12,7 @@ import {
   type MovementOptions,
 } from "@shared/sim/movement";
 import type {
+  HouseDef,
   MoveInput,
   Obstacle,
   PlayerSnapshot,
@@ -43,10 +44,23 @@ export class LocalPredictor {
   private ready = false;
   private vehicleKind: VehicleKind | null = null;
   private vehicleSeat: VehicleSeat | null = null;
+  private houses: readonly HouseDef[] = [];
   private obstacles: readonly Obstacle[] = [];
+  private roofCenter?: { x: number; y: number };
+  private climbing = false;
+  private clampRoof() {
+    const h = this.roofCenter;
+    if (!h) return;
+    this.x = Math.max(h.x - 99, Math.min(h.x + 99, this.x));
+    this.y = Math.max(h.y - 59, Math.min(h.y + 59, this.y));
+  }
   private history: PredictionStep[] = [];
 
-  public setObstacles(obstacles: readonly Obstacle[]): void {
+  public setObstacles(
+    obstacles: readonly Obstacle[],
+    houses: typeof this.houses = [],
+  ): void {
+    this.houses = houses;
     this.obstacles = obstacles;
   }
 
@@ -69,13 +83,22 @@ export class LocalPredictor {
     snapshot: PlayerSnapshot,
     vehicle: VehicleSnapshot | null = null,
   ): void {
+    this.roofCenter =
+      snapshot.z > 0 && !snapshot.vehicleKind
+        ? this.houses.find(
+            (h) =>
+              Math.abs(h.x - snapshot.x) < h.width / 2 &&
+              Math.abs(h.y - snapshot.y) < h.height / 2,
+          )
+        : undefined;
+    this.climbing = snapshot.z > 0 && !snapshot.vehicleKind && !this.roofCenter;
     const vehicleChanged =
       this.vehicleKind !== snapshot.vehicleKind ||
       this.vehicleSeat !== snapshot.vehicleSeat;
     this.vehicleKind = snapshot.vehicleKind;
     this.vehicleSeat = snapshot.vehicleSeat;
     const driving = this.vehicleSeat === "driver" && this.vehicleKind !== null;
-    if (!this.ready || snapshot.isDead || vehicleChanged) {
+    if (this.climbing || !this.ready || snapshot.isDead || vehicleChanged) {
       this.snapTo(snapshot, vehicle);
       this.history.length = 0;
       return;
@@ -136,6 +159,7 @@ export class LocalPredictor {
         );
         this.x = next.x;
         this.y = next.y;
+        this.clampRoof();
         this.heading = step.input.aim;
       }
     }
@@ -167,6 +191,7 @@ export class LocalPredictor {
   public step(input: MoveInput, dt: number, seq: number): void {
     if (!this.ready) return;
     this.aim = input.aim;
+    if (this.climbing) return;
     if (this.vehicleSeat === "driver" && this.vehicleKind !== null) {
       const next = stepVehicleMotion(
         this.x,
@@ -194,6 +219,7 @@ export class LocalPredictor {
       );
       this.x = next.x;
       this.y = next.y;
+      this.clampRoof();
       this.heading = input.aim;
     }
     this.history.push({ seq, input: { ...input }, dt });

@@ -41,7 +41,16 @@ export interface TreeSnapshot extends Vec2 {
 
 /** 轴对齐矩形障碍物；x/y 为矩形中心。 */
 export interface Obstacle {
-  kind?: "wall" | "house" | "pine" | "peak" | "rock" | "sea";
+  kind?:
+    | "wall"
+    | "house"
+    | "pine"
+    | "peak"
+    | "rock"
+    | "sea"
+    | "lake"
+    | "volcano"
+    | "sandbag";
   x: number;
   y: number;
   width: number;
@@ -49,6 +58,10 @@ export interface Obstacle {
 }
 
 export interface HouseDef {
+  style:
+    "apartments" | "cottage" | "market" | "warehouse" | "clinic" | "garage";
+  integrity: [number, number, number, number];
+  roofHeight: number;
   id: string;
   x: number;
   y: number;
@@ -57,7 +70,8 @@ export interface HouseDef {
 }
 
 export interface GameMap {
-  season: "summer" | "winter";
+  roads: [number, number, number, number][];
+  season: "strait";
   width: number;
   height: number;
   obstacles: Obstacle[];
@@ -71,6 +85,7 @@ export type MonsterKind =
 
 export interface MoveInput {
   throwRange?: number;
+  slope?: number;
   /** Walking strafe axis; for vehicle drivers this is steering (right = +). */
   moveX: number;
   /** Walking forward axis; for vehicle drivers throttle is -moveY (up = forward). */
@@ -98,6 +113,7 @@ export function createEmptyInput(): MoveInput {
 }
 
 export interface PlayerSnapshot {
+  z: number;
   id: string;
   name: string;
   color: number;
@@ -137,6 +153,7 @@ export interface PlayerSnapshot {
 }
 
 export interface BulletSnapshot {
+  z: number;
   id: string;
   ownerId: string;
   weaponIndex: number;
@@ -209,6 +226,7 @@ export interface GameSnapshot {
 }
 
 export type SimEvent =
+  | { type: "building_damaged"; house: HouseDef; section: number }
   | {
       type: "damage";
       targetId: string;
@@ -312,7 +330,7 @@ export type SimEvent =
     }
   | {
       type: "cover_destroyed";
-      kind: "pine" | "rock";
+      kind: "pine" | "rock" | "sandbag";
       x: number;
       y: number;
     }

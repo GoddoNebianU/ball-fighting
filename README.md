@@ -13,7 +13,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 - 60Hz authoritative simulation, 30Hz binary snapshots, 60Hz input
 - Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
-- Cream, navy and teal interface with four selectable characters and two illustrated islands
+- Cream, navy and teal interface with four selectable characters and a 3D battlefield with two islands
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
@@ -29,39 +29,47 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 ![Twin-stick touch controls on a phone](screenshots/mobile.png)
 
+[Fifth-floor rooftop](screenshots/rooftop.jpg) · [Partial collapse](screenshots/destruction.jpg) · [Reverse view](screenshots/rotated.jpg)
+
 ## Gameplay
 
-Hosts select the map and mode when creating a room. The base time limit is three minutes.
+Use a WebGL 2 browser. Snapshot version 6 carries player and projectile elevation. Deploy the client and server together.
+
+Hosts select the game mode when creating a room. The base time limit is three minutes.
 
 - **Free-for-all** rewards the first player to 15 kills or the leader at timeout.
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
 - **Demolition** gives each player one life in a single round. Red holds E at A without firing for three seconds to plant. Blue has 35 seconds to complete a five-second defuse. Red wins on detonation or elimination of blue. Before planting, blue wins by eliminating red or holding until timeout. Eliminated players spectate.
 
-Players start with 120 HP and a pistol. Keys 1–6 follow the order below.
+Players start with 100 HP and a pistol. Keys 1–6 follow the order below.
 
 | Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                   |
 | ---------------- | -----: | --------------: | ---: | ------------------------------------------------------- |
-| Shotgun          |  7 × 9 |           0.95s |    5 | 2.15s reload, tight spread at close range               |
-| Pistol           |     18 |            0.4s |   12 | 1.25s reload, reliable mid-range, 165 knockback         |
-| Machine gun      |      5 |          0.095s |   30 | 1.9s reload, sustained pressure, small 55 push per shot |
-| Sniper           |     72 |           2.25s |    3 | 3.6s reload, longest range, huge 560 knockback          |
-| Katana           |     34 |            0.6s |    ∞ | Long reach, low 90 knockback, rapid sweeps              |
-| Grenade launcher |     82 |           1.55s |    2 | 3s reload, blast damage, radial 360 knockback           |
-| Tank cannon      |     80 |            2.4s |    ∞ | Tank only; explosive 540 knockback shell                |
+| Shotgun          |  7 × 9 |           0.90s |    5 | 2.15s reload, seven pellets across a 26° fan            |
+| Pistol           |     18 |           0.36s |   12 | 1.25s reload, reliable mid-range, 165 knockback         |
+| Machine gun      |      5 |          0.105s |   30 | 1.9s reload, sustained pressure, small 55 push per shot |
+| Sniper           |     72 |           2.00s |    3 | 3.6s reload, longest range, huge 560 knockback          |
+| Katana           |     34 |           0.49s |    ∞ | Long reach, low 90 knockback, rapid sweeps              |
+| Grenade launcher |     82 |            1.8s |    2 | 3s reload, blast damage, radial 360 knockback           |
+| Tank cannon      |     80 |           2.30s |    ∞ | Tank only; explosive 540 knockback shell                |
 
-Every weapon knocks back differently; the values above are distinct so no two weapons feel identical. Orchard Bay and Glacier Pass have distinct fixed 3840×2400 layouts with coastal paths, mountains, houses and trees. Monster camps and harvestable trees have fixed positions. Health packs rotate through eight stations, skipping occupied spots. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and seven striped stalls (yellow diamonds) and the elite (purple dot).
+The machine gun spreads from ±1.5° to ±6° during a burst. The pistol spreads ±1.75° and the sniper ±0.18°.
+
+Rotate with Q/C, right-drag or swipe horizontally outside the sticks. The minimap stays visible until disabled in Settings. Each building has four damage zones. Destroying one opens the walls and drops anyone standing above it.
+
+Ember Strait spans 12000 × 7680 units. Three bridges connect two islands with lakes, volcanoes and trenches. Arterial roads link bridgeheads with residential blocks, motor pools and shops. Use E at a yellow ladder to climb to a four- or five-storey roof. Return to the ladder and press E to descend. Monster camps and harvestable trees have fixed positions. Health packs rotate through eight stations, skipping occupied spots. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and seven striped stalls (yellow diamonds) and the elite (purple dot).
 
 Seven eldritch monsters patrol each match across five distinct kinds (Star Spawn, Deep One, Shoggoth, Nightgaunt, Elder Thing) with different health, speed, attacks, ranged patterns and coin drops. Fourteen eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Earn 10 gold at kickoff and 5 every 20 seconds while alive and connected. A kill pays 10 plus half the victim’s wallet, rounded down and capped at 15 stolen gold.
 
 Press F at a striped stall. Damage upgrades add 20% per level for 10, 20 and 30 gold. Two vitality upgrades cost 15 each and add 25 HP. Spend 10 to fill a 50-point shield or 15 for eight attacks with 40% shorter cooldowns. Both skills below cost 20 per charge and stack to three each. Chests award a random charge alongside the gold, or 20 bonus gold when full.
 
-- **Rolling barrage** turns your next grenade into five staggered blasts. Select 6 and hold the left mouse button or J to aim. Release to lob over cover or right-click to cancel. On touch, drag the right stick to choose distance and direction. Release to throw or drag to × to cancel in either fire mode.
+- **Rolling barrage** turns your next grenade into five staggered blasts. Select 6 and hold the left mouse button or J to aim. Release to lob over cover or right-click to cancel. On touch, drag the right stick to choose distance and direction. Release to throw or drag to × to cancel.
 - **Chain lightning** marks up to three enemies or monsters within 530 units on pressing block. Dodge the warning circles before the lightning hits after 580 ms.
 - **Elite Shoggoth** has 540 HP. Move out of its slam within 850 ms. It drops 60 gold and grants the killer a full shield and one barrage charge. It returns after 45 seconds.
 
 - **Buggy (20 gold)** — nimble two-seat car with responsive steering; both the driver and passenger can fire their own weapons while riding, and moving into enemies rams and launches them away.
-- **Horse (15 gold)** — fastest solo ground mount with high agility; the rider can fire personal weapons and ram enemies while moving, but takes 15% more damage.
-- **Tank (40 gold)** — sluggish, high-inertia 1.25× armored vehicle (takes 55% damage, resists knockback) that can pivot slowly; the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
+- **Horse (15 gold)** — solo ground mount with high agility; the rider can fire personal weapons and ram enemies while moving, but takes 15% more damage.
+- **Tank (40 gold)** — sluggish, high-inertia armored vehicle (takes 55% damage, resists knockback) that can pivot slowly; the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
 - **Helicopter (30 gold)** — two-seat flying vehicle that can yaw in place and ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
 
 Every vehicle has its own durability shown in the HUD while riding. The vehicle absorbs hits for both occupants. At zero durability it ejects them safely without blast damage. Ground vehicles at ramming speed knock down trees. Direct explosive hits clear trees and rocks until the next round. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Moving vehicles ram players and wild monsters on contact; faster impacts launch targets farther along the vehicle's actual direction of travel, and sustained contact keeps pushing an overlapping target ahead of the bumper instead of passing through it. Ram damage to monsters scales with impact speed, heavy creatures (shoggoths, elder things) take less knockback, and kills still drop coins and respawn the monster. Each kind has its own damage, knockback and cooldown, and ram impacts cost some vehicle speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
@@ -70,40 +78,40 @@ When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI p
 
 With AI takeover enabled, AI inherits a departing player’s slot during play after explicit leave or reconnect expiry. The lobby uses /, the list /rooms and live games `/rooms/<id>/play`. Legacy ?room= links still work.
 
-Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. Choose Take over AI in the room list. Quick match joins public waiting rooms first, then public live matches that allow AI takeover; if no joinable room exists it opens the create-room dialog with mode, map, capacity, AI difficulty, takeover and password choices instead of silently creating a default room. Hosts can change AI difficulty, takeover and team assignments from Room settings before, during and after a match. Team and demolition matches require at least one player or bot on each side during play. "Invite friends" in the waiting room produces a `/rooms/<room id>` link that joins the same room when opened; password rooms ask for the password first.
+Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. Choose Take over AI in the room list. Quick match joins public waiting rooms first, then public live matches that allow AI takeover; if no joinable room exists it opens the create-room dialog with mode, capacity, AI difficulty, takeover and password choices instead of silently creating a default room. Hosts can change AI difficulty, takeover and team assignments from Room settings before, during and after a match. Team and demolition matches require at least one player or bot on each side during play. "Invite friends" in the waiting room produces a `/rooms/<room id>` link that joins the same room when opened; password rooms ask for the password first.
 
 ## Controls
 
-| Input            | Action                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `W` `A` `S` `D`  | Move on foot; while driving, sets the desired movement direction (throttle and steering are derived from chassis heading) |
-| Mouse            | Aim (while riding, aims the crew weapon independently of the chassis)                                                     |
-| Left click / `J` | Hold to fire. Release to throw grenades. Right-click cancels a throw.                                                     |
-| `Space`          | Block                                                                                                                     |
-| `1`–`6`          | Switch weapon                                                                                                             |
-| E                | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse                                               |
-| F                | Open the shop at the trading post                                                                                         |
-| M                | Toggle minimap                                                                                                            |
-| Tab              | Hold for live standings                                                                                                   |
-| `R`              | Reload                                                                                                                    |
-| `Enter` / `T`    | In-match chat                                                                                                             |
-| `Esc`            | Match menu (resume / how to play / settings / leave)                                                                      |
+| Input               | Action                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `W` `A` `S` `D`     | Move on foot; while driving, sets the desired movement direction (throttle and steering are derived from chassis heading) |
+| Mouse               | Aim (while riding, aims the crew weapon independently of the chassis)                                                     |
+| Left click / `J`    | Hold to fire. Release to throw grenades. Right-click cancels a throw.                                                     |
+| `Space`             | Block                                                                                                                     |
+| `1`–`6`             | Switch weapon                                                                                                             |
+| E                   | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse                                               |
+| F                   | Open the shop at the trading post                                                                                         |
+| Q / C or right-drag | Rotate the camera                                                                                                         |
+| Tab                 | Hold for live standings                                                                                                   |
+| `R`                 | Reload                                                                                                                    |
+| `Enter` / `T`       | In-match chat                                                                                                             |
+| `Esc`               | Match menu (resume / how to play / settings / leave)                                                                      |
 
 Click the name row in the lobby to change your name; the input at the bottom sends room chat. The settings panel adjusts master and music volumes and saves it locally.
 
 ### Driving
 
-`W` `A` `S` `D` and the left stick only describe the direction you want to move, like on foot. Each tick the game projects that world-space direction onto the chassis: the component along the nose becomes throttle (positive forward, negative braking/reverse), while the sideways component steers toward the stick direction. Steering uses angular acceleration and speed-dependent authority, and the mouse/right stick still aims and fires your crew weapon independently. Each kind has its own acceleration, braking, top speed, steering rate and inertia — buggies are nimble, tanks are sluggish but can pivot slowly, horses are fastest and most agile, and helicopters can yaw in place and fly over obstacles. Reversing steers opposite to forward motion, collisions with obstacles or the arena edges slow the vehicle, and vehicles cannot strafe sideways. Moving vehicles ram both players and wild monsters; faster hits launch targets farther in the direction of travel, and continuing to drive into them keeps pushing them forward. Tank drivers use the tank cannon while all other crew use their own weapons. Exit a vehicle with `E` (or the Exit button): a passenger is promoted and keeps the coasting speed, while an empty vehicle engages the handbrake and stops.
+`W` `A` `S` `D` and the left stick only describe the direction you want to move, like on foot. Each tick the game projects that world-space direction onto the chassis: the component along the nose becomes throttle (positive forward, negative braking/reverse), while the sideways component steers toward the stick direction. Steering uses angular acceleration and speed-dependent authority, and the mouse/right stick still aims and fires your crew weapon independently. Each kind has its own acceleration, braking, top speed, steering rate and inertia — buggies are nimble, tanks are sluggish but can pivot slowly, horses are agile, and helicopters can yaw in place and fly over obstacles. Reversing steers opposite to forward motion, collisions with obstacles or the arena edges slow the vehicle, and vehicles cannot strafe sideways. Moving vehicles ram both players and wild monsters; faster hits launch targets farther in the direction of travel, and continuing to drive into them keeps pushing them forward. Tank drivers use the tank cannon while all other crew use their own weapons. Exit a vehicle with `E` (or the Exit button): a passenger is promoted and keeps the coasting speed, while an empty vehicle engages the handbrake and stops.
 
 ### Touch
 
-| Input              | Action                                                                                                               |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering |
-| Right stick        | Drag to aim. Grenades launch on release in both fire modes. Drag to × to cancel.                                     |
-| "Block" / "Reload" | Hold to activate                                                                                                     |
-| Swap               | Open the weapon picker. Selecting a weapon closes it                                                                 |
-| Top-right menu     | Standings, minimap, chat, settings, fullscreen and host controls                                                     |
+| Input              | Action                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering      |
+| Right stick        | Aim toward the nearest enemy in a weapon-specific cone. Sniper and grenade launcher fire on release. Drag to × to cancel. |
+| "Block" / "Reload" | Hold to activate                                                                                                          |
+| Swap               | Open the weapon picker. Selecting a weapon closes it                                                                      |
+| Top-right menu     | Standings, chat, settings, fullscreen and host controls                                                                   |
 
 ## Visuals
 
@@ -121,13 +129,13 @@ bun run server:dev
 bun run dev
 ```
 
-Open `http://localhost:8080` and press "Quick match" to join a joinable public room (including AI-takeover live matches), or pick mode and map in the create-room dialog when none is available. The server fills empty seats with AI when the match starts.
+Open `http://localhost:8080` and press "Quick match" to join a joinable public room (including AI-takeover live matches), or pick a mode in the create-room dialog when none is available. The server fills empty seats with AI when the match starts.
 
 ## Tech stack
 
 | Layer           | Technology                                               |
 | --------------- | -------------------------------------------------------- |
-| Frontend        | PixiJS 8 (fully procedural Graphics / Text)              |
+| Frontend        | Three.js (WebGL 2) + PixiJS 8 HUD                        |
 | Build           | Vite 8                                                   |
 | Language        | TypeScript 7                                             |
 | Backend         | Rust 1.93+, Axum, Tokio, native WebSocket                |
@@ -206,7 +214,7 @@ bun run server:test    # Rust unit tests
 bun run format         # Prettier
 ```
 
-The smoke test covers: create room with map/mode → second player joins → host starts → AI fills seats and distinct vehicle kinds spawn → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
+The smoke test covers: create room with mode → second player joins → host starts → AI fills seats and distinct vehicle kinds spawn → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
 
 ## Deployment
 

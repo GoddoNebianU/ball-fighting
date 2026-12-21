@@ -690,19 +690,6 @@ html.bf-has-fullscreen {
   }
 }
 
-.bf-touch-button--fire {
-  display: none;
-  right: calc(var(--edge) + var(--stick) + 10px);
-  bottom: calc(var(--base) + (var(--stick) - var(--action)) / 2);
-  height: var(--action);
-  border-radius: 50%;
-  background: #b43d27df;
-  border: 2px solid #fff9;
-}
-.separate-fire .bf-touch-button--fire {
-  display: block;
-}
-
 .bf-modal-card > * {
   flex-shrink: 0;
 }
@@ -756,7 +743,7 @@ html.bf-has-fullscreen {
     grid-area: 3/2;
   }
 }
-.bf-touch-controls.grenade .bf-touch-button--fire,
+
 .bf-throw-cancel {
   display: none;
 }
@@ -783,4 +770,16 @@ html.bf-has-fullscreen {
 .throwing .bf-throw-cancel.armed {
   background: #ff3939;
   box-shadow: 0 0 0 8px #ff39394f;
+}
+
+.bf-minimap-setting {
+  justify-content: space-between;
+  cursor: pointer;
+  min-height: 44px;
+}
+.bf-minimap-setting input {
+  accent-color: var(--bf-accent);
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
 }

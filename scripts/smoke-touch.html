@@ -8,11 +8,7 @@
   import { installTheme } from "/src/app/ui/theme.ts";
   installTheme();
   import { TouchControls } from "/src/app/screens/fighting/network/TouchControls.ts";
-  import {
-    isSeparateFire,
-    setSeparateFire,
-    userSettings,
-  } from "/src/app/utils/userSettings.ts";
+  import { userSettings } from "/src/app/utils/userSettings.ts";
 
   const report = document.querySelector("#report");
   function check(condition, message) {
@@ -31,11 +27,9 @@
   }
   function test() {
     userSettings.init();
-    const previous = isSeparateFire();
     const shots = [],
       aims = [],
       throws = [];
-    setSeparateFire(true);
     const controls = new TouchControls({
       onMove() {},
       onAttack: (v) => shots.push(v),
@@ -46,8 +40,7 @@
     });
     try {
       controls.mount();
-      const fire = document.querySelector(".bf-touch-button--fire"),
-        aim = document.querySelector(".bf-touch-stick--aim");
+      const aim = document.querySelector(".bf-touch-stick--aim");
       const buttons = Array.from(
         document.querySelectorAll(".bf-touch-button,.bf-touch-stick"),
       );
@@ -74,26 +67,12 @@
         }
       }
       press(aim, "down", 1);
-      check(aims.length === 1 && !shots.length, "aim must not fire");
-      press(fire, "down", 2);
-      press(aim, "up", 1);
-      check(shots.join() === "true", "releasing aim ended fire");
-      press(fire, "up", 2);
-      check(shots.join() === "true,false", "release");
-      press(fire, "down", 3);
+      check(aims.length === 1 && shots[0], "stick fire");
       controls.setSuspended(true);
-      check(shots.at(-1) === false, "suspension must release fire");
-      setSeparateFire(false);
-      controls.setSuspended(false);
-      shots.length = 0;
-      press(aim, "down", 1);
-      press(aim, "up", 1);
-      check(!fire.offsetWidth && shots.join() === "true,false", "auto fire");
-      for (const mode of [true, false]) {
-        controls.setSuspended(true);
-        setSeparateFire(mode);
+      check(shots.at(-1) === false, "suspend");
+      for (const index of [4, 6]) {
         controls.setSuspended(false);
-        controls.setWeaponIndex(6);
+        controls.setWeaponIndex(index);
         shots.length = throws.length = 0;
         press(aim, "down", 11);
         check(!shots.length && !throws.length, "grenade fired on press");
@@ -126,7 +105,6 @@
       }
     } finally {
       controls.destroy();
-      setSeparateFire(previous);
     }
   }
   if (window === parent) {

@@ -48,10 +48,10 @@ impl VehicleKind {
 
     pub fn max_forward_speed(self) -> f64 {
         match self {
-            Self::Buggy => 388.5,
-            Self::Tank => 262.5,
-            Self::Horse => 472.5,
-            Self::Heli => 420.0,
+            Self::Buggy => 490.0,
+            Self::Tank => 285.0,
+            Self::Horse => 450.0,
+            Self::Heli => 540.0,
         }
     }
 
@@ -379,6 +379,7 @@ pub enum VehicleSeat {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MoveInput {
+    pub slope: f64,
     pub move_x: f64,
     pub move_y: f64,
     pub aim: f64,
@@ -404,6 +405,7 @@ impl Default for MoveInput {
             interact: false,
             upgrade: false,
             throw_range: 0.,
+            slope: 0.,
         }
     }
 }
@@ -422,6 +424,10 @@ pub struct Obstacle {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct House {
+    pub style: &'static str,
+    /// NW, NE, SW, SE load-bearing sections. Zero means collapsed.
+    pub integrity: [u8; 4],
+    pub roof_height: f64,
     pub id: String,
     pub x: f64,
     pub y: f64,
@@ -432,6 +438,7 @@ pub struct House {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameMap {
+    pub roads: Vec<[f64; 4]>,
     pub season: String,
     pub width: f64,
     pub height: f64,
@@ -498,6 +505,10 @@ pub struct AiState {
 
 #[derive(Clone, Debug)]
 pub struct SimPlayer {
+    pub burst_count: u8,
+    pub last_burst_at: f64,
+    pub z: f64,
+    pub climb: i8,
     pub id: String,
     pub name: String,
     pub color: u32,
@@ -555,6 +566,8 @@ pub struct SimPlayer {
 
 #[derive(Clone, Debug)]
 pub struct SimBullet {
+    pub z: f64,
+    pub vz: f64,
     pub id: String,
     pub owner_id: String,
     pub weapon_index: i32,
@@ -579,6 +592,7 @@ pub struct SimPack {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerSnapshot {
+    pub z: f64,
     pub id: String,
     pub name: String,
     pub color: u32,
@@ -677,6 +691,7 @@ pub struct VehicleSnapshot {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BulletSnapshot {
+    pub z: f64,
     pub id: String,
     pub owner_id: String,
     pub weapon_index: i32,
@@ -771,7 +786,11 @@ pub enum SimEvent {
         y: f64,
     },
     #[serde(rename_all = "camelCase")]
-    Respawn { player_id: String, x: f64, y: f64 },
+    Respawn {
+        player_id: String,
+        x: f64,
+        y: f64,
+    },
     #[serde(rename_all = "camelCase")]
     Shot {
         player_id: String,
@@ -789,9 +808,17 @@ pub enum SimEvent {
         aim: f64,
     },
     #[serde(rename_all = "camelCase")]
-    Impact { weapon_index: i32, x: f64, y: f64 },
+    Impact {
+        weapon_index: i32,
+        x: f64,
+        y: f64,
+    },
     #[serde(rename_all = "camelCase")]
-    PackSpawn { pack_id: String, x: f64, y: f64 },
+    PackSpawn {
+        pack_id: String,
+        x: f64,
+        y: f64,
+    },
     #[serde(rename_all = "camelCase")]
     PackPickup {
         pack_id: String,
@@ -811,7 +838,9 @@ pub enum SimEvent {
         player_name: String,
     },
     #[serde(rename_all = "camelCase")]
-    VehicleOutOfFuel { player_id: String },
+    VehicleOutOfFuel {
+        player_id: String,
+    },
     #[serde(rename_all = "camelCase")]
     VehicleDestroyed {
         vehicle_id: String,
@@ -832,11 +861,27 @@ pub enum SimEvent {
         y: f64,
     },
     #[serde(rename_all = "camelCase")]
-    CoverDestroyed { kind: &'static str, x: f64, y: f64 },
+    BuildingDamaged {
+        house: House,
+        section: usize,
+    },
+    CoverDestroyed {
+        kind: &'static str,
+        x: f64,
+        y: f64,
+    },
     #[serde(rename_all = "camelCase")]
-    StrikeLanded { kind: u8, x: f64, y: f64 },
+    StrikeLanded {
+        kind: u8,
+        x: f64,
+        y: f64,
+    },
     #[serde(rename_all = "camelCase")]
-    EliteSlain { player_name: String, x: f64, y: f64 },
+    EliteSlain {
+        player_name: String,
+        x: f64,
+        y: f64,
+    },
     #[serde(rename_all = "camelCase")]
     TreeChopped {
         player_id: String,
@@ -922,6 +967,7 @@ mod tests {
     #[test]
     fn snapshots_use_the_client_isai_key() {
         let player = PlayerSnapshot {
+            z: 0.,
             id: "p1".to_string(),
             name: "A".to_string(),
             color: 0xffffff,

@@ -1,4 +1,4 @@
-import { installTheme, PAPER } from "./app/ui/theme";
+import { installTheme } from "./app/ui/theme";
 import { setEngine } from "./app/getEngine";
 import { applyDomTranslations, i18n } from "./app/i18n";
 import { isTouchDevice } from "./app/utils/device";
@@ -18,7 +18,8 @@ applyDomTranslations();
 (async () => {
   const touchDevice = isTouchDevice();
   await engine.init({
-    background: PAPER,
+    background: 0x000000,
+    backgroundAlpha: 0,
     resolution: touchDevice
       ? Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       : undefined,

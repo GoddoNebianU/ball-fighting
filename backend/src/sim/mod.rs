@@ -4,6 +4,7 @@ pub mod geometry;
 pub mod map;
 pub mod movement;
 pub mod nav;
+pub mod terrain;
 pub mod types;
 pub mod weapons;
 pub mod world;

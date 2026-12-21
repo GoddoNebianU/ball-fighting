@@ -22,10 +22,12 @@
     "format:staged": "prettier --check --ignore-unknown"
   },
   "dependencies": {
-    "pixi.js": "^8.23.0"
+    "pixi.js": "^8.23.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "@types/three": "^0.187.0",
     "prettier": "^3.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.1"

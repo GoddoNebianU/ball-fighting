@@ -1,6 +1,6 @@
 //! Coarse navigation grid for AI pathfinding.
 //!
-//! The arena is small and obstacles are axis-aligned rectangles, so a 36-unit
+//! Obstacles are axis-aligned rectangles, so a 36-unit
 //! grid plus A* is cheap and robust. Paths are string-pulled with the same
 //! segment/rectangle test used by bullets, which keeps bots from hugging
 //! corners.
@@ -39,26 +39,24 @@ impl NavGrid {
         let rows = (ARENA.height / cell).ceil() as usize;
         let mut blocked = vec![false; cols * rows];
 
-        for row in 0..rows {
-            for col in 0..cols {
-                let x = -half_w + (col as f64 + 0.5) * cell;
-                let y = -half_h + (row as f64 + 0.5) * cell;
-                let solid = obstacles.iter().any(|obstacle| {
-                    point_rect_distance(
-                        x,
-                        y,
-                        obstacle.x,
-                        obstacle.y,
-                        obstacle.width / 2.0,
-                        obstacle.height / 2.0,
-                    ) < ARENA.player_radius + WALK_MARGIN
-                });
-                if solid {
-                    blocked[row * cols + col] = true;
+        // Rasterize only the cells touched by each expanded footprint.
+        let margin = ARENA.player_radius + WALK_MARGIN;
+        for o in obstacles {
+            let span = |center: f64, half: f64, count: usize| {
+                let lo = ((center - half - margin) / cell).floor() as usize;
+                let hi = ((center + half + margin) / cell).ceil() as usize;
+                lo..hi.min(count)
+            };
+            for row in span(o.y + half_h, o.height / 2., rows) {
+                for col in span(o.x + half_w, o.width / 2., cols) {
+                    let x = -half_w + (col as f64 + 0.5) * cell;
+                    let y = -half_h + (row as f64 + 0.5) * cell;
+                    if point_rect_distance(x, y, o.x, o.y, o.width / 2., o.height / 2.) < margin {
+                        blocked[row * cols + col] = true;
+                    }
                 }
             }
         }
-
         Self {
             cell,
             half_w,

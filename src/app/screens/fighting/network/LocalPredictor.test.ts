@@ -10,6 +10,7 @@ import { LocalPredictor } from "./LocalPredictor";
 
 function snapshot(overrides: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
   return {
+    z: 0,
     id: "p1",
     name: "Player",
     color: 0,

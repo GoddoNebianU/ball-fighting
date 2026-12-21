@@ -82,7 +82,7 @@ export function readRoomList(data: unknown): RoomListEntry[] | null {
       canTakeOverAi: value.canTakeOverAi === true,
       playerCount:
         typeof value.playerCount === "number" ? value.playerCount : 0,
-      mapId: value.mapId === "winter" ? "winter" : "summer",
+      mapId: "strait",
       mode: value.mode === "team" || value.mode === "bomb" ? value.mode : "ffa",
       maxPlayers: typeof value.maxPlayers === "number" ? value.maxPlayers : 6,
       status: value.status,
@@ -110,7 +110,7 @@ export function readRoomState(data: unknown): RoomStatePayload | null {
   return {
     roomId: data.roomId,
     roomName: data.roomName,
-    mapId: data.mapId === "winter" ? "winter" : "summer",
+    mapId: "strait",
     mode: data.mode === "team" || data.mode === "bomb" ? data.mode : "ffa",
     maxPlayers: typeof data.maxPlayers === "number" ? data.maxPlayers : 6,
     aiDifficulty: readAiDifficulty(data.aiDifficulty),
