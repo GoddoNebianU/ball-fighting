@@ -76,11 +76,11 @@ export function finish(
       ground: `
  float incline=1.-abs(normalize(cross(dFdx(worldPos),dFdy(worldPos))).y);
  float ridge=smoothstep(55.,260.,worldPos.y);
- vec3 meadow=mix(vec3(.32,.64,.17),vec3(.44,.73,.21),smoothstep(.44,.56,largeNoise));
+ vec3 meadow=mix(vec3(.36,.53,.29),vec3(.42,.59,.34),smoothstep(.44,.56,largeNoise));
  vec3 rock=mix(vec3(.43,.52,.36),vec3(.56,.63,.46),ridge);
  diffuseColor.rgb=mix(meadow,rock,max(smoothstep(.08,.19,incline),ridge*.65));
  float shore=1.-smoothstep(306.,315.+grain.g*32.,abs(worldPos.x));
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.78,.40),shore);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.81,.69,.49),shore);
  `,
       road: "",
       stone: "",
@@ -110,7 +110,7 @@ export function finish(
         `
  float rim=pow(1.-max(normal.z,0.),2.1);
  float reflection=smoothstep(.958,.99,dot(normal,normalize(vec3(-.45,.6,.75))));
- outgoingLight+=diffuseColor.rgb*(.16+rim*.87)+vec3(.39,.54,.62)*rim+vec3(.95,.98,1.)*reflection*.84;
+ outgoingLight+=diffuseColor.rgb*(.12+rim*.66)+vec3(.39,.54,.62)*rim+vec3(.95,.98,1.)*reflection*.54;
  #include <opaque_fragment>`,
       );
   };

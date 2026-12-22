@@ -105,7 +105,7 @@ export class Battlefield {
       "canvas:last-child",
     ) as HTMLCanvasElement;
     hud.style.position = "relative";
-    this.scene.background = new T.Color(0x70d4ef);
+    this.scene.background = new T.Color(0xa1c9d5);
     this.scene.add(
       new T.HemisphereLight(0xf4fbff, 0xffedda, 2.04),
       this.sun,
@@ -237,14 +237,14 @@ export class Battlefield {
         len;
       const tilt = Math.atan(slope),
         span = len / Math.cos(tilt) + 0.4;
-      b(0x8396b1, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
+      b(0x929eae, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
       for (const side of [-1, 1]) {
         b(0xd6d8dc, 0, side * 101, 1, span - 0.55, 24, 6, "box", 0, tilt);
-        b(0xfff4d7, 0, side * 90, 2, span - 1, 4, 6, "box", 0, tilt);
-        b(0xfff4d7, 0, side * 79, 3.8, span, 2, 0.35, "box", 0, tilt);
+        b(0xe8e5d8, 0, side * 90, 2, span - 1, 4, 6, "box", 0, tilt);
+        b(0xe8e5d8, 0, side * 79, 3.8, span, 2, 0.35, "box", 0, tilt);
       }
       if (i % 2 === 0)
-        b(0xffdc68, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
+        b(0xe1ce97, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
     }
   }
   private district(map: GameMap) {
@@ -254,7 +254,7 @@ export class Battlefield {
       // Keep crossing markings clear of the junction. Place lamps at the curb.
       for (const x of [1580, 3870]) {
         this.at(sign * x, 0);
-        this.part(0x8396b1, 0, 0, 4.4, 183, 183, 0.6, "asphalt");
+        this.part(0x929eae, 0, 0, 4.4, 183, 183, 0.6, "asphalt");
         for (const side of [-1, 1]) {
           this.part(steel, side * 104, side * 104, 50, 5, 5, 99, "round");
           this.part(steel, side * 104, side * 87, 99, 6, 38, 5);
@@ -271,7 +271,7 @@ export class Battlefield {
       }
     }
     this.at(0, 0);
-    this.part(0x32bde2, 0, 0, -29, 560, 7680, 6, "water");
+    this.part(0x76b1c4, 0, 0, -29, 560, 7680, 6, "water");
     for (const side of [-1, 1]) {
       this.part(0x70695a, side * 281, 0, -16, 6, 7680, 32);
       for (let i = -48; i <= 48; i++) {
@@ -399,7 +399,7 @@ export class Battlefield {
       inside = cutaway(h, p, z, this.angle);
     const id = Number(h.id.split("-")[1]),
       kind = h.style;
-    const accent = [0x28bcae, 0xff765f, 0x568be0, 0xffac41][id % 4];
+    const accent = [0x669f99, 0xd58e7e, 0x819bc0, 0xd6a46a][id % 4];
     b(0x9e998c, 0, 0, 0.5, 313, 229, 2);
     b(0x706557, 0, 0, 2, 254, 176, 2);
     if (inside && !looted && h.integrity.some(Boolean)) {
@@ -421,10 +421,10 @@ export class Battlefield {
         hp < 40
           ? 0x675e55
           : kind === "clinic"
-            ? 0xfaffef
+            ? 0xe9eae0
             : kind === "warehouse"
-              ? 0x93d9dc
-              : [0xffe2a8, 0xffc8a7, 0xb5e7ff, 0xffda82][id % 4];
+              ? 0xaacaca
+              : [0xe4d6ba, 0xe3c4b4, 0xbdd4e0, 0xe4ca9d][id % 4];
       b(wall, x, y, (top + 54) / 2, 140, 100, top - 54);
       b(0x625f59, x, sy * 102, 55, 142, 6, 6);
       // Broken partitions expose floor slabs, doorways and bent reinforcement.
@@ -484,15 +484,15 @@ export class Battlefield {
           const glass = broken
             ? 0x131817
             : (id + k + i * 3 + floor) % 7 === 2
-              ? 0xffda70
-              : 0x60bde6;
-          b(0x3876a1, paneX, sy * 101, base + 27, 42, 5, glazing + 4);
+              ? 0xe6cb8d
+              : 0x8ab4c8;
+          b(0x537989, paneX, sy * 101, base + 27, 42, 5, glazing + 4);
           b(glass, paneX, sy * 104, base + 27, 36, 2, glazing);
           if (broken)
             b(0x61594f, paneX, sy * 108, base + 25, 32, 2, 4, "box", 0, 0.55);
         }
-        b(0x3876a1, sx * 141, y, base + 27, 5, 39, 34);
-        b(0x60bde6, sx * 144, y, base + 28, 2, 33, 28);
+        b(0x537989, sx * 141, y, base + 27, 5, 39, 34);
+        b(0x8ab4c8, sx * 144, y, base + 28, 2, 33, 28);
       }
       b(hp < 50 ? 0x494846 : 0xb2c6d5, x, y, top, 140, 100, 4);
       b(accent, x, sy * 98, top + 6, 141, 6, 11);
@@ -545,7 +545,7 @@ export class Battlefield {
       if (kind === "cottage") {
         for (let j = 0; j < 8; j++)
           b(
-            j % 2 ? 0xff7967 : 0xff8e69,
+            j % 2 ? 0xd9897d : 0xe19d88,
             x + 8.6 * (j - 3.5) * 2,
             y,
             top + 8,
@@ -562,7 +562,7 @@ export class Battlefield {
         }
       } else if (kind === "warehouse" || kind === "garage") {
         for (let j = 0; j < 11; j++)
-          b(0x7fcedd, x - 62 + j * 12.4, y, top + 4, 10, 99, 4);
+          b(0x98bcc5, x - 62 + j * 12.4, y, top + 4, 10, 99, 4);
         if (i < 2) {
           b(0x324647, x, y, top + 9, 92, 40, 8);
           for (let j = -3; j <= 3; j++)
@@ -643,7 +643,7 @@ export class Battlefield {
           if (o.kind === "sea" && o.x === 0) break;
           this.oz = 0;
           this.part(
-            o.kind === "sea" ? 0x32bde2 : 0x36cfcc,
+            o.kind === "sea" ? 0x76b1c4 : 0x81bbb6,
             0,
             0,
             -6,
@@ -722,7 +722,7 @@ export class Battlefield {
           this.part(0xa76746, 0, 0, 44, 16, 16, 88, "round");
           for (let i = 0; i < 3; i++)
             this.part(
-              [0x218e78, 0x39bb83, 0x7bdb74][i],
+              [0x507f75, 0x70a189, 0x9ac18b][i],
               0,
               0,
               65 + 30 * i,
@@ -923,27 +923,10 @@ export class Battlefield {
         face(0x16212a, u, v, 0.971, 0.33, 0.08, 0.09);
         continue;
       }
-      face(0x1a2430, u, v, 0.922, 0.534, 0.52, 0.6);
-      face(0xfff9ec, u, v, 0.961, 0.465, 0.478, 0.53);
-      face(
-        0x101b25,
-        u + Math.cos(dir) * 0.084,
-        v - Math.sin(dir) * 0.094,
-        1.137,
-        0.35,
-        0.32,
-        0.41,
-      );
-      face(
-        0xffffff,
-        u + Math.cos(dir) * 0.084 - 0.047,
-        v - Math.sin(dir) * 0.094 + 0.048,
-        1.247,
-        0.12,
-        0.12,
-        0.09,
-      );
-      face(0xff839b, side * 0.55, -0.29, 0.84, 0.31, 0.14, 0.16);
+      // A single rounded eye and catchlight keep the silhouette clean at phone scale.
+      face(0x223041, u, v, 0.96, 0.33, 0.37, 0.45);
+      face(0xfffdf6, u - 0.045, v + 0.065, 1.14, 0.1, 0.1, 0.1);
+      face(0xe99299, side * 0.55, -0.29, 0.84, 0.31, 0.14, 0.16);
     }
     for (let i = -2; i <= 2; i++)
       face(
