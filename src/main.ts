@@ -1,3 +1,4 @@
+import { getResolution } from "./engine/utils/getResolution";
 import { installTheme } from "./app/ui/theme";
 import { setEngine } from "./app/getEngine";
 import { applyDomTranslations, i18n } from "./app/i18n";
@@ -20,9 +21,7 @@ applyDomTranslations();
   await engine.init({
     background: 0x000000,
     backgroundAlpha: 0,
-    resolution: touchDevice
-      ? Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-      : undefined,
+    resolution: touchDevice ? getResolution(1.5) : undefined,
     resizeOptions: touchDevice
       ? { minWidth: 320, minHeight: 320, letterbox: false }
       : { minWidth: 1024, minHeight: 576, letterbox: false },

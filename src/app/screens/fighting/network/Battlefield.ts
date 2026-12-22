@@ -1,3 +1,5 @@
+import { isTouchDevice } from "../../../utils/device";
+import { getResolution } from "../../../../engine/utils/getResolution";
 import { elevation, sectionAt } from "@shared/sim/terrain";
 import { finish, noiseAtlas, slimeGeometry, makeLand } from "./Surfaces";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -35,8 +37,9 @@ type Shape =
   | "tire"
   | "dust";
 export class Battlefield {
+  private readonly touch = isTouchDevice();
   private readonly renderer = new T.WebGLRenderer({
-    antialias: true,
+    antialias: !this.touch,
     alpha: false,
   });
   private readonly scene = new T.Scene();
@@ -112,7 +115,7 @@ export class Battlefield {
       this.sun.target,
     );
     this.sun.castShadow = true;
-    const shadowSize = matchMedia("(pointer: coarse)").matches ? 1024 : 2048;
+    const shadowSize = this.touch ? 1024 : 2048;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(this.sun.shadow.camera, {
       near: 10,
@@ -126,7 +129,9 @@ export class Battlefield {
     this.sun.shadow.normalBias = 1.6;
     this.sun.shadow.bias = -0.00025;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.renderer.shadowMap.type = this.touch
+      ? T.BasicShadowMap
+      : T.PCFShadowMap;
     this.overlay.addChild(this.bars);
     for (const shape of Object.keys(this.shapes) as Shape[]) {
       const mesh = new T.InstancedMesh(
@@ -144,7 +149,7 @@ export class Battlefield {
     }
   }
   resize(w: number, h: number) {
-    this.renderer.setPixelRatio(Math.max(1, Math.min(2, devicePixelRatio)));
+    this.renderer.setPixelRatio(getResolution(this.touch ? 1.25 : 2));
     this.renderer.setSize(w, h, false);
   }
   clear() {
@@ -1225,8 +1230,15 @@ export class Battlefield {
       );
     }
     for (const mesh of this.batches.values()) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      // Instances are packed from index zero each frame. Leave unused capacity on the GPU.
+      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+        if (!attribute) continue;
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
     }
     this.renderer.render(this.scene, cam);
   }
