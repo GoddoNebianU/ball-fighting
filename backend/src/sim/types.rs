@@ -478,6 +478,8 @@ pub struct AiState {
     pub strafe_until: f64,
     pub weapon_switch_at: f64,
     pub reaction_until: f64,
+    pub range_error: f64,
+    pub lead_error: f64,
     pub aim_jitter: f64,
     pub aim_noise_at: f64,
     pub last_seen_x: f64,
@@ -566,6 +568,9 @@ pub struct SimPlayer {
 
 #[derive(Clone, Debug)]
 pub struct SimBullet {
+    #[cfg(test)]
+    pub fired_at: f64,
+    pub travel: f64,
     pub launch_roof: Option<usize>,
     pub z: f64,
     pub vz: f64,

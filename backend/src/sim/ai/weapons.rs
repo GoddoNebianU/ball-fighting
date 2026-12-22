@@ -33,33 +33,45 @@ pub(super) fn intercept_time(rel_x: f64, rel_y: f64, vx: f64, vy: f64, speed: f6
     }
 }
 
-fn weapon_spread(weapon: WeaponDef) -> f64 {
-    match weapon.index {
-        3 => 1.35,
-        4 => 0.45,
-        _ => 1.0,
+struct Encounter {
+    speed: f64,
+    cover: bool,
+    clustered: bool,
+    sigma: f64,
+}
+
+impl Encounter {
+    fn accuracy(&self, weapon: WeaponDef, distance: f64) -> f64 {
+        if weapon.kind == WeaponKind::Melee {
+            return 1.;
+        }
+        // The shotgun fan is accounted for by the expected pellet count.
+        let spread = if weapon.index == 1 {
+            0.
+        } else {
+            weapon.spread_deg.to_radians() / 3_f64.sqrt()
+        };
+        let flight = if weapon.index == 6 {
+            super::super::weapons::grenade_flight_ms(distance) * 0.001
+        } else {
+            distance / weapon.projectile_speed
+        };
+        let error = (distance * self.sigma.hypot(spread)).hypot(self.speed * flight * 0.45);
+        let radius = if weapon.index == 6 {
+            78.
+        } else {
+            ARENA.player_radius + ARENA.bullet_radius
+        };
+        (1. / (1. + (error / radius).powi(2))).clamp(0.05, 1.)
     }
 }
 
-fn weapon_hit_probability(weapon: WeaponDef, distance: f64, sigma: f64) -> f64 {
-    if weapon.kind == WeaponKind::Melee {
-        return 1.0;
-    }
-    let hit_radius = (ARENA.player_radius + ARENA.bullet_radius).max(1.0);
-    let lateral = distance * (sigma * weapon_spread(weapon)).max(0.004);
-    (-0.5 * (lateral / hit_radius).powi(2))
-        .exp()
-        .clamp(0.02, 1.0)
-}
-
-/// Rough expected value of a weapon at a given distance: probability of
-/// landing the shots needed to kill, divided by the time that takes.
 fn weapon_score(
     weapon: WeaponDef,
     ammo: f64,
     distance: f64,
     target_hp: f64,
-    sigma: f64,
+    context: &Encounter,
     current_and_reloading: bool,
 ) -> f64 {
     if distance > weapon.range + ARENA.player_radius {
@@ -80,24 +92,52 @@ fn weapon_score(
                 .mul_add(2., 1.)
                 .min(7.)
     } else {
-        weapon.damage
+        super::super::weapons::player_hit_damage(
+            weapon.index,
+            weapon.damage,
+            distance - 2. * ARENA.player_radius - 8. - ARENA.bullet_radius,
+        )
     };
     let shots = (target_hp / expected_damage).ceil().max(1.0);
-    let reloads = if finite {
-        ((shots - 1.0) / weapon.max_ammo).floor().max(0.0)
+    // Account for missed shots, including the time to reload a partial magazine.
+    let hit = context.accuracy(weapon, distance);
+    let attempts = shots / hit;
+    let extra = if finite {
+        (attempts - ammo).max(0.)
     } else {
-        0.0
+        0.
     };
-    let time_to_kill = ((shots - 1.0) * weapon.cooldown_ms / 1000.0
-        + reloads * weapon.reload_ms / 1000.0)
-        .max(0.2);
-    let hit = weapon_hit_probability(weapon, distance, sigma);
-    // Cap exposure to three shots so a 67-round machine-gun burst does not
-    // dominate the score through exponent underflow.
-    let kill_chance = hit.powf(shots.min(3.0));
-    let mut score = kill_chance / time_to_kill;
+    let reloads = if extra > 0. {
+        1. + ((extra - 1.).max(0.) / weapon.max_ammo).floor()
+    } else {
+        0.
+    };
+    let delay = if weapon.index == 6 {
+        super::super::weapons::grenade_flight_ms(distance)
+    } else {
+        0.
+    };
+    let mut score =
+        1000. / (220. + delay + (attempts - 1.) * weapon.cooldown_ms + reloads * weapon.reload_ms);
+    if context.cover {
+        // Favor quick follow-ups when a target can break line of sight.
+        score *= match weapon.index {
+            4 => 0.62,
+            1 | 3 | 5 => 1.2,
+            _ => 1.,
+        };
+    }
+    if weapon.index == 6 {
+        score *= if context.clustered { 1.25 } else { 0.56 };
+        if distance < 155. {
+            score *= 0.25;
+        }
+    }
+    if weapon.index == 4 && distance < 380. {
+        score *= 0.6;
+    }
     if weapon.kind == WeaponKind::Melee {
-        score *= 1.8;
+        score *= 1.45;
     }
     if finite {
         score *= (ammo / weapon.max_ammo).sqrt().clamp(0.35, 1.0);
@@ -118,7 +158,7 @@ pub(super) fn fire_tolerance(weapon: WeaponDef, distance: f64, profile: &AiProfi
 
 impl World {
     pub(super) fn best_weapon_index(
-        &self,
+        &mut self,
         index: usize,
         target: &TargetInfo,
         profile: &AiProfile,
@@ -126,6 +166,41 @@ impl World {
     ) -> i32 {
         let player = &self.players[index];
 
+        let style = self.style(index);
+        // Use the recovery interval of a slow weapon to close the final gap.
+        if style == Style::Brawler
+            && target.visible
+            && target.distance < 220.
+            && player.health > player.max_health * 0.5
+            && player.next_attack_at > now + 300.
+        {
+            return 5;
+        }
+        let context = Encounter {
+            sigma: profile.aim_sigma,
+            speed: target.vx.hypot(target.vy),
+            cover: self.obstacles.iter().any(|o| {
+                super::super::geometry::point_rect_distance(
+                    target.x,
+                    target.y,
+                    o.x,
+                    o.y,
+                    o.width * 0.5,
+                    o.height * 0.5,
+                ) < 115.
+            }),
+            clustered: target.visible
+                && self.players.iter().enumerate().any(|(i, p)| {
+                    i != index
+                        && i != target.index
+                        && p.connected
+                        && !p.is_dead
+                        && (player.team == 0 || player.team != p.team)
+                        && distance(target.x, target.y, p.x, p.y) < 145.
+                        && distance(player.x, player.y, p.x, p.y) <= profile.sight_range
+                        && self.shot_clear(player, p)
+                }),
+        };
         let mut best_index = player.weapon_index;
         let mut best_score = f64::NEG_INFINITY;
         for (weapon_index, weapon) in WEAPONS.iter().enumerate() {
@@ -138,11 +213,18 @@ impl World {
                 ammo,
                 target.distance,
                 target.health.max(1.0),
-                profile.aim_sigma,
+                &context,
                 player.weapon_index == weapon_index as i32 && player.reload_end_at > now,
             );
             if player.weapon_index == weapon_index as i32 {
-                score *= 1.12;
+                score *= 1.05;
+            }
+            score *= style.preference(weapon.index);
+            // A brief misjudgment persists until the next weapon decision.
+            score *= 1. + (self.rng.random() * 2. - 1.) * profile.target_noise;
+            #[cfg(test)]
+            if self.tactic(index).action == Action::Switch && player.weapon_index != weapon.index {
+                score *= 1.8;
             }
             if score > best_score {
                 best_score = score;
@@ -156,5 +238,43 @@ impl World {
             return 1;
         }
         best_index
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn movement_cover_and_clusters_change_weapon_value() {
+        let open = Encounter {
+            speed: 0.,
+            cover: false,
+            clustered: false,
+            sigma: 0.06,
+        };
+        let score = |i, c: &Encounter| {
+            weapon_score(get_weapon(i), get_weapon(i).max_ammo, 420., 100., c, false)
+        };
+        let moving = Encounter {
+            speed: 210.,
+            ..open
+        };
+        let covered = Encounter {
+            cover: true,
+            ..open
+        };
+        let group = Encounter {
+            clustered: true,
+            ..open
+        };
+        assert!(score(6, &moving) < score(6, &open));
+        assert!(score(4, &covered) < score(4, &open));
+        assert!(score(3, &covered) > score(3, &open));
+        assert!(score(6, &group) > score(6, &open));
+        assert_eq!(
+            weapon_score(get_weapon(4), 0., 420., 100., &open, false),
+            0.
+        );
     }
 }

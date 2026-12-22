@@ -93,7 +93,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     durationMs: 60,
     knockback: 55,
     projectileSpeed: 1400,
-    spreadDeg: 8,
+    spreadDeg: 6,
     projectileColor: 0xffd166,
     maxAmmo: 30,
     reloadMs: 1900,
@@ -106,7 +106,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     kind: "projectile",
     damage: 72,
     range: 1100,
-    cooldownMs: 2000,
+    cooldownMs: 2350,
     durationMs: 700,
     knockback: 560,
     projectileSpeed: 2600,
@@ -202,4 +202,18 @@ export function getWeapon(index: number): WeaponDef {
     Math.min(WEAPON_COUNT - 1, Math.trunc(index) || 0),
   );
   return WEAPONS[normalized];
+}
+
+/** Horizontal distance from muzzle to impact, in world units. */
+export function playerHitDamage(index: number, travel: number): number {
+  return index === 4 && travel < 200 ? 46 : getWeapon(index).damage;
+}
+
+export function grenadeFlightMs(range: number): number {
+  const weapon = getWeapon(6);
+  return (
+    430 +
+    (Math.max(50, Math.min(range, weapon.range)) * 1000) /
+      weapon.projectileSpeed
+  );
 }

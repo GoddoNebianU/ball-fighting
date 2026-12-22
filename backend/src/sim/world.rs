@@ -1,10 +1,16 @@
 use super::terrain::elevation;
+#[cfg(test)]
+mod arena;
 mod combat;
 mod island_rules;
+#[cfg(test)]
+mod metrics;
 mod shop;
 mod snapshot;
 mod strikes;
 mod structures;
+#[cfg(test)]
+pub(crate) mod training;
 mod vehicles;
 
 use super::config::{get_spawn_point, ARENA};
@@ -87,6 +93,11 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
 }
 
 pub struct World {
+    #[cfg(test)]
+    metrics: Option<metrics::Metrics>,
+    #[cfg(test)]
+    pub(crate) tactics: [training::Tactic; 2],
+    pub(crate) style_offset: usize,
     pub mode: GameMode,
     pub(crate) bomb: Bomb,
     pub(crate) monsters: Vec<Monster>,
@@ -131,6 +142,11 @@ impl World {
     /// Deterministic world used by tests and the AI benchmark.
     pub fn with_seed(max_players: usize, seed: u64) -> Self {
         Self {
+            #[cfg(test)]
+            metrics: None,
+            #[cfg(test)]
+            tactics: Default::default(),
+            style_offset: (seed % 5) as usize,
             mode: GameMode::Ffa,
             bomb: Bomb::default(),
             monsters: Vec::new(),

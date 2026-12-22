@@ -91,6 +91,7 @@ export function stepMovement(
 ): Vec2 {
   let speed =
     (options.speed ?? ARENA.playerSpeed) * (options.blocking ? 0.5 : 1);
+  if (input.weaponIndex === 5) speed *= 1.15;
   const radius = options.radius ?? ARENA.playerRadius;
   const direction = normalizeMoveInput(input.moveX, input.moveY);
   if (options.obstacles?.length)

@@ -115,6 +115,10 @@ impl World {
                         && (h.y - y).abs() < h.height / 2.
                 })
                 .map_or(0., crate::sim::map::roof_height);
+            #[cfg(test)]
+            if let Some(m) = &mut self.metrics {
+                m.fired_at = (s.kind < 2).then_some(s.start);
+            }
             self.blast_at(&s.owner, if s.kind == 3 { 0 } else { 6 }, s.damage, x, y, z);
             if s.kind < 2 {
                 self.structural_hit(x, y, s.damage, true);

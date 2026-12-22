@@ -513,6 +513,9 @@ impl World {
                             aim,
                         });
                         self.bullets.push(SimBullet {
+                            #[cfg(test)]
+                            fired_at: self.server_time,
+                            travel: 0.,
                             launch_roof: None,
                             z: elevation(x, y),
                             vz: (elevation(gx, gy) - elevation(x, y)) * kind.projectile_speed()

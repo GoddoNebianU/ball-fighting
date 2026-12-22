@@ -73,6 +73,11 @@ pub fn step_movement(
 ) -> (f64, f64) {
     let speed =
         options.speed.unwrap_or(ARENA.player_speed) * if options.blocking { 0.5 } else { 1.0 };
+    let speed = if input.weapon_index == 5 {
+        speed * 1.15
+    } else {
+        speed
+    };
     let radius = options.radius.unwrap_or(ARENA.player_radius);
     let (dir_x, dir_y) = normalize_move_input(input.move_x, input.move_y);
     let speed = if obstacles.is_empty() {
@@ -390,7 +395,7 @@ mod tests {
                 &drive_input(1.0, 0.0),
                 1.0 / 60.0,
                 VehicleKind::Buggy,
-                &[wall.clone()],
+                std::slice::from_ref(&wall),
             );
         }
         assert!(state.x <= 100.0 - 20.0 - VehicleKind::Buggy.body_radius() + 1e-6);

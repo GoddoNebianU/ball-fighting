@@ -98,6 +98,10 @@ impl World {
             }
         }
 
+        #[cfg(test)]
+        if let Some(m) = &mut self.metrics {
+            m.fire(index, &self.players[index], weapon.index, now);
+        }
         let ammo_before = {
             let player = &mut self.players[index];
             player.protected_until = 0.0;
@@ -228,25 +232,28 @@ impl World {
         let fan = weapon.index == 1;
         // Keep one pellet in each sector so the fan cannot collapse to a single ray.
         let count = if fan { 7 } else { 1 };
-        let spread = weapon.spread_deg.to_radians()
-            * if weapon.index == 3 {
-                shooter.burst_count = if self.server_time - shooter.last_burst_at > 240. {
-                    0
-                } else {
-                    shooter.burst_count
-                };
-                let factor = 0.4 + 0.1 * f64::from(shooter.burst_count);
-                shooter.burst_count = (shooter.burst_count + 1).min(6);
-                shooter.last_burst_at = self.server_time;
-                factor
+        let spread_deg = if weapon.index == 3 {
+            shooter.burst_count = if self.server_time - shooter.last_burst_at > 240. {
+                0
             } else {
-                shooter.burst_count = 0;
-                1.
+                shooter.burst_count
             };
+            let angle = 3.2 + (weapon.spread_deg - 3.2) * f64::from(shooter.burst_count) / 6.;
+            shooter.burst_count = (shooter.burst_count + 1).min(6);
+            shooter.last_burst_at = self.server_time;
+            angle
+        } else {
+            shooter.burst_count = 0;
+            weapon.spread_deg
+        };
+        let spread = spread_deg.to_radians();
         for pellet in 0..count {
             let unit = (f64::from(pellet) + self.rng.random()) / f64::from(count);
             let aim = shooter.aim + (unit * 2. - 1.) * spread;
             let bullet = SimBullet {
+                #[cfg(test)]
+                fired_at: self.server_time,
+                travel: 0.,
                 launch_roof,
                 z: elevation(shooter.x, shooter.y) + shooter.z + 33. * shooter.input.slope,
                 vz: speed * shooter.input.slope,
@@ -402,10 +409,21 @@ impl World {
                 continue;
             }
 
-            if let Some((target_index, _)) = hit {
+            if let Some((target_index, t)) = hit {
+                #[cfg(test)]
+                if let Some(m) = &mut self.metrics {
+                    m.fired_at = Some(self.bullets[index].fired_at);
+                }
                 let (weapon_index, damage) = {
                     let bullet = &self.bullets[index];
-                    (bullet.weapon_index, bullet.damage)
+                    (
+                        bullet.weapon_index,
+                        crate::sim::weapons::player_hit_damage(
+                            bullet.weapon_index,
+                            bullet.damage,
+                            bullet.travel + t * (new_x - old_x).hypot(new_y - old_y),
+                        ),
+                    )
                 };
                 let weapon = get_weapon(weapon_index);
                 let speed = (vx * vx + vy * vy).sqrt().max(f64::EPSILON);
@@ -454,6 +472,7 @@ impl World {
             }
 
             let bullet = &mut self.bullets[index];
+            bullet.travel += (new_x - old_x).hypot(new_y - old_y);
             bullet.z += bullet.vz * dt;
             bullet.x = new_x;
             bullet.y = new_y;
@@ -570,6 +589,14 @@ impl World {
             target.push_vy += (dir_y / length) * push;
         }
 
+        #[cfg(test)]
+        if (1..=6).contains(&weapon.index) && attacker_id != target_id {
+            if let Some(i) = self.get_player_index(attacker_id) {
+                if let Some(m) = &mut self.metrics {
+                    m.contact(i, weapon.index, &self.players[target_index], amount);
+                }
+            }
+        }
         self.events.push(SimEvent::Damage {
             target_id: target_id.clone(),
             attacker_id: attacker_id.to_string(),

@@ -298,6 +298,8 @@ fn grenade_splash_respects_walls() {
     w.players[0].input.throw_range = 200.;
     w.throw_grenade(0, get_weapon(6));
     step_for(&mut w, 0.5);
+    assert_eq!(w.players[1].health, ARENA.max_health);
+    step_for(&mut w, 0.06);
     assert!(w.players[1].health < ARENA.max_health);
     assert_eq!(w.players[2].health, ARENA.max_health);
     assert!(w
@@ -627,6 +629,8 @@ fn ai_dodges_a_collision_course_bullet() {
     world.players[bot].x = 0.0;
     world.players[bot].y = 0.0;
     world.bullets.push(SimBullet {
+        fired_at: 0.,
+        travel: 0.,
         launch_roof: None,
         z: 0.,
         vz: 0.,
@@ -1484,7 +1488,7 @@ fn round_reset_clears_occupants_and_upgrades_but_keeps_roster() {
         } else {
             world.start_match();
             assert!(world.vehicles.iter().all(|v| v.driver_id.is_none()));
-            assert_eq!(world.packs.len(), ARENA.initial_health_packs as usize);
+            assert_eq!(world.packs.len(), ARENA.initial_health_packs);
         }
         let p = world.get_player("attacker").unwrap();
         assert_eq!(world.team_scores, [0, 0]);
@@ -1734,7 +1738,7 @@ fn aimed_barrage_has_one_ammo_cost_five_delayed_hits_and_resets() {
     );
     assert_eq!(w.players[0].next_attack_at, get_weapon(6).cooldown_ms * 0.6);
     assert_eq!(w.players[1].health, ARENA.max_health);
-    w.server_time = 500.;
+    w.server_time = 600.;
     w.resolve_strikes();
     assert_eq!(w.strikes.len(), 4);
     assert_eq!(w.players[1].health, ARENA.max_health - 82.);
@@ -1899,7 +1903,7 @@ fn projectiles_keep_weapon_velocity_and_burst_spread_resets() {
         (1, 1150., 900.),
         (2, 1050., 360.),
         (3, 1400., 105.),
-        (4, 2600., 2000.),
+        (4, 2600., 2350.),
         (7, 900., 2300.),
     ] {
         let weapon = get_weapon(index);
@@ -2038,4 +2042,23 @@ fn steep_rooftop_shot_checks_wild_targets_at_impact_height() {
             assert!(w.monsters[0].health < w.monsters[0].max_health);
         }
     }
+}
+
+#[test]
+fn sniper_damage_depends_on_travel_and_katana_boosts_stride() {
+    for (x, damage) in [(180., 46.), (350., 72.)] {
+        let mut w = make_fixture();
+        place_duel(&mut w);
+        w.players[1].x = x;
+        w.players[0].aim = 0.;
+        w.spawn_bullet(0, get_weapon(4));
+        step_for(&mut w, 0.16);
+        assert_eq!(w.players[1].health, ARENA.max_health - damage);
+    }
+    let mut w = make_fixture();
+    place_duel(&mut w);
+    w.players[0].input.weapon_index = 5;
+    w.players[0].input.move_x = 1.;
+    w.step(STEP);
+    assert!((w.players[0].x - ARENA.player_speed * STEP * 1.15).abs() < 1e-6);
 }

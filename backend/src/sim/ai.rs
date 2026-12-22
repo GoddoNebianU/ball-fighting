@@ -1,12 +1,16 @@
+#[cfg(test)]
+use super::world::training::Action;
 mod defense;
 mod navigation;
 mod perception;
+mod style;
 mod weapons;
 use super::config::ARENA;
 use super::geometry::{angle_difference, distance, distance_sq, normalize_angle};
 use super::types::{AiDifficulty, AiState, MoveInput};
 use super::weapons::{get_weapon, WeaponDef, WeaponKind, WEAPONS};
 use super::world::World;
+use style::Style;
 use weapons::{fire_tolerance, intercept_time};
 
 /// How long a bot keeps chasing a target it can no longer see.
@@ -73,10 +77,10 @@ impl AiProfile {
                 fire_tolerance: 1.35,
             },
             AiDifficulty::Hard => Self {
-                reaction_min_ms: 90.0,
-                reaction_max_ms: 170.0,
+                reaction_min_ms: 125.0,
+                reaction_max_ms: 210.0,
                 aim_sigma: 0.032,
-                lead_accuracy: 1.0,
+                lead_accuracy: 0.94,
                 dodge_chance: 0.8,
                 block_chance: 0.6,
                 sight_range: 700.0,
@@ -156,6 +160,19 @@ fn hash_unit(id: &str, salt: u64) -> f64 {
 }
 
 impl World {
+    fn style(&self, index: usize) -> Style {
+        let p = &self.players[index];
+        let slot = if p.team == 0 {
+            p.spawn_index
+        } else {
+            self.players
+                .iter()
+                .filter(|ally| ally.team == p.team && ally.spawn_index < p.spawn_index)
+                .count()
+        };
+        Style::for_slot(self.style_offset, slot)
+    }
+
     pub fn update_ai(&mut self, delta_seconds: f64) {
         let dt = delta_seconds.clamp(0.0, 0.25);
         let now = self.server_time;
@@ -170,7 +187,30 @@ impl World {
                 continue;
             }
 
+            let style = self.style(index);
             let profile = AiProfile::for_difficulty(self.players[index].ai.difficulty);
+            #[cfg(test)]
+            let tactic = self.tactic(index);
+            #[cfg(test)]
+            let profile = if let Some([aggression, _, lead_accuracy, dodge_chance]) = tactic.genes {
+                AiProfile {
+                    aggression,
+                    // Preserve difficulty-specific motor skills outside the training tier.
+                    lead_accuracy: if self.players[index].ai.difficulty == AiDifficulty::Normal {
+                        lead_accuracy
+                    } else {
+                        profile.lead_accuracy
+                    },
+                    dodge_chance: if self.players[index].ai.difficulty == AiDifficulty::Normal {
+                        dodge_chance
+                    } else {
+                        profile.dodge_chance
+                    },
+                    ..profile
+                }
+            } else {
+                profile
+            };
             // Target scoring reads the previous lock from every bot, including
             // this one. Move the navigation buffer without hiding that lock.
             let path = std::mem::take(&mut self.players[index].ai.path);
@@ -236,9 +276,14 @@ impl World {
                             + profile.reaction_ms(self.rng.random())
                             + if candidate.visible { 0.0 } else { 140.0 };
                         ai_state.target_locked_until = now + TARGET_LOCK_MS;
+                        let duration =
+                            STRAFE_MIN_MS + self.rng.random() * (STRAFE_MAX_MS - STRAFE_MIN_MS);
                         ai_state.strafe_until = now
-                            + STRAFE_MIN_MS
-                            + self.rng.random() * (STRAFE_MAX_MS - STRAFE_MIN_MS);
+                            + if style == Style::Skirmisher {
+                                duration * 0.6
+                            } else {
+                                duration
+                            };
                         ai_state.path.clear();
                         ai_state.path_goal = None;
                         target = Some(candidate);
@@ -258,8 +303,13 @@ impl World {
             // ---- Personality / pacing ----
             if now >= ai_state.strafe_until {
                 ai_state.strafe_dir = if self.rng.random() < 0.5 { -1 } else { 1 };
-                ai_state.strafe_until =
-                    now + STRAFE_MIN_MS + self.rng.random() * (STRAFE_MAX_MS - STRAFE_MIN_MS);
+                let duration = STRAFE_MIN_MS + self.rng.random() * (STRAFE_MAX_MS - STRAFE_MIN_MS);
+                ai_state.strafe_until = now
+                    + if style == Style::Skirmisher {
+                        duration * 0.6
+                    } else {
+                        duration
+                    };
             }
 
             let health_ratio = health / max_health.max(1.0);
@@ -267,6 +317,18 @@ impl World {
             let behind = leader_kills > my_kills;
             let late_game = time_left < 45_000.0;
             let safe_mode = leading && late_game;
+            // Hold perception errors between decisions so tracking is imperfect even at 60Hz.
+            ai_state.aim_jitter *= (-1.4 * dt).exp();
+            if target.as_ref().is_some_and(|t| t.visible) && now >= ai_state.aim_noise_at {
+                ai_state.aim_jitter =
+                    (self.rng.random() + self.rng.random() - 1.) * profile.aim_sigma;
+                ai_state.lead_error =
+                    (self.rng.random() * 2. - 1.) * (0.08 + profile.aim_sigma * 2.);
+                ai_state.range_error =
+                    (self.rng.random() * 2. - 1.) * (0.09 + profile.aim_sigma * 1.5);
+                ai_state.aim_noise_at = now + 320. + self.rng.random() * 410.;
+            }
+            let lead = (profile.lead_accuracy + ai_state.lead_error).clamp(0., 1.15);
             // ---- Weapon choice ----
             if let Some(current_target) = target.as_ref() {
                 let current_weapon_index = self.players[index].weapon_index;
@@ -280,6 +342,11 @@ impl World {
                     && current_target.distance <= current_weapon.range + ARENA.player_radius;
                 if now >= ai_state.weapon_switch_at || !current_usable {
                     let best = self.best_weapon_index(index, current_target, &profile, now);
+                    if best != current_weapon_index && current_usable {
+                        ai_state.reaction_until = ai_state
+                            .reaction_until
+                            .max(now + profile.reaction_ms(self.rng.random()));
+                    }
                     input.weapon_index = best;
                     if best != current_weapon_index || now >= ai_state.weapon_switch_at {
                         ai_state.weapon_switch_at = now
@@ -289,6 +356,10 @@ impl World {
                 }
             }
 
+            #[cfg(test)]
+            if let Some(lock) = tactic.lock {
+                input.weapon_index = lock;
+            }
             let switching = input.weapon_index != self.players[index].weapon_index;
             let reloading = !switching && self.players[index].reload_end_at > now;
             let weapon = get_weapon(input.weapon_index);
@@ -308,9 +379,11 @@ impl World {
                     / current_target.distance.max(1.);
                 if weapon.index == 6 && current_target.visible {
                     let flight = super::weapons::grenade_flight_ms(current_target.distance) / 1000.;
-                    aim_x += current_target.vx * flight * profile.lead_accuracy;
-                    aim_y += current_target.vy * flight * profile.lead_accuracy;
-                    input.throw_range = distance(ai_x, ai_y, aim_x, aim_y);
+                    aim_x += current_target.vx * flight * lead;
+                    aim_y += current_target.vy * flight * lead;
+                    // Depth is estimated separately from the horizontal aim angle.
+                    input.throw_range =
+                        distance(ai_x, ai_y, aim_x, aim_y) * (1. + ai_state.range_error);
                 } else if weapon.kind == WeaponKind::Projectile
                     && weapon.projectile_speed > 0.0
                     && current_target.visible
@@ -325,17 +398,11 @@ impl World {
                     if flight > 0.0 {
                         let lead_x = current_target.x + current_target.vx * flight;
                         let lead_y = current_target.y + current_target.vy * flight;
-                        aim_x += (lead_x - aim_x) * profile.lead_accuracy;
-                        aim_y += (lead_y - aim_y) * profile.lead_accuracy;
+                        aim_x += (lead_x - aim_x) * lead;
+                        aim_y += (lead_y - aim_y) * lead;
                     }
                 }
 
-                ai_state.aim_jitter *= (-6.0 * dt).exp();
-                if now >= ai_state.aim_noise_at {
-                    let roll = (self.rng.random() + self.rng.random() - 1.0).clamp(-1.0, 1.0);
-                    ai_state.aim_jitter = roll * profile.aim_sigma;
-                    ai_state.aim_noise_at = now + 450.0 + self.rng.random() * 600.0;
-                }
                 input.aim =
                     normalize_angle((aim_y - ai_y).atan2(aim_x - ai_x) + ai_state.aim_jitter);
             }
@@ -346,6 +413,8 @@ impl World {
             let want_pack = health_ratio < profile.pack_threshold
                 || (target.is_none() && health_ratio < 0.95)
                 || (safe_mode && health_ratio < 0.9);
+            #[cfg(test)]
+            let want_pack = want_pack || tactic.action == Action::Heal;
             let pack = if want_pack {
                 self.find_best_pack(index, &profile, target.as_ref())
             } else {
@@ -356,6 +425,8 @@ impl World {
                     || (health_ratio < 0.34)
                     || (reloading && current_ammo <= 0.0 && health_ratio < 0.8));
 
+            #[cfg(test)]
+            let need_cover = need_cover || tactic.action == Action::Cover;
             let mut goal: Option<(f64, f64)> = None;
             let mut retreating = false;
             let mut strafe = false;
@@ -393,14 +464,22 @@ impl World {
                     if !current_target.visible {
                         goal = Some((ai_state.last_seen_x, ai_state.last_seen_y));
                     } else {
-                        let preferred = weapon.preferred_range;
+                        let preferred = weapon.preferred_range * style.reach();
+                        #[cfg(test)]
+                        let preferred = preferred * tactic.genes.map_or(1., |g| g[1]);
                         let pressure = if behind {
                             60.0 * profile.aggression
                         } else {
                             0.0
                         };
-                        let engage_range =
-                            preferred + 80.0 + (1.0 - profile.aggression) * 70.0 - pressure;
+                        let engage_range = (preferred + 80.0 + (1.0 - profile.aggression) * 70.0
+                            - pressure)
+                            .min(weapon.range);
+                        let engage_range = if style == Style::Brawler && health_ratio > 0.5 {
+                            engage_range.min(120.)
+                        } else {
+                            engage_range
+                        };
                         if current_target.distance > engage_range {
                             if !safe_mode || current_target.distance < 360.0 {
                                 goal = Some((current_target.x, current_target.y));
@@ -417,6 +496,17 @@ impl World {
                 }
             }
 
+            #[cfg(test)]
+            if tactic.action == Action::Regroup && !retreating && !want_pack {
+                if let Some(ally) = self.players.iter().find(|p| {
+                    p.team == self.players[index].team
+                        && !p.is_dead
+                        && p.id != self.players[index].id
+                        && distance(ai_x, ai_y, p.x, p.y) > 180.
+                }) {
+                    goal = Some((ally.x, ally.y));
+                }
+            }
             if goal.is_none() && !strafe {
                 goal = Some(self.patrol_goal(index));
             }
@@ -557,6 +647,10 @@ impl World {
                 input.move_y = 0.;
                 input.attack = false;
                 input.interact = true;
+            }
+            #[cfg(test)]
+            if let Some(lock) = tactic.lock {
+                input.weapon_index = lock;
             }
             self.players[index].input = input;
             self.players[index].ai = ai_state;

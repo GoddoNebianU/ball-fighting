@@ -82,7 +82,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         duration_ms: 60.0,
         knockback: 55.0,
         projectile_speed: 1400.0,
-        spread_deg: 8.0,
+        spread_deg: 6.0,
         max_ammo: 30.0,
         reload_ms: 1900.0,
         preferred_range: 300.0,
@@ -94,7 +94,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         kind: WeaponKind::Projectile,
         damage: 72.0,
         range: 1100.0,
-        cooldown_ms: 2000.0,
+        cooldown_ms: 2350.0,
         duration_ms: 700.0,
         knockback: 560.0,
         projectile_speed: 2600.0,
@@ -176,9 +176,18 @@ pub const VEHICLE_RAM_WEAPON_INDEX: i32 = 8;
 pub const WEAPON_COUNT: usize = WEAPONS.len();
 pub const DEFAULT_WEAPON_INDEX: i32 = 2;
 
+/// Horizontal travel from the muzzle to the impact point.
+pub fn player_hit_damage(index: i32, damage: f64, travel: f64) -> f64 {
+    if index == 4 && travel < 200. {
+        46.
+    } else {
+        damage
+    }
+}
+
 pub fn grenade_flight_ms(range: f64) -> f64 {
     let weapon = get_weapon(6);
-    330. + range.clamp(50., weapon.range) * 1000. / weapon.projectile_speed
+    430. + range.clamp(50., weapon.range) * 1000. / weapon.projectile_speed
 }
 
 pub fn get_weapon(index: i32) -> WeaponDef {

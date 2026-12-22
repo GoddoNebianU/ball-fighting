@@ -381,3 +381,11 @@ describe("obstacle collision", () => {
     expect(y).toBeGreaterThan(100);
   });
 });
+
+test("katana increases walking speed and still respects blocking", () => {
+  const move = input({ moveX: 1, weaponIndex: 5 });
+  expect(stepMovement(0, 0, move, 0.1).x).toBeCloseTo(24.15);
+  expect(stepMovement(0, 0, move, 0.1, { blocking: true }).x).toBeCloseTo(
+    12.075,
+  );
+});

@@ -43,17 +43,17 @@ Hosts select the game mode when creating a room. The base time limit is three mi
 
 Players start with 100 HP and a pistol. Keys 1–6 follow the order below.
 
-| Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                   |
-| ---------------- | -----: | --------------: | ---: | ------------------------------------------------------- |
-| Shotgun          |  7 × 9 |           0.90s |    5 | 2.15s reload, seven pellets across a 26° fan            |
-| Pistol           |     18 |           0.36s |   12 | 1.25s reload, reliable mid-range, 165 knockback         |
-| Machine gun      |      5 |          0.105s |   30 | 1.9s reload, sustained pressure, small 55 push per shot |
-| Sniper           |     72 |           2.00s |    3 | 3.6s reload, longest range, huge 560 knockback          |
-| Katana           |     34 |           0.49s |    ∞ | Long reach, low 90 knockback, rapid sweeps              |
-| Grenade launcher |     82 |            1.8s |    2 | 3s reload, blast damage, radial 360 knockback           |
-| Tank cannon      |     80 |           2.30s |    ∞ | Tank only; explosive 540 knockback shell                |
+| Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                             |
+| ---------------- | -----: | --------------: | ---: | ----------------------------------------------------------------- |
+| Shotgun          |  7 × 9 |           0.90s |    5 | 2.15s reload, seven pellets across a 26° fan                      |
+| Pistol           |     18 |           0.36s |   12 | 1.25s reload, reliable mid-range, 165 knockback                   |
+| Machine gun      |      5 |          0.105s |   30 | 1.9s reload, sustained pressure, small 55 push per shot           |
+| Sniper           |     72 |           2.35s |    3 | 46 damage below 200 units of bullet travel, 3.6s reload, 560 push |
+| Katana           |     34 |           0.49s |    ∞ | 15% faster movement while equipped, 90 push                       |
+| Grenade launcher |     82 |            1.8s |    2 | 3s reload, 430ms delay plus travel time, radial 360 push          |
+| Tank cannon      |     80 |           2.30s |    ∞ | Tank only; explosive 540 knockback shell                          |
 
-The machine gun spreads from ±3.2° to ±8° during a burst. The pistol spreads ±3.25° and the sniper ±0.55°.
+The machine gun spreads from ±3.2° to ±6° during a burst. The pistol spreads ±3.25° and the sniper ±0.55°.
 
 Rotate with Q/C, right-drag or swipe horizontally outside the sticks. The minimap stays visible until disabled in Settings. Each building has four damage zones. Destroying one opens the walls and drops anyone standing above it.
 
@@ -74,7 +74,7 @@ Press F at a striped stall. Damage upgrades add 20% per level for 10, 20 and 30 
 
 Every vehicle has its own durability shown in the HUD while riding. The vehicle absorbs hits for both occupants. At zero durability it ejects them safely without blast damage. Ground vehicles at ramming speed knock down trees. Direct explosive hits clear trees and rocks until the next round. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Moving vehicles ram players and wild monsters on contact; faster impacts launch targets farther along the vehicle's actual direction of travel, and sustained contact keeps pushing an overlapping target ahead of the bumper instead of passing through it. Ram damage to monsters scales with impact speed, heavy creatures (shoggoths, elder things) take less knockback, and kills still drop coins and respawn the monster. Each kind has its own damage, knockback and cooldown, and ram impacts cost some vehicle speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
-When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty only changes reaction time, aim error and perception range; it never changes damage or movement speed.
+When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty adjusts reaction, perception, aim, prediction, judgment and defense without changing weapon damage or movement speed. Bots rotate through five styles by seed and team slot. Assault pushes forward, marksmen maintain distance, brawlers close in, support favors sustained fire and area damage, and skirmishers change direction more often. Weapon choice considers cover, visible enemy groups, motion and the time lost to misses and reloads.
 
 With AI takeover enabled, AI inherits a departing player’s slot during play after explicit leave or reconnect expiry. The lobby uses /, the list /rooms and live games `/rooms/<id>/play`. Legacy ?room= links still work.
 
@@ -217,6 +217,24 @@ bun run format         # Prettier
 ```
 
 The smoke test covers: create room with mode → second player joins → host starts → AI fills seats and distinct vehicle kinds spawn → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
+
+### Offline AI duels
+
+Run `bun run ai:arena` for 3,780 duels with seeds 1–10. Increase the sample with `ARENA_SEEDS=50 bun run ai:arena`. Policy comparisons give both sides the same weapon across all six weapons. Weapon comparisons give both sides the same policy across Rush, Kite and Strafe. Each pairing starts 100, 350 and 750 units apart and swaps sides with the same seed.
+
+Scores average 1 for a win, 0 for a loss and 0.5 for simultaneous deaths or a 15-second timeout. Check timeout counts and scores by distance before interpreting the rankings. These controllers share predictive aim and fight without cover or supplies. Use results to flag matchups for investigation in live play. Extend `Policy` and `POLICIES` in `backend/src/sim/world/arena.rs` to enter another controller.
+
+Run `bun run ai:balance` on Ember Strait at all three difficulties. For each of 10 seeds per tier, each fixed loadout faces a free-switching team on both sides. A separate game lets both teams switch freely. Games last 24 seconds. The fixed team's cumulative score differential appears as `margin`. Set `AI_TEST_SEEDS` to vary the sample size and `AI_BALANCE_SECONDS=180` for full games up to the score or time limit.
+
+The `free` columns cover unrestricted games. They report living time holding the weapon, attacks, attacks hitting at least one other player, hit percentage, kills, kills per 100 attacks, average distance from firing position to victim at impact, PvP damage events summed by amount and damage per equipped second. Attacks include swings and shots at wildlife. Multiple pellets or blast victims count once for accuracy and separately for damage and distance. Damage includes overkill. A dash indicates a zero denominator.
+
+### Training and difficulty evaluation
+
+Run `bun run ai:train` for 2v2 team training on Strait. Each of four generations compares the incumbent and four mutations on paired seeds, tuning aggression, engagement distance, lead and dodge. Then 80 episodes of tabular Q-learning pit the team against frozen copies of itself, past policies and stock bots. Once per second the team uses injury, visible contact and separation to choose default behavior, cover, healing, regrouping or a weapon switching bias. Rewards combine changes in team score differential and relative health and death costs with the final result.
+
+Each game covers the first 24 seconds. Equal scores count as draws. Evaluation swaps sides on 20 held-out seeds and reports cumulative score differential as `margin`. All candidates face stock Normal bots. Easy and Hard retain their original lead and dodge settings. Every level retains its reaction time and aim noise. Human difficulty still needs playtesting.
+
+Scale up with `AI_GENERATIONS=8 AI_EPISODES=200 AI_TEST_SEEDS=50 bun run ai:train`. Each training run overwrites `backend/target/ai-model.json`. Reload it with `AI_EVAL_ONLY=1 bun run ai:train`. Training hooks compile only in tests. Live servers never load this file.
 
 ## Deployment
 
