@@ -100,3 +100,84 @@ test("rotating the view preserves elevated pointer hits and reverses foreground 
   expect(cutaway(h, me, 0, 0)).toBe(true);
   expect(cutaway(h, me, 0, Math.PI)).toBe(false);
 });
+
+test("rooftop stick tracks projected ground targets through camera turns and clears its own parapet", () => {
+  const player = { ...me, z: 300 };
+  const map: GameMap = {
+    width: 12000,
+    height: 7680,
+    season: "strait",
+    roads: [],
+    houses: [
+      {
+        id: "roof",
+        style: "apartments",
+        width: 280,
+        height: 200,
+        x: 0,
+        y: 0,
+        roofHeight: 300,
+        integrity: [100, 100, 100, 100],
+      },
+    ],
+    obstacles: [{ kind: "wall", x: 135, y: 0, width: 10, height: 200 }],
+  };
+  for (const yaw of [0, 1.1, Math.PI, -2.1]) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const enemy = {
+        ...target,
+        x: 360 * Math.cos(a),
+        y: 360 * Math.sin(a),
+        z: 0,
+      };
+      const point = screenPoint(enemy.x, enemy.y, 0, yaw);
+      const angle = Math.atan2(point.y - project(0, 300), point.x);
+      const shot = resolveAim(
+        map,
+        { ...snapshot, players: [player, enemy] },
+        player,
+        player,
+        angle,
+        true,
+        0,
+        0,
+        4,
+        yaw,
+      );
+      expect(shot.locked).toBe(true);
+      expect(shot.distance * shot.slope).toBeCloseTo(-300);
+      expect(Math.cos(shot.aim - a)).toBeCloseTo(1);
+      const free = resolveAim(
+        map,
+        { ...snapshot, players: [player] },
+        player,
+        player,
+        a,
+        true,
+        0,
+        0,
+        2,
+        yaw,
+      );
+      expect(free.locked).toBe(false);
+      expect(free.slope).toBeLessThan(0);
+    }
+  }
+  const lock = (x: number, z: number) =>
+    resolveAim(
+      map,
+      { ...snapshot, players: [player, { ...target, x, y: 0, z }] },
+      player,
+      player,
+      0,
+      true,
+      0,
+      0,
+      4,
+    );
+  expect(lock(80, 0).locked).toBe(false);
+  expect(lock(80, 300).slope).toBe(0);
+  map.obstacles.push({ kind: "wall", x: 250, y: 0, width: 15, height: 100 });
+  expect(lock(360, 0).locked).toBe(false);
+});

@@ -2,7 +2,7 @@ import * as T from "three";
 import { elevation } from "@shared/sim/terrain";
 import type { GameMap } from "@shared/sim/types";
 
-// A wrapping noise atlas. Each channel represents a different scale of wear.
+// A wrapping noise atlas. Each channel represents a different scale for landscape patches and ripples.
 export function noiseAtlas() {
   const n = 512,
     data = new Uint8Array(n * n * 4);
@@ -53,14 +53,14 @@ export function finish(
   clock: { value: number },
 ) {
   const m = new T.MeshStandardMaterial({
-    roughness: kind === "jelly" ? 0.19 : kind === "water" ? 0.29 : 0.84,
+    roughness: kind === "jelly" ? 0.28 : 0.93,
   });
   m.customProgramCacheKey = () => kind;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.grainMap = { value: atlas };
     shader.uniforms.surfaceTime = clock;
     shader.vertexShader =
-      "varying vec3 worldPos;varying vec3 objectPos;\n" +
+      "varying vec3 worldPos;\n" +
       shader.vertexShader.replace(
         "#include <project_vertex>",
         `
@@ -69,45 +69,32 @@ export function finish(
  #else
  worldPos=transformed;
  #endif
- objectPos=position;
+
  #include <project_vertex>`,
       );
     const code: Record<Finish, string> = {
       ground: `
  float incline=1.-abs(normalize(cross(dFdx(worldPos),dFdy(worldPos))).y);
- float exposed=smoothstep(.04,.24,incline+grain.g*.09);
- float ridge=smoothstep(45.,290.,worldPos.y);
- vec3 meadow=mix(vec3(.075,.098,.044),vec3(.295,.271,.134),smoothstep(.23,.8,grain.b*.56+largeNoise*.44));
- vec3 rock=mix(vec3(.067,.059,.048),vec3(.33,.30,.25),grain.g);
- diffuseColor.rgb=mix(meadow,rock,max(exposed,ridge*.76))*(.46+.54*grain.r+.50*grain.g);
- float shore=1.-smoothstep(280.,307.+grain.g*53.,abs(worldPos.x));
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.32,.205)*(.65+grain.r*.6),shore);
+ float ridge=smoothstep(55.,260.,worldPos.y);
+ vec3 meadow=mix(vec3(.32,.64,.17),vec3(.44,.73,.21),smoothstep(.44,.56,largeNoise));
+ vec3 rock=mix(vec3(.43,.52,.36),vec3(.56,.63,.46),ridge);
+ diffuseColor.rgb=mix(meadow,rock,max(smoothstep(.08,.19,incline),ridge*.65));
+ float shore=1.-smoothstep(306.,315.+grain.g*32.,abs(worldPos.x));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.78,.40),shore);
  `,
-      road: `
- float lane=abs(objectPos.z)*178.;
- float tire=1.-smoothstep(3.,11.,abs(abs(lane-41.)-14.));
- float edge=smoothstep(68.,89.,lane);
- float wear=grain.r*.47+grain.g*.48+largeNoise*.34+.33;
- diffuseColor.rgb*=wear*(1.-tire*.19);
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.146,.106),edge*grain.b*.8);
- `,
-      stone: `
- float weather=.58+.36*grain.r+.43*grain.g+.12*largeNoise;
- diffuseColor.rgb*=weather;
- `,
+      road: "",
+      stone: "",
       water: `
  vec2 drift=vec2(surfaceTime*.027,surfaceTime*.011);
  float wave=texture2D(grainMap,worldPos.xz/vec2(435.,119.)+drift).g;
- float glint=texture2D(grainMap,worldPos.xz/vec2(257.,177.)-drift).g;
- diffuseColor.rgb*=.43+wave*glint*2.1+grain.b*.39;
- diffuseColor.rgb+=vec3(.52,.68,.73)*smoothstep(.72,.89,wave*.6+glint*.4);
- float shore=1.-smoothstep(268.,280.,abs(worldPos.x));
- if(abs(worldPos.x)<281.)diffuseColor.rgb+=vec3(.22,.29,.27)*smoothstep(.42,.83,wave)*(1.-shore);
+ diffuseColor.rgb+=vec3(.28,.25,.21)*smoothstep(.66,.71,wave);
+ float foam=smoothstep(260.+wave*12.,268.+wave*12.,abs(worldPos.x));
+ if(abs(worldPos.x)<281.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.98,1.),foam);
  `,
       jelly: "",
     };
     shader.fragmentShader =
-      "uniform sampler2D grainMap;uniform float surfaceTime;varying vec3 worldPos;varying vec3 objectPos;\n" +
+      "uniform sampler2D grainMap;uniform float surfaceTime;varying vec3 worldPos;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `

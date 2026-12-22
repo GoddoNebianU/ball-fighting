@@ -16,10 +16,10 @@ import { Container, Text, Graphics } from "pixi.js";
 import { localizedPlayerName } from "../../../i18n";
 import { getWeapon } from "@shared/sim/weapons";
 
-const steel = 0x303736,
-  rubber = 0x202322,
-  olive = 0x65694c,
-  brass = 0xe6aa39;
+const steel = 0x394963,
+  rubber = 0x2a3450,
+  olive = 0x77ae75,
+  brass = 0xffb932;
 type Shape =
   | "box"
   | "round"
@@ -41,7 +41,7 @@ export class Battlefield {
   });
   private readonly scene = new T.Scene();
   private readonly camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
-  private readonly sun = new T.DirectionalLight(0xffecd0, 2.65);
+  private readonly sun = new T.DirectionalLight(0xfff3df, 2.05);
   private readonly atlas = noiseAtlas();
   private readonly clock = { value: 0 };
   private readonly material = finish("stone", this.atlas, this.clock);
@@ -105,9 +105,9 @@ export class Battlefield {
       "canvas:last-child",
     ) as HTMLCanvasElement;
     hud.style.position = "relative";
-    this.scene.background = new T.Color(0x326576);
+    this.scene.background = new T.Color(0x70d4ef);
     this.scene.add(
-      new T.HemisphereLight(0xe3f0ff, 0x988777, 1.35),
+      new T.HemisphereLight(0xf4fbff, 0xffedda, 2.04),
       this.sun,
       this.sun.target,
     );
@@ -237,23 +237,14 @@ export class Battlefield {
         len;
       const tilt = Math.atan(slope),
         span = len / Math.cos(tilt) + 0.4;
-      b(0x535557, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
+      b(0x8396b1, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
       for (const side of [-1, 1]) {
-        b(0x96958b, 0, side * 101, 1, span - 0.55, 24, 6, "box", 0, tilt);
-        b(0xb9b5a6, 0, side * 90, 2, span - 1, 4, 6, "box", 0, tilt);
-        b(0xb9b5a2, 0, side * 79, 3.8, span, 2, 0.35, "box", 0, tilt);
-        if (i % 7 === 3) {
-          b(0x323837, 0, side * 85, 4, 21, 6, 1, "box", 0, tilt);
-          for (let j = -3; j <= 3; j++)
-            b(0x77786f, j * 3, side * 85, 4.6 + j * 3 * slope, 1, 6, 1);
-        }
+        b(0xd6d8dc, 0, side * 101, 1, span - 0.55, 24, 6, "box", 0, tilt);
+        b(0xfff4d7, 0, side * 90, 2, span - 1, 4, 6, "box", 0, tilt);
+        b(0xfff4d7, 0, side * 79, 3.8, span, 2, 0.35, "box", 0, tilt);
       }
       if (i % 2 === 0)
-        b(0xceb477, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
-      if (i % 13 === 5) {
-        b(0x393c3a, 0, 20, 4, 21, 21, 1, "round");
-        b(0x61615d, 0, 20, 4.6, 17, 17, 1, "round");
-      }
+        b(0xffdc68, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
     }
   }
   private district(map: GameMap) {
@@ -263,7 +254,7 @@ export class Battlefield {
       // Keep crossing markings clear of the junction. Place lamps at the curb.
       for (const x of [1580, 3870]) {
         this.at(sign * x, 0);
-        this.part(0x525455, 0, 0, 4.4, 183, 183, 0.6, "asphalt");
+        this.part(0x8396b1, 0, 0, 4.4, 183, 183, 0.6, "asphalt");
         for (const side of [-1, 1]) {
           this.part(steel, side * 104, side * 104, 50, 5, 5, 99, "round");
           this.part(steel, side * 104, side * 87, 99, 6, 38, 5);
@@ -280,7 +271,7 @@ export class Battlefield {
       }
     }
     this.at(0, 0);
-    this.part(0x285d69, 0, 0, -29, 560, 7680, 6, "water");
+    this.part(0x32bde2, 0, 0, -29, 560, 7680, 6, "water");
     for (const side of [-1, 1]) {
       this.part(0x70695a, side * 281, 0, -16, 6, 7680, 32);
       for (let i = -48; i <= 48; i++) {
@@ -408,7 +399,7 @@ export class Battlefield {
       inside = cutaway(h, p, z, this.angle);
     const id = Number(h.id.split("-")[1]),
       kind = h.style;
-    const accent = [0x2f625e, 0x9a4935, 0x33516a, 0x896036][id % 4];
+    const accent = [0x28bcae, 0xff765f, 0x568be0, 0xffac41][id % 4];
     b(0x9e998c, 0, 0, 0.5, 313, 229, 2);
     b(0x706557, 0, 0, 2, 254, 176, 2);
     if (inside && !looted && h.integrity.some(Boolean)) {
@@ -430,10 +421,10 @@ export class Battlefield {
         hp < 40
           ? 0x675e55
           : kind === "clinic"
-            ? 0xd6d1bb
+            ? 0xfaffef
             : kind === "warehouse"
-              ? 0x798485
-              : [0xb2a68e, 0xc1b4a3, 0x966e55, 0x888f87][id % 4];
+              ? 0x93d9dc
+              : [0xffe2a8, 0xffc8a7, 0xb5e7ff, 0xffda82][id % 4];
       b(wall, x, y, (top + 54) / 2, 140, 100, top - 54);
       b(0x625f59, x, sy * 102, 55, 142, 6, 6);
       // Broken partitions expose floor slabs, doorways and bent reinforcement.
@@ -486,40 +477,26 @@ export class Battlefield {
         const base = floor * 60,
           glazing = kind === "warehouse" ? 17 : 31;
         if (kind === "cottage") break;
-        b(0x77726b, x, y, base + 56, 143, 104, 5);
+        b(0xfff2d5, x, y, base + 56, 143, 104, 5);
         for (let k = 0; k < 2; k++) {
           const paneX = x + (k ? 31 : -31);
           const broken = hp < 80 && (i + floor + k) % 2 === 0;
           const glass = broken
             ? 0x131817
             : (id + k + i * 3 + floor) % 7 === 2
-              ? 0x997347
-              : 0x3e585f;
-          b(0x272e2b, paneX, sy * 101, base + 27, 42, 5, glazing + 4);
+              ? 0xffda70
+              : 0x60bde6;
+          b(0x3876a1, paneX, sy * 101, base + 27, 42, 5, glazing + 4);
           b(glass, paneX, sy * 104, base + 27, 36, 2, glazing);
-          b(0xc5bcaa, paneX, sy * 106, base + 27, 2, 2, glazing);
-          b(0xb1ad9b, paneX, sy * 107, base + 34, 38, 2, 2);
-          b(0xc2baa7, paneX, sy * 106, base + 10, 45, 13, 4);
           if (broken)
             b(0x61594f, paneX, sy * 108, base + 25, 32, 2, 4, "box", 0, 0.55);
         }
-        b(0x2d3a3c, sx * 141, y, base + 27, 5, 39, 34);
-        b(0x577178, sx * 144, y, base + 28, 2, 33, 28);
-        b(0xc8c0aa, sx * 146, y, base + 28, 3, 2, 29);
-        b(0xbdb6a7, sx * 144, y, base + 12, 11, 43, 4);
-        if (kind === "apartments" && i !== 3 && (floor + i) % 2 === 0) {
-          b(0x9d9586, x, sy * 116, base + 6, 110, 30, 5);
-          b(steel, x, sy * 130, base + 26, 110, 3, 3);
-          for (let j = -4; j <= 4; j++)
-            b(steel, x + j * 13, sy * 130, base + 16, 2, 2, 18);
-        }
+        b(0x3876a1, sx * 141, y, base + 27, 5, 39, 34);
+        b(0x60bde6, sx * 144, y, base + 28, 2, 33, 28);
       }
-      b(0x565854, sx * 132, sy * 104, top / 2, 5, 6, top, "round");
-      for (let k = 18; k < top; k += 54)
-        b(0x737875, sx * 132, sy * 104, k, 9, 8, 4, "round");
-      b(hp < 50 ? 0x494846 : 0x747570, x, y, top, 140, 100, 4);
-      b(0xbab4a5, x, sy * 98, top + 6, 141, 6, 11);
-      b(0xbab4a5, sx * 138, y, top + 6, 6, 99, 11);
+      b(hp < 50 ? 0x494846 : 0xb2c6d5, x, y, top, 140, 100, 4);
+      b(accent, x, sy * 98, top + 6, 141, 6, 11);
+      b(accent, sx * 138, y, top + 6, 6, 99, 11);
       if (hp < 100) {
         for (let k = 0; k < Math.ceil((100 - hp) / 12); k++) {
           const dx = x - 26 + k * 7,
@@ -568,7 +545,7 @@ export class Battlefield {
       if (kind === "cottage") {
         for (let j = 0; j < 8; j++)
           b(
-            j % 2 ? 0x934930 : 0x9d533c,
+            j % 2 ? 0xff7967 : 0xff8e69,
             x + 8.6 * (j - 3.5) * 2,
             y,
             top + 8,
@@ -585,7 +562,7 @@ export class Battlefield {
         }
       } else if (kind === "warehouse" || kind === "garage") {
         for (let j = 0; j < 11; j++)
-          b(0x687674, x - 62 + j * 12.4, y, top + 4, 10, 99, 4);
+          b(0x7fcedd, x - 62 + j * 12.4, y, top + 4, 10, 99, 4);
         if (i < 2) {
           b(0x324647, x, y, top + 9, 92, 40, 8);
           for (let j = -3; j <= 3; j++)
@@ -609,27 +586,6 @@ export class Battlefield {
         b(0xd3d4c6, x, y, top + 3, 136, 96, 3);
         for (const turn of [0, Math.PI / 2])
           b(0x117a63, x, y, top + 6, 58, 16, 3, "box", turn);
-      } else if (i === 0) {
-        b(0xb5b19f, x, y, top + 16, 62, 47, 27, "panel");
-        b(steel, x, y, top + 31, 36, 36, 4, "round");
-        for (let j = 0; j < 5; j++)
-          b(0x878a83, x, y, top + 34, 32, 2, 2, "box", (j * Math.PI) / 5);
-        for (let j = 0; j < 6; j++)
-          b(0x464b49, x + 32, y, top + 6 + j * 4, 2, 37, 2);
-      } else if (i === 1) {
-        b(0x404e4d, x, y, top + 19, 47, 47, 37, "round");
-        for (const dz of [8, 31, 39])
-          b(0x262c2d, x, y, top + dz, 49, 49, 3, "round");
-        b(0x707d71, x, y, top + 41, 39, 39, 3, "round");
-        b(steel, x + 39, y, top + 41, 2, 2, 78, "round");
-        for (let dz = 52; dz < 80; dz += 8)
-          b(steel, x + 39, y, top + dz, 34, 2, 2);
-      } else {
-        for (let j = -1; j <= 1; j++) {
-          b(0x344d57, x + j * 32, y, top + 6, 30, 52, 6);
-          for (const r of [-13, 0, 13])
-            b(0x829398, x + j * 32, y + r, top + 10, 30, 1, 1);
-        }
       }
       if (kind === "market" || kind === "garage" || kind === "clinic") {
         for (let j = 0; j < (i === 3 ? 3 : 7); j++)
@@ -687,7 +643,7 @@ export class Battlefield {
           if (o.kind === "sea" && o.x === 0) break;
           this.oz = 0;
           this.part(
-            o.kind === "sea" ? 0x285d69 : 0x357669,
+            o.kind === "sea" ? 0x32bde2 : 0x36cfcc,
             0,
             0,
             -6,
@@ -760,29 +716,13 @@ export class Battlefield {
           }
           break;
         case "rock":
-          this.part(0x73716a, 0, 0, 19, o.width, o.height, 70, "rock", o.x);
+          this.part(0xa2afc2, 0, 0, 19, o.width, o.height, 70, "rock", o.x);
           break;
         case "pine":
-          for (let j = 0; j < 16; j++) {
-            const turn = o.x + j * 2.4,
-              r = 31 - j;
-            this.part(
-              [0x294734, 0x36533a, 0x486644][j % 3],
-              r * Math.cos(turn),
-              r * Math.sin(turn),
-              46 + j * 5,
-              r * 1.25,
-              r * 1.15,
-              61,
-              "cone",
-              turn,
-              -0.52,
-            );
-          }
-          this.part(0x604e39, 0, 0, 44, 16, 16, 88, "round");
+          this.part(0xa76746, 0, 0, 44, 16, 16, 88, "round");
           for (let i = 0; i < 3; i++)
             this.part(
-              [0x304a34, 0x415d3c, 0x577040][i],
+              [0x218e78, 0x39bb83, 0x7bdb74][i],
               0,
               0,
               65 + 30 * i,
@@ -990,20 +930,20 @@ export class Battlefield {
         u + Math.cos(dir) * 0.084,
         v - Math.sin(dir) * 0.094,
         1.137,
-        0.273,
-        0.26,
-        0.34,
+        0.35,
+        0.32,
+        0.41,
       );
       face(
         0xffffff,
         u + Math.cos(dir) * 0.084 - 0.047,
         v - Math.sin(dir) * 0.094 + 0.048,
         1.247,
-        0.089,
-        0.089,
+        0.12,
+        0.12,
         0.09,
       );
-      face(0xe67a66, side * 0.57, -0.29, 0.782, 0.22, 0.084, 0.094);
+      face(0xff839b, side * 0.55, -0.29, 0.84, 0.31, 0.14, 0.16);
     }
     for (let i = -2; i <= 2; i++)
       face(

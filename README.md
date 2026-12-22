@@ -53,7 +53,7 @@ Players start with 100 HP and a pistol. Keys 1–6 follow the order below.
 | Grenade launcher |     82 |            1.8s |    2 | 3s reload, blast damage, radial 360 knockback           |
 | Tank cannon      |     80 |           2.30s |    ∞ | Tank only; explosive 540 knockback shell                |
 
-The machine gun spreads from ±1.5° to ±6° during a burst. The pistol spreads ±1.75° and the sniper ±0.18°.
+The machine gun spreads from ±3.2° to ±8° during a burst. The pistol spreads ±3.25° and the sniper ±0.55°.
 
 Rotate with Q/C, right-drag or swipe horizontally outside the sticks. The minimap stays visible until disabled in Settings. Each building has four damage zones. Destroying one opens the walls and drops anyone standing above it.
 
@@ -112,6 +112,8 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 | "Block" / "Reload" | Hold to activate                                                                                                          |
 | Swap               | Open the weapon picker. Selecting a weapon closes it                                                                      |
 | Top-right menu     | Standings, chat, settings, fullscreen and host controls                                                                   |
+
+On a rooftop, point the right stick toward an enemy on screen. A gold ring marks the lock. Without a target, guns aim down toward the ground. Occupants directly below the roof remain protected.
 
 ## Visuals
 

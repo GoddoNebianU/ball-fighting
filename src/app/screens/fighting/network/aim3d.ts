@@ -33,6 +33,13 @@ export function cutaway(h: HouseDef, p: Vec2, z: number, yaw = 0) {
       return true;
   return false;
 }
+function onRoof(h: HouseDef, p: Vec2) {
+  return (
+    Math.abs(p.x - h.x) <= h.width / 2 &&
+    Math.abs(p.y - h.y) <= h.height / 2 &&
+    h.integrity[sectionAt(h, p.x, p.y)] > 0
+  );
+}
 export function coverRange(
   map: GameMap | null,
   p: Vec2,
@@ -55,6 +62,13 @@ export function coverRange(
           Math.abs(h.x - o.x) <= h.width / 2 &&
           Math.abs(h.y - o.y) <= h.height / 2,
       );
+      if (
+        h &&
+        slope < 0 &&
+        z === h.roofHeight + elevation(p.x, p.y) &&
+        onRoof(h, p)
+      )
+        continue;
       height = h ? h.roofHeight - 35 : 300;
     } else if (o.kind === "pine") height = 100;
     else if (o.kind === "rock" || o.kind === "sandbag") height = 18;
@@ -130,7 +144,42 @@ export function resolveAim(
   const direction = aim;
   const cone =
     index === 4 ? 0.105 : index === 5 ? 0.65 : index === 1 ? 0.38 : 0.24;
-  for (const enemy of [...s.players, ...s.monsters]) {
+  const rooftop = touch && me.z > 0 && !me.vehicleKind;
+  const home = rooftop
+    ? map?.houses.find((h) => h.roofHeight === me.z && onRoof(h, p))
+    : undefined;
+  const start = screenPoint(p.x, p.y, z, yaw);
+  // At different heights the visible bearing can differ from the map bearing.
+  function consider(target: Vec2, ez: number, halfAngle: number) {
+    const dx = target.x - p.x,
+      dy = target.y - p.y,
+      d = Math.hypot(dx, dy);
+    if (d > distance || d < 1 || (index === 5 && Math.abs(ez - z) > 40)) return;
+    if (
+      home &&
+      ez < z - 40 &&
+      Math.abs(target.x - home.x) <= home.width / 2 &&
+      Math.abs(target.y - home.y) <= home.height / 2
+    )
+      return;
+    const end = screenPoint(target.x, target.y, ez, yaw);
+    const visibleAngle = Math.atan2(end.y - start.y, end.x - start.x);
+    const bearing = Math.atan2(dy, dx);
+    const threshold = Math.cos(halfAngle);
+    if (
+      Math.cos(bearing - direction) < threshold &&
+      Math.cos(visibleAngle - angle) < threshold
+    )
+      return;
+    if (index !== 6 && coverRange(map, p, z, bearing, (ez - z) / d, d) < d - 1)
+      return;
+    aim = bearing;
+    distance = d;
+    targetZ = ez;
+    locked = true;
+  }
+  const enemies = [...s.players, ...s.monsters];
+  for (const enemy of enemies) {
     if (
       "team" in enemy
         ? enemy.id === me.id ||
@@ -142,9 +191,6 @@ export function resolveAim(
     )
       continue;
     const ez = elevation(enemy.x, enemy.y) + ("z" in enemy ? enemy.z : 0);
-    const dx = enemy.x - p.x,
-      dy = enemy.y - p.y,
-      d = Math.hypot(dx, dy);
     if (!touch) {
       // Intersect the projected body at chest height without horizontal snapping.
       const point = screenPoint(enemy.x, enemy.y, ez + 28, yaw);
@@ -157,19 +203,24 @@ export function resolveAim(
       }
       continue;
     }
-    if (d > distance || d < 1 || (Math.abs(ez - z) > 40 && index === 5))
-      continue;
-    const a = Math.atan2(dy, dx),
-      slope = (ez - z) / d;
+    consider(enemy, ez, cone);
+  }
+  const aimDown = rooftop && index !== 5 && index !== 6;
+  if (aimDown && !locked) {
+    for (const tree of s.trees ?? []) {
+      if (tree.health > 0) consider(tree, elevation(tree.x, tree.y), 0.12);
+    }
+  }
+  if (aimDown && !locked) {
+    distance = Math.min(range, 480);
+    const gx = p.x + Math.cos(aim) * distance,
+      gy = p.y + Math.sin(aim) * distance;
+    targetZ = elevation(gx, gy);
     if (
-      Math.cos(a - direction) < Math.cos(cone) ||
-      (index !== 6 && coverRange(map, p, z, a, slope, d) < d - 1)
+      Math.abs(Math.abs(gx) - 525) < 65 &&
+      Math.abs(Math.abs(gy) - 1180) < 210
     )
-      continue;
-    aim = a;
-    distance = d;
-    targetZ = ez;
-    locked = true;
+      targetZ -= 32;
   }
   return {
     aim,

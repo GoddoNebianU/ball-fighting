@@ -120,6 +120,7 @@ export class NetworkInputController {
     weapon: number,
   ) => { aim: number; slope: number; distance: number; locked: boolean };
   public slope = 0;
+  public lockDistance = 0;
   private releasedShot?: { aim: number; slope: number; range: number };
   private touchAim: number | null = null;
   private touchAttack = false;
@@ -407,6 +408,7 @@ export class NetworkInputController {
       (this.pointerY - worldOffset.y) / worldOffset.scale,
       this.tankDriver ? 7 : this.weaponIndex,
     );
+    this.lockDistance = touch && result?.locked ? result.distance : 0;
     if (result) {
       aim = result.aim;
       this.slope = result.slope;

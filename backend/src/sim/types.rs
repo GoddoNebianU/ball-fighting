@@ -566,6 +566,7 @@ pub struct SimPlayer {
 
 #[derive(Clone, Debug)]
 pub struct SimBullet {
+    pub launch_roof: Option<usize>,
     pub z: f64,
     pub vz: f64,
     pub id: String,

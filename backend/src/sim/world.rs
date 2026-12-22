@@ -909,17 +909,39 @@ impl World {
     }
 
     fn respawn_player(&mut self, index: usize) {
-        let spawn = get_spawn_point(self.players[index].spawn_index);
-        let slot = self.players[..index]
-            .iter()
-            .filter(|p| p.team == self.players[index].team)
-            .count();
+        let team = self.players[index].team;
+        // Prefer clear pads, then maximize distance from opponents and live monsters.
+        let spawn = island_rules::pads(self.mode, team)
+            .into_iter()
+            .max_by_key(|pad| {
+                let mut threat = f64::INFINITY;
+                let mut space = f64::INFINITY;
+                for p in self.players.iter().filter(|p| !p.is_dead && p.connected) {
+                    let d = distance(pad.x, pad.y, p.x, p.y);
+                    space = space.min(d);
+                    if team == 0 || team != p.team {
+                        threat = threat.min(d);
+                    }
+                }
+                for m in self.monsters.iter().filter(|m| m.health > 0.) {
+                    threat = threat.min(distance(pad.x, pad.y, m.x, m.y) - m.kind.radius());
+                }
+                for v in &self.vehicles {
+                    space = space.min(distance(pad.x, pad.y, v.x, v.y) - 45.);
+                }
+                (
+                    space >= 90. && threat >= 90.,
+                    threat.min(1200.) as i32,
+                    space.min(450.) as i32,
+                )
+            })
+            .unwrap();
         let player = &mut self.players[index];
         player.z = 0.;
         player.climb = 0;
         player.x = spawn.x;
         player.y = spawn.y;
-        island_rules::team_spawn(player, slot);
+        player.protected_until = self.server_time + ARENA.spawn_protection_ms;
         player.vx = 0.0;
         player.vy = 0.0;
         player.push_vx = 0.0;

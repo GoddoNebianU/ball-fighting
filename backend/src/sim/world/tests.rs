@@ -627,6 +627,7 @@ fn ai_dodges_a_collision_course_bullet() {
     world.players[bot].x = 0.0;
     world.players[bot].y = 0.0;
     world.bullets.push(SimBullet {
+        launch_roof: None,
         z: 0.,
         vz: 0.,
         id: "threat".to_string(),
@@ -1923,4 +1924,118 @@ fn projectiles_keep_weapon_velocity_and_burst_spread_resets() {
     w.server_time += 250.;
     w.spawn_bullet(0, get_weapon(3));
     assert_eq!(w.players[0].burst_count, 1);
+}
+
+#[test]
+fn all_mode_pads_are_clear_and_spaced() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    w.start_match();
+    for mode in [GameMode::Ffa, GameMode::Team, GameMode::Bomb] {
+        for team in [1, 2] {
+            let pads = island_rules::pads(mode, team);
+            for (i, p) in pads.iter().enumerate() {
+                for o in &w.obstacles {
+                    assert!(
+                        super::super::geometry::point_rect_distance(
+                            p.x,
+                            p.y,
+                            o.x,
+                            o.y,
+                            o.width / 2.,
+                            o.height / 2.
+                        ) >= 90.,
+                        "{p:?} near {o:?}"
+                    );
+                }
+                assert!(
+                    w.vehicles
+                        .iter()
+                        .all(|v| distance(p.x, p.y, v.x, v.y) > 110.),
+                    "{p:?} near vehicle"
+                );
+                assert!(
+                    w.trees.iter().all(|v| distance(p.x, p.y, v.x, v.y) > 90.),
+                    "{p:?} near tree"
+                );
+                assert!(
+                    w.monsters
+                        .iter()
+                        .all(|v| distance(p.x, p.y, v.x, v.y) > 550.),
+                    "{p:?} near monster"
+                );
+                for q in &pads[..i] {
+                    assert!(
+                        distance(p.x, p.y, q.x, q.y)
+                            >= if mode == GameMode::Ffa { 900. } else { 120. }
+                    );
+                }
+            }
+        }
+    }
+}
+#[test]
+fn respawn_avoids_camped_pad() {
+    for mode in [GameMode::Ffa, GameMode::Team] {
+        let mut w = make_fixture();
+        w.mode = mode;
+        w.start_match();
+        w.players[0].is_dead = true;
+        w.players[1].x = w.players[0].x;
+        w.players[1].y = w.players[0].y;
+        w.respawn_player(0);
+        let p = &w.players[0];
+        assert!(distance(p.x, p.y, w.players[1].x, w.players[1].y) > 500.);
+        if mode == GameMode::Team {
+            assert!(p.x < 0.);
+        }
+    }
+}
+#[test]
+fn rooftop_fire_clears_launch_building_and_hits_ground() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    let h = w.houses[0].clone();
+    let x = h.x + 360.;
+    w.players[0].x = h.x;
+    w.players[0].y = h.y;
+    w.players[0].z = h.roof_height;
+    w.players[1].x = x;
+    w.players[1].y = h.y;
+    w.players[0].input.slope = (elevation(x, h.y) - elevation(h.x, h.y) - h.roof_height) / 360.;
+    assert!(w.shot_clear(&w.players[0], &w.players[1]));
+    w.spawn_bullet(0, get_weapon(4));
+    for _ in 0..14 {
+        w.update_bullets(STEP);
+    }
+    assert!(w.players[1].health < ARENA.max_health);
+}
+
+#[test]
+fn steep_rooftop_shot_checks_wild_targets_at_impact_height() {
+    for tree in [false, true] {
+        let mut w = make_fixture();
+        w.regenerate_map();
+        w.start_match();
+        let h = &w.houses[0];
+        let x = h.x + 194.;
+        let y = h.y;
+        let shooter = &mut w.players[0];
+        (shooter.x, shooter.y, shooter.z) = (h.x, y, h.roof_height);
+        shooter.input.slope = (elevation(x, y) - elevation(h.x, y) - h.roof_height) / 194.;
+        if tree {
+            (w.trees[0].x, w.trees[0].y) = (x, y);
+        } else {
+            (w.monsters[0].x, w.monsters[0].y) = (x, y);
+        }
+        w.spawn_bullet(0, get_weapon(4));
+        for _ in 0..8 {
+            w.update_bullets(STEP);
+        }
+        if tree {
+            assert!(w.trees[0].health < w.trees[0].max_health);
+        } else {
+            assert!(w.monsters[0].health < w.monsters[0].max_health);
+        }
+    }
 }

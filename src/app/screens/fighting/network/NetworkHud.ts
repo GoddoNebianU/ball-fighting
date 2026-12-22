@@ -49,6 +49,7 @@ const VITALS_SCALE_COMPACT = 0.68;
 const HP_SEGMENTS = 10;
 
 export interface AimGuide {
+  locked: boolean;
   spread: number;
   blast: number;
   barrage: boolean;
@@ -680,7 +681,7 @@ export class NetworkHud extends Container {
       return;
     }
 
-    const key = `${guide.spread},${guide.blast},${guide.barrage},${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
+    const key = `${guide.locked},${guide.spread},${guide.blast},${guide.barrage},${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
     if (key === this.aimLineKey) return;
     this.aimLineKey = key;
 
@@ -704,6 +705,14 @@ export class NetworkHud extends Container {
         });
     }
 
+    if (guide.locked) {
+      g.circle(guide.x1, guide.y1, 13).stroke({
+        width: 5,
+        color: 0x593147,
+        alpha: 0.8,
+      });
+      g.circle(guide.x1, guide.y1, 13).stroke({ width: 2.5, color: 0xffec78 });
+    }
     if (guide.spread > 0) {
       const r = length * Math.tan((guide.spread * Math.PI) / 180);
       if (r > 3)

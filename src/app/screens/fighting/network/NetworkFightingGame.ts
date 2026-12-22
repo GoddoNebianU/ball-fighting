@@ -1463,7 +1463,7 @@ export class NetworkFightingGame extends Container {
     const dirY = Math.sin(aim);
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
-    let distance = weapon.range;
+    let distance = this.input.lockDistance || weapon.range;
     if (weapon.index === 6) {
       distance = this.input.throwPreview;
       if (!distance) return null;
@@ -1505,6 +1505,9 @@ export class NetworkFightingGame extends Container {
       y0: start.y * scale + offsetY,
       x1: end.x * scale + offsetX,
       y1: end.y * scale + offsetY,
+      locked:
+        this.input.lockDistance > 0 &&
+        Math.abs(distance - this.input.lockDistance) < 1,
       spread: weapon.spreadDeg,
       blast: weapon.index === 6 ? 155 * scale : 0,
       barrage: localSnapshot.barrage > 0,

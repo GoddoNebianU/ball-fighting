@@ -1,4 +1,5 @@
 use super::*;
+use crate::sim::config::{spawn_points, SpawnPoint};
 use crate::sim::map::layout;
 const MONSTER_KINDS: [MonsterKind; 7] = [
     MonsterKind::StarSpawn,
@@ -10,13 +11,55 @@ const MONSTER_KINDS: [MonsterKind; 7] = [
     MonsterKind::ElderThing,
 ];
 
-pub(super) fn team_spawn(p: &mut SimPlayer, index: usize) {
-    if p.team == 0 {
-        return;
-    }
-    p.x = if p.team == 1 { -1580. } else { 1580. };
-    // Slot is relative to the team, even when the host picks uneven sides.
-    p.y = [0., -240., 240., -480., 480., -120., 120., -360., 360.][index];
+pub(super) fn pads(mode: GameMode, team: u8) -> [SpawnPoint; 10] {
+    let coords = match mode {
+        GameMode::Ffa => return spawn_points(),
+        // Attackers approach from the south. Defenders start near the central bridge.
+        GameMode::Bomb if team == 1 => [
+            (-1580, 840),
+            (-1580, 600),
+            (-1580, 1080),
+            (-1420, 840),
+            (-1260, 600),
+            (-1260, 960),
+            (-1420, 1200),
+            (-1580, 1320),
+            (-1260, 1200),
+            (-1580, 360),
+        ],
+        GameMode::Bomb => [
+            (540, 0),
+            (700, 0),
+            (540, -120),
+            (540, 120),
+            (850, 0),
+            (540, 240),
+            (700, -480),
+            (540, -480),
+            (850, -480),
+            (700, -600),
+        ],
+        GameMode::Team => {
+            let side = if team == 1 { -1 } else { 1 };
+            [
+                (1580, 0),
+                (1420, -240),
+                (1580, 360),
+                (1580, -600),
+                (1420, 480),
+                (1580, -360),
+                (1580, 180),
+                (1420, 120),
+                (1580, 840),
+                (1420, -840),
+            ]
+            .map(|(x, y)| (side * x, side * y))
+        }
+    };
+    coords.map(|(x, y)| SpawnPoint {
+        x: x.into(),
+        y: y.into(),
+    })
 }
 
 impl World {
@@ -32,7 +75,8 @@ impl World {
                     p.team = if slots[0] <= slots[1] { 1 } else { 2 };
                 }
                 let slot = &mut slots[p.team as usize - 1];
-                team_spawn(p, *slot);
+                let pad = pads(self.mode, p.team)[*slot];
+                (p.x, p.y) = (pad.x, pad.y);
                 *slot += 1;
             }
         }
@@ -469,6 +513,7 @@ impl World {
                             aim,
                         });
                         self.bullets.push(SimBullet {
+                            launch_roof: None,
                             z: elevation(x, y),
                             vz: (elevation(gx, gy) - elevation(x, y)) * kind.projectile_speed()
                                 / d.max(1.),
@@ -611,7 +656,7 @@ impl World {
     }
     pub(super) fn tree_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
         let b = &self.bullets[index];
-        if (b.z - elevation(b.x, b.y)).abs() > 36. || b.owner_id.starts_with("wild-") {
+        if b.owner_id.starts_with("wild-") {
             return None;
         }
         let (dx, dy) = (x - b.x, y - b.y);
@@ -622,17 +667,19 @@ impl World {
                 tree.health > 0.
                     && segment_circle_hit(b.x, b.y, x, y, tree.x, tree.y, 26.0 + b.radius)
             })
-            .map(|(i, tree)| {
+            .filter_map(|(i, tree)| {
                 let t = ((tree.x - b.x) * dx + (tree.y - b.y) * dy)
                     / (dx * dx + dy * dy).max(f64::EPSILON);
-                (i, t.clamp(0., 1.))
+                let t = t.clamp(0., 1.);
+                ((b.height_at(t * dx.hypot(dy)) - elevation(tree.x, tree.y)).abs() <= 36.)
+                    .then_some((i, t))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     pub(super) fn monster_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
         let b = &self.bullets[index];
-        if (b.z - elevation(b.x, b.y)).abs() > 36. || b.owner_id.starts_with("wild-") {
+        if b.owner_id.starts_with("wild-") {
             return None;
         }
         let (dx, dy) = (x - b.x, y - b.y);
@@ -643,10 +690,12 @@ impl World {
                 m.health > 0.
                     && segment_circle_hit(b.x, b.y, x, y, m.x, m.y, m.kind.radius() + b.radius)
             })
-            .map(|(i, m)| {
+            .filter_map(|(i, m)| {
                 let t =
                     ((m.x - b.x) * dx + (m.y - b.y) * dy) / (dx * dx + dy * dy).max(f64::EPSILON);
-                (i, t.clamp(0., 1.))
+                let t = t.clamp(0., 1.);
+                ((b.height_at(t * dx.hypot(dy)) - elevation(m.x, m.y)).abs() <= 36.)
+                    .then_some((i, t))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }

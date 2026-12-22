@@ -7,7 +7,7 @@ impl House {
     pub(crate) fn supports(&self, x: f64, y: f64) -> bool {
         self.integrity[self.section(x, y)] > 0
     }
-    fn contains(&self, x: f64, y: f64) -> bool {
+    pub(super) fn contains(&self, x: f64, y: f64) -> bool {
         (self.x - x).abs() <= self.width / 2. && (self.y - y).abs() <= self.height / 2.
     }
 }

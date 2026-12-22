@@ -1,5 +1,11 @@
 use super::*;
 
+impl SimBullet {
+    pub(super) fn height_at(&self, travel: f64) -> f64 {
+        self.z + self.vz * travel / self.vx.hypot(self.vy).max(1.)
+    }
+}
+
 impl World {
     fn blocks_shot(&self, obstacle: &Obstacle, z: f64) -> bool {
         let limit = match obstacle.kind {
@@ -18,19 +24,34 @@ impl World {
         z < limit + elevation(obstacle.x, obstacle.y)
     }
     // Only the ground floor is open. Upper floors form one solid slab.
-    fn crosses_floor(&self, x: f64, y: f64, z: f64) -> bool {
+    fn crosses_floor(&self, launch_roof: Option<usize>, x: f64, y: f64, z: f64) -> bool {
         let z = z - elevation(x, y);
         z > 23.
-            && self.houses.iter().any(|h| {
-                h.supports(x, y)
+            && self.houses.iter().enumerate().any(|(i, h)| {
+                Some(i) != launch_roof
+                    && h.supports(x, y)
                     && z < h.roof_height - 32.
                     && (h.x - x).abs() < h.width / 2.
                     && (h.y - y).abs() < h.height / 2.
             })
     }
+    // A downward shot can clear its own parapet. Keep the launch building
+    // fixed for the flight even if the shooter descends or disconnects.
+    fn launch_roof(&self, p: &SimPlayer, slope: f64) -> Option<usize> {
+        if slope >= 0. || p.z <= 0. {
+            return None;
+        }
+        self.houses
+            .iter()
+            .position(|h| h.contains(p.x, p.y) && h.supports(p.x, p.y) && p.z == h.roof_height)
+    }
     pub(crate) fn shot_clear(&self, source: &SimPlayer, target: &SimPlayer) -> bool {
         let base = source.z + elevation(source.x, source.y);
         let rise = target.z + elevation(target.x, target.y) - base;
+        let roof = self.launch_roof(source, rise).map(|i| &self.houses[i]);
+        if roof.is_some_and(|h| h.contains(target.x, target.y)) {
+            return false;
+        }
         let steps = (distance(source.x, source.y, target.x, target.y) / 25.).ceil() as usize;
         for i in 1..steps {
             let t = i as f64 / steps as f64;
@@ -41,6 +62,9 @@ impl World {
             }
         }
         !self.obstacles.iter().any(|o| {
+            if o.kind == "wall" && roof.is_some_and(|h| h.contains(o.x, o.y)) {
+                return false;
+            }
             segment_rect_t(
                 source.x,
                 source.y,
@@ -195,6 +219,8 @@ impl World {
     }
 
     pub(super) fn spawn_bullet(&mut self, shooter_index: usize, weapon: WeaponDef) {
+        let source = &self.players[shooter_index];
+        let launch_roof = self.launch_roof(source, source.input.slope);
         let shooter = &mut self.players[shooter_index];
         let speed = weapon.projectile_speed;
         let muzzle_x = shooter.x + shooter.aim.cos() * (ARENA.player_radius + 8.0);
@@ -209,7 +235,7 @@ impl World {
                 } else {
                     shooter.burst_count
                 };
-                let factor = 0.25 + 0.125 * f64::from(shooter.burst_count);
+                let factor = 0.4 + 0.1 * f64::from(shooter.burst_count);
                 shooter.burst_count = (shooter.burst_count + 1).min(6);
                 shooter.last_burst_at = self.server_time;
                 factor
@@ -221,6 +247,7 @@ impl World {
             let unit = (f64::from(pellet) + self.rng.random()) / f64::from(count);
             let aim = shooter.aim + (unit * 2. - 1.) * spread;
             let bullet = SimBullet {
+                launch_roof,
                 z: elevation(shooter.x, shooter.y) + shooter.z + 33. * shooter.input.slope,
                 vz: speed * shooter.input.slope,
                 id: format!("b{}", self.bullet_serial),
@@ -274,8 +301,8 @@ impl World {
             let new_y = old_y + vy * dt;
             let bullet_radius = self.bullets[index].radius;
             let b = &self.bullets[index];
-            if self.crosses_floor(old_x, old_y, b.z)
-                || self.crosses_floor(new_x, new_y, b.z + b.vz * dt)
+            if self.crosses_floor(b.launch_roof, old_x, old_y, b.z)
+                || self.crosses_floor(b.launch_roof, new_x, new_y, b.z + b.vz * dt)
             {
                 let b = self.bullets.remove(index);
                 if b.weapon_index == VEHICLE_WEAPON_INDEX {
@@ -293,6 +320,12 @@ impl World {
                 .filter_map(|(i, obstacle)| {
                     let t = segment_rect_t(old_x, old_y, new_x, new_y, obstacle, bullet_radius)?;
                     let b = &self.bullets[index];
+                    if obstacle.kind == "wall"
+                        && b.launch_roof
+                            .is_some_and(|i| self.houses[i].contains(obstacle.x, obstacle.y))
+                    {
+                        return None;
+                    }
                     let z = b.z + b.vz * dt * t;
                     self.blocks_shot(obstacle, z).then_some((i, t))
                 })
@@ -444,7 +477,9 @@ impl World {
         let mut best_t = f64::INFINITY;
 
         for (player_index, player) in self.players.iter().enumerate() {
-            if player.id == bullet.owner_id
+            if bullet.launch_roof.is_some_and(|i| {
+                self.houses[i].contains(player.x, player.y) && player.z < self.houses[i].roof_height
+            }) || player.id == bullet.owner_id
                 || player.is_dead
                 || !player.connected
                 || self.friendly(&bullet.owner_id, player)
@@ -467,10 +502,8 @@ impl World {
                 t = ((player.x - x1) * dx + (player.y - y1) * dy) / length_sq;
             }
             t = t.clamp(0.0, 1.0);
-            if (bullet.z + bullet.vz * t * length_sq.sqrt() / bullet.vx.hypot(bullet.vy).max(1.)
-                - player.z
-                - elevation(player.x, player.y))
-            .abs()
+            if (bullet.height_at(t * length_sq.sqrt()) - player.z - elevation(player.x, player.y))
+                .abs()
                 <= 26.
                 && t < best_t
             {

@@ -49,14 +49,14 @@ export interface SpawnPoint {
 export const SPAWN_POINTS: readonly SpawnPoint[] = [
   [-1580, 0],
   [1580, 0],
-  [-640, 760],
-  [640, -760],
-  [-1250, -460],
-  [1250, 460],
-  [640, 760],
-  [-640, -760],
-  [-1250, 460],
-  [1250, -460],
+  [-700, 720],
+  [700, -720],
+  [-1580, -1320],
+  [1580, 1320],
+  [700, 720],
+  [-700, -720],
+  [-2650, 720],
+  [2650, -720],
 ].map(([x, y]) => ({ x, y }));
 
 export function getSpawnPoint(index: number): SpawnPoint {
