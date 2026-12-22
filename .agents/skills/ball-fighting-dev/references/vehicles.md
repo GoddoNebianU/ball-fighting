@@ -1,0 +1,14 @@
+# 载具
+
+## 输入与预测
+
+- 左摇杆和 WASD 的 `MoveInput.moveX/moveY` 表示期望的世界移动方向。让 `shared/sim/movement.ts` 的 `stepVehicleMotion` 与 Rust 运动逻辑保持一致。
+- 将单位方向投影到车体坐标系，按摇杆幅度计算 `throttle = dot(dir, forward) * mag` 和 `steer = dot(dir, right) * mag`。倒车按速度符号翻转转向。检查加减速、转向惯性和障碍碰撞，避免车体横移。
+- 本地预测使用 `VehicleSnapshot` 的 `speed`、`turnRate` 和车头方向 `aim`。`PlayerSnapshot.aim` 表示乘员武器瞄准方向。
+- 司机和乘客都可以攻击。坦克司机用坦克炮，其他车型司机和乘客用个人武器。司机离开且无人接任时清零速度和转向率，确保空车静止。
+
+## 撞击回归检查
+
+- 在 `backend/src/sim/world/vehicles.rs` 检查 `update_vehicle_rams`。达到最低速度后按车型对敌人和野怪造成伤害，队友与受保护目标免伤。
+- 分别测前进和倒车。击退沿实际移动方向，力度和野怪所受伤害随车速增大。重型野怪通过 `MonsterKind::ram_knockback_multiplier` 减少击退。
+- 检查 `Monster.push_vx/push_vy` 写入及 `update_monsters` 中的阻尼位移。持续接触时每 tick 顶推车头前的敌人和野怪，伤害冷却期间也要测试。

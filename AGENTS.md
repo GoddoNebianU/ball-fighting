@@ -4,8 +4,23 @@
 
 - `src/main.ts` starts the PixiJS client. Screens live in `src/app/screens/`, reusable UI in `src/app/ui/`, and engine utilities in `src/engine/`. Keep English and Chinese strings together in `src/app/i18n.ts`.
 - `backend/src/sim/` owns authoritative gameplay. Edit handcrafted maps in `backend/src/sim/map/`. Room and connection logic lives in `backend/src/room.rs` and `backend/src/state.rs`.
-- `shared/sim/` contains TypeScript simulation rules and types. Keep them aligned with Rust. When changing binary snapshots, update both codecs and their matching fixture bytes in the same change.
+- `shared/sim/` contains TypeScript simulation rules and types.
 - `public/` contains static assets and global CSS. Follow `DESIGN.md` and reuse tokens from `src/app/ui/theme.ts`.
+
+## Gameplay and Rendering
+
+- Clients send inputs and intentions. The server decides positions, damage, currency and world state. Reconcile client prediction with authoritative snapshots and events.
+- Keep TypeScript prediction, unlock rules and shared constants aligned with Rust. Change both snapshot codecs, protocol versions and matching fixture bytes together when the binary layout changes.
+- Use `cameraScaleForViewport` with logical CSS dimensions from `app.screen` to preserve `WORLD_VIEW_AREA` across displays. Device pixel ratio affects rendering resolution only.
+- Use the same server map for the battlefield, minimap, movement prediction and aiming.
+
+## Task Guides
+
+Read only the sections relevant to the change.
+
+- [Cross-client and server changes](.agents/skills/ball-fighting-dev/SKILL.md) covers snapshots, events, matchmaking and multiplayer verification.
+- For subsystem rules, go directly to [vehicles](.agents/skills/ball-fighting-dev/references/vehicles.md), [weapons and touch controls](.agents/skills/ball-fighting-dev/references/weapons.md) or [rendering](.agents/skills/ball-fighting-dev/references/rendering.md).
+- [Maps and collisions](.agents/skills/authoritative-sim-content/SKILL.md) covers spawns, pickups, pathfinding and line of sight.
 
 ## Local Development and Builds
 
