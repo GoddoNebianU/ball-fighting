@@ -1,3 +1,4 @@
+import { BattleResolution } from "./BattleResolution";
 import { isTouchDevice } from "../../../utils/device";
 import { getResolution } from "../../../../engine/utils/getResolution";
 import { elevation, sectionAt } from "@shared/sim/terrain";
@@ -38,6 +39,15 @@ type Shape =
   | "dust";
 export class Battlefield {
   private readonly touch = isTouchDevice();
+  private resolution = new BattleResolution(1);
+  private roadSource?: GameMap["roads"];
+  private readonly segments: (Vec2 & {
+    height: number;
+    yaw: number;
+    tilt: number;
+    span: number;
+    dashed: boolean;
+  })[] = [];
   private readonly renderer = new T.WebGLRenderer({
     antialias: !this.touch,
     alpha: false,
@@ -67,18 +77,21 @@ export class Battlefield {
     jelly: slimeGeometry(),
     asphalt: new T.BoxGeometry(),
     water: new T.BoxGeometry(),
-    panel: new RoundedBoxGeometry(1, 1, 1, 2, 0.12),
-    tire: new T.CylinderGeometry(0.5, 0.5, 1, 24).rotateX(Math.PI / 2),
+    panel: new RoundedBoxGeometry(1, 1, 1, 1, 0.12),
+    tire: new T.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(Math.PI / 2),
     dust: new T.IcosahedronGeometry(0.5, 1),
-    round: new T.CylinderGeometry(0.5, 0.5, 1, 24),
-    ball: new T.SphereGeometry(0.5, 18, 12),
+    round: new T.CylinderGeometry(0.5, 0.5, 1, 16),
+    ball: new T.SphereGeometry(0.5, 12, 8),
     rock: new T.DodecahedronGeometry(0.55),
     cone: new T.ConeGeometry(0.5, 1, 9),
     crater: new T.CylinderGeometry(0.15, 0.5, 1, 18),
     ring: new T.TorusGeometry(0.49, 0.012, 5, 42).rotateX(Math.PI / 2),
   };
   private readonly batches = new Map<Shape, T.InstancedMesh>();
-  private readonly pose = new T.Object3D();
+  private readonly pose = new T.Matrix4();
+  private readonly heights = new WeakMap<Vec2, number>();
+  private viewCos = 1;
+  private viewSin = 0;
   private readonly tint = new T.Color();
   private readonly remotes = new Map<string, RemoteInterpolator>();
   public readonly overlay = new Container();
@@ -115,7 +128,7 @@ export class Battlefield {
       this.sun.target,
     );
     this.sun.castShadow = true;
-    const shadowSize = this.touch ? 1024 : 2048;
+    const shadowSize = this.touch ? 768 : 1024;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(this.sun.shadow.camera, {
       near: 10,
@@ -129,9 +142,7 @@ export class Battlefield {
     this.sun.shadow.normalBias = 1.6;
     this.sun.shadow.bias = -0.00025;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = this.touch
-      ? T.BasicShadowMap
-      : T.PCFShadowMap;
+    this.renderer.shadowMap.type = T.BasicShadowMap;
     this.overlay.addChild(this.bars);
     for (const shape of Object.keys(this.shapes) as Shape[]) {
       const mesh = new T.InstancedMesh(
@@ -149,8 +160,13 @@ export class Battlefield {
     }
   }
   resize(w: number, h: number) {
-    this.renderer.setPixelRatio(getResolution(this.touch ? 1.25 : 2));
-    this.renderer.setSize(w, h, false);
+    const budget = this.touch ? 900_000 : 2_100_000;
+    const ratio = Math.min(
+      getResolution(this.touch ? 1.25 : 2),
+      Math.max(0.7, Math.sqrt(budget / (w * h))),
+    );
+    this.resolution = new BattleResolution(ratio);
+    this.renderer.setDrawingBufferSize(w, h, ratio);
   }
   clear() {
     this.remotes.clear();
@@ -175,11 +191,11 @@ export class Battlefield {
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
-  private at(x: number, y: number, yaw = 0, z = 0) {
+  private at(x: number, y: number, yaw = 0, z = 0, ground = elevation(x, y)) {
     this.ox = x;
     this.oy = y;
     this.yaw = yaw;
-    this.oz = z + elevation(x, y);
+    this.oz = z + ground;
   }
   private part(
     color: number,
@@ -197,29 +213,42 @@ export class Battlefield {
     if (b.count >= b.instanceMatrix.count) return;
     const c = Math.cos(this.yaw),
       s = Math.sin(this.yaw);
-    this.pose.position.set(
-      this.ox + c * x - s * y,
-      this.oz + z,
-      this.oy + c * y + s * x,
+    // Compose YXZ rotation and scale directly, avoiding Object3D quaternion updates.
+    const u = turn ? Math.cos(this.yaw + turn) : c,
+      v = turn ? Math.sin(this.yaw + turn) : s,
+      ct = Math.cos(tilt),
+      st = Math.sin(tilt);
+    // prettier-ignore
+    this.pose.set(
+      u * ct * w, -u * st * h, -v * d, this.ox + c * x - s * y,
+      st * w, ct * h, 0, this.oz + z,
+      v * ct * w, -v * st * h, u * d, this.oy + c * y + s * x,
+      0, 0, 0, 1,
     );
-    this.pose.rotation.set(0, -this.yaw - turn, tilt, "YXZ");
-    this.pose.scale.set(w, h, d);
-    this.pose.updateMatrix();
-    b.setMatrixAt(b.count, this.pose.matrix);
+    b.setMatrixAt(b.count, this.pose);
     b.setColorAt(b.count++, this.tint.setHex(color));
   }
-  private visible(p: Vec2, r = 140) {
+  private visible(p: Vec2, r = 140, height?: number) {
     const dx = p.x - this.cx,
       dy = p.y - this.cy,
-      c = Math.cos(this.angle),
-      s = Math.sin(this.angle);
+      c = this.viewCos,
+      s = this.viewSin;
     return (
       Math.abs(dx * c + dy * s) < this.rx + r &&
-      Math.abs(dy * c - dx * s - elevation(p.x, p.y) * 0.75) < this.ry + r
+      Math.abs(dy * c - dx * s - (height ?? elevation(p.x, p.y)) * 0.75) <
+        this.ry + r
     );
   }
-  private road(x: number, y: number, length: number, vertical = false) {
-    const b = this.part.bind(this);
+  // Map objects keep their coordinates across snapshots and building damage.
+  private mapHeight(p: Vec2) {
+    let height = this.heights.get(p);
+    if (height === undefined) {
+      height = elevation(p.x, p.y);
+      this.heights.set(p, height);
+    }
+    return height;
+  }
+  private cacheRoad(x: number, y: number, length: number, vertical = false) {
     const step = 30,
       count = Math.ceil(length / step);
     for (let i = 0; i < count; i++) {
@@ -228,8 +257,6 @@ export class Battlefield {
         d = u + len / 2;
       const cx = x + (vertical ? 0 : d),
         cy = y + (vertical ? d : 0);
-      if (!this.visible({ x: cx, y: cy }, 190)) continue;
-      this.at(cx, cy, vertical ? Math.PI / 2 : 0);
       const slope =
         (elevation(
           cx + (vertical ? 0 : len / 2),
@@ -242,22 +269,55 @@ export class Battlefield {
         len;
       const tilt = Math.atan(slope),
         span = len / Math.cos(tilt) + 0.4;
-      b(0x929eae, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
-      for (const side of [-1, 1]) {
-        b(0xd6d8dc, 0, side * 101, 1, span - 0.55, 24, 6, "box", 0, tilt);
-        b(0xe8e5d8, 0, side * 90, 2, span - 1, 4, 6, "box", 0, tilt);
-        b(0xe8e5d8, 0, side * 79, 3.8, span, 2, 0.35, "box", 0, tilt);
-      }
-      if (i % 2 === 0)
-        b(0xe1ce97, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
+      this.segments.push({
+        x: cx,
+        y: cy,
+        height: elevation(cx, cy),
+        yaw: vertical ? Math.PI / 2 : 0,
+        tilt,
+        span,
+        dashed: i % 2 === 0,
+      });
     }
   }
   private district(map: GameMap) {
-    for (const [x, y, width, depth] of map.roads)
-      this.road(x, y, Math.max(width, depth), depth > width);
+    if (this.roadSource !== map.roads) {
+      this.roadSource = map.roads;
+      this.segments.length = 0;
+      for (const [x, y, width, depth] of map.roads)
+        this.cacheRoad(x, y, Math.max(width, depth), depth > width);
+    }
+    for (const segment of this.segments) {
+      if (!this.visible(segment, 190, segment.height)) continue;
+      const { span, tilt, dashed } = segment;
+      this.ox = segment.x;
+      this.oy = segment.y;
+      this.oz = segment.height;
+      this.yaw = segment.yaw;
+      this.part(0x929eae, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
+      for (const side of [-1, 1]) {
+        this.part(
+          0xd6d8dc,
+          0,
+          side * 101,
+          1,
+          span - 0.55,
+          24,
+          6,
+          "box",
+          0,
+          tilt,
+        );
+        this.part(0xe8e5d8, 0, side * 90, 2, span - 1, 4, 6, "box", 0, tilt);
+        this.part(0xe8e5d8, 0, side * 79, 3.8, span, 2, 0.35, "box", 0, tilt);
+      }
+      if (dashed)
+        this.part(0xe1ce97, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
+    }
     for (const sign of [-1, 1]) {
       // Keep crossing markings clear of the junction. Place lamps at the curb.
       for (const x of [1580, 3870]) {
+        if (!this.visible({ x: sign * x, y: 0 }, 260)) continue;
         this.at(sign * x, 0);
         this.part(0x929eae, 0, 0, 4.4, 183, 183, 0.6, "asphalt");
         for (const side of [-1, 1]) {
@@ -268,6 +328,7 @@ export class Battlefield {
             this.part(0xd1cebd, side * 125, i * 20, 5, 36, 9, 1);
         }
       }
+      if (!this.visible({ x: sign * 1300, y: 0 }, 540)) continue;
       this.at(sign * 1300, 0);
       for (const side of [-1, 1]) {
         this.part(0x898983, 0, side * 302, 1, 205, 395, 2);
@@ -625,6 +686,7 @@ export class Battlefield {
     this.district(map);
     for (const x of [-525, 525])
       for (const y of [-1180, 1180]) {
+        if (!this.visible({ x, y }, 290)) continue;
         this.at(x, y);
 
         this.part(0x594838, 0, 0, -35, 130, 420, 6);
@@ -637,11 +699,13 @@ export class Battlefield {
       }
 
     for (const h of map.houses)
-      if (this.visible(h, 440))
+      if (this.visible(h, 440, this.mapHeight(h)))
         this.building(h, p, z, s.searchedHouses.includes(h.id));
     for (const o of map.obstacles) {
-      if (!this.visible(o, Math.max(o.width, o.height) / 2 + 300)) continue;
-      this.at(o.x, o.y);
+      const height = this.mapHeight(o);
+      if (!this.visible(o, Math.max(o.width, o.height) / 2 + 300, height))
+        continue;
+      this.at(o.x, o.y, 0, 0, height);
       switch (o.kind) {
         case "sea":
         case "lake":
@@ -990,7 +1054,11 @@ export class Battlefield {
     time: number,
     yaw: number,
   ) {
+    const ratio = this.resolution.sample(dt);
+    if (ratio !== undefined) this.renderer.setDrawingBufferSize(w, h, ratio);
     this.angle = yaw;
+    this.viewCos = Math.cos(yaw);
+    this.viewSin = Math.sin(yaw);
     this.clock.value = time * 0.001;
     this.rx = w / (2 * scale);
     this.ry = h / (1.6 * scale);
@@ -1132,7 +1200,8 @@ export class Battlefield {
         );
     }
     for (const v of s.bullets) {
-      this.at(v.x, v.y, Math.atan2(v.vy, v.vx), v.z + 32 - elevation(v.x, v.y));
+      if (!this.visible(v, 140, v.z + 32)) continue;
+      this.at(v.x, v.y, Math.atan2(v.vy, v.vx), v.z + 32, 0);
       b(getWeapon(v.weaponIndex).projectileColor, 0, 0, 0, 26, 6, 6, "ball");
     }
     for (const v of s.monsters)
@@ -1181,6 +1250,7 @@ export class Battlefield {
         b(brass, 0, 9, 118, 20, 20, 11, "ball");
       }
     for (const v of s.shops) {
+      if (!this.visible(v)) continue;
       this.at(v.x, v.y);
       b(0x71482e, 0, 0, 18, 66, 43, 31);
       for (let i = -2; i <= 2; i++)
@@ -1195,10 +1265,12 @@ export class Battlefield {
       b(0xffda78, 0, 0, 71, 20, 12, 20, "tire");
     }
     for (const v of s.coins) {
+      if (!this.visible(v)) continue;
       this.at(v.x, v.y);
       b(brass, 0, 0, 17, 22, 22, 8, "round", 0, time * 0.004);
     }
     for (const v of s.packs) {
+      if (!this.visible(v)) continue;
       this.at(v.x, v.y);
       b(0xe2e0cb, 0, 0, 13, 41, 32, 21);
       for (const i of [0, 1]) b(0xb63921, 0, 0, 24, 23, 7, 2, "box", i * 1.57);
