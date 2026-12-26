@@ -123,7 +123,7 @@ export class LocalPredictor {
       this.heading = snapshot.aim;
     }
     const ackSeq = snapshot.lastProcessedSeq;
-    let keepFrom = this.history.length;
+    let keepFrom = 0;
     for (let i = 0; i < this.history.length; i += 1) {
       const step = this.history[i];
       if (step.seq <= ackSeq) {

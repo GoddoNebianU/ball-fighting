@@ -70,6 +70,9 @@ export interface HudFrame {
   pointer: { x: number; y: number };
   estimatedServerTime: number;
   latencyMs: number | null;
+  tickHz: number | null;
+  jitterMs: number;
+  snapshotAge: number;
   now: number;
   aimGuide?: AimGuide | null;
 }
@@ -279,7 +282,8 @@ export class NetworkHud extends Container {
       return;
     }
 
-    this.timer.sync(frame.snapshot, frame.latencyMs, frame.local?.team);
+    this.timer.sync(frame.snapshot, frame.local?.team);
+    if (playing) this.timer.monitor(frame);
     this.updateVitals(frame);
     this.updateRespawn(frame);
 
@@ -568,7 +572,7 @@ export class NetworkHud extends Container {
     const compact = this.touchMode || w < 720;
     this.compact = compact;
 
-    this.timer.layout(w, compact);
+    this.timer.layout(w, compact, this.touchMode && w < 520);
     this.positionVitals();
 
     this.layoutChat();
@@ -819,7 +823,8 @@ export class NetworkHud extends Container {
     const w = this.viewW;
     const wide = !this.compact && w >= SHOW_SCORE_MIN_WIDTH;
     const x = wide ? w - 16 : w / 2;
-    const top = wide ? 68 : this.compact ? 58 : 64;
+    const top =
+      this.touchMode && w < 520 ? 136 : wide ? 68 : this.compact ? 88 : 96;
     for (let i = 0; i < this.feedRows.length; i += 1) {
       const row = this.feedRows[i];
       row.anchor.set(wide ? 1 : 0.5, 0);

@@ -22,7 +22,7 @@ interface RemoteSample extends RemotePose {
 const INTERPOLATION_DELAY_MS = 100;
 const MAX_EXTRAPOLATION_MS = 250;
 const CLOCK_GAIN = 0.006;
-const MIN_PLAYBACK_RATE = 1;
+const MIN_PLAYBACK_RATE = 0.8;
 const MAX_PLAYBACK_RATE = 1.6;
 const MAX_BUFFER = 48;
 const TELEPORT_DISTANCE = 500;
@@ -37,6 +37,8 @@ function lerpAngle(from: number, to: number, t: number): number {
 
 export class RemoteInterpolator {
   private readonly samples: RemoteSample[] = [];
+  private sampledTime?: number;
+  private rate = 1;
   private playhead: number | null = null;
 
   public reset(): void {
@@ -70,21 +72,30 @@ export class RemoteInterpolator {
     return reset;
   }
 
-  public advance(dtSeconds: number): RemotePose | null {
+  public advance(
+    dtSeconds: number,
+    delayMs = INTERPOLATION_DELAY_MS,
+  ): RemotePose | null {
     const count = this.samples.length;
     if (count === 0) return null;
     const latest = this.samples[count - 1];
-    const desired = latest.time - INTERPOLATION_DELAY_MS;
+    const desired = latest.time - delayMs;
     const dtMs = Math.max(0, Math.min(100, dtSeconds * 1000));
     if (this.playhead === null) {
       this.playhead = desired;
+      this.sampledTime = latest.time;
+      this.rate = 1;
     } else {
-      const error = desired - this.playhead;
-      const rate = Math.max(
-        MIN_PLAYBACK_RATE,
-        Math.min(MAX_PLAYBACK_RATE, 1 + error * CLOCK_GAIN),
-      );
-      this.playhead += dtMs * rate;
+      // A frozen packet timestamp is not drift. Adjust once per delivery.
+      if (this.sampledTime !== latest.time) {
+        this.sampledTime = latest.time;
+        const error = desired - this.playhead;
+        this.rate = Math.max(
+          MIN_PLAYBACK_RATE,
+          Math.min(MAX_PLAYBACK_RATE, 1 + error * CLOCK_GAIN),
+        );
+      }
+      this.playhead += dtMs * this.rate;
       const maxTime = latest.time + MAX_EXTRAPOLATION_MS;
       if (this.playhead > maxTime) this.playhead = maxTime;
     }

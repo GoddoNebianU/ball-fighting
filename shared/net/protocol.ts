@@ -237,6 +237,7 @@ export interface PingPayload {
   t: number;
   /** Round-trip measured by the server from the previous pong. */
   rttMs?: number;
+  tickHz?: number | null;
 }
 
 export interface PongPayload {

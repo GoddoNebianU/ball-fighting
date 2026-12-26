@@ -22,7 +22,7 @@ const MAX_CHAT_MESSAGE: usize = 120;
 const CHAT_INTERVAL_MS: u64 = 600;
 const INBOUND_RATE_LIMIT: u32 = 200;
 const INBOUND_RATE_WINDOW_MS: u64 = 1000;
-const HEARTBEAT_INTERVAL_MS: u64 = 10_000;
+const HEARTBEAT_INTERVAL_MS: u64 = 2_000;
 const HEARTBEAT_TIMEOUT_MS: u64 = 30_000;
 
 #[derive(Debug)]
@@ -39,7 +39,7 @@ pub struct SocketHandle {
     pub ip: IpAddr,
     pub connected_at: Instant,
     pub last_seen: Instant,
-    pub last_ping_at: Option<Instant>,
+    last_ping_at: Option<(Instant, u64)>,
     pub rtt_ms: f64,
     rate_start: Instant,
     rate_count: u32,
@@ -208,7 +208,7 @@ impl AppState {
 
         match parsed.event.as_str() {
             CLIENT_FALLBACK => self.inner.lock().unwrap().stop_transport(socket_id),
-            CLIENT_PONG => self.handle_pong(socket_id),
+            CLIENT_PONG => self.handle_pong(socket_id, parsed.data["t"].as_u64()),
             CLIENT_ROOM_CREATE => self.create_room(socket_id, &parsed.data),
             CLIENT_ROOM_JOIN => self.join_room(socket_id, &parsed.data),
             CLIENT_ROOM_LEAVE => self.leave_room(socket_id),
@@ -225,10 +225,14 @@ impl AppState {
         }
     }
 
-    fn handle_pong(&self, socket_id: &str) {
+    fn handle_pong(&self, socket_id: &str, stamp: Option<u64>) {
         let mut st = self.inner.lock().unwrap();
         if let Some(socket) = st.sockets.get_mut(socket_id) {
-            if let Some(sent_at) = socket.last_ping_at.take() {
+            if let Some((sent_at, sent_stamp)) = socket.last_ping_at {
+                if stamp != Some(sent_stamp) {
+                    return;
+                }
+                socket.last_ping_at = None;
                 socket.rtt_ms = sent_at.elapsed().as_secs_f64() * 1000.0;
             }
         }
@@ -239,15 +243,26 @@ impl AppState {
         let now = Instant::now();
         let now_ms = unix_ms();
         let mut stale = Vec::new();
-        for (socket_id, socket) in st.sockets.iter_mut() {
+        let ServerState {
+            sockets,
+            bindings,
+            rooms,
+            ..
+        } = &mut *st;
+        for (socket_id, socket) in sockets.iter_mut() {
             if now.duration_since(socket.last_seen).as_millis() as u64 > HEARTBEAT_TIMEOUT_MS {
                 stale.push(socket_id.clone());
                 continue;
             }
-            socket.last_ping_at = Some(now);
+            socket.last_ping_at = Some((now, now_ms as u64));
+            let tick_hz = bindings
+                .get(socket_id)
+                .and_then(|binding| rooms.get(&binding.room_id))
+                .filter(|room| room.loop_running())
+                .and_then(|room| room.tick_hz);
             let _ = socket.tx.send(SocketMessage::Text(wire(
                 SERVER_PING,
-                &json!({ "t": now_ms, "rttMs": socket.rtt_ms.round() }),
+                &json!({ "t": now_ms, "rttMs": socket.rtt_ms.round(), "tickHz": tick_hz }),
             )));
         }
         for socket_id in stale {

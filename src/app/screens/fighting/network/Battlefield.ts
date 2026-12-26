@@ -1,3 +1,4 @@
+import { MatchTiming, BulletPlayback } from "./MatchTiming";
 import { BattleResolution } from "./BattleResolution";
 import { isTouchDevice } from "../../../utils/device";
 import { getResolution } from "../../../../engine/utils/getResolution";
@@ -14,7 +15,7 @@ import type {
   VehicleSnapshot,
 } from "@shared/sim/types";
 import { cutaway, roof, screenPoint, groundPoint } from "./aim3d";
-import { RemoteInterpolator } from "./RemoteInterpolator";
+import { RemoteInterpolator, type RemotePose } from "./RemoteInterpolator";
 import { Container, Text, Graphics } from "pixi.js";
 import { localizedPlayerName } from "../../../i18n";
 import { getWeapon } from "@shared/sim/weapons";
@@ -93,6 +94,9 @@ export class Battlefield {
   private viewCos = 1;
   private viewSin = 0;
   private readonly tint = new T.Color();
+  private timing = new MatchTiming();
+  private bullets = new BulletPlayback();
+  private readonly poses = new Map<string, RemotePose>();
   private readonly remotes = new Map<string, RemoteInterpolator>();
   public readonly overlay = new Container();
   private readonly bars = new Graphics();
@@ -168,7 +172,35 @@ export class Battlefield {
     this.resolution = new BattleResolution(ratio);
     this.renderer.setDrawingBufferSize(w, h, ratio);
   }
+  // Ingest every packet, including multiple snapshots between render frames.
+  receive(s: GameSnapshot, now: number) {
+    this.timing.receive(s.serverTime, now);
+    this.bullets.push(s.serverTime, s.bullets);
+    for (const p of s.players) {
+      if (p.isDead) {
+        this.remotes.delete(p.id);
+        continue;
+      }
+      let remote = this.remotes.get(p.id);
+      if (!remote) {
+        remote = new RemoteInterpolator();
+        this.remotes.set(p.id, remote);
+      }
+      const vehicle = p.vehicleKind
+        ? s.vehicles.find((v) => v.driverId === p.id)
+        : undefined;
+      remote.push(s.serverTime, p.x, p.y, p.aim, vehicle?.aim);
+    }
+  }
+
+  get jitterMs() {
+    return this.timing.jitterMs;
+  }
+
   clear() {
+    this.timing = new MatchTiming();
+    this.bullets = new BulletPlayback();
+    this.poses.clear();
     this.remotes.clear();
     this.collapses.clear();
     for (const label of this.labels.values()) label.destroy();
@@ -1105,31 +1137,49 @@ export class Battlefield {
         .rect(x, y, (36 * v.health) / v.maxHealth, 3)
         .fill(0xf7b44c);
     };
-    for (const v of s.vehicles)
-      if (this.visible(v)) {
-        const driver = s.players.find((p) => p.id === v.driverId),
-          local = !!me && me.id === v.driverId;
-        const { x, y } = local ? pos : v;
-        this.at(
-          x,
-          y,
-          local ? heading : v.aim,
-          v.kind === "heli" && driver ? 65 : 3,
-        );
-        this.vehicle(v, local ? aim : (driver?.aim ?? v.aim), time);
-        condition(v, this.oz - elevation(x, y) + 75);
+    this.poses.clear();
+    for (const p of s.players) {
+      if (p.isDead || p.id === me?.id) continue;
+      const pose = this.remotes.get(p.id)?.advance(dt, this.timing.delayMs);
+      if (pose) this.poses.set(p.id, pose);
+    }
+    for (const v of s.vehicles) {
+      const driver = v.driverId ? this.poses.get(v.driverId) : undefined;
+      const local = !!me && me.id === v.driverId;
+      const riding = !!me && me.id === v.passengerId;
+      const point = local || riding ? pos : (driver ?? v);
+      if (riding && driver) {
+        driver.x = pos.x;
+        driver.y = pos.y;
       }
+      const { x, y } = point;
+      // Occupants share the chassis position even if they joined on different ticks.
+      if (v.passengerId) {
+        const rider = this.poses.get(v.passengerId);
+        if (rider) {
+          rider.x = x;
+          rider.y = y;
+        }
+      }
+      if (!this.visible(point)) continue;
+      this.at(
+        x,
+        y,
+        local ? heading : (driver?.heading ?? v.aim),
+        v.kind === "heli" && v.driverId ? 65 : 3,
+      );
+      this.vehicle(v, local ? aim : (driver?.aim ?? v.aim), time);
+      if (v.health < v.maxHealth)
+        condition(
+          { x, y, health: v.health, maxHealth: v.maxHealth },
+          this.oz - elevation(x, y) + 75,
+        );
+    }
     for (const p of s.players) {
       if (p.isDead) continue;
       const local = p.id === me?.id;
-      let remote = this.remotes.get(p.id);
-      if (!remote) {
-        remote = new RemoteInterpolator();
-        this.remotes.set(p.id, remote);
-      }
-      remote.push(s.serverTime, p.x, p.y, p.aim);
-      const pose = remote.advance(dt) ?? p;
-      const { x, y } = local ? pos : p.vehicleKind ? p : pose;
+      const pose = this.poses.get(p.id) ?? p;
+      const { x, y } = local ? pos : pose;
       if (!this.visible({ x, y })) continue;
       if (
         !local &&
@@ -1199,9 +1249,11 @@ export class Battlefield {
               : 0xeb6543,
         );
     }
+    this.bullets.advance(dt);
     for (const v of s.bullets) {
-      if (!this.visible(v, 140, v.z + 32)) continue;
-      this.at(v.x, v.y, Math.atan2(v.vy, v.vx), v.z + 32, 0);
+      const point = this.bullets.pose(v);
+      if (!this.visible(point, 140, point.z + 32)) continue;
+      this.at(point.x, point.y, Math.atan2(v.vy, v.vx), point.z + 32, 0);
       b(getWeapon(v.weaponIndex).projectileColor, 0, 0, 0, 26, 6, 6, "ball");
     }
     for (const v of s.monsters)

@@ -90,6 +90,7 @@ export class NetworkClient {
   public map: GameMap | null = null;
   public gameOver: GameOverPayload | null = null;
   public chatHistory: ChatMessagePayload[] = [];
+  public tickHz: number | null = null;
   public latencyMs: number | null = null;
   public transport: "websocket" | "webtransport" = "websocket";
   public transportReason: string | null = null;
@@ -184,6 +185,7 @@ export class NetworkClient {
       if (this.ws !== ws) return;
       this.match?.close();
       this.ws = null;
+      this.tickHz = this.latencyMs = null;
       this.connectionState = "disconnected";
       this.dispatch("disconnected", undefined);
       this.dispatch("connectionState", this.connectionState);
@@ -467,7 +469,8 @@ export class NetworkClient {
         if (typeof payload.rttMs === "number" && payload.rttMs > 0) {
           this.latencyMs = Math.round(payload.rttMs);
         }
-        this.send(CLIENT_EVENTS.pong, payload);
+        this.tickHz = payload.tickHz ?? null;
+        this.send(CLIENT_EVENTS.pong, { t: payload.t });
         break;
       }
       default:
@@ -500,6 +503,7 @@ export class NetworkClient {
     this.mode = payload.mode ?? "ffa";
     this.mapId = payload.mapId ?? "strait";
     if (this.roomId !== roomId) {
+      this.tickHz = null;
       this.chatHistory = [];
       this.map = null;
       this.snapshot = null;
@@ -527,6 +531,7 @@ export class NetworkClient {
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
     sessionStorage.removeItem("bf_session_room");
     this.resumeToken = null;
+    this.tickHz = null;
     this.roomId = null;
     this.roomName = "";
     this.aiDifficulty = "normal";

@@ -50,6 +50,9 @@ pub struct GameRoom {
     last_tick_at: Instant,
     accumulator: f64,
     snapshot_tick: u64,
+    rate_since: Instant,
+    rate_steps: u64,
+    pub tick_hz: Option<u64>,
 }
 
 impl GameRoom {
@@ -77,6 +80,9 @@ impl GameRoom {
             last_tick_at: Instant::now(),
             accumulator: 0.0,
             snapshot_tick: 0,
+            rate_since: Instant::now(),
+            rate_steps: 0,
+            tick_hz: None,
         }
     }
 
@@ -377,6 +383,9 @@ impl GameRoom {
         self.last_tick_at = Instant::now();
         self.accumulator = 0.0;
         self.snapshot_tick = 0;
+        self.rate_since = self.last_tick_at;
+        self.rate_steps = 0;
+        self.tick_hz = None;
 
         self.fill_with_ai();
         self.world.reset_to_waiting();
@@ -398,6 +407,9 @@ impl GameRoom {
         self.last_tick_at = Instant::now();
         self.accumulator = 0.0;
         self.snapshot_tick = 0;
+        self.rate_since = self.last_tick_at;
+        self.rate_steps = 0;
+        self.tick_hz = None;
     }
 
     fn fill_with_ai(&mut self) {
@@ -479,6 +491,15 @@ impl GameRoom {
         }
         if steps >= MAX_STEPS_PER_FRAME {
             self.accumulator = 0.0;
+        }
+
+        // Count completed simulation steps against wall time, including stalls.
+        self.rate_steps += steps as u64;
+        let elapsed = now.duration_since(self.rate_since).as_secs_f64();
+        if elapsed >= 1.0 {
+            self.tick_hz = Some((self.rate_steps as f64 / elapsed).round() as u64);
+            self.rate_steps = 0;
+            self.rate_since = now;
         }
 
         if steps > 0 {
@@ -570,6 +591,23 @@ mod tests {
             ));
         }
         room
+    }
+
+    #[test]
+    fn tick_rate_counts_steps_even_when_a_stall_exceeds_the_catch_up_limit() {
+        let mut r = room(GameMode::Team, 2);
+        r.start_game().unwrap();
+        r.begin_match().unwrap();
+        r.mark_loop_running();
+        let start = r.last_tick_at;
+        for i in 1..=50 {
+            r.tick(start + std::time::Duration::from_millis(i * 20));
+        }
+        assert_eq!(r.tick_hz, Some(60));
+        r.tick(start + std::time::Duration::from_secs(2));
+        assert_eq!(r.tick_hz, Some(MAX_STEPS_PER_FRAME as u64));
+        r.mark_loop_running();
+        assert_eq!(r.tick_hz, None);
     }
 
     #[test]

@@ -47,6 +47,7 @@ class TestClient {
       try {
         const message = JSON.parse(data) as WireMessage;
         if (!message || typeof message.event !== "string") return;
+        if (message.event === "ping") void this.send("pong", message.data);
         this.push(message);
       } catch {
         return;
@@ -345,6 +346,13 @@ try {
   );
   assert.ok(withBullets.bullets.every((b) => Number.isFinite(b.z)));
   assert.ok(withBullets.bullets.length > 0, "no bullets after firing");
+
+  const heartbeat = await clientA.waitFor<{ tickHz: number; rttMs: number }>(
+    "ping",
+    (data) => typeof (data as { tickHz?: number }).tickHz === "number",
+  );
+  assert.ok(heartbeat.tickHz > 0 && heartbeat.tickHz <= 65);
+  assert.ok(Number.isFinite(heartbeat.rttMs));
 
   // Non-hosts cannot change room settings.
   await clientB.send("room:settings", { allowAiTakeover: false });

@@ -404,6 +404,9 @@ export class NetworkFightingGame extends Container {
       pointer: this.input.getPointer(),
       estimatedServerTime: this.estimatedServerTime(now),
       latencyMs: this.client.latencyMs,
+      tickHz: this.client.tickHz,
+      jitterMs: this.field.jitterMs,
+      snapshotAge: now - this.snapshotReceivedAt,
       now,
       aimGuide,
     });
@@ -536,6 +539,7 @@ export class NetworkFightingGame extends Container {
     this.localPlayerId = this.client.playerId ?? this.localPlayerId;
     const previous = this.index.player(this.localPlayerId);
     this.index.replace(snapshot);
+    this.field.receive(snapshot, now);
     const current = this.index.player(this.localPlayerId);
     if (
       previous &&

@@ -195,7 +195,9 @@ Client                              Server
 - The client only sends input intent; position, damage, ammo and score are all computed by the server.
 - On every snapshot the client starts from the server position and replays inputs the server has not acknowledged yet, using `lastProcessedSeq`; inputs advance one step per sent sequence instead of replaying every render frame. Small errors are absorbed smoothly over subsequent frames; larger disagreements snap immediately.
 - After a page refresh the client continues from the snapshot's acknowledged sequence, so reconnects do not discard every input as stale.
-- Remote players render about 100ms in the past by interpolating buffered server timestamps; gaps extrapolate for at most 250ms before holding, and a delayed burst is caught up by gently speeding up the playhead.
+- Remote players use a 100–200 ms buffer that adapts to snapshot jitter. Playback can slow down to rebuild the buffer or speed up after a burst. Prediction stops after 250 ms without a fresh player sample.
+- Bullet positions interpolate between snapshots and extrapolate for up to 50 ms. Only the server decides hits and removes bullets.
+- The timer panel shows render FPS, WebSocket round-trip time, snapshot arrival jitter and the actual simulation steps per second in this room. The server reports timing every two seconds. Missing samples appear as `--`.
 - Snapshots are compact binary frames on both WebTransport and WebSocket fallback (about 1.1KB for six players instead of ~4.3KB of JSON). The HUD timer shows UDP or WS for the active transport, and fallback reasons are logged to the console.
 - If the server receives no new input for 500ms it treats the player as standing still; hidden tabs or open menus do not keep moving or firing.
 - Disconnects keep the session for 30 seconds: both the waiting room and a live match can resume by token; the character is frozen and damage-immune during the grace period.

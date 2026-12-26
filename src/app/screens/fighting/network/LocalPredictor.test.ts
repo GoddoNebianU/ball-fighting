@@ -263,3 +263,17 @@ test("passenger aim updates, ignores movement and replays unacked aim", () => {
   predictor.sync({ ...passenger, aim: 0.4, lastProcessedSeq: 1 }, car);
   expect(predictor.getAim()).toBeCloseTo(0.4, 5);
 });
+
+test("repeated acknowledgements retain every pending input until confirmed", () => {
+  const p = new LocalPredictor();
+  p.sync(snapshot());
+  for (let seq = 1; seq <= 3; seq++)
+    p.step({ ...createEmptyInput(), moveX: 1 }, 1 / 60, seq);
+  for (let i = 0; i < 3; i++) p.sync(snapshot({ x: 3.5, lastProcessedSeq: 1 }));
+  for (let i = 0; i < 60; i++) p.decay(1 / 60);
+  expect(p.getPosition().x).toBeCloseTo(10.5, 3);
+  p.sync(snapshot({ x: 10.5, lastProcessedSeq: 3 }));
+  p.sync(snapshot({ x: 10.5, lastProcessedSeq: 3 }));
+  for (let i = 0; i < 60; i++) p.decay(1 / 60);
+  expect(p.getPosition().x).toBeCloseTo(10.5, 3);
+});

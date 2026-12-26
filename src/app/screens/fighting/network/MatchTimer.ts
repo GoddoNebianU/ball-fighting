@@ -1,3 +1,4 @@
+import type { HudFrame } from "./NetworkHud";
 import { Container, Graphics, type Text } from "pixi.js";
 import type { GameSnapshot, PlayerSnapshot } from "@shared/sim/types";
 import { t } from "../../../i18n";
@@ -27,6 +28,10 @@ function formatTime(ms: number): string {
 
 export class MatchTimer extends Container {
   private compact = false;
+  private readonly stats = makeText("", 10, PAPER, "600");
+  private readonly statsBg = new Graphics();
+  private frames = 0;
+  private since?: number;
   private readonly timerText: Text;
   private readonly timerSub: Text;
   private readonly timerPanel = new Graphics();
@@ -43,18 +48,29 @@ export class MatchTimer extends Container {
     this.timerSub.anchor.set(0.5, 0);
 
     this.addChild(
+      this.statsBg,
+      this.stats,
       this.timerPanel,
       this.timerProgress,
       this.timerText,
       this.timerSub,
     );
   }
-  public layout(w: number, compact: boolean): void {
+  public layout(w: number, compact: boolean, stacked: boolean): void {
     this.compact = compact;
     const timerWidth = compact ? TIMER_W_COMPACT : TIMER_W;
     const timerHeight = compact ? TIMER_H_COMPACT : TIMER_H;
     const timerX = w / 2 - timerWidth / 2;
     const timerY = compact ? 8 : 10;
+    this.stats.anchor.set(0.5, 0);
+    this.stats.style.align = "center";
+    const statsX = stacked ? w - timerWidth - 6 : timerX;
+    const statsY = timerY + timerHeight + (stacked ? 8 : 2);
+    this.stats.position.set(statsX + timerWidth / 2, statsY + 1);
+    this.statsBg
+      .clear()
+      .roundRect(statsX, statsY, timerWidth, 28, 6)
+      .fill({ color: INK, alpha: 0.8 });
     this.timerPanel.position.set(timerX, timerY);
     drawSurface(this.timerPanel, timerWidth, timerHeight, {
       fill: INK,
@@ -71,7 +87,30 @@ export class MatchTimer extends Container {
     this.timerSub.position.set(w / 2, timerY + (compact ? 22 : 24));
     this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 7);
   }
+  public monitor(frame: HudFrame) {
+    if (this.since === undefined) this.since = frame.now;
+    const elapsed = frame.now - this.since;
+    if (elapsed >= 1000 || this.frames === 0) {
+      const fps = elapsed ? Math.round((this.frames * 1000) / elapsed) : "--";
+      const stale = frame.snapshotAge > 1000;
+      this.stats.text = t("hud.performance", {
+        fps,
+        ping: stale ? "--" : (frame.latencyMs ?? "--"),
+        jitter: stale ? "--" : Math.round(frame.jitterMs),
+        tick: stale ? "--" : (frame.tickHz ?? "--"),
+      });
+      this.stats.scale.set(1);
+      const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 6;
+      this.stats.scale.set(Math.min(1, width / Math.max(1, this.stats.width)));
+      this.frames = 0;
+      this.since = frame.now;
+    }
+    this.frames++;
+  }
+
   public reset(): void {
+    this.since = undefined;
+    this.frames = 0;
     this.setTimer("--:--", t("hud.statusWaiting"), PAPER_MUTED);
     this.clearTimerProgress();
   }
@@ -89,7 +128,6 @@ export class MatchTimer extends Container {
 
   public sync(
     snapshot: GameSnapshot,
-    latencyMs: number | null,
     team: PlayerSnapshot["team"] | undefined,
   ): void {
     const side = t(team === 1 ? "roomSettings.red" : "roomSettings.blue");
@@ -129,15 +167,10 @@ export class MatchTimer extends Container {
     }
 
     const color = snapshot.timeLeftMs <= 30_000 ? RED_BRIGHT : PAPER;
-    const latency =
-      latencyMs === null || latencyMs < 100
-        ? ""
-        : ` · ${Math.min(999, latencyMs)}ms`;
     this.setTimer(
       formatTime(snapshot.timeLeftMs),
       t("hud.timerSub", {
         limit: snapshot.scoreLimit,
-        latency,
       }),
       color,
     );
