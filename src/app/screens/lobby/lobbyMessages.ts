@@ -83,7 +83,8 @@ export function readRoomList(data: unknown): RoomListEntry[] | null {
       playerCount:
         typeof value.playerCount === "number" ? value.playerCount : 0,
       mapId: "strait",
-      mode: value.mode === "team" || value.mode === "bomb" ? value.mode : "ffa",
+      mode:
+        value.mode === "team" || value.mode === "zombie" ? value.mode : "ffa",
       maxPlayers: typeof value.maxPlayers === "number" ? value.maxPlayers : 6,
       status: value.status,
     });
@@ -111,7 +112,7 @@ export function readRoomState(data: unknown): RoomStatePayload | null {
     roomId: data.roomId,
     roomName: data.roomName,
     mapId: "strait",
-    mode: data.mode === "team" || data.mode === "bomb" ? data.mode : "ffa",
+    mode: data.mode === "team" || data.mode === "zombie" ? data.mode : "ffa",
     maxPlayers: typeof data.maxPlayers === "number" ? data.maxPlayers : 6,
     aiDifficulty: readAiDifficulty(data.aiDifficulty),
     allowAiTakeover: data.allowAiTakeover !== false,

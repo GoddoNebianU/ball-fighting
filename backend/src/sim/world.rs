@@ -2,6 +2,7 @@ use super::terrain::elevation;
 #[cfg(test)]
 mod arena;
 mod combat;
+mod defense;
 mod island_rules;
 mod magic;
 #[cfg(test)]
@@ -23,7 +24,7 @@ use super::map::{island, pack_position};
 use super::movement::{resolve_obstacles, step_movement, step_vehicle_motion, MovementOptions};
 use super::nav::NavGrid;
 use super::types::{
-    AiDifficulty, AiState, Bomb, BulletSnapshot, GameMap, GameMode, GameSnapshot, GameStatus,
+    AiDifficulty, AiState, BulletSnapshot, Defense, GameMap, GameMode, GameSnapshot, GameStatus,
     House, KillFeedEntry, Monster, MonsterKind, MoveInput, Obstacle, PackSnapshot, PlayerAnimState,
     PlayerSnapshot, Point, SimBullet, SimEvent, SimPack, SimPlayer, Strike, Tree, TreeKind,
     TreeSnapshot, Vehicle, VehicleKind, VehicleSeat, VehicleSnapshot,
@@ -105,7 +106,8 @@ pub struct World {
     pub(crate) tactics: [training::Tactic; 2],
     pub(crate) style_offset: usize,
     pub mode: GameMode,
-    pub(crate) bomb: Bomb,
+    pub(crate) defense: Defense,
+    next_spawn_at: f64,
     pub(crate) monsters: Vec<Monster>,
     pub(crate) trees: Vec<Tree>,
     pub(crate) houses: Vec<House>,
@@ -137,8 +139,10 @@ pub struct World {
 }
 
 impl World {
-    pub(crate) fn near_shop(x: f64, y: f64) -> bool {
-        shop::SHOPS.iter().any(|s| distance(x, y, s.x, s.y) <= 100.)
+    pub(crate) fn near_shop(&self, x: f64, y: f64) -> bool {
+        self.shops()
+            .iter()
+            .any(|s| distance(x, y, s.x, s.y) <= 100.)
     }
 
     pub fn new(max_players: usize) -> Self {
@@ -154,7 +158,8 @@ impl World {
             tactics: Default::default(),
             style_offset: (seed % 5) as usize,
             mode: GameMode::Ffa,
-            bomb: Bomb::default(),
+            defense: Defense::default(),
+            next_spawn_at: 0.,
             monsters: Vec::new(),
             trees: Vec::new(),
             houses: Vec::new(),
@@ -215,7 +220,7 @@ impl World {
             0
         } else {
             let red = self.players.iter().filter(|p| p.team == 1).count();
-            if red * 2 <= self.players.len() {
+            if self.mode == GameMode::Zombie || red * 2 <= self.players.len() {
                 1
             } else {
                 2
@@ -436,10 +441,6 @@ impl World {
                 player.team = team;
                 // Shots fired before a switch must not score for the new side.
                 self.bullets.retain(|b| b.owner_id != player.id);
-                if self.bomb.actor_id == player.id {
-                    self.bomb.actor_id.clear();
-                    self.bomb.progress = 0.;
-                }
             }
             if player.is_ai {
                 if let Some((name, _)) = player.name.split_once('·') {
@@ -490,7 +491,7 @@ impl World {
     pub fn reset_to_waiting(&mut self) {
         self.reset_round(GameStatus::Waiting);
         self.next_pack_at = 0.0;
-        self.bomb = Bomb::default();
+        self.defense = Defense::default();
     }
 
     fn reset_round(&mut self, status: GameStatus) {
@@ -550,7 +551,7 @@ impl World {
                 player.push_vx = 0.0;
                 player.push_vy = 0.0;
                 player.state = PlayerAnimState::Idle;
-                if self.mode != GameMode::Bomb && self.server_time >= player.respawn_at {
+                if self.server_time >= player.respawn_at {
                     self.respawn_player(index);
                 }
                 index += 1;
@@ -614,7 +615,7 @@ impl World {
         if self.mode == GameMode::Ffa {
             self.check_match_end();
         } else {
-            self.check_teams(dt);
+            self.check_teams();
         }
     }
 

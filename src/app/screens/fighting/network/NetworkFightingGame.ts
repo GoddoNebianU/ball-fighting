@@ -26,7 +26,13 @@ import type {
   RoomStatePayload,
 } from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
-import { resolveAim, screenPoint, coverRange } from "./aim3d";
+import {
+  resolveAim,
+  screenPoint,
+  coverRange,
+  landingHeight,
+  arcHeight,
+} from "./aim3d";
 import { Battlefield } from "./Battlefield";
 import { IslandMinimap } from "./IslandMinimap";
 import type {
@@ -39,6 +45,7 @@ import type {
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import {
   FIRE_MAGE,
+  isLob,
   FIREBALL,
   VEHICLE_RAM_WEAPON_INDEX,
   getWeapon,
@@ -292,7 +299,7 @@ export class NetworkFightingGame extends Container {
     }
     this.input.resolveAim =
       snapshot && localSnapshot
-        ? (angle, touch, x, y, weapon) =>
+        ? (angle, touch, x, y, weapon, stickRange) =>
             resolveAim(
               this.map,
               snapshot,
@@ -304,6 +311,7 @@ export class NetworkFightingGame extends Container {
               y,
               weapon,
               this.input.yaw,
+              stickRange,
             )
         : undefined;
     const input = this.input.update(dt, origin, inputOffset, status);
@@ -331,24 +339,11 @@ export class NetworkFightingGame extends Container {
       this.lastPredictedSeq = this.input.getLastSentSeq();
     }
 
-    const spectating = localSnapshot?.isDead && snapshot?.mode === "bomb";
-    const focus = spectating
-      ? (snapshot.players.find(
-          (player) =>
-            player.team === localSnapshot.team &&
-            !player.isDead &&
-            player.connected,
-        ) ?? snapshot.bomb.site)
-      : this.predictor.isReady()
-        ? this.predictor.getPosition()
-        : origin;
+    const focus = this.predictor.isReady()
+      ? this.predictor.getPosition()
+      : origin;
     gameAudio.setListener(focus.x, focus.y);
-    this.updateCameraFocus(
-      focus,
-      input.aim,
-      !spectating && this.input.hasTouchAim(),
-      dt,
-    );
+    this.updateCameraFocus(focus, input.aim, this.input.hasTouchAim(), dt);
     const camera = this.computeCameraOffset(this.cameraFocus);
     this.updateShake(dt);
     this.worldContainer.scale.set(camera.scale, 0.8 * camera.scale);
@@ -384,6 +379,7 @@ export class NetworkFightingGame extends Container {
     this.touchControls?.setWeaponIndex(
       tank ? 7 : (localSnapshot?.weaponIndex ?? -1),
       localSnapshot?.skin === FIRE_MAGE,
+      localSnapshot?.ammo,
     );
     this.touchControls?.setPlayable(
       status === "playing" &&
@@ -564,6 +560,7 @@ export class NetworkFightingGame extends Container {
     this.lastSnapshotStatus = snapshot.status;
 
     if (snapshot.status === "playing") {
+      gameAudio.setWave(snapshot.mode === "zombie" ? snapshot.defense.wave : 0);
       this.hud.hideCountdown();
     }
 
@@ -620,7 +617,8 @@ export class NetworkFightingGame extends Container {
     this.touchControls?.setSuspended(true);
     gameAudio.play(
       payload.winnerId &&
-        (payload.winnerId === this.localPlayerId ||
+        (payload.winnerId === "survivors" ||
+          payload.winnerId === this.localPlayerId ||
           payload.winnerId ===
             "team" + this.index.player(this.localPlayerId)?.team)
         ? "win"
@@ -652,6 +650,7 @@ export class NetworkFightingGame extends Container {
   private handleSimEvent(event: SimEvent): void {
     switch (event.type) {
       case "damage": {
+        this.field.impact(event.targetId, event.x, event.y);
         const ram = event.weaponIndex === VEHICLE_RAM_WEAPON_INDEX;
         const color = getWeapon(event.weaponIndex).projectileColor;
         const hitLocal = event.targetId === this.localPlayerId;
@@ -779,22 +778,6 @@ export class NetworkFightingGame extends Container {
         );
         break;
       }
-      case "bomb_planted":
-        this.hud.pushNotice(
-          t("hud.bombPlanted", {
-            name: localizedPlayerName(event.playerName),
-          }),
-          "warning",
-        );
-        break;
-      case "bomb_defused":
-        this.hud.pushNotice(
-          t("hud.bombDefused", {
-            name: localizedPlayerName(event.playerName),
-          }),
-          "info",
-        );
-        break;
       case "vehicle_out_of_fuel": {
         const owner =
           this.index.player(event.playerId) ??
@@ -1328,11 +1311,15 @@ export class NetworkFightingGame extends Container {
 
     const overlay = new GameOverOverlay({
       winnerName:
-        i18n.language === "en" && payload.winnerId === "team1"
-          ? "Red team"
-          : i18n.language === "en" && payload.winnerId === "team2"
-            ? "Blue team"
-            : payload.winnerName,
+        payload.winnerId === "survivors"
+          ? t("hud.survivors")
+          : payload.winnerId === "zombies"
+            ? t("hud.zombies")
+            : i18n.language === "en" && payload.winnerId === "team1"
+              ? "Red team"
+              : i18n.language === "en" && payload.winnerId === "team2"
+                ? "Blue team"
+                : payload.winnerName,
       localId: this.localPlayerId,
       scores,
       isHost: this.client.isHost,
@@ -1486,12 +1473,13 @@ export class NetworkFightingGame extends Container {
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
     let distance = this.input.lockDistance || weapon.range;
-    if (weapon.index === 6 || weapon.index === FIREBALL) {
+    const lob = isLob(weapon.index);
+    if (lob) {
       distance = this.input.throwPreview;
       if (!distance) return null;
     }
 
-    if (weapon.index !== 6) {
+    if (!lob) {
       if (dirX > 1e-4) distance = Math.min(distance, (halfW - focus.x) / dirX);
       else if (dirX < -1e-4)
         distance = Math.min(distance, (-halfW - focus.x) / dirX);
@@ -1516,12 +1504,47 @@ export class NetworkFightingGame extends Container {
 
     const base = elevation(focus.x, focus.y) + localSnapshot.z;
     const start = screenPoint(focus.x, focus.y, base + 32, this.input.yaw);
+    const target = {
+      x: Math.max(-halfW, Math.min(halfW, focus.x + dirX * distance)),
+      y: Math.max(-halfH, Math.min(halfH, focus.y + dirY * distance)),
+    };
     const end = screenPoint(
-      focus.x + dirX * distance,
-      focus.y + dirY * distance,
-      base + (weapon.index === 6 ? 0 : 32) + distance * this.input.slope,
+      target.x,
+      target.y,
+      lob
+        ? landingHeight(this.map, target)
+        : base + 32 + distance * this.input.slope,
       this.input.yaw,
     );
+    const blasts = [];
+    if (lob) {
+      const offsets =
+        weapon.index === 6 && localSnapshot.barrage > 0
+          ? [
+              [0, 0],
+              [175, 0],
+              [-175, 0],
+              [0, 175],
+              [0, -175],
+            ]
+          : [[0, 0]];
+      for (const [dx, dy] of offsets) {
+        const point = {
+          x: Math.max(-halfW, Math.min(halfW, focus.x + dirX * distance + dx)),
+          y: Math.max(-halfH, Math.min(halfH, focus.y + dirY * distance + dy)),
+        };
+        const screen = screenPoint(
+          point.x,
+          point.y,
+          landingHeight(this.map, point),
+          this.input.yaw,
+        );
+        blasts.push({
+          x: screen.x * scale + offsetX,
+          y: screen.y * scale + offsetY,
+        });
+      }
+    }
     return {
       x0: start.x * scale + offsetX,
       y0: start.y * scale + offsetY,
@@ -1531,8 +1554,9 @@ export class NetworkFightingGame extends Container {
         this.input.lockDistance > 0 &&
         Math.abs(distance - this.input.lockDistance) < 1,
       spread: weapon.spreadDeg,
-      blast: weapon.index === 6 || weapon.index === FIREBALL ? 155 * scale : 0,
-      barrage: weapon.index === 6 && localSnapshot.barrage > 0,
+      blast: lob ? 155 * scale : 0,
+      blasts,
+      arc: lob ? arcHeight(this.map, focus, target) * 0.6 * scale : 0,
       color: weapon.projectileColor,
     };
   }

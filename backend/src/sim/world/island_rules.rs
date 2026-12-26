@@ -1,77 +1,47 @@
 use super::*;
 use crate::sim::config::{spawn_points, SpawnPoint};
 use crate::sim::map::layout;
-const MONSTER_KINDS: [MonsterKind; 7] = [
+const MONSTER_KINDS: [MonsterKind; 3] = [
     MonsterKind::StarSpawn,
     MonsterKind::DeepOne,
     MonsterKind::Shoggoth,
-    MonsterKind::Nightgaunt,
-    MonsterKind::ElderThing,
-    MonsterKind::Nightgaunt,
-    MonsterKind::ElderThing,
 ];
 
 pub(super) fn pads(mode: GameMode, team: u8) -> [SpawnPoint; 10] {
-    let coords = match mode {
-        GameMode::Ffa => return spawn_points(),
-        // Attackers approach from the south. Defenders start near the central bridge.
-        GameMode::Bomb if team == 1 => [
-            (-1580, 840),
-            (-1580, 600),
-            (-1580, 1080),
-            (-1420, 840),
-            (-1260, 600),
-            (-1260, 960),
-            (-1420, 1200),
-            (-1580, 1320),
-            (-1260, 1200),
-            (-1580, 360),
-        ],
-        GameMode::Bomb => [
-            (540, 0),
-            (700, 0),
-            (540, -120),
-            (540, 120),
-            (850, 0),
-            (540, 240),
-            (700, -480),
-            (540, -480),
-            (850, -480),
-            (700, -600),
-        ],
-        GameMode::Team => {
-            let side = if team == 1 { -1 } else { 1 };
-            [
-                (1580, 0),
-                (1420, -240),
-                (1580, 360),
-                (1580, -600),
-                (1420, 480),
-                (1580, -360),
-                (1580, 180),
-                (1420, 120),
-                (1580, 840),
-                (1420, -840),
-            ]
-            .map(|(x, y)| (side * x, side * y))
-        }
+    if mode == GameMode::Ffa {
+        return spawn_points();
+    }
+    let side = if mode == GameMode::Team && team == 1 {
+        -1.
+    } else {
+        1.
     };
-    coords.map(|(x, y)| SpawnPoint {
-        x: x.into(),
-        y: y.into(),
+    [
+        (700, 0),
+        (900, 0),
+        (1200, 0),
+        (1200, -620),
+        (1200, 620),
+        (720, 640),
+        (720, -640),
+        (580, 0),
+        (970, -630),
+        (970, 630),
+    ]
+    .map(|(x, y)| SpawnPoint {
+        x: side * f64::from(x),
+        y: side * f64::from(y),
     })
 }
-
 impl World {
     pub(super) fn start_island(&mut self) {
-        self.bomb = Bomb {
-            site: Point { x: -400., y: -840. },
-            ..Bomb::default()
-        };
+        self.defense = Defense::default();
         if self.mode != GameMode::Ffa {
             let mut slots = [0; 2];
             for p in &mut self.players {
-                if p.team == 0 {
+                if self.mode == GameMode::Zombie {
+                    p.team = 1;
+                } else if p.team == 0 {
                     p.team = if slots[0] <= slots[1] { 1 } else { 2 };
                 }
                 let slot = &mut slots[p.team as usize - 1];
@@ -80,21 +50,23 @@ impl World {
                 *slot += 1;
             }
         }
+        if self.mode == GameMode::Zombie {
+            self.start_defense();
+            return;
+        }
         // Empty obstacle lists are used by isolated physics fixtures.
         if self.obstacles.is_empty() {
             return;
         }
-        for (kind, x, y) in [
-            (VehicleKind::Buggy, -1300., 0.),
-            (VehicleKind::Buggy, 1300., 0.),
-            (VehicleKind::Tank, -1300., -400.),
-            (VehicleKind::Tank, 1300., -400.),
-            (VehicleKind::Horse, -1780., 400.),
-            (VehicleKind::Horse, 1780., 400.),
-            (VehicleKind::Heli, -1300., 400.),
-            (VehicleKind::Heli, 1300., 400.),
-        ] {
-            self.spawn_vehicle(kind, x, y, 0.0, 1.0);
+        for side in [-1., 1.] {
+            for (kind, x, y) in [
+                (VehicleKind::Buggy, 1100., 150.),
+                (VehicleKind::Tank, 1100., -150.),
+                (VehicleKind::Horse, 645., 410.),
+                (VehicleKind::Heli, 645., -410.),
+            ] {
+                self.spawn_vehicle(kind, side * x, side * y, 0., 1.);
+            }
         }
         let plan = layout();
         for (placed_monsters, (x, y)) in plan.monsters.into_iter().enumerate() {
@@ -200,14 +172,8 @@ impl World {
     }
     pub(super) fn interactions(&mut self, index: usize) {
         let p = &self.players[index];
-        let (x, y, team, was_interacting, upgrade, interact) = (
-            p.x,
-            p.y,
-            p.team,
-            p.interacting,
-            p.input.upgrade,
-            p.input.interact,
-        );
+        let (was_interacting, upgrade, interact) =
+            (p.interacting, p.input.upgrade, p.input.interact);
         if p.input.block && !p.was_blocking && p.storm > 0 {
             self.cast_storm(index);
         }
@@ -217,12 +183,8 @@ impl World {
             self.buy_shop_item(&id, "damage");
         }
         self.players[index].upgrading = upgrade;
-        let bomb_priority = self.mode == GameMode::Bomb
-            && team == if self.bomb.planted { 2 } else { 1 }
-            && distance(x, y, self.bomb.site.x, self.bomb.site.y) <= 100.;
         if interact
             && !was_interacting
-            && !bomb_priority
             && !self.ladder(index)
             && !self.handle_vehicle_interact(index)
         {
@@ -352,7 +314,7 @@ impl World {
         });
     }
 
-    pub(super) fn check_teams(&mut self, dt: f64) {
+    pub(super) fn check_teams(&mut self) {
         let timed_out = self.server_time >= ARENA.match_duration_ms;
         if self.mode == GameMode::Team {
             let [a, b] = self.team_scores;
@@ -367,68 +329,14 @@ impl World {
             }
             return;
         }
-        let alive = |team| self.players.iter().any(|p| p.team == team && !p.is_dead);
-        let b = &mut self.bomb;
-        if !alive(2) || (b.planted && self.server_time >= b.explodes_at) {
-            self.team_win(1);
-            return;
-        }
-        if !b.planted && (!alive(1) || timed_out) {
-            self.team_win(2);
-            return;
-        }
-        let team = if b.planted { 2 } else { 1 };
-        let actor = self
-            .players
-            .iter()
-            .filter(|p| {
-                p.team == team
-                    && !p.is_dead
-                    && p.connected
-                    && p.input.interact
-                    && !p.input.attack
-                    && distance(p.x, p.y, b.site.x, b.site.y) <= 100.
-            })
-            .max_by_key(|p| p.id == b.actor_id);
-        let actor_id = actor.map(|p| p.id.clone());
-        let actor_name = actor.map(|p| p.name.clone()).unwrap_or_default();
-        let id = actor_id.as_deref().unwrap_or("");
-        if id != b.actor_id {
-            b.actor_id = id.to_string();
-            b.progress = 0.;
-        }
-        if id.is_empty() {
-            return;
-        }
-        b.progress += dt / if b.planted { 5. } else { 3. };
-        if b.progress >= 1. - 1e-9 {
-            let actor_id = actor_id.unwrap_or_default();
-            b.progress = 0.;
-            b.actor_id.clear();
-            if b.planted {
-                b.planted = false;
-                self.events.push(SimEvent::BombDefused {
-                    player_id: actor_id,
-                    player_name: actor_name,
-                });
-                self.team_win(2);
-            } else {
-                b.planted = true;
-                b.explodes_at = self.server_time + 35000.;
-                self.events.push(SimEvent::BombPlanted {
-                    player_id: actor_id,
-                    player_name: actor_name,
-                });
-            }
-        }
+        self.tick_defense(timed_out);
     }
-
     pub(super) fn update_monsters(&mut self, dt: f64) {
         let now = self.server_time;
         for i in 0..self.monsters.len() {
             let kind = self.monsters[i].kind;
             if self.monsters[i].health <= 0. {
-                if now < self.monsters[i].respawn_at {
+                if kind == MonsterKind::Zombie || now < self.monsters[i].respawn_at {
                     continue;
                 }
                 let m = &mut self.monsters[i];
@@ -469,6 +377,13 @@ impl World {
                 let m = &self.monsters[i];
                 (m.x, m.y, m.home, m.id.clone())
             };
+            if kind == MonsterKind::Zombie
+                && distance(x, y, self.defense.base.x, self.defense.base.y) <= 45.
+            {
+                self.defense.health = self.defense.health.saturating_sub(10);
+                self.monsters[i].health = 0.;
+                continue;
+            }
             let prey = self
                 .players
                 .iter()
@@ -477,15 +392,42 @@ impl World {
                     !p.is_dead
                         && p.connected
                         && p.z <= 0.
-                        && distance(home.x, home.y, p.x, p.y) < 550.
+                        && (if kind == MonsterKind::Zombie {
+                            distance(x, y, p.x, p.y) <= kind.attack_range()
+                        } else {
+                            distance(home.x, home.y, p.x, p.y) < 550.
+                        })
                         && distance(x, y, p.x, p.y) < 460.
                         && self.path_clear(x, y, p.x, p.y, 5.)
                 })
                 .min_by_key(|(_, p)| distance(x, y, p.x, p.y) as u32)
                 .map(|(i, p)| (i, p.x, p.y));
             let phase = now / 2600. + i as f64;
-            let (_, gx, gy) =
-                prey.unwrap_or((0, home.x + 100. * phase.cos(), home.y + 80. * phase.sin()));
+            let (_, gx, gy) = prey.unwrap_or_else(|| {
+                if kind == MonsterKind::Zombie {
+                    // A sideways blast can put the horde behind a house or the sea wall.
+                    if y.abs() > 150. {
+                        let lane = (x, home.y);
+                        if self.path_clear(x, y, lane.0, lane.1, kind.radius()) {
+                            return (0, lane.0, lane.1);
+                        }
+                        if let Some(&(wx, wy)) = self
+                            .nav
+                            .path((x, y), (self.defense.base.x, 0.), &self.obstacles)
+                            .first()
+                        {
+                            return (0, wx, wy);
+                        }
+                    }
+                    (
+                        0,
+                        self.defense.base.x,
+                        home.y * ((self.defense.base.x - x) / 350.).clamp(0., 1.),
+                    )
+                } else {
+                    (0, home.x + 100. * phase.cos(), home.y + 80. * phase.sin())
+                }
+            });
             let aim = (gy - y).atan2(gx - x);
             self.monsters[i].aim = aim;
             let d = distance(x, y, gx, gy);
@@ -558,7 +500,9 @@ impl World {
                 }
             }
             let step = d.min(
-                dt * if prey.is_some() {
+                dt * if kind == MonsterKind::Zombie {
+                    95. + 12. * f64::from(self.defense.wave)
+                } else if prey.is_some() {
                     kind.speed()
                 } else {
                     kind.speed() * 0.45
@@ -577,6 +521,7 @@ impl World {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn hurt_monster(&mut self, i: usize, owner: &str, weapon_index: i32, damage: f64) {
         self.hurt_monster_with_push(i, owner, weapon_index, damage, 0.0, 0.0, 0.0);
     }
@@ -601,8 +546,16 @@ impl World {
         };
         self.monsters[i].health -= damage;
         if push > 0.0 {
-            self.monsters[i].push_vx += dir_x * push;
-            self.monsters[i].push_vy += dir_y * push;
+            let m = &mut self.monsters[i];
+            m.push_vx += dir_x * push;
+            m.push_vy += dir_y * push;
+            // Preserve a heavy single hit without adding a whole squad's
+            // impulses into one launch across the map.
+            if kind == MonsterKind::Zombie {
+                let scale = 1700. / m.push_vx.hypot(m.push_vy).max(1700.);
+                m.push_vx *= scale;
+                m.push_vy *= scale;
+            }
         }
         self.events.push(SimEvent::Damage {
             target_id: id.clone(),
@@ -635,6 +588,13 @@ impl World {
                         y,
                     });
                 }
+            }
+            if kind == MonsterKind::Zombie {
+                if let Some(k) = self.get_player_index(owner) {
+                    self.players[k].kills += 1;
+                    self.players[k].gold += 2;
+                }
+                return;
             }
             let drops = kind.coin_drops();
             for drop in 0..drops {
@@ -757,7 +717,17 @@ impl World {
                 && damage > 0.
                 && self.path_clear(x, y, m.x, m.y, 0.)
             {
-                self.hurt_monster(i, owner_id, weapon_index, damage);
+                let range = distance(m.x, m.y, x, y).max(1.);
+                let push = weapon.knockback * m.kind.ram_knockback_multiplier();
+                self.hurt_monster_with_push(
+                    i,
+                    owner_id,
+                    weapon_index,
+                    damage,
+                    (m.x - x) / range,
+                    (m.y - y) / range,
+                    push,
+                );
             }
         }
         for i in 0..self.trees.len() {

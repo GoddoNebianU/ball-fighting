@@ -1,3 +1,4 @@
+import { sampleRefreshRate } from "./engine/utils/refreshRate";
 import { getResolution } from "./engine/utils/getResolution";
 import { installTheme } from "./app/ui/theme";
 import { setEngine } from "./app/getEngine";
@@ -10,6 +11,7 @@ import { gameAudio } from "./app/audio/gameAudio";
 import { CreationEngine } from "./engine/engine";
 
 installTheme();
+sampleRefreshRate();
 const engine = new CreationEngine();
 setEngine(engine);
 

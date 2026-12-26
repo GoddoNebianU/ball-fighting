@@ -130,9 +130,9 @@ impl World {
                 .filter(|m| m.health > 0.)
                 .cloned()
                 .collect(),
-            shops: shop::SHOPS.to_vec(),
+            shops: self.shops().to_vec(),
             strikes: self.strikes.clone(),
-            bomb: self.bomb.clone(),
+            defense: self.defense.clone(),
             tick: self.tick,
             server_time: self.server_time,
             status: self.status,

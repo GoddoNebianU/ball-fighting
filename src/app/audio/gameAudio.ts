@@ -47,17 +47,41 @@ interface NoiseOptions {
 
 const MAX_AUDIBLE_DISTANCE = 920;
 
-const TRACKS = ["exhilarate", "Kick-Shock", "Electrodoodle", "Five-Armies"];
+// Integrated LUFS measured on the bundled masters using FFmpeg ebur128.
+const TRACK_LUFS: Record<string, number> = {
+  exhilarate: -8.9,
+  "Kick-Shock": -16.7,
+  Electrodoodle: -16.3,
+  "Five-Armies": -14.8,
+};
+const SAMPLES = ["shotgun", "pistol", "automatic", "sniper", "blast"] as const;
+type Sample = (typeof SAMPLES)[number];
+const GUNS: Partial<Record<number, Sample>> = {
+  1: "shotgun",
+  2: "pistol",
+  3: "automatic",
+  4: "sniper",
+  7: "blast",
+};
 class GameAudio {
   private queue: string[] = [];
   private previousTrack = "";
   private nextTrack(): void {
     if (!this.music) return;
-    if (!this.queue.length) this.queue = [...TRACKS];
+    if (!this.queue.length) this.queue = Object.keys(TRACK_LUFS);
     const choices = this.queue.filter((t) => t !== this.previousTrack);
     const track = choices[Math.floor(Math.random() * choices.length)];
     this.queue.splice(this.queue.indexOf(track), 1);
     this.previousTrack = track;
+    if (this.ctx && this.musicLevel) {
+      const now = this.ctx.currentTime;
+      this.musicLevel.gain.cancelScheduledValues(now);
+      this.musicLevel.gain.setValueAtTime(0, now);
+      this.musicLevel.gain.linearRampToValueAtTime(
+        this.trackLevel(),
+        now + 0.55,
+      );
+    }
     this.music.src = import.meta.env.BASE_URL + "audio/" + track + ".mp3";
     if (this.playing) void this.music.play().catch(() => {});
   }
@@ -72,24 +96,69 @@ class GameAudio {
   private playing = false;
   private musicLevel?: GainNode;
   private musicVolume = 0.56;
+  private samples = new Map<Sample, AudioBuffer>();
+  private wave = 0;
+  private musicDuck?: GainNode;
+  private nextImpact = 0;
+  private nextDucking = 0;
+
+  private trackLevel(): number {
+    const lufs = TRACK_LUFS[this.previousTrack] ?? -16;
+    return this.musicVolume ** 2 * 0.55 * 10 ** ((-16 - lufs) / 20);
+  }
+
+  private duck(ctx: AudioContext, depth: number, hold: number): void {
+    const now = ctx.currentTime;
+    if (!this.musicDuck || (now < this.nextDucking && depth > 0.45)) return;
+    this.nextDucking = now + hold;
+    const param = this.musicDuck.gain;
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(depth, now, 0.025);
+    param.setTargetAtTime(1, now + hold, 0.18);
+  }
+
+  public setWave(wave: number): void {
+    if (wave === this.wave) return;
+    this.wave = wave;
+    const ctx = this.ctx;
+    if (!wave || !ctx) return;
+    this.duck(ctx, 0.4, 0.7);
+    // A rising two-part warning siren above the battle mix.
+    for (const hz of [285, 291])
+      this.tone(ctx, hz, 0.78, {
+        type: "triangle",
+        slideTo: hz * 1.65,
+        gain: 0.13,
+        attack: 0.14,
+      });
+    this.noise(ctx, 0.46, { frequency: 700, slideTo: 90, gain: 0.28 });
+  }
+
   public setMusicVolume(value: number): void {
-    this.musicVolume = value;
-    if (this.musicLevel && this.ctx)
+    this.musicVolume = Math.max(0, Math.min(1, value));
+    if (this.musicLevel && this.ctx) {
+      this.musicLevel.gain.cancelScheduledValues(this.ctx.currentTime);
       this.musicLevel.gain.setTargetAtTime(
-        value ** 2 * 0.5,
+        this.trackLevel(),
         this.ctx.currentTime,
         0.025,
       );
+    }
   }
   public setMusic(active: boolean): void {
     const starting = active && !this.playing;
     this.playing = active;
     if (!active) {
+      this.wave = 0;
       this.music?.pause();
       return;
     }
     const ctx = this.ensure();
     if (!ctx || !this.master) return;
+    if (starting)
+      for (const sample of SAMPLES) {
+        if (!this.samples.has(sample)) void this.loadSample(ctx, sample);
+      }
     if (!this.music) {
       this.music = new Audio();
       this.music.addEventListener("ended", () => {
@@ -97,10 +166,11 @@ class GameAudio {
       });
       const level = ctx.createGain();
       this.musicLevel = level;
-      level.gain.value = this.musicVolume ** 2 * 0.5;
+      this.musicDuck = ctx.createGain();
       ctx
         .createMediaElementSource(this.music)
         .connect(level)
+        .connect(this.musicDuck)
         .connect(this.master);
     }
     if (starting || !this.music.src) {
@@ -111,6 +181,41 @@ class GameAudio {
       void this.music.play().catch(() => {
         /* retry on input */
       });
+  }
+
+  private async loadSample(ctx: AudioContext, name: Sample): Promise<void> {
+    try {
+      const response = await fetch(
+        import.meta.env.BASE_URL + "audio/sfx/" + name + ".wav",
+      );
+      if (response.ok)
+        this.samples.set(
+          name,
+          await ctx.decodeAudioData(await response.arrayBuffer()),
+        );
+    } catch {
+      // Keep the synthesized version if the download or decode fails.
+    }
+  }
+
+  private sample(
+    ctx: AudioContext,
+    name: Sample,
+    gain: number,
+    pan: number,
+  ): boolean {
+    const buffer = this.samples.get(name);
+    if (!buffer || !this.master) return false;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = 0.95 + Math.random() * 0.1;
+    const amp = ctx.createGain();
+    amp.gain.value = gain;
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = pan;
+    source.connect(amp).connect(panner).connect(this.master);
+    source.start();
+    return true;
   }
 
   public installUnlockHandlers(): void {
@@ -198,6 +303,10 @@ class GameAudio {
       case "wood":
       case "crash": {
         const wood = name === "wood";
+        if (!wood) {
+          if (gain > 0.35) this.duck(ctx, 0.65, 0.28);
+          this.sample(ctx, "blast", gain * 0.65, pan);
+        }
         this.tone(ctx, wood ? 280 : 158, wood ? 0.16 : 0.46, {
           type: wood ? "triangle" : "sine",
           slideTo: wood ? 81 : 32,
@@ -212,7 +321,7 @@ class GameAudio {
         });
         break;
       }
-      case "shot":
+      case "shot": {
         if (weapon >= 9 && weapon <= 11) {
           this.tone(ctx, weapon === 10 ? 980 : 510, 0.16, {
             type: "sine",
@@ -234,12 +343,22 @@ class GameAudio {
           weapon === 1 || weapon >= 6 ? 0.19 : 0.09,
           { slideTo: 48, gain: 0.21 * gain, pan },
         );
-        this.weaponShot(ctx, weapon, gain, pan);
+        const sample = GUNS[weapon];
+        if (
+          !sample ||
+          !this.sample(ctx, sample, gain * (weapon === 3 ? 0.48 : 0.88), pan)
+        )
+          this.weaponShot(ctx, weapon, gain, pan);
         break;
+      }
       case "melee":
         this.melee(ctx, weapon, gain, pan);
         break;
       case "hit":
+        // Several pellets can land in the same simulation tick.
+        if (ctx.currentTime < this.nextImpact) break;
+        this.nextImpact = ctx.currentTime + 0.032;
+        this.tone(ctx, 155, 0.19, { slideTo: 42, gain: 0.3 * gain, pan });
         this.noise(ctx, 0.075, {
           frequency: 3200,
           slideTo: 550,
@@ -260,6 +379,13 @@ class GameAudio {
         });
         break;
       case "hurt":
+        this.duck(ctx, 0.66, 0.18);
+        this.noise(ctx, 0.16, {
+          frequency: 1350,
+          slideTo: 175,
+          gain: 0.26 * gain,
+          pan,
+        });
         this.tone(ctx, 130, 0.16, {
           type: "sine",
           gain: 0.12 * gain,
@@ -363,7 +489,8 @@ class GameAudio {
     const master = ctx.createGain();
     master.gain.value = this.volume * this.volume;
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -8;
+    limiter.threshold.value = -10;
+    limiter.release.value = 0.14;
     limiter.knee.value = 6;
     limiter.attack.value = 0.003;
     master.connect(limiter).connect(ctx.destination);

@@ -235,6 +235,7 @@ pub enum MonsterKind {
     #[default]
     StarSpawn,
     DeepOne,
+    Zombie,
     Shoggoth,
     Nightgaunt,
     ElderThing,
@@ -249,6 +250,7 @@ impl MonsterKind {
         match self {
             Self::StarSpawn => "星之精",
             Self::DeepOne => "深潜者",
+            Self::Zombie => "丧尸",
             Self::Shoggoth => "修格斯",
             Self::Nightgaunt => "夜魇",
             Self::ElderThing => "古老者",
@@ -266,7 +268,7 @@ impl MonsterKind {
     pub fn max_health(self) -> f64 {
         match self {
             Self::StarSpawn => 60.0,
-            Self::DeepOne => 48.0,
+            Self::DeepOne | Self::Zombie => 48.0,
             Self::Shoggoth => 540.0,
             Self::Nightgaunt => 36.0,
             Self::ElderThing => 95.0,
@@ -276,7 +278,7 @@ impl MonsterKind {
     pub fn speed(self) -> f64 {
         match self {
             Self::StarSpawn => 105.0,
-            Self::DeepOne => 175.0,
+            Self::DeepOne | Self::Zombie => 175.0,
             Self::Shoggoth => 76.0,
             Self::Nightgaunt => 215.0,
             Self::ElderThing => 78.0,
@@ -286,7 +288,7 @@ impl MonsterKind {
     pub fn damage(self) -> f64 {
         match self {
             Self::StarSpawn => 12.0,
-            Self::DeepOne => 14.0,
+            Self::DeepOne | Self::Zombie => 14.0,
             Self::Shoggoth => 64.0,
             Self::Nightgaunt => 11.0,
             Self::ElderThing => 16.0,
@@ -296,7 +298,7 @@ impl MonsterKind {
     pub fn attack_range(self) -> f64 {
         match self {
             Self::StarSpawn => 380.0,
-            Self::DeepOne => 62.0,
+            Self::DeepOne | Self::Zombie => 62.0,
             Self::Shoggoth => 310.0,
             Self::Nightgaunt => 58.0,
             Self::ElderThing => 360.0,
@@ -306,7 +308,7 @@ impl MonsterKind {
     pub fn attack_cooldown(self) -> f64 {
         match self {
             Self::StarSpawn => 1700.0,
-            Self::DeepOne => 850.0,
+            Self::DeepOne | Self::Zombie => 850.0,
             Self::Shoggoth => 2400.0,
             Self::Nightgaunt => 700.0,
             Self::ElderThing => 2300.0,
@@ -316,7 +318,7 @@ impl MonsterKind {
     pub fn respawn_ms(self) -> f64 {
         match self {
             Self::StarSpawn => 18000.0,
-            Self::DeepOne => 16000.0,
+            Self::DeepOne | Self::Zombie => 16000.0,
             Self::Shoggoth => 45000.0,
             Self::Nightgaunt => 15000.0,
             Self::ElderThing => 20000.0,
@@ -333,7 +335,7 @@ impl MonsterKind {
     pub fn coin_drops(self) -> usize {
         match self {
             Self::StarSpawn => 2,
-            Self::DeepOne => 1,
+            Self::DeepOne | Self::Zombie => 1,
             Self::Shoggoth => 6,
             Self::Nightgaunt => 1,
             Self::ElderThing => 3,
@@ -344,7 +346,7 @@ impl MonsterKind {
     pub fn ram_knockback_multiplier(self) -> f64 {
         match self {
             Self::StarSpawn => 1.0,
-            Self::DeepOne => 1.05,
+            Self::DeepOne | Self::Zombie => 1.05,
             Self::Shoggoth => 0.15,
             Self::Nightgaunt => 1.2,
             Self::ElderThing => 0.7,
@@ -755,7 +757,7 @@ pub struct GameSnapshot {
     pub coins: Vec<Point>,
     pub shops: Vec<Point>,
     pub strikes: Vec<Strike>,
-    pub bomb: Bomb,
+    pub defense: Defense,
     pub tick: u64,
     pub server_time: f64,
     pub status: GameStatus,
@@ -837,16 +839,6 @@ pub enum SimEvent {
         y: f64,
     },
     #[serde(rename_all = "camelCase")]
-    BombPlanted {
-        player_id: String,
-        player_name: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    BombDefused {
-        player_id: String,
-        player_name: String,
-    },
-    #[serde(rename_all = "camelCase")]
     VehicleOutOfFuel {
         player_id: String,
     },
@@ -912,7 +904,7 @@ pub enum GameMode {
     #[default]
     Ffa,
     Team,
-    Bomb,
+    Zombie,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -946,12 +938,13 @@ pub struct Monster {
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Bomb {
-    pub site: Point,
-    pub planted: bool,
-    pub explodes_at: f64,
-    pub progress: f64,
-    pub actor_id: String,
+pub struct Defense {
+    pub base: Point,
+    pub health: u8,
+    pub wave: u8,
+    pub waves: u8,
+    pub pending: u8,
+    pub next_wave_at: f64,
 }
 
 #[cfg(test)]

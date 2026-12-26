@@ -49,7 +49,8 @@ export interface AimGuide {
   locked: boolean;
   spread: number;
   blast: number;
-  barrage: boolean;
+  blasts: { x: number; y: number }[];
+  arc: number;
   /** Screen-space start (local player centre). */
   x0: number;
   y0: number;
@@ -679,7 +680,7 @@ export class NetworkHud extends Container {
     const dy = guide ? guide.y1 - guide.y0 : 0;
     const length = Math.hypot(dx, dy);
 
-    if (!guide || length < 12) {
+    if (!guide || (!guide.blast && length < 12)) {
       if (this.aimLineKey !== "") {
         this.aimLineKey = "";
         g.clear();
@@ -687,29 +688,42 @@ export class NetworkHud extends Container {
       return;
     }
 
-    const key = `${guide.locked},${guide.spread},${guide.blast},${guide.barrage},${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
+    const key = `${guide.locked},${guide.spread},${guide.blast},${guide.color},${guide.arc},${guide.blasts.map((p) => Math.round(p.x) + "/" + Math.round(p.y))},${Math.round(guide.x0)},${Math.round(guide.y0)},${Math.round(guide.x1)},${Math.round(guide.y1)}`;
     if (key === this.aimLineKey) return;
     this.aimLineKey = key;
 
     g.clear();
-    const ux = dx / length;
-    const uy = dy / length;
+    const ux = dx / (length || 1);
+    const uy = dy / (length || 1);
     const start = Math.min(24, length * 0.4);
     const dashes = Math.min(30, Math.max(5, Math.floor((length - start) / 15)));
     const step = (length - start) / dashes;
     const dash = Math.min(7, step * 0.5);
 
-    for (let i = 0; i < dashes; i += 1) {
-      const from = start + i * step;
-      const to = from + dash;
-      g.moveTo(guide.x0 + ux * from, guide.y0 + uy * from)
-        .lineTo(guide.x0 + ux * to, guide.y0 + uy * to)
-        .stroke({
-          width: 2,
-          color: RED_DEEP,
-          alpha: 0.55 - (i / dashes) * 0.25,
-        });
-    }
+    if (guide.blast) {
+      const count = Math.max(12, Math.ceil((length + guide.arc * 2) / 16));
+      for (let i = 1; i < count; i++) {
+        const t = i / count;
+        g.circle(
+          guide.x0 + dx * t,
+          guide.y0 + dy * t - 4 * guide.arc * t * (1 - t),
+          2.5,
+        )
+          .fill({ color: PAPER, alpha: 0.96 })
+          .stroke({ color: INK, width: 1, alpha: 0.65 });
+      }
+    } else
+      for (let i = 0; i < dashes; i += 1) {
+        const from = start + i * step;
+        const to = from + dash;
+        g.moveTo(guide.x0 + ux * from, guide.y0 + uy * from)
+          .lineTo(guide.x0 + ux * to, guide.y0 + uy * to)
+          .stroke({
+            width: 2,
+            color: RED_DEEP,
+            alpha: 0.55 - (i / dashes) * 0.25,
+          });
+      }
 
     if (guide.locked) {
       g.circle(guide.x1, guide.y1, 13).stroke({
@@ -733,21 +747,9 @@ export class NetworkHud extends Container {
     }
     if (guide.blast) {
       const r = guide.blast;
-      for (const [dx, dy] of guide.barrage
-        ? [
-            [0, 0],
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-          ]
-        : [[0, 0]]) {
-        g.circle(
-          guide.x1 + (dx * r * 175) / 155,
-          guide.y1 + (dy * r * 175) / 155,
-          r,
-        )
-          .fill({ color: 0x00e9ed, alpha: 0.11 })
+      for (const center of guide.blasts) {
+        g.ellipse(center.x, center.y, r, r * 0.8)
+          .fill({ color: guide.color, alpha: 0.12 })
           .stroke({ color: 0xdffaff, width: 2.5, alpha: 0.88 });
       }
     }
@@ -953,7 +955,7 @@ export class NetworkHud extends Container {
   private updateVitals(
     frame: Pick<HudFrame, "local" | "vehicle" | "snapshot" | "now">,
   ): void {
-    const { local, snapshot } = frame;
+    const { local } = frame;
     if (!local) {
       this.setHpText("- / -");
       if (this.lastHpRatio !== -1) {
@@ -975,13 +977,7 @@ export class NetworkHud extends Container {
       0,
       Math.min(1, local.health / Math.max(1, local.maxHealth)),
     );
-    this.setHpText(
-      local.isDead && snapshot?.mode === "bomb"
-        ? i18n.language === "zh"
-          ? "观战中"
-          : "Watching"
-        : `${Math.ceil(local.health)} / ${local.maxHealth}`,
-    );
+    this.setHpText(`${Math.ceil(local.health)} / ${local.maxHealth}`);
     if (ratio !== this.lastHpRatio) {
       this.lastHpRatio = ratio;
       this.drawHp(ratio);
@@ -1090,13 +1086,8 @@ export class NetworkHud extends Container {
   }
 
   private updateRespawn(frame: HudFrame): void {
-    const { local, snapshot } = frame;
-    if (
-      !local ||
-      !local.isDead ||
-      frame.status === "finished" ||
-      snapshot?.mode === "bomb"
-    ) {
+    const { local } = frame;
+    if (!local || !local.isDead || frame.status === "finished") {
       this.respawnLayer.visible = false;
       return;
     }

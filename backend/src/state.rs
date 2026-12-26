@@ -307,7 +307,7 @@ impl AppState {
         use crate::sim::types::GameMode;
         let mode = match data.get("mode").and_then(Value::as_str) {
             Some("team") => GameMode::Team,
-            Some("bomb") => GameMode::Bomb,
+            Some("zombie") => GameMode::Zombie,
             _ => GameMode::Ffa,
         };
         room.configure(mode);

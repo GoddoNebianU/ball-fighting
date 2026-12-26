@@ -62,72 +62,6 @@ fn team_damage_and_score_and_loot() {
 }
 
 #[test]
-fn plant_interrupt_defuse_and_fuse() {
-    for defuse in [true, false] {
-        let mut w = make_fixture();
-        w.mode = GameMode::Bomb;
-        w.start_match();
-        for p in &mut w.players {
-            p.x = w.bomb.site.x;
-            p.y = w.bomb.site.y;
-        }
-        w.players[0].input.interact = true;
-        w.check_teams(2.);
-        w.players[0].input.interact = false;
-        w.check_teams(STEP);
-        assert_eq!(w.bomb.progress, 0.);
-        w.players[0].input.interact = true;
-        w.check_teams(3.);
-        assert!(w.bomb.planted);
-        w.players[0].is_dead = true;
-        w.step(STEP);
-        assert!(w.players[0].is_dead && w.is_playing());
-        if defuse {
-            w.players[1].input.interact = true;
-            w.check_teams(5.);
-            assert_eq!(w.winner_id.as_deref(), Some("team2"));
-        } else {
-            w.server_time = w.bomb.explodes_at;
-            w.step(STEP);
-            assert_eq!(w.winner_id.as_deref(), Some("team1"));
-        }
-    }
-}
-
-#[test]
-fn bots_can_plant_on_both_islands() {
-    let mut w = World::with_seed(2, 99);
-    add_bot(&mut w, "bot", AiDifficulty::Normal);
-    add_human(&mut w, "defender");
-    w.mode = GameMode::Bomb;
-
-    w.regenerate_map();
-    w.start_match();
-    for _ in 0..900 {
-        w.step(0.05);
-        if w.bomb.planted {
-            break;
-        }
-    }
-    assert!(w.bomb.planted, "{:?}", w.players[0]);
-}
-
-#[test]
-fn bots_can_defuse_on_both_islands() {
-    let mut w = World::with_seed(2, 99);
-    add_human(&mut w, "attacker");
-    add_bot(&mut w, "bot", AiDifficulty::Normal);
-    w.mode = GameMode::Bomb;
-
-    w.regenerate_map();
-    w.start_match();
-    w.bomb.planted = true;
-    w.bomb.explodes_at = 35000.;
-    step_for(&mut w, 36.);
-    assert_eq!(w.winner_id.as_deref(), Some("team2"), "{:?}", w.players[1]);
-}
-
-#[test]
 fn vehicles_drop_on_exit_and_monsters_reward_once() {
     let mut w = make_fixture();
     w.regenerate_map();
@@ -173,21 +107,19 @@ fn vehicles_drop_on_exit_and_monsters_reward_once() {
 }
 
 #[test]
-fn monsters_spawn_all_eldritch_kinds() {
+fn compact_map_population() {
     let mut w = make_fixture();
     w.regenerate_map();
     w.start_match();
-    assert_eq!(w.monsters.len(), 7, "monster count {}", w.monsters.len());
+    assert_eq!(w.monsters.len(), 3, "monster count {}", w.monsters.len());
     for kind in [
         MonsterKind::StarSpawn,
         MonsterKind::DeepOne,
         MonsterKind::Shoggoth,
-        MonsterKind::Nightgaunt,
-        MonsterKind::ElderThing,
     ] {
         assert!(w.monsters.iter().any(|m| m.kind == kind), "{kind:?}");
     }
-    assert_eq!(w.trees.len(), 14, "tree count {}", w.trees.len());
+    assert_eq!(w.trees.len(), 4, "tree count {}", w.trees.len());
 }
 
 #[test]
@@ -296,7 +228,7 @@ fn grenade_splash_respects_walls() {
         height: 100.,
     }];
     w.players[0].input.throw_range = 200.;
-    w.throw_grenade(0, get_weapon(6));
+    w.throw_lob(0, get_weapon(6));
     step_for(&mut w, 1.0);
     assert_eq!(w.players[1].health, ARENA.max_health);
     step_for(&mut w, 0.12);
@@ -309,23 +241,16 @@ fn grenade_splash_respects_walls() {
 }
 
 #[test]
-fn takeover_keeps_team_and_wild_death_ends_round() {
+fn takeover_keeps_survivor_team() {
     let mut w = World::with_seed(2, 11);
     add_human(&mut w, "a");
     add_bot(&mut w, "b", AiDifficulty::Hard);
-    w.mode = GameMode::Bomb;
+    w.mode = GameMode::Zombie;
     w.regenerate_map();
     w.start_match();
     w.transfer_slot("b", "human".into(), "Player".into(), 0, None)
         .unwrap();
-    assert_eq!(w.players[1].team, 2);
-    w.players[1].x = w.monsters[0].x;
-    w.players[1].y = w.monsters[0].y;
-    w.players[1].health = 1.;
-    w.server_time = 2000.;
-    w.step(STEP);
-    assert_eq!(w.winner_id.as_deref(), Some("team1"));
-    assert_eq!(w.players[0].kills, 0);
+    assert!(w.players.iter().all(|p| p.team == 1));
 }
 fn place_duel(world: &mut World) {
     world.players[0].x = 0.0;
@@ -1117,10 +1042,11 @@ fn buggy_carries_two_players_and_promotes_the_passenger() {
     let mut world = make_fixture();
     world.regenerate_map();
     world.start_match();
-    world.players[0].x = -1300.0;
-    world.players[0].y = 0.0;
-    world.players[1].x = -1290.0;
-    world.players[1].y = 0.0;
+    let buggy = &world.vehicles[0];
+    world.players[0].x = buggy.x;
+    world.players[0].y = buggy.y;
+    world.players[1].x = buggy.x + 10.;
+    world.players[1].y = buggy.y;
     world.handle_vehicle_interact(0);
     assert_eq!(world.vehicles[0].driver_id.as_deref(), Some("attacker"));
     world.handle_vehicle_interact(1);
@@ -1236,30 +1162,6 @@ fn helicopter_flies_over_walls_and_must_land_to_refuel() {
     step_for(&mut world, 4.1);
     world.handle_vehicle_interact(0);
     assert!(world.players[0].driving);
-}
-
-#[test]
-fn bomb_plant_and_defuse_emit_events() {
-    let mut world = make_fixture();
-    world.mode = GameMode::Bomb;
-    world.start_match();
-    for player in &mut world.players {
-        player.x = world.bomb.site.x;
-        player.y = world.bomb.site.y;
-    }
-    world.players[0].input.interact = true;
-    world.check_teams(3.0);
-    assert!(world.events.iter().any(|event| matches!(
-        event,
-        SimEvent::BombPlanted { player_id, .. } if player_id == "attacker"
-    )));
-    world.players[0].is_dead = true;
-    world.players[1].input.interact = true;
-    world.check_teams(5.0);
-    assert!(world.events.iter().any(|event| matches!(
-        event,
-        SimEvent::BombDefused { player_id, .. } if player_id == "target"
-    )));
 }
 
 #[test]
@@ -1603,13 +1505,13 @@ fn lethal_vehicle_blast_spares_both_seats() {
 }
 
 #[test]
-fn seven_stalls_and_one_elite_are_clear_on_both_islands() {
+fn three_stalls_and_one_elite_are_clear_on_both_islands() {
     let mut w = make_fixture();
 
     w.regenerate_map();
     w.start_match();
     let shops = w.get_snapshot().shops;
-    assert_eq!(shops.len(), 7);
+    assert_eq!(shops.len(), 3);
     for p in shops {
         assert!(
             w.obstacles.iter().all(|o| !circle_rect_overlap(
@@ -1833,10 +1735,10 @@ fn trench_covers_a_player_from_level_fire() {
     let mut w = make_fixture();
     w.regenerate_map();
     w.players[0].x = 525.;
-    w.players[0].y = 800.;
+    w.players[0].y = 130.;
     w.players[0].aim = std::f64::consts::FRAC_PI_2;
     w.players[1].x = 525.;
-    w.players[1].y = 1180.;
+    w.players[1].y = 510.;
     w.update_player(1, STEP);
     assert_eq!(w.players[1].z, -32.);
     for slope in [0., -32. / 380.] {
@@ -1872,19 +1774,19 @@ fn roof_blocks_downward_fire_into_its_own_interior() {
 fn damaged_bay_releases_rooftop_and_removes_only_its_walls() {
     let mut w = make_fixture();
     w.regenerate_map();
-    let h = w.houses[4].clone();
+    let h = w.houses[2].clone();
     let (x, y) = (h.x + 85., h.y + 60.);
     let p = &mut w.players[0];
     p.x = x;
     p.y = y;
     p.z = h.roof_height;
     w.structural_hit(x, y, 82., true);
-    assert!(w.houses[4].integrity[3] > 0 && w.houses[4].integrity[3] < 100);
+    assert!(w.houses[2].integrity[3] > 0 && w.houses[2].integrity[3] < 100);
     assert_eq!(w.players[0].z, h.roof_height);
     w.structural_hit(x, y, 82., true);
     let map = w.map();
-    assert_eq!(map.houses[4].integrity[3], 0);
-    assert!(map.houses[4].integrity[..3].iter().all(|hp| *hp > 0));
+    assert_eq!(map.houses[2].integrity[3], 0);
+    assert!(map.houses[2].integrity[..3].iter().all(|hp| *hp > 0));
     assert_eq!(w.players[0].z, 0.);
     assert!(!map.obstacles.iter().any(|o| o.kind == "wall"
         && o.x > h.x
@@ -1896,7 +1798,7 @@ fn damaged_bay_releases_rooftop_and_removes_only_its_walls() {
         .iter()
         .any(|e| matches!(e,SimEvent::BuildingDamaged{house,section:3} if house.integrity[3]==0)));
     w.regenerate_map();
-    assert_eq!(w.houses[4].integrity, [100; 4]);
+    assert_eq!(w.houses[2].integrity, [100; 4]);
 }
 
 #[test]
@@ -1939,7 +1841,7 @@ fn all_mode_pads_are_clear_and_spaced() {
     let mut w = make_fixture();
     w.regenerate_map();
     w.start_match();
-    for mode in [GameMode::Ffa, GameMode::Team, GameMode::Bomb] {
+    for mode in [GameMode::Ffa, GameMode::Team, GameMode::Zombie] {
         for team in [1, 2] {
             let pads = island_rules::pads(mode, team);
             for (i, p) in pads.iter().enumerate() {
@@ -1969,13 +1871,13 @@ fn all_mode_pads_are_clear_and_spaced() {
                 assert!(
                     w.monsters
                         .iter()
-                        .all(|v| distance(p.x, p.y, v.x, v.y) > 550.),
+                        .all(|v| distance(p.x, p.y, v.x, v.y) > 350.),
                     "{p:?} near monster"
                 );
                 for q in &pads[..i] {
                     assert!(
                         distance(p.x, p.y, q.x, q.y)
-                            >= if mode == GameMode::Ffa { 900. } else { 120. }
+                            >= if mode == GameMode::Ffa { 460. } else { 120. }
                     );
                 }
             }
@@ -2103,18 +2005,19 @@ fn staff_spells_use_one_pool_and_cannot_be_swapped_for_guns() {
     assert_eq!(w.get_snapshot().players[0].ammo, 65.);
     assert_eq!(w.players[0].reload_end_at, 0.);
     w.players[0].input.attack = true;
+    assert_eq!(w.strikes[0].kind, 4);
     w.server_time = 1600.;
     w.try_attack(0, get_weapon(bolt));
-    assert_eq!(w.bullets.len(), 2);
+    assert_eq!(w.bullets.len(), 1);
     assert_eq!(w.players[0].mana, 59.);
     w.players[0].mana = 5.;
     w.server_time = 2100.;
     w.try_attack(0, get_weapon(bolt));
-    assert_eq!(w.bullets.len(), 2);
+    assert_eq!(w.bullets.len(), 1);
     w.update_magic(0, 0.1);
     w.try_attack(0, get_weapon(bolt));
     assert_eq!(w.players[0].mana, 0.);
-    assert_eq!(w.bullets.len(), 3);
+    assert_eq!(w.bullets.len(), 2);
     w.players[0].input.attack = false;
     step_for(&mut w, 1.);
     assert!((w.players[0].mana - 10.).abs() < 0.2);
@@ -2185,29 +2088,49 @@ fn missiles_launch_in_three_steps_track_an_off_axis_enemy_and_stop_at_cover() {
 }
 
 #[test]
-fn fireball_detonates_at_selected_range_and_cover_blocks_splash() {
-    for wall in [false, true] {
+fn lobbed_attacks_clear_cover_but_splash_stops_at_walls() {
+    for (weapon, kind) in [(6, 0), (FIREBALL, 4)] {
         let mut w = make_fixture();
+        add_human(&mut w, "shielded");
+        w.server_time = 2000.;
         place_duel(&mut w);
-        w.players[1].y = 72.;
-        if wall {
-            w.obstacles.push(Obstacle {
-                kind: "wall",
-                x: 135.,
-                y: 0.,
-                width: 24.,
-                height: 400.,
-            });
+        w.players[2].x = 100.;
+        w.players[2].y = 0.;
+        w.obstacles.push(Obstacle {
+            kind: "wall",
+            x: 135.,
+            y: 0.,
+            width: 24.,
+            height: 400.,
+        });
+        if weapon == FIREBALL {
+            w.players[0].set_skin(FIRE_MAGE);
         }
-        w.players[0].set_skin(FIRE_MAGE);
+        w.players[0].weapon_index = weapon;
         w.players[0].input.attack = true;
         w.players[0].input.throw_range = 200.;
-        w.try_attack(0, get_weapon(FIREBALL));
-        w.players[0].input.attack = false;
-        step_for(&mut w, 0.5);
+        w.try_attack(0, get_weapon(weapon));
         assert!(w.bullets.is_empty());
-        assert_eq!(w.players[1].health < ARENA.max_health, !wall);
-        assert!(w.events.iter().any(|e| matches!(e,SimEvent::Impact{weapon_index:FIREBALL,x,..} if if wall {*x<135.} else {(*x-200.).abs()<10.})));
+        assert_eq!(w.strikes.len(), 1);
+        assert_eq!(w.strikes[0].kind, kind);
+        assert_eq!(w.strikes[0].target.x, 200.);
+        if weapon == FIREBALL {
+            assert_eq!(w.strikes[0].due, 2400.);
+        }
+        w.server_time = w.strikes[0].due - 1.;
+        w.resolve_strikes();
+        assert_eq!(w.players[1].health, ARENA.max_health);
+        w.server_time += 1.;
+        w.resolve_strikes();
+        assert_eq!(
+            w.players[1].health,
+            ARENA.max_health - get_weapon(weapon).damage
+        );
+        assert_eq!(w.players[2].health, ARENA.max_health);
+        assert!(w
+            .events
+            .iter()
+            .any(|e| matches!(e,SimEvent::Damage{weapon_index,..} if *weapon_index==weapon)));
     }
 }
 
@@ -2216,7 +2139,7 @@ fn mage_loot_and_restarts_respect_the_staff_loadout() {
     let mut w = make_fixture();
     w.regenerate_map();
     w.players[0].set_skin(FIRE_MAGE);
-    for mode in [GameMode::Ffa, GameMode::Team, GameMode::Bomb] {
+    for mode in [GameMode::Ffa, GameMode::Team] {
         w.mode = mode;
         w.start_match();
         assert_eq!(w.players[0].weapon_index, FIREBALL);
@@ -2238,4 +2161,104 @@ fn mage_loot_and_restarts_respect_the_staff_loadout() {
         );
         w.players[0].missiles_left = 2;
     }
+}
+
+#[test]
+fn zombie_waves_and_restart() {
+    let mut w = make_fixture();
+    w.mode = GameMode::Zombie;
+    w.regenerate_map();
+    w.start_match();
+    assert_eq!(w.defense.health, 100);
+    assert!(!w.near_shop(0., 0.));
+    for p in w.get_snapshot().shops {
+        assert!(w.near_shop(p.x, p.y));
+    }
+    assert!(w.monsters.is_empty());
+    for wave in 1..=5 {
+        w.server_time = w.defense.next_wave_at;
+        w.step(STEP);
+        assert_eq!(w.defense.wave, wave);
+        assert_eq!(w.monsters.len(), 3);
+        while w.defense.pending > 0 || !w.monsters.is_empty() {
+            for i in 0..w.monsters.len() {
+                w.hurt_monster(i, "attacker", 2, 1000.);
+            }
+            w.server_time += 1200.;
+            w.step(STEP);
+        }
+    }
+    assert_eq!(w.winner_id.as_deref(), Some("survivors"));
+    w.start_match();
+    assert_eq!(w.defense.wave, 0);
+    assert!(w.monsters.is_empty());
+    step_for(&mut w, 40.);
+    assert_eq!(w.defense.health, 0);
+    assert_eq!(w.winner_id.as_deref(), Some("zombies"));
+}
+
+#[test]
+fn zombie_timeout_loses() {
+    let mut w = make_fixture();
+    w.mode = GameMode::Zombie;
+    w.start_match();
+    w.server_time = ARENA.match_duration_ms;
+    w.step(STEP);
+    assert_eq!(w.winner_id.as_deref(), Some("zombies"));
+}
+
+#[test]
+fn zombie_bot_defends_bridge_and_survivors_respawn() {
+    let mut w = World::with_seed(2, 99);
+    w.mode = GameMode::Zombie;
+    add_human(&mut w, "survivor");
+    add_bot(&mut w, "bot", AiDifficulty::Normal);
+    w.regenerate_map();
+    w.start_match();
+    w.players[0].is_dead = true;
+    w.players[0].respawn_at = 3000.;
+    step_for(&mut w, 18.);
+    assert!(!w.players[0].is_dead);
+    assert!(w.players[1].kills > 0, "{:?}", w.players[1]);
+}
+
+#[test]
+fn zombie_recovers_lane_after_grenade_push() {
+    let mut w = make_fixture();
+    w.mode = GameMode::Zombie;
+    w.regenerate_map();
+    w.start_match();
+    w.server_time = 4000.;
+    w.step(STEP);
+    let mut m = w.monsters.pop().unwrap();
+    m.x = -520.;
+    let (x, y) = (m.x, m.y);
+    w.monsters = vec![m];
+    w.blast_at("attacker", 6, 20., x, y - 45., 0.);
+    assert!(w.monsters[0].push_vy > 800.);
+    for _ in 0..20 {
+        w.update_monsters(STEP);
+    }
+    assert!(w.monsters[0].y > 150.);
+    for _ in 0..1000 {
+        w.update_monsters(STEP);
+    }
+    assert_eq!(w.defense.health, 90);
+}
+
+#[test]
+fn stacked_impulses_cannot_tunnel_through_thin_wall() {
+    let wall = Obstacle {
+        kind: "wall",
+        x: 60.,
+        y: 0.,
+        width: 16.,
+        height: 300.,
+    };
+    let dx = 5. * get_weapon(4).knockback * STEP;
+    let radius = ARENA.player_radius;
+    assert!(dx > wall.x + wall.width / 2. + radius);
+    let (x, y) = resolve_obstacles(0., 0., dx, 30., radius, &[wall]);
+    assert!(x > 0. && x <= 60. - 8. - radius);
+    assert!((y - 30.).abs() < 1e-6);
 }

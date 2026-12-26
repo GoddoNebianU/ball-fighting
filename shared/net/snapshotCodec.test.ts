@@ -22,12 +22,13 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         kind: 2,
       },
     ],
-    bomb: {
-      site: { x: -400, y: -840 },
-      planted: true,
-      explodesAt: 12345.5,
-      progress: 0.25,
-      actorId: "p1",
+    defense: {
+      base: { x: -400, y: -840 },
+      health: 100,
+      wave: 2,
+      waves: 5,
+      pending: 3,
+      nextWaveAt: 12345.5,
     },
     tick: 42,
     serverTime: 1234.5,
@@ -149,11 +150,11 @@ test("decodes the encoder fixture shared with the Rust server", () => {
 
 test("rejects unknown versions, truncation, and trailing bytes", () => {
   const bytes = fixtureBytes();
-  expect(bytes[0]).toBe(6);
+  expect(bytes[0]).toBe(7);
   expect(() => decodeSnapshot(bytes.subarray(0, bytes.length - 1))).toThrow();
   expect(() =>
-    decodeSnapshot(new Uint8Array([7, ...bytes.subarray(1)])),
-  ).toThrow("unsupported snapshot version 7");
+    decodeSnapshot(new Uint8Array([8, ...bytes.subarray(1)])),
+  ).toThrow("unsupported snapshot version 8");
   expect(() => decodeSnapshot(new Uint8Array([...bytes, 0]))).toThrow(
     "trailing bytes",
   );

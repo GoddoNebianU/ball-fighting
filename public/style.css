@@ -639,7 +639,7 @@ html.bf-has-fullscreen {
   right: var(--edge);
   bottom: calc(var(--row) + 49px);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   width: min(280px, 86vw);
   box-sizing: border-box;
   gap: 4px;
@@ -787,7 +787,25 @@ html.bf-has-fullscreen {
   height: 22px;
   cursor: pointer;
 }
-.bf-touch-controls.fixed-loadout .bf-touch-button--reload,
-.bf-touch-controls.fixed-loadout .bf-touch-button--switch {
+.bf-touch-controls.is-mage .bf-touch-button--reload {
   display: none;
+}
+.bf-touch-controls.is-mage .bf-touch-button--switch {
+  right: calc(var(--edge) + var(--action) + 5px);
+}
+.bf-touch-button--switch::before {
+  content: "⇄";
+  display: block;
+  font-size: 18px;
+}
+.bf-touch-cost {
+  display: block;
+  margin-top: 4px;
+  color: #bde7ff;
+}
+.bf-touch-weapon.low-mana .bf-touch-cost {
+  color: #ffccae;
+}
+.bf-touch-weapon.low-mana .bf-touch-cost::before {
+  content: "↓ ";
 }

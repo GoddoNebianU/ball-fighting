@@ -1,18 +1,20 @@
 use super::*;
 
-pub(super) const SHOPS: [Point; 7] = [
+const SHOPS: [Point; 3] = [
     Point { x: 0., y: 0. },
-    Point { x: -1430., y: 154. },
-    Point { x: 1430., y: -154. },
-    Point {
-        x: -4390.,
-        y: -660.,
-    },
-    Point { x: 4390., y: 660. },
-    Point { x: -730., y: 2220. },
-    Point { x: 730., y: -2220. },
+    Point { x: -875., y: 145. },
+    Point { x: 875., y: -145. },
 ];
 impl World {
+    pub(super) fn shops(&self) -> [Point; 3] {
+        let mut shops = SHOPS;
+        // The middle zombie lane must stay readable through the entire bridge.
+        if self.mode == GameMode::Zombie {
+            shops[0] = Point { x: 430., y: -185. };
+        }
+        shops
+    }
+
     /// Purchase an item from the nearest stall. The server validates position,
     /// gold, levels and vehicle state; the client menu only mirrors this.
     pub fn buy_shop_item(&mut self, player_id: &str, item: &str) -> bool {
@@ -28,7 +30,7 @@ impl World {
                 || (item == "barrage" && player.skin == FIRE_MAGE)
                 || player.is_dead
                 || !player.connected
-                || !Self::near_shop(player.x, player.y)
+                || !self.near_shop(player.x, player.y)
             {
                 return false;
             }

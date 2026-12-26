@@ -5,12 +5,12 @@
 //! shared fixture test when the layout changes.
 
 use crate::sim::types::{
-    Bomb, BulletSnapshot, GameMode, GameSnapshot, GameStatus, KillFeedEntry, Monster, MonsterKind,
-    PackSnapshot, PlayerAnimState, PlayerSnapshot, Point, TreeKind, TreeSnapshot, VehicleKind,
-    VehicleSeat, VehicleSnapshot,
+    BulletSnapshot, Defense, GameMode, GameSnapshot, GameStatus, KillFeedEntry, Monster,
+    MonsterKind, PackSnapshot, PlayerAnimState, PlayerSnapshot, Point, TreeKind, TreeSnapshot,
+    VehicleKind, VehicleSeat, VehicleSnapshot,
 };
 
-const VERSION: u8 = 6;
+const VERSION: u8 = 7;
 
 struct Writer {
     buf: Vec<u8>,
@@ -82,7 +82,7 @@ fn mode_code(mode: GameMode) -> u8 {
     match mode {
         GameMode::Ffa => 0,
         GameMode::Team => 1,
-        GameMode::Bomb => 2,
+        GameMode::Zombie => 2,
     }
 }
 
@@ -130,6 +130,7 @@ fn monster_kind_code(kind: MonsterKind) -> u8 {
         MonsterKind::Shoggoth => 3,
         MonsterKind::Nightgaunt => 4,
         MonsterKind::ElderThing => 5,
+        MonsterKind::Zombie => 6,
     }
 }
 
@@ -252,12 +253,13 @@ fn write_kill(writer: &mut Writer, entry: &KillFeedEntry) {
     writer.f32(entry.at);
 }
 
-fn write_bomb(writer: &mut Writer, bomb: &Bomb) {
-    writer.point(&bomb.site);
-    writer.u8(u8::from(bomb.planted));
-    writer.f32(bomb.explodes_at);
-    writer.f32(bomb.progress);
-    writer.string(&bomb.actor_id);
+fn write_defense(writer: &mut Writer, d: &Defense) {
+    writer.point(&d.base);
+    writer.u8(d.health);
+    writer.u8(d.wave);
+    writer.u8(d.waves);
+    writer.u8(d.pending);
+    writer.f32(d.next_wave_at);
 }
 
 pub fn encode_snapshot(snapshot: &GameSnapshot) -> Vec<u8> {
@@ -279,7 +281,7 @@ pub fn encode_snapshot(snapshot: &GameSnapshot) -> Vec<u8> {
         writer.f32(s.due);
         writer.u8(s.kind);
     }
-    write_bomb(&mut writer, &snapshot.bomb);
+    write_defense(&mut writer, &snapshot.defense);
     writer.u32(snapshot.tick.min(u32::MAX as u64) as u32);
     writer.f64(snapshot.server_time);
     writer.f32(snapshot.elapsed_ms);
@@ -389,15 +391,13 @@ mod tests {
                 owner: "p1".into(),
                 damage: 78.,
             }],
-            bomb: Bomb {
-                site: Point {
-                    x: -400.0,
-                    y: -840.0,
-                },
-                planted: true,
-                explodes_at: 12345.5,
-                progress: 0.25,
-                actor_id: "p1".to_string(),
+            defense: Defense {
+                base: Point { x: -400., y: -840. },
+                health: 100,
+                wave: 2,
+                waves: 5,
+                pending: 3,
+                next_wave_at: 12345.5,
             },
             tick: 42,
             server_time: 1234.5,
@@ -479,7 +479,7 @@ mod tests {
             .collect::<String>();
         assert_eq!(
             hex,
-            "06010203000000070000000200000000000000000000a041000020420100000000000000000000004842000020c20000c84200002a44020000c8c3000052c40100e640460000803e020070312a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803e0000f742000000bfcdcc4c3f000052430000b443000001000600747265652d30010000a0410000f04100008c4200008c4201000700686f7573652d300100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f0000704300802f43000048430000e0400080bb44000000000200000003000000020000002a0000003930000000000000023208010201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20000f0420100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
+            "07010203000000070000000200000000000000000000a041000020420100000000000000000000004842000020c20000c84200002a44020000c8c3000052c46402050300e640462a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803e0000f742000000bfcdcc4c3f000052430000b443000001000600747265652d30010000a0410000f04100008c4200008c4201000700686f7573652d300100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f0000704300802f43000048430000e0400080bb44000000000200000003000000020000002a0000003930000000000000023208010201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20000f0420100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
         );
     }
 }

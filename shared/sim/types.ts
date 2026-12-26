@@ -81,7 +81,12 @@ export interface GameMap {
 export type TreeKind = "eye_tree" | "tentacle_tree";
 
 export type MonsterKind =
-  "star_spawn" | "deep_one" | "shoggoth" | "nightgaunt" | "elder_thing";
+  | "zombie"
+  | "star_spawn"
+  | "deep_one"
+  | "shoggoth"
+  | "nightgaunt"
+  | "elder_thing";
 
 export interface MoveInput {
   throwRange?: number;
@@ -179,7 +184,7 @@ export interface KillFeedEntry {
   at: number;
 }
 
-export type GameMode = "ffa" | "team" | "bomb";
+export type GameMode = "ffa" | "team" | "zombie";
 export interface MonsterSnapshot extends Vec2 {
   id: string;
   aim: number;
@@ -204,12 +209,13 @@ export interface GameSnapshot {
     due: number;
     kind: number;
   }[];
-  bomb: {
-    site: Vec2;
-    planted: boolean;
-    explodesAt: number;
-    progress: number;
-    actorId: string;
+  defense: {
+    base: Vec2;
+    health: number;
+    wave: number;
+    waves: number;
+    pending: number;
+    nextWaveAt: number;
   };
   tick: number;
   /** 模拟时间（毫秒） */
@@ -288,16 +294,6 @@ export type SimEvent =
       amount: number;
       x: number;
       y: number;
-    }
-  | {
-      type: "bomb_planted";
-      playerId: string;
-      playerName: string;
-    }
-  | {
-      type: "bomb_defused";
-      playerId: string;
-      playerName: string;
     }
   | {
       type: "vehicle_out_of_fuel";

@@ -1,5 +1,4 @@
-//! Fixed island layouts. Coordinates are obstacle centres. The solid seaward
-//! corners use the same rectangles as prediction, navigation and ray tests.
+//! The island layout uses obstacle centres for prediction, navigation and ray tests.
 use super::config::ARENA;
 use super::geometry::circle_rect_overlap;
 use super::types::{GameMap, House, Obstacle};
@@ -9,27 +8,14 @@ const DOOR_HALF_WIDTH: f64 = 54.;
 pub const MAP_ID: &str = "strait";
 /// Road footprints as [center x, center y, width, depth], shared with both views.
 pub fn roads() -> Vec<[f64; 4]> {
-    let mut lanes = vec![];
-    lanes.push([0., 0., 10800., 178.]);
-    for sign in [-1., 1.] {
-        lanes.push([0., sign * 2080., 3360., 178.]);
-        lanes.push([sign * 1580., 0., 178., 5080.]);
-        lanes.push([sign * 3870., sign * 415., 178., 4130.]);
-        for y in [820., -820.] {
-            lanes.push([sign * 4490., y, 1460., 178.]);
-        }
-        for y in [1320., -1440.] {
-            lanes.push([sign * 2010., sign * y, 1040., 178.]);
-        }
-    }
-    lanes
+    vec![[0., 0., ARENA.width, 178.]]
 }
 pub(super) struct Layout {
     houses: &'static [(i32, i32)],
     pines: &'static [(i32, i32)],
     rocks: &'static [(i32, i32)],
-    pub monsters: [(i32, i32); 7],
-    pub trees: [(i32, i32); 14],
+    pub monsters: [(i32, i32); 3],
+    pub trees: [(i32, i32); 4],
     packs: [(i32, i32); 8],
 }
 
@@ -38,7 +24,7 @@ pub(super) fn layout() -> &'static Layout {
 }
 
 pub fn trench(x: f64, y: f64) -> bool {
-    (x.abs() - 525.).abs() < 65. && (y.abs() - 1180.).abs() < 210.
+    (x.abs() - 525.).abs() < 65. && (y.abs() - 510.).abs() < 210.
 }
 pub fn roof_height(h: &House) -> f64 {
     h.roof_height
@@ -189,26 +175,7 @@ pub fn island() -> GameMap {
 
     // Gaps in the channel are the only ground crossings.
     for sign in [-1, 1] {
-        place("sea", 0, sign * 1040, 560, 1720);
-        place("sea", 0, sign * 3050, 560, 1580);
-        for side in [-1, 1] {
-            for (i, len) in [1700, 1150, 690, 350].into_iter().enumerate() {
-                place(
-                    "sea",
-                    sign * (6000 - len / 2),
-                    side * (3690 - i as i32 * 300),
-                    len,
-                    300,
-                );
-            }
-            for x in [445, 605] {
-                place("sandbag", sign * x, side * 1180, 30, 420);
-            }
-        }
-        place("volcano", sign * 3000, sign * 970, 860, 860);
-        for (dy, w) in [(-400, 550), (-200, 920), (0, 1110), (200, 980), (400, 680)] {
-            place("lake", sign * 2800, sign * (-2200 + dy), w, 200);
-        }
+        place("sea", 0, sign * 490, 560, 620);
         for &(x, y) in plan.houses {
             house_specs.push(((sign * x).into(), (sign * y).into(), 280., 200.));
         }
@@ -217,24 +184,6 @@ pub fn island() -> GameMap {
         }
         for &(x, y) in plan.rocks {
             place("rock", sign * x, sign * y, 96, 72);
-        }
-        for (x, y) in [
-            (2880, 1720),
-            (2100, 2630),
-            (3620, 2870),
-            (4730, 1650),
-            (5410, 1400),
-            (3420, -860),
-            (1830, -2730),
-            (4500, -2590),
-            (5250, -1510),
-            (850, -3040),
-            (2990, -420),
-        ] {
-            for (dx, dy) in [(0, 0), (95, 66), (-74, 135), (160, -88), (-145, -39)] {
-                place("pine", sign * (x + dx), sign * (y + dy), 58, 58);
-            }
-            place("rock", sign * (x + 230), sign * (y + 120), 96, 72);
         }
     }
     drop(place);
@@ -284,13 +233,8 @@ pub fn island() -> GameMap {
             .unwrap_or(preferred);
         add_house_walls(&mut obstacles, x, y, w, h, door);
         let (style, roof_height) = match index % plan.houses.len() {
-            0 | 4 | 12 | 22 | 25 => ("apartments", 300.),
-            1 | 3 | 13 | 15 | 19 | 23 | 24 => ("apartments", 240.),
-            5 | 14 | 27 => ("garage", 120.),
-            6 | 16 | 20 | 28 | 31 => ("warehouse", 120.),
-            7 | 10 | 21 => ("clinic", 180.),
-            2 | 9 | 11 | 17 | 29 => ("market", 120.),
-            _ => ("cottage", 90.),
+            0 => ("apartments", 240.),
+            _ => ("market", 120.),
         };
         houses.push(House {
             style,
@@ -384,7 +328,7 @@ mod tests {
         for [x, y, w, h] in map.roads {
             lane(x, y, w, h);
         }
-        for y in [-2600., -1000., 1000., 2600.] {
+        for y in [-600., -250., 250., 600.] {
             assert!(map
                 .obstacles
                 .iter()
@@ -396,15 +340,15 @@ mod tests {
     fn islands_are_navigable() {
         let map = island();
         let nav = NavGrid::build(&map.obstacles);
-        let mut markers = vec![(0., 0., 110.), (-400., -840., 110.)];
-        for y in [-2080., 0., 2080.] {
+        let mut markers = vec![(0., 0., 110.), (540., 0., 110.)];
+        for y in [0.] {
             for x in [-320., 0., 320.] {
                 markers.push((x, y, 70.));
             }
         }
         for side in [-1., 1.] {
             for i in -2..=2 {
-                markers.push((side * 1580., i as f64 * 240., 50.));
+                markers.push((side * 585., i as f64 * 240., 50.));
             }
         }
         for h in &map.houses {
@@ -428,21 +372,16 @@ mod tests {
         }
         for &(x, y) in &plan.monsters {
             for p in spawn_points() {
-                assert!(super::super::geometry::distance(x.into(), y.into(), p.x, p.y) > 550.);
+                assert!(super::super::geometry::distance(x.into(), y.into(), p.x, p.y) > 465.);
             }
         }
         for p in spawn_points() {
             markers.push((p.x, p.y, 135.));
         }
-        for (x, y) in [
-            (-1300., 0.),
-            (1300., 0.),
-            (-1300., -400.),
-            (1300., -400.),
-            (-1300., 400.),
-            (1300., 400.),
-        ] {
-            markers.push((x, y, 60.));
+        for side in [-1., 1.] {
+            for (x, y) in [(1100., 150.), (1100., -150.), (645., 410.), (645., -410.)] {
+                markers.push((side * x, side * y, 50.));
+            }
         }
         for house in &map.houses {
             let path = nav.path((house.x, house.y), (0., 0.), &map.obstacles);

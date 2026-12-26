@@ -668,6 +668,7 @@ export class LobbyScreen extends Container {
       this.waitingPlayers,
       net.playerId,
       net.maxPlayers,
+      net.mode === "zombie",
     );
     const chat = element("div", "room-chat");
     this.renderMessages();

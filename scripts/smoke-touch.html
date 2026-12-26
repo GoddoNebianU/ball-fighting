@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="/style.css" />
 <pre id="report">Testing touch controls…</pre>
 <script type="module">
+  import { t, weaponShortName } from "/src/app/i18n.ts";
   import { installTheme } from "/src/app/ui/theme.ts";
   installTheme();
   import { TouchControls } from "/src/app/screens/fighting/network/TouchControls.ts";
@@ -32,7 +33,7 @@
     const shots = [],
       aims = [],
       throws = [];
-    let packet;
+    let packet, selected;
     const input = new NetworkInputController((_, value) => {
       packet = value;
     });
@@ -58,6 +59,9 @@
       input.update(1 / 60, roof, { x: 0, y: 0, scale: 1 }, "playing");
     const controls = new TouchControls({
       onMove() {},
+      onWeaponSelect(slot) {
+        selected = slot;
+      },
       onAttack: (v) => {
         shots.push(v);
         input.setTouchAttack(v);
@@ -98,6 +102,55 @@
           );
         }
       }
+      const toggle = document.querySelector(".bf-touch-button--switch");
+      const reload = document.querySelector(".bf-touch-button--reload");
+      const choices = () =>
+        Array.from(document.querySelectorAll(".bf-touch-weapon"));
+      controls.setWeaponIndex(10, true, 20);
+      toggle.click();
+      check(
+        ["切换", "Swap"].includes(toggle.textContent),
+        "generic switch label",
+      );
+      const spells = choices();
+      check(
+        spells.length === 3 &&
+          spells.every(
+            (button, i) =>
+              button.dataset.weapon === String(9 + i) &&
+              button.offsetWidth >= 44 &&
+              button.firstChild.textContent === weaponShortName(i + 9) &&
+              button.querySelector(".bf-touch-cost").textContent ===
+                t("mage.mana", { n: [35, 24, 6][i] }),
+          ),
+        "spell picker",
+      );
+      check(
+        !reload.offsetWidth &&
+          spells[1].matches('[aria-pressed="true"].low-mana') &&
+          !spells[2].matches(".low-mana"),
+        "mana cost and selection",
+      );
+      controls.setWeaponIndex(10, true, 40);
+      check(
+        !spells[1].matches(".low-mana") && spells[1].offsetWidth > 0,
+        "mana recovery should keep picker open",
+      );
+      spells[2].click();
+      check(selected === 3 && !spells[2].offsetWidth, "spell slot");
+      controls.setWeaponIndex(7, true, 40);
+      press(aim, "down", 20);
+      check(shots.at(-1), "tank cannon");
+      press(aim, "up", 20);
+      shots.length = aims.length = 0;
+      controls.setWeaponIndex(2, false);
+      toggle.click();
+      check(
+        choices().length === 6 && reload.offsetWidth >= 44,
+        "standard loadout",
+      );
+      choices()[5].click();
+      check(selected === 6, "weapon slot");
       press(aim, "down", 1);
       check(aims.length === 1 && shots[0], "stick fire");
       frame();

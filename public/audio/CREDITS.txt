@@ -10,3 +10,13 @@ Loudness normalized and re-encoded as 128 kbps MP3.
 Kick Shock — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100523
 Electrodoodle — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200079
 Five Armies — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875
+
+Military SFX — Mini v0.2 by hamsunqiu, CC0 1.0
+https://hamsunqiu.itch.io/military-sfx-mini-free-12-cc0-gun-explosion-sounds
+Trimmed, faded and converted to 32 kHz mono for positional playback.
+Original source pages supplied by the pack:
+shotgun.wav https://freesound.org/people/LeMudCrab/sounds/163455/
+pistol.wav https://freesound.org/people/LeMudCrab/sounds/163456/
+automatic.wav https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855841/
+sniper.wav https://freesound.org/people/qubodup/sounds/855607/
+blast.wav https://freesound.org/people/qubodup/sounds/162363/

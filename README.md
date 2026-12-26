@@ -16,7 +16,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Cream, navy and teal interface with five selectable characters and a 3D battlefield with two islands
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
-- In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
+- In-match notice feed for kills, room joins/leaves and disconnects
 - Trading-post shop with abilities, shields, damage, health and four distinct durable vehicles
 - Eldritch monsters, choppable trees, enterable houses and searchable chests
 - Twin-stick touch controls for phones and tablets, including throttle-and-steer driving, with in-match chat
@@ -33,43 +33,43 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 ## Gameplay
 
-Use a WebGL 2 browser. Snapshot version 6 carries player and projectile elevation. Deploy the client and server together.
+Use a WebGL 2 browser. Snapshot version 7 carries base health, wave progress and the next wave time. Deploy the client and server together.
 
 Hosts select the game mode when creating a room. The base time limit is three minutes.
 
 - **Free-for-all** rewards the first player to 15 kills or the leader at timeout.
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
-- **Demolition** gives each player one life in a single round. Red holds E at A without firing for three seconds to plant. Blue has 35 seconds to complete a five-second defuse. Red wins on detonation or elimination of blue. Before planting, blue wins by eliminating red or holding until timeout. Eliminated players spectate.
+- **Zombie Survival** puts all players and bots on one team. Defend the east bridgehead against five waves advancing from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
 
-All characters start with 100 HP. Pick the **Fire Mage** in the lobby to use a staff with three spells. Select with 1–3 or tap a spell. They share 100 mana and recover 10 per second. The mage respawns with full mana.
+All characters start with 100 HP. Pick the **Fire Mage** in the lobby to use a staff with three spells. Press 1–3 or tap Swap to select. They share 100 mana and recover 10 per second. The mage respawns with full mana.
 
-| Key | Spell         | Mana | Effect                                                                                                     |
-| --- | ------------- | ---: | ---------------------------------------------------------------------------------------------------------- |
-| 1   | Fireball      |   35 | Aim and release. Explodes on impact or at the selected distance, dealing up to 85 damage within 155 units. |
-| 2   | Magic Missile |   24 | Fires three homing missiles 120 ms apart, each dealing 15 damage. Cover blocks them.                       |
-| 3   | Fire Bolt     |    6 | Fires one small fireball for 21 damage.                                                                    |
+| Key | Spell         | Mana | Effect                                                                                                         |
+| --- | ------------- | ---: | -------------------------------------------------------------------------------------------------------------- |
+| 1   | Fireball      |   35 | Aim and release. Arcs over cover and explodes at the selected point, dealing up to 85 damage within 155 units. |
+| 2   | Magic Missile |   24 | Fires three homing missiles 120 ms apart, each dealing 15 damage. Cover blocks them.                           |
+| 3   | Fire Bolt     |    6 | Fires one small fireball for 21 damage.                                                                        |
 
 Mages cannot buy grenade barrages. Chests give lightning or overflow gold, and the titan grants a shield and full mana. Tank drivers still operate the mounted cannon.
 
 Other characters start with a pistol. Keys 1–6 follow the order below.
 
-| Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                             |
-| ---------------- | -----: | --------------: | ---: | ----------------------------------------------------------------- |
-| Shotgun          |  7 × 9 |           0.90s |    5 | 2.15s reload, seven pellets across a 26° fan                      |
-| Pistol           |     18 |           0.36s |   12 | 1.25s reload, reliable mid-range, 165 knockback                   |
-| Machine gun      |      5 |          0.105s |   30 | 1.9s reload, sustained pressure, small 55 push per shot           |
-| Sniper           |     72 |           2.35s |    3 | 46 damage below 200 units of bullet travel, 3.6s reload, 560 push |
-| Katana           |     34 |           0.49s |    ∞ | 15% faster movement while equipped, 90 push                       |
-| Grenade launcher |     82 |            1.8s |    2 | 3s reload, 430ms delay plus travel time, radial 360 push          |
-| Tank cannon      |     80 |           2.30s |    ∞ | Tank only; explosive 540 knockback shell                          |
+| Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                              |
+| ---------------- | -----: | --------------: | ---: | ------------------------------------------------------------------ |
+| Shotgun          |  7 × 9 |           0.90s |    5 | 2.15s reload, seven pellets across a 26° fan                       |
+| Pistol           |     18 |           0.36s |   12 | 1.25s reload, reliable mid-range, 495 knockback                    |
+| Machine gun      |      5 |          0.105s |   30 | 1.9s reload, sustained pressure, 165 push per shot                 |
+| Sniper           |     72 |           2.35s |    3 | 46 damage below 200 units of bullet travel, 3.6s reload, 1680 push |
+| Katana           |     34 |           0.49s |    ∞ | 15% faster movement while equipped, 270 push                       |
+| Grenade launcher |     82 |            1.8s |    2 | 3s reload, 430ms delay plus travel time, radial 1080 push          |
+| Tank cannon      |     80 |           2.30s |    ∞ | Tank only; explosive 1620 knockback shell                          |
 
 The machine gun spreads from ±3.2° to ±6° during a burst. The pistol spreads ±3.25° and the sniper ±0.55°.
 
 Rotate with Q/C, right-drag or swipe horizontally outside the sticks. The minimap stays visible until disabled in Settings. Each building has four damage zones. Destroying one opens the walls and drops anyone standing above it.
 
-Ember Strait spans 12000 × 7680 units. Three bridges connect two islands with lakes, volcanoes and trenches. Arterial roads link bridgeheads with residential blocks, motor pools and shops. Use E at a yellow ladder to climb to a four- or five-storey roof. Return to the ladder and press E to descend. Monster camps and harvestable trees have fixed positions. Health packs rotate through eight stations, skipping occupied spots. Every house has doorways in its walls and can be entered; press E inside an unsearched house to loot its chest once per match for 10–18 gold. The minimap marks vehicles, allies, the bomb site and seven striped stalls (yellow diamonds) and the elite (purple dot).
+Ember Strait measures 2700 × 1600 units, the area of three standard views. A single bridge links the banks. Each bank has trenches, an apartment building and a market. Press E at the yellow ladder to climb to the roof or descend. The two roof heights are 240 and 120 units. Press E inside each building to loot its chest once per match for 10–18 gold. Health packs rotate through eight stations, skipping occupied spots. The minimap shows allies, vehicles and three shops (yellow diamonds). In Zombie Survival it also marks the base and approaching zombies.
 
-Seven eldritch monsters patrol each match across five distinct kinds (Star Spawn, Deep One, Shoggoth, Nightgaunt, Elder Thing) with different health, speed, attacks, ranged patterns and coin drops. Fourteen eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Earn 10 gold at kickoff and 5 every 20 seconds while alive and connected. A kill pays 10 plus half the victim’s wallet, rounded down and capped at 15 stolen gold.
+Free-for-all and team deathmatch start with eight vehicles and three monsters (Star Spawn, Deep One and Shoggoth). Four eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Earn 10 gold at kickoff and 5 every 20 seconds while alive and connected. A kill pays 10 plus half the victim’s wallet, rounded down and capped at 15 stolen gold.
 
 Press F at a striped stall. Damage upgrades add 20% per level for 10, 20 and 30 gold. Two vitality upgrades cost 15 each and add 25 HP. Spend 10 to fill a 50-point shield or 15 for eight attacks with 40% shorter cooldowns. Both skills below cost 20 per charge and stack to three each. Chests award a random charge alongside the gold, or 20 bonus gold when full.
 
@@ -82,13 +82,13 @@ Press F at a striped stall. Damage upgrades add 20% per level for 10, 20 and 30 
 - **Tank (40 gold)** — sluggish, high-inertia armored vehicle (takes 55% damage, resists knockback) that can pivot slowly; the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
 - **Helicopter (30 gold)** — two-seat flying vehicle that can yaw in place and ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
 
-Every vehicle has its own durability shown in the HUD while riding. The vehicle absorbs hits for both occupants. At zero durability it ejects them safely without blast damage. Ground vehicles at ramming speed knock down trees. Direct explosive hits clear trees and rocks until the next round. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Moving vehicles ram players and wild monsters on contact; faster impacts launch targets farther along the vehicle's actual direction of travel, and sustained contact keeps pushing an overlapping target ahead of the bumper instead of passing through it. Ram damage to monsters scales with impact speed, heavy creatures (shoggoths, elder things) take less knockback, and kills still drop coins and respawn the monster. Each kind has its own damage, knockback and cooldown, and ram impacts cost some vehicle speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
+Every vehicle has its own durability shown in the HUD while riding. The vehicle absorbs hits for both occupants. At zero durability it ejects them safely without blast damage. Ground vehicles at ramming speed knock down trees. Direct explosive hits clear trees and rocks until the next round. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Moving vehicles ram players and wild monsters on contact; faster impacts launch targets farther along the vehicle's actual direction of travel, and sustained contact keeps pushing an overlapping target ahead of the bumper instead of passing through it. Ram damage to monsters scales with impact speed, shoggoths take less knockback, and kills still drop coins and respawn the monster. Each kind has its own damage, knockback and cooldown, and ram impacts cost some vehicle speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
 When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty adjusts reaction, perception, aim, prediction, judgment and defense without changing weapon damage or movement speed. Bots rotate through five styles by seed and team slot. Assault pushes forward, marksmen maintain distance, brawlers close in, support favors sustained fire and area damage, and skirmishers change direction more often. Weapon choice considers cover, visible enemy groups, motion and the time lost to misses and reloads.
 
 With AI takeover enabled, AI inherits a departing player’s slot during play after explicit leave or reconnect expiry. The lobby uses /, the list /rooms and live games `/rooms/<id>/play`. Legacy ?room= links still work.
 
-Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. Choose Take over AI in the room list. Quick match joins public waiting rooms first, then public live matches that allow AI takeover; if no joinable room exists it opens the create-room dialog with mode, capacity, AI difficulty, takeover and password choices instead of silently creating a default room. Hosts can change AI difficulty, takeover and team assignments from Room settings before, during and after a match. Team and demolition matches require at least one player or bot on each side during play. "Invite friends" in the waiting room produces a `/rooms/<room id>` link that joins the same room when opened; password rooms ask for the password first.
+Rooms have "AI takeover" enabled by default: a player entering during a live match takes over an AI (preferring living bots with the fewest kills) and inherits its position, health and score. Choose Take over AI in the room list. Quick match joins public waiting rooms first, then public live matches that allow AI takeover; if no joinable room exists it opens the create-room dialog with mode, capacity, AI difficulty, takeover and password choices instead of silently creating a default room. Hosts can change AI difficulty, takeover and team assignments from Room settings before, during and after a match. Only team deathmatch supports team assignments and requires at least one player or bot on each side during play. "Invite friends" in the waiting room produces a `/rooms/<room id>` link that joins the same room when opened; password rooms ask for the password first.
 
 ## Controls
 
@@ -98,8 +98,8 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | Mouse               | Aim (while riding, aims the crew weapon independently of the chassis)                                                     |
 | Left click / `J`    | Hold to fire. Release to throw grenades. Right-click cancels a throw.                                                     |
 | `Space`             | Block                                                                                                                     |
-| `1`–`6`             | Switch weapon                                                                                                             |
-| E                   | Enter/exit a vehicle or seat; search a house chest; hold to plant or defuse                                               |
+| `1`–`6`             | Select a slot                                                                                                             |
+| E                   | Enter/exit a vehicle or seat; search a house chest                                                                        |
 | F                   | Open the shop at the trading post                                                                                         |
 | Q / C or right-drag | Rotate the camera                                                                                                         |
 | Tab                 | Hold for live standings                                                                                                   |
@@ -120,7 +120,7 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 | Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering      |
 | Right stick        | Aim toward the nearest enemy in a weapon-specific cone. Sniper and grenade launcher fire on release. Drag to × to cancel. |
 | "Block" / "Reload" | Hold to activate                                                                                                          |
-| Swap               | Open the weapon picker. Selecting a weapon closes it                                                                      |
+| Swap               | Open the available choices for your character. Tap a slot to select it                                                    |
 | Top-right menu     | Standings, chat, settings, fullscreen and host controls                                                                   |
 
 On a rooftop, point the right stick toward an enemy on screen. A gold ring marks the lock. Without a target, guns aim down toward the ground. Occupants directly below the roof remain protected.
@@ -322,4 +322,4 @@ Room management, chat, match start and results, and session resume stay on WebSo
 
 MIT
 
-BGM — Exhilarate · Electrodoodle · Kick Shock · Five Armies — Kevin MacLeod · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Credits](public/audio/CREDITS.txt)
+BGM — Exhilarate · Electrodoodle · Kick Shock · Five Armies — Kevin MacLeod · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Audio credits](public/audio/CREDITS.txt) · [Model credits](public/models/CREDITS.txt)

@@ -1,4 +1,5 @@
-import { FIRE_MAGE, SPELLS, getWeapon } from "@shared/sim/weapons";
+import { isTouchDevice } from "../../../utils/device";
+import { FIRE_MAGE, loadout, getWeapon } from "@shared/sim/weapons";
 import { nearShop as inShopRange } from "@shared/sim/shop";
 import { element } from "../../../ui/dom";
 import type {
@@ -33,17 +34,17 @@ export class MatchPanel {
   private root = node("div", document.body, "match-panel");
   private toggle = node("button", this.root, "match-toggle");
   private board = node("div", this.root, "match-board");
-  private spells = node("div", this.root, "staff-spells");
-  private spellButtons = SPELLS.map((id, i) => {
-    const button = node("button", this.spells, "");
+  private readonly touch = isTouchDevice();
+  private slots = node("div", this.root, "match-slots");
+  private slotButtons = loadout(false).map((_, i) => {
+    const button = node("button", this.slots, "");
     set(node("b", button, ""), String(i + 1));
     const name = node("span", button, "");
-    const cost = getWeapon(id).manaCost!;
     const price = node("small", button, "");
     button.onclick = () => this.input.setWeaponIndex(i + 1);
-    return { button, name, price, cost, id };
+    return { button, name, price };
   });
-  private spellState = "";
+  private slotState = "";
   private actions = node("div", this.root, "match-actions");
   private use = node("button", this.actions, "");
   private buy = node("button", this.actions, "");
@@ -126,42 +127,49 @@ export class MatchPanel {
     if (this.toggle.getAttribute("aria-label") !== labelText)
       this.toggle.setAttribute("aria-label", labelText);
     if (!s || !p || this.root.hidden || s.status !== "playing") {
-      this.spells.hidden = this.actions.hidden = this.board.hidden = true;
+      this.slots.hidden = this.actions.hidden = this.board.hidden = true;
       this.open = false;
       return;
     }
     this.board.hidden = !this.open;
-    this.spells.hidden =
-      p.skin !== FIRE_MAGE ||
+    this.slots.hidden =
+      this.touch ||
       p.isDead ||
       this.open ||
       (p.vehicleKind === "tank" && p.vehicleSeat === "driver");
-    if (!this.spells.hidden) {
-      const state = [i18n.language, p.weaponIndex, Math.floor(p.ammo)].join(
-        "/",
-      );
-      if (state !== this.spellState) {
-        this.spellState = state;
-        this.spells.setAttribute("role", "group");
-        this.spells.setAttribute("aria-label", t("mage.bar"));
+    if (!this.slots.hidden) {
+      const mage = p.skin === FIRE_MAGE;
+      const ids = loadout(mage);
+      const state = [
+        i18n.language,
+        mage,
+        p.weaponIndex,
+        mage ? Math.floor(p.ammo) : 0,
+      ].join("/");
+      if (state !== this.slotState) {
+        this.slotState = state;
+        this.slots.setAttribute("role", "group");
+        this.slots.setAttribute("aria-label", t("help.weapons"));
         const tips = ["mage.fireball", "mage.missile", "mage.bolt"] as const;
-        this.spellButtons.forEach(({ button, name, price, cost, id }, i) => {
+        this.slotButtons.forEach(({ button, name, price }, i) => {
+          const id = ids[i];
+          button.hidden = id === undefined;
+          if (button.hidden) return;
+          const cost = getWeapon(id).manaCost;
           set(name, weaponShortName(id));
-          set(price, t("mage.mana", { n: cost }));
-          button.title = t(tips[i]);
+          price.hidden = !cost;
+          if (cost) set(price, t("mage.mana", { n: cost }));
+          button.title = mage ? t(tips[i]) : weaponShortName(id);
           button.setAttribute("aria-pressed", String(id === p.weaponIndex));
-          button.classList.toggle("depleted", p.ammo < cost);
+          button.classList.toggle("depleted", !!cost && p.ammo < cost);
         });
       }
     }
-
     if (this.open) this.rank(s, p, room);
     const near = (v: Vec2, r: number) => Math.hypot(p.x - v.x, p.y - v.y) <= r;
-    const atSite = s.mode === "bomb" && near(s.bomb.site, 100);
-    const bomb = atSite && p.team === (s.bomb.planted ? 2 : 1);
     const inVehicle = p.vehicleKind !== null;
     const usableVehicle =
-      p.z <= 0 && !atSite && !inVehicle
+      p.z <= 0 && !inVehicle
         ? s.vehicles.find(
             (v) =>
               near(v, 80) &&
@@ -172,7 +180,7 @@ export class MatchPanel {
               (v.kind !== "heli" || v.fuel >= 0.999),
           )
         : undefined;
-    const car = !atSite && (inVehicle || usableVehicle !== undefined);
+    const car = inVehicle || usableVehicle !== undefined;
     const ladder =
       !inVehicle &&
       map?.houses.some(
@@ -183,7 +191,7 @@ export class MatchPanel {
             (p.z > 0 ? 65 : 62),
       );
     const searchableHouse =
-      p.z <= 0 && !atSite && !inVehicle && !usableVehicle
+      p.z <= 0 && !inVehicle && !usableVehicle
         ? map?.houses.find(
             (house) =>
               house.integrity.some(Boolean) &&
@@ -194,7 +202,7 @@ export class MatchPanel {
         : undefined;
     const nearShop = p.z <= 0 && inShopRange(p, s.shops);
     this.actions.hidden = p.isDead || this.open;
-    this.use.hidden = !ladder && !bomb && !car && !searchableHouse;
+    this.use.hidden = !ladder && !car && !searchableHouse;
     this.buy.hidden = !nearShop;
     if (!this.use.hidden) {
       let text = inVehicle
@@ -206,14 +214,6 @@ export class MatchPanel {
             ? label("驾驶", "Drive")
             : label("搜刮", "Loot");
       if (ladder) text = t(p.z > 0 ? "hud.descend" : "hud.climb");
-      if (bomb)
-        text =
-          (s.bomb.planted
-            ? label("按住拆弹", "Hold to defuse")
-            : label("按住安装", "Hold to plant")) +
-          (s.bomb.actorId === p.id
-            ? " " + Math.floor(s.bomb.progress * 100) + "%"
-            : "");
       set(this.use, "E   " + text);
     }
     if (!this.buy.hidden) {

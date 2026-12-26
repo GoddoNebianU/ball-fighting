@@ -74,6 +74,7 @@ export function roomRoster(
   players: readonly RoomPlayerInfo[],
   localId: string | null,
   maxPlayers: number,
+  cooperative: boolean,
 ) {
   const roster = element("div", "roster");
   roster.append(
@@ -86,11 +87,13 @@ export function roomRoster(
   for (const player of players) {
     const row = element("div", "person");
     const badges = [
-      player.team === 1
-        ? t("roomSettings.red")
-        : player.team === 2
-          ? t("roomSettings.blue")
-          : "",
+      cooperative
+        ? t("hud.survivors")
+        : player.team === 1
+          ? t("roomSettings.red")
+          : player.team === 2
+            ? t("roomSettings.blue")
+            : "",
       player.isHost ? t("badge.host") : "",
       player.id === localId ? t("badge.you") : "",
       !player.connected && !player.isAI ? t("badge.offline") : "",

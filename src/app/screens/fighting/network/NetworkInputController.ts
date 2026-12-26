@@ -11,7 +11,8 @@ import {
   SPELLS,
   getWeapon,
   DEFAULT_WEAPON_INDEX,
-  PLAYER_WEAPON_COUNT,
+  loadout,
+  isLob,
 } from "@shared/sim/weapons";
 
 const SEND_INTERVAL_SECONDS = 1 / 60;
@@ -76,15 +77,13 @@ export class NetworkInputController {
   private touchMoveY = 0;
   private tankDriver = false;
   private get aimedBlast(): boolean {
-    return (
-      !this.tankDriver &&
-      (this.weaponIndex === 6 || this.weaponIndex === FIREBALL)
-    );
+    return !this.tankDriver && isLob(this.weaponIndex);
   }
   private get throwLimit() {
     return getWeapon(this.weaponIndex === FIREBALL ? FIREBALL : 6).range;
   }
   public throwPreview = 0;
+  private stickRange = 0;
   private releaseUntil = 0;
   private releaseRange = 0;
   private releaseAngle: number | null = null;
@@ -100,6 +99,7 @@ export class NetworkInputController {
   }
 
   private cancelThrow(): void {
+    this.stickRange = 0;
     this.throwPreview = 0;
     this.releasedShot = undefined;
     this.releaseUntil = 0;
@@ -118,6 +118,7 @@ export class NetworkInputController {
       return;
     this.throwPreview =
       strength > 0 ? Math.max(50, strength * this.throwLimit) : 0;
+    this.stickRange = this.throwPreview;
     if (release && this.throwPreview) this.releaseThrow(this.touchAim);
   }
   private releaseThrow(angle: number | null): void {
@@ -134,6 +135,7 @@ export class NetworkInputController {
     x: number,
     y: number,
     weapon: number,
+    stickRange: number,
   ) => { aim: number; slope: number; distance: number; locked: boolean };
   public slope = 0;
   public lockDistance = 0;
@@ -294,9 +296,7 @@ export class NetworkInputController {
   }
 
   public setWeaponIndex(index: number): void {
-    const next = this.mage
-      ? SPELLS[index - 1]
-      : Math.max(1, Math.min(PLAYER_WEAPON_COUNT, Math.trunc(index)));
+    const next = loadout(this.mage)[index - 1];
     if (next === undefined) return;
     if (next === this.weaponIndex) return;
     this.pendingAttack = false;
@@ -446,11 +446,14 @@ export class NetworkInputController {
       (this.pointerX - worldOffset.x) / worldOffset.scale,
       (this.pointerY - worldOffset.y) / worldOffset.scale,
       this.tankDriver ? 7 : this.weaponIndex,
+      this.aimedBlast && touch ? this.stickRange : 0,
     );
     this.lockDistance = touch && result?.locked ? result.distance : 0;
     if (result) {
       aim = result.aim;
       this.slope = result.slope;
+      if (this.aimedBlast && touch && !result.locked && this.throwPreview)
+        this.throwPreview = this.stickRange;
       if (this.aimedBlast && (!touch || result.locked)) {
         const range = Math.max(50, Math.min(this.throwLimit, result.distance));
         if (this.throwPreview) this.throwPreview = range;

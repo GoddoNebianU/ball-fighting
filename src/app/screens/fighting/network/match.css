@@ -426,7 +426,7 @@ body:has(.match-panel) .bf-fullscreen {
     gap: 7px;
   }
 }
-.staff-spells {
+.match-slots {
   position: absolute;
   bottom: 18px;
   left: 50%;
@@ -437,7 +437,7 @@ body:has(.match-panel) .bf-fullscreen {
   background: #192f40d9;
   border-radius: 16px;
 }
-.staff-spells button {
+.match-slots button {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
@@ -448,52 +448,44 @@ body:has(.match-panel) .bf-fullscreen {
   font-size: 13px;
   white-space: nowrap;
 }
-.staff-spells b {
+.match-slots b {
   grid-row: span 2;
   color: #ffdc8d;
   font-size: 16px;
 }
-.staff-spells small {
+.match-slots small {
   color: #88ddff;
   font-size: 11px;
 }
-.staff-spells button[aria-pressed="true"] {
+.match-slots button[aria-pressed="true"] {
   border-color: #ffce73;
   background: #654139;
 }
-.staff-spells .depleted small {
+.match-slots .depleted small {
   color: #ff978b;
 }
-.staff-spells:not([hidden]) ~ .match-actions {
+.match-slots:not([hidden]) ~ .match-actions {
   bottom: 84px;
 }
-@media (pointer: coarse), (max-width: 760px) {
-  .staff-spells {
-    bottom: calc(var(--row) - 5px);
-    right: calc(var(--edge) + var(--action) + 6px);
-    left: auto;
-    transform: none;
-    gap: 3px;
-    padding: 3px;
-  }
-  .staff-spells button {
-    min-width: 58px;
-    font-size: 11px;
-    padding: 3px 5px;
-    grid-template-columns: 1fr;
-  }
-  .staff-spells b {
-    display: none;
-  }
-  .staff-spells:not([hidden]) ~ .match-actions {
-    bottom: max(18px, env(safe-area-inset-bottom));
-  }
-}
-@media (pointer: fine) and (min-width: 761px) and (max-width: 880px) {
-  .staff-spells,
-  .staff-spells:not([hidden]) ~ .match-actions {
+@media (max-width: 1040px) {
+  .match-slots,
+  .match-slots:not([hidden]) ~ .match-actions {
     left: auto;
     right: 16px;
     transform: none;
+  }
+}
+@media (max-width: 820px) {
+  .match-slots {
+    max-width: calc(100vw - 32px);
+    overflow-x: auto;
+    bottom: 106px;
+  }
+  .match-slots button {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .match-slots:not([hidden]) ~ .match-actions {
+    bottom: 170px;
   }
 }

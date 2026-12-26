@@ -181,3 +181,31 @@ test("rooftop stick tracks projected ground targets through camera turns and cle
   map.obstacles.push({ kind: "wall", x: 250, y: 0, width: 15, height: 100 });
   expect(lock(360, 0).locked).toBe(false);
 });
+
+test("both lob slots clear walls and respect the selected touch distance", () => {
+  const map: GameMap = {
+    width: 2700,
+    height: 1600,
+    season: "strait",
+    roads: [],
+    houses: [],
+    obstacles: [{ kind: "wall", x: 260, y: 0, width: 16, height: 200 }],
+  };
+  const near = { ...target, id: "near", x: 120, y: 0, z: 0 };
+  const far = { ...target, id: "far", x: 460, y: 0, z: 0 };
+  const scene = { ...snapshot, players: [me, near, far] };
+  for (const index of [6, 9]) {
+    const result = resolveAim(map, scene, me, me, 0, true, 0, 0, index, 0, 450);
+    expect(result.locked).toBe(true);
+    expect(result.distance).toBe(460);
+    expect(
+      resolveAim(map, scene, me, me, 0, true, 0, 0, index, 0, 650).locked,
+    ).toBe(false);
+    const pointer = resolveAim(map, scene, me, me, 0, false, 460, -16.8, index);
+    expect(pointer.distance).toBe(460);
+  }
+  expect(
+    resolveAim(map, { ...scene, players: [me, far] }, me, me, 0, true, 0, 0, 11)
+      .locked,
+  ).toBe(false);
+});

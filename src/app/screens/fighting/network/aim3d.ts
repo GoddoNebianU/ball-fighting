@@ -6,7 +6,7 @@ import type {
   PlayerSnapshot,
   Vec2,
 } from "@shared/sim/types";
-import { getWeapon } from "@shared/sim/weapons";
+import { getWeapon, isLob } from "@shared/sim/weapons";
 import { rayRectDistance } from "@shared/sim/geometry";
 
 // Camera looks down along (0, .8, .6). Screen Y is the orthogonal axis.
@@ -79,11 +79,34 @@ export function coverRange(
       y = p.y + dy * d;
     if (
       z + slope * d + 31 < elevation(x, y) &&
-      !(Math.abs(Math.abs(x) - 525) < 65 && Math.abs(Math.abs(y) - 1180) < 210)
+      !(Math.abs(Math.abs(x) - 525) < 65 && Math.abs(Math.abs(y) - 510) < 210)
     )
       return d;
   }
   return range;
+}
+
+// Both thrown attacks land on the highest intact floor at the chosen point.
+export function landingHeight(map: GameMap | null, p: Vec2) {
+  const house = map?.houses.find((h) => onRoof(h, p));
+  return elevation(p.x, p.y) + (house?.roofHeight ?? 0);
+}
+
+export function arcHeight(map: GameMap | null, from: Vec2, to: Vec2) {
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  let height = Math.min(175, 45 + distance * 0.2);
+  for (const h of map?.houses ?? []) {
+    const t = rayRectDistance(
+      from.x,
+      from.y,
+      (to.x - from.x) / (distance || 1),
+      (to.y - from.y) / (distance || 1),
+      h,
+    );
+    if (t !== null && t < distance && !onRoof(h, from) && !onRoof(h, to))
+      height = Math.max(height, h.roofHeight + 85);
+  }
+  return height;
 }
 
 export function resolveAim(
@@ -97,10 +120,12 @@ export function resolveAim(
   screenY: number,
   index: number,
   yaw = 0,
+  stickRange = 0,
 ) {
   const range = getWeapon(index).range,
     z = me.z + elevation(p.x, p.y),
-    height = index === 6 ? 0 : 32;
+    lob = isLob(index),
+    height = lob ? 0 : 32;
   let targetZ = z,
     aim = Math.atan2(Math.sin(angle) / 0.8, Math.cos(angle)) + yaw,
     distance = range;
@@ -119,7 +144,7 @@ export function resolveAim(
     }
     if (
       Math.abs(Math.abs(dest.x) - 525) < 65 &&
-      Math.abs(Math.abs(dest.y) - 1180) < 210
+      Math.abs(Math.abs(dest.y) - 510) < 210
     ) {
       targetZ -= 32;
       dest = groundPoint(x, screenY, height + targetZ, yaw);
@@ -154,8 +179,11 @@ export function resolveAim(
     const dx = target.x - p.x,
       dy = target.y - p.y,
       d = Math.hypot(dx, dy);
+    // A short drag and a long throw along the same bearing must stay distinct.
+    if (lob && stickRange > 0 && Math.abs(d - stickRange) > 75) return;
     if (d > distance || d < 1 || (index === 5 && Math.abs(ez - z) > 40)) return;
     if (
+      !lob &&
       home &&
       ez < z - 40 &&
       Math.abs(target.x - home.x) <= home.width / 2 &&
@@ -171,8 +199,7 @@ export function resolveAim(
       Math.cos(visibleAngle - angle) < threshold
     )
       return;
-    if (index !== 6 && coverRange(map, p, z, bearing, (ez - z) / d, d) < d - 1)
-      return;
+    if (!lob && coverRange(map, p, z, bearing, (ez - z) / d, d) < d - 1) return;
     aim = bearing;
     distance = d;
     targetZ = ez;
@@ -195,7 +222,7 @@ export function resolveAim(
       // Intersect the projected body at chest height without horizontal snapping.
       const point = screenPoint(enemy.x, enemy.y, ez + 28, yaw);
       if (Math.hypot(x - point.x, screenY - point.y) < 26) {
-        const q = groundPoint(x, screenY, ez + height, yaw);
+        const q = lob ? enemy : groundPoint(x, screenY, ez + height, yaw);
         aim = Math.atan2(q.y - p.y, q.x - p.x);
         distance = Math.hypot(q.x - p.x, q.y - p.y);
         targetZ = ez;
@@ -205,7 +232,7 @@ export function resolveAim(
     }
     consider(enemy, ez, cone);
   }
-  const aimDown = rooftop && index !== 5 && index !== 6;
+  const aimDown = rooftop && index !== 5 && !lob;
   if (aimDown && !locked) {
     for (const tree of s.trees ?? []) {
       if (tree.health > 0) consider(tree, elevation(tree.x, tree.y), 0.12);
@@ -216,10 +243,7 @@ export function resolveAim(
     const gx = p.x + Math.cos(aim) * distance,
       gy = p.y + Math.sin(aim) * distance;
     targetZ = elevation(gx, gy);
-    if (
-      Math.abs(Math.abs(gx) - 525) < 65 &&
-      Math.abs(Math.abs(gy) - 1180) < 210
-    )
+    if (Math.abs(Math.abs(gx) - 525) < 65 && Math.abs(Math.abs(gy) - 510) < 210)
       targetZ -= 32;
   }
   return {

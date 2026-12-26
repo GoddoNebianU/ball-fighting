@@ -152,7 +152,7 @@ export function createRoomDialog(
       const mode = choice("createRoom.mode", "bf-room-mode", [
         ["ffa", "mode.ffa"],
         ["team", "mode.team"],
-        ["bomb", "mode.bomb"],
+        ["zombie", "mode.zombie"],
       ]);
       const maxSelect = choice("createRoom.maxPlayers", "bf-room-max", []);
       for (let count = 2; count <= 10; count++)
@@ -217,7 +217,7 @@ export function createRoomDialog(
               : "normal";
           const result: CreateRoomDialogResult = {
             mode:
-              mode.value === "bomb" || mode.value === "team"
+              mode.value === "zombie" || mode.value === "team"
                 ? mode.value
                 : "ffa",
             mapId: "strait",
@@ -269,7 +269,7 @@ export async function roomSettingsDialog(net: NetworkClient): Promise<void> {
 
         const roster = document.createElement("div");
         const selections = new Map<string, HTMLSelectElement>();
-        if (net.mode !== "ffa") {
+        if (net.mode === "team") {
           const heading = document.createElement("strong");
           heading.textContent = t("roomSettings.teams");
           roster.className = "bf-team-list";
@@ -280,7 +280,7 @@ export async function roomSettingsDialog(net: NetworkClient): Promise<void> {
         // unsaved assignment to a different identity.
         function refreshRoster() {
           if (!net.isHost || net.roomId !== roomId) return api.close();
-          if (net.mode === "ffa") return;
+          if (net.mode !== "team") return;
           const previous = new Map(selections);
           selections.clear();
           roster.replaceChildren();

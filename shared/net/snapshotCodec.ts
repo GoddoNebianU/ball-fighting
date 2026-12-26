@@ -24,9 +24,9 @@ import type {
   VehicleSnapshot,
 } from "../sim/types";
 
-export const SNAPSHOT_CODEC_VERSION = 6;
+export const SNAPSHOT_CODEC_VERSION = 7;
 
-const MODES: readonly GameMode[] = ["ffa", "team", "bomb"];
+const MODES: readonly GameMode[] = ["ffa", "team", "zombie"];
 const VEHICLE_KINDS: readonly VehicleKind[] = [
   "buggy",
   "tank",
@@ -39,6 +39,7 @@ const MONSTER_KINDS: readonly MonsterKind[] = [
   "shoggoth",
   "nightgaunt",
   "elder_thing",
+  "zombie",
 ];
 const TREE_KINDS: readonly TreeKind[] = ["eye_tree", "tentacle_tree"];
 const VEHICLE_SEATS: readonly VehicleSeat[] = ["driver", "passenger"];
@@ -329,13 +330,13 @@ export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
     due: reader.f32(),
     kind: reader.u8(),
   }));
-  const bombSite = reader.point();
-  const bomb = {
-    site: bombSite,
-    planted: reader.u8() === 1,
-    explodesAt: reader.f32(),
-    progress: reader.f32(),
-    actorId: reader.string(),
+  const defense = {
+    base: reader.point(),
+    health: reader.u8(),
+    wave: reader.u8(),
+    waves: reader.u8(),
+    pending: reader.u8(),
+    nextWaveAt: reader.f32(),
   };
   const tick = reader.u32();
   const serverTime = reader.f64();
@@ -395,7 +396,7 @@ export function decodeSnapshot(bytes: Uint8Array): GameSnapshot {
     coins,
     shops,
     strikes,
-    bomb,
+    defense,
     tick,
     serverTime,
     status,

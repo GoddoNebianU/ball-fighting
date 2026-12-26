@@ -1,8 +1,8 @@
 use super::*;
 
-// Shared warning types on the wire: grenade, barrage, lightning, elite slam.
+// Shared warning types on the wire: grenade, barrage, lightning, elite slam, fireball.
 impl World {
-    pub(super) fn throw_grenade(&mut self, index: usize, weapon: WeaponDef) {
+    pub(super) fn throw_lob(&mut self, index: usize, weapon: WeaponDef) {
         let p = &mut self.players[index];
         let origin = Point { x: p.x, y: p.y };
         let range = if p.input.throw_range > 0. {
@@ -12,13 +12,18 @@ impl World {
         };
         let tx = p.x + p.aim.cos() * range;
         let ty = p.y + p.aim.sin() * range;
-        let barrage = p.barrage > 0;
+        let barrage = weapon.index == 6 && p.barrage > 0;
+        let flight = if weapon.index == FIREBALL {
+            range * 1000. / weapon.projectile_speed
+        } else {
+            crate::sim::weapons::grenade_flight_ms(range)
+        };
         if barrage {
             p.barrage -= 1;
         }
         self.events.push(SimEvent::Shot {
             player_id: p.id.clone(),
-            weapon_index: 6,
+            weapon_index: weapon.index,
             x: p.x,
             y: p.y,
             aim: p.aim,
@@ -41,8 +46,12 @@ impl World {
                 owner: p.id.clone(),
                 damage: weapon.damage,
                 start: now,
-                due: now + crate::sim::weapons::grenade_flight_ms(range) + i as f64 * 115.,
-                kind: u8::from(barrage),
+                due: now + flight + i as f64 * 115.,
+                kind: if weapon.index == FIREBALL {
+                    4
+                } else {
+                    u8::from(barrage)
+                },
             });
         }
     }
@@ -119,8 +128,13 @@ impl World {
             if let Some(m) = &mut self.metrics {
                 m.fired_at = (s.kind < 2).then_some(s.start);
             }
-            self.blast_at(&s.owner, if s.kind == 3 { 0 } else { 6 }, s.damage, x, y, z);
-            if s.kind < 2 {
+            let weapon_index = match s.kind {
+                3 => 0,
+                4 => FIREBALL,
+                _ => 6,
+            };
+            self.blast_at(&s.owner, weapon_index, s.damage, x, y, z);
+            if matches!(s.kind, 0 | 1 | 4) {
                 self.structural_hit(x, y, s.damage, true);
             }
             if self.is_finished() {

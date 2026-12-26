@@ -23,8 +23,8 @@ pub struct ArenaConfig {
 }
 
 pub const ARENA: ArenaConfig = ArenaConfig {
-    width: 12000.0,
-    height: 7680.0,
+    width: 2700.0,
+    height: 1600.0,
     player_radius: 25.0,
     player_speed: 210.0,
     max_health: 100.0,
@@ -54,18 +54,21 @@ pub struct SpawnPoint {
 
 pub fn spawn_points() -> [SpawnPoint; 10] {
     [
-        (-1580., 0.),
-        (1580., 0.),
-        (-700., 720.),
-        (700., -720.),
-        (-1580., -1320.),
-        (1580., 1320.),
-        (700., 720.),
-        (-700., -720.),
-        (-2650., 720.),
-        (2650., -720.),
+        (-1200, 0),
+        (1200, 0),
+        (-1200, 620),
+        (1200, -620),
+        (-1200, -620),
+        (1200, 620),
+        (-720, -640),
+        (720, 640),
+        (-720, 640),
+        (720, -640),
     ]
-    .map(|(x, y)| SpawnPoint { x, y })
+    .map(|(x, y)| SpawnPoint {
+        x: x.into(),
+        y: y.into(),
+    })
 }
 
 pub fn get_spawn_point(index: usize) -> SpawnPoint {

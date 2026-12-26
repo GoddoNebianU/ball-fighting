@@ -83,7 +83,15 @@ export class MatchTimer extends Container {
     this.timerText.position.set(w / 2, timerY + 2);
     this.timerSub.style.fontSize = compact ? 10 : 12;
     this.timerSub.position.set(w / 2, timerY + (compact ? 22 : 24));
+    this.fitSubtitle();
     this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 7);
+  }
+  private fitSubtitle() {
+    this.timerSub.scale.set(1);
+    const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 8;
+    this.timerSub.scale.set(
+      Math.min(1, width / Math.max(1, this.timerSub.width)),
+    );
   }
   public monitor(frame: HudFrame) {
     if (this.since === undefined) this.since = frame.now;
@@ -121,7 +129,10 @@ export class MatchTimer extends Container {
       this.lastTimerColor = color;
       this.timerText.style.fill = color;
     }
-    if (this.timerSub.text !== sub) this.timerSub.text = sub;
+    if (this.timerSub.text !== sub) {
+      this.timerSub.text = sub;
+      this.fitSubtitle();
+    }
   }
 
   public sync(
@@ -129,25 +140,23 @@ export class MatchTimer extends Container {
     team: PlayerSnapshot["team"] | undefined,
   ): void {
     const side = t(team === 1 ? "roomSettings.red" : "roomSettings.blue");
-    if (snapshot.mode === "bomb") {
-      const b = snapshot.bomb;
-      const action = t(
-        b.planted
-          ? team === 1
-            ? "hud.guardBomb"
-            : "hud.defuseBomb"
-          : team === 1
-            ? "hud.plantBomb"
-            : "hud.defendSite",
-      );
+    if (snapshot.mode === "zombie") {
+      const { wave, waves, health, pending, nextWaveAt } = snapshot.defense;
+      const seconds = Math.ceil((nextWaveAt - snapshot.serverTime) / 1000);
+      const status =
+        seconds > 0
+          ? t("hud.nextWave", { time: seconds })
+          : t("hud.wave", {
+              wave,
+              waves,
+              left: pending + snapshot.monsters.length,
+            });
       this.setTimer(
-        formatTime(
-          b.planted ? b.explodesAt - snapshot.serverTime : snapshot.timeLeftMs,
-        ),
-        side + " · " + action,
-        b.planted ? 0xff9676 : PAPER,
+        formatTime(snapshot.timeLeftMs),
+        status + " · " + t("hud.base", { health }),
+        health <= 30 || snapshot.timeLeftMs < 30000 ? RED_BRIGHT : PAPER,
       );
-      this.clearTimerProgress();
+      this.drawProgress(health, 100, health <= 30 ? RED_BRIGHT : YELLOW);
       return;
     }
     if (snapshot.mode === "team") {
@@ -181,20 +190,25 @@ export class MatchTimer extends Container {
     for (const player of snapshot.players) {
       if (player.kills > leaderKills) leaderKills = player.kills;
     }
+    this.drawProgress(
+      leaderKills,
+      snapshot.scoreLimit,
+      leaderKills >= snapshot.scoreLimit ? YELLOW : RED,
+    );
+  }
+
+  private drawProgress(value: number, limit: number, color: number): void {
     const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 32;
-    const key = `${leaderKills}|${snapshot.scoreLimit}|${width}`;
+    const key = `${value}|${limit}|${color}|${width}`;
     if (key === this.lastTimerProgress) return;
     this.lastTimerProgress = key;
 
-    const ratio = Math.max(
-      0,
-      Math.min(1, leaderKills / Math.max(1, snapshot.scoreLimit)),
-    );
+    const ratio = Math.max(0, Math.min(1, value / Math.max(1, limit)));
     this.timerProgress.clear();
     this.timerProgress.rect(0, 0, width, 4).fill({ color: PAPER, alpha: 0.2 });
     if (ratio > 0) {
       this.timerProgress.rect(0, 0, width * ratio, 4).fill({
-        color: leaderKills >= snapshot.scoreLimit ? YELLOW : RED,
+        color,
         alpha: 1,
       });
     }

@@ -2,6 +2,8 @@ import { strict as assert } from "node:assert";
 
 import { decodeSnapshot } from "../shared/net/snapshotCodec";
 
+import type { GameSnapshot } from "../shared/sim/types";
+
 type WireMessage = { event: string; data?: unknown };
 
 class TestClient {
@@ -175,6 +177,67 @@ interface RoomJoinedMidGame {
 }
 
 const url = process.env.WS_URL ?? "ws://localhost:3000/ws";
+async function smokeZombieDefense(): Promise<void> {
+  const host = new TestClient(url);
+  const partner = new TestClient(url);
+  try {
+    await host.send("room:create", {
+      roomName: "Smoke Defense",
+      playerName: "Host",
+      mode: "zombie",
+      maxPlayers: 3,
+    });
+    const { roomId } = await host.waitFor<RoomCreated>("room:created");
+    await partner.send("room:join", { roomId, playerName: "Partner" });
+    const { yourPlayerId } = await partner.waitFor<{ yourPlayerId: string }>(
+      "room:joined",
+    );
+    await host.send("game:start", {});
+    const { snapshot } = await host.waitFor<{ snapshot: GameSnapshot }>(
+      "game:started",
+    );
+    assert.equal(snapshot.mode, "zombie");
+    assert.equal(snapshot.players.length, 3);
+    assert.ok(snapshot.players.some((p) => p.id === yourPlayerId));
+    assert.equal(snapshot.players.filter((p) => p.isAI).length, 1);
+    assert.ok(snapshot.players.every((p) => p.team === 1));
+    assert.equal(snapshot.defense.health, 100);
+    assert.equal(snapshot.defense.wave, 0);
+    assert.ok(snapshot.defense.nextWaveAt > snapshot.serverTime);
+    assert.equal(snapshot.monsters.length, 0);
+
+    // Compare the partner's binary wave state with the host's JSON start payload.
+    const wave = await partner.waitFor<GameSnapshot>(
+      "game:snapshot",
+      (data) => (data as GameSnapshot).defense.wave === 1,
+    );
+    assert.equal(wave.mode, "zombie");
+    assert.equal(wave.defense.waves, 5);
+    assert.deepEqual(wave.defense.base, snapshot.defense.base);
+    assert.equal(wave.defense.nextWaveAt, 0);
+    assert.ok(wave.defense.pending > 0);
+    assert.ok(
+      wave.monsters.every(
+        (m) => m.kind === "zombie" && m.x < wave.defense.base.x && m.health > 0,
+      ),
+    );
+    assert.equal(new Set(wave.monsters.map((m) => m.y)).size, 3);
+    const next = await host.waitFor<GameSnapshot>("game:snapshot", (data) => {
+      const d = (data as GameSnapshot).defense;
+      return d.wave === 1 && d.pending < wave.defense.pending;
+    });
+    assert.equal(
+      next.monsters.length + next.defense.pending,
+      wave.monsters.length + wave.defense.pending,
+    );
+    await partner.send("room:leave", {});
+    await host.send("room:leave", {});
+  } finally {
+    partner.close();
+    host.close();
+  }
+}
+
 const clientA = new TestClient(url);
 const clientB = new TestClient(url);
 
@@ -266,14 +329,14 @@ try {
     ),
   );
   assert.equal(started.map.season, "strait");
-  assert.equal(started.map.width, 12000);
+  assert.equal(started.map.width, 2700);
   assert.ok(started.map.obstacles.length);
-  assert.equal(started.map.height, 7680);
-  assert.equal(started.map.roads.length, 15);
-  assert.equal(started.map.houses.length, 68);
+  assert.equal(started.map.height, 1600);
+  assert.equal(started.map.roads.length, 1);
+  assert.equal(started.map.houses.length, 4);
   assert.deepEqual(
     new Set(started.map.houses.map((h) => h.roofHeight)),
-    new Set([90, 120, 180, 240, 300]),
+    new Set([120, 240]),
   );
   assert.ok(started.snapshot.players.every((p) => Number.isFinite(p.z)));
   assert.equal(started.snapshot.mode, "team");
@@ -296,13 +359,7 @@ try {
   );
   assert.ok(started.snapshot.monsters.some((m) => m.ranged));
   assert.ok(started.snapshot.monsters.some((m) => !m.ranged));
-  for (const kind of [
-    "star_spawn",
-    "deep_one",
-    "shoggoth",
-    "nightgaunt",
-    "elder_thing",
-  ]) {
+  for (const kind of ["star_spawn", "deep_one", "shoggoth"]) {
     assert.ok(
       started.snapshot.monsters.some((monster) => monster.kind === kind),
       `missing monster kind ${kind}`,
@@ -310,8 +367,8 @@ try {
   }
   assert.ok(started.snapshot.trees.length > 0, "harvest trees missing");
   assert.deepEqual(started.snapshot.searchedHouses, []);
-  assert.equal(started.snapshot.shops.length, 7);
-  assert.equal(started.snapshot.monsters.length, 7);
+  assert.equal(started.snapshot.shops.length, 3);
+  assert.equal(started.snapshot.monsters.length, 3);
   assert.deepEqual(started.snapshot.strikes, []);
   for (const player of started.snapshot.players)
     assert.equal(Reflect.get(player, "gold"), 10);
@@ -542,8 +599,9 @@ try {
   await clientA.send("room:leave", {});
   clientA.close();
 
+  await smokeZombieDefense();
   console.log(
-    "SMOKE PASS: strait/team/skin/mage/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
+    "SMOKE PASS: strait/team/zombie/skin/mage/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
   );
   process.exit(0);
 } catch (error) {

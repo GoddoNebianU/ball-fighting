@@ -75,11 +75,17 @@ export function resolveObstacles(
   radius: number,
   obstacles: readonly Obstacle[] = [],
 ): Vec2 {
-  let nextX = x + dx;
-  if (collidesObstacles(nextX, y, radius, obstacles)) nextX = x;
-  let nextY = y + dy;
-  if (collidesObstacles(nextX, nextY, radius, obstacles)) nextY = y;
-  return clampToArena(nextX, nextY, radius);
+  const steps = Math.max(
+    1,
+    Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(1, radius)),
+  );
+  for (let i = 0; i < steps; i++) {
+    const nx = x + dx / steps;
+    if (!collidesObstacles(nx, y, radius, obstacles)) x = nx;
+    const ny = y + dy / steps;
+    if (!collidesObstacles(x, ny, radius, obstacles)) y = ny;
+  }
+  return clampToArena(x, y, radius);
 }
 
 export function stepMovement(

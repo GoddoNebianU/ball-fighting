@@ -47,7 +47,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 82,
     cooldownMs: 420,
     durationMs: 260,
-    knockback: 150,
+    knockback: 450,
     projectileSpeed: 0,
     spreadDeg: 0,
     projectileColor: 0xffe066,
@@ -64,7 +64,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 390,
     cooldownMs: 900,
     durationMs: 180,
-    knockback: 48,
+    knockback: 144,
     projectileSpeed: 575,
     spreadDeg: 13,
     projectileColor: 0xff9955,
@@ -81,7 +81,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 640,
     cooldownMs: 360,
     durationMs: 150,
-    knockback: 165,
+    knockback: 495,
     projectileSpeed: 525,
     spreadDeg: 3.25,
     projectileColor: 0xfff2a8,
@@ -98,7 +98,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 620,
     cooldownMs: 105,
     durationMs: 60,
-    knockback: 55,
+    knockback: 165,
     projectileSpeed: 700,
     spreadDeg: 6,
     projectileColor: 0xffd166,
@@ -115,7 +115,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 1100,
     cooldownMs: 2350,
     durationMs: 700,
-    knockback: 560,
+    knockback: 1680,
     projectileSpeed: 1300,
     spreadDeg: 0.55,
     projectileColor: 0x9fe8ff,
@@ -132,7 +132,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 130,
     cooldownMs: 490,
     durationMs: 300,
-    knockback: 90,
+    knockback: 270,
     projectileSpeed: 0,
     spreadDeg: 0,
     projectileColor: 0xe0f0ff,
@@ -149,7 +149,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 800,
     cooldownMs: 1800,
     durationMs: 300,
-    knockback: 360,
+    knockback: 1080,
     projectileSpeed: 1000,
     spreadDeg: 0,
     projectileColor: 0xff8b33,
@@ -166,7 +166,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 960,
     cooldownMs: 2300,
     durationMs: 420,
-    knockback: 540,
+    knockback: 1620,
     projectileSpeed: 900,
     spreadDeg: 1.1,
     projectileColor: 0xff5a33,
@@ -184,7 +184,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 0,
     cooldownMs: 750,
     durationMs: 180,
-    knockback: 420,
+    knockback: 1260,
     projectileSpeed: 0,
     spreadDeg: 0,
     projectileColor: 0xffb347,
@@ -202,7 +202,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 760,
     cooldownMs: 1500,
     durationMs: 180,
-    knockback: 320,
+    knockback: 960,
     projectileSpeed: 500,
     spreadDeg: 0,
     projectileColor: 0xff5c24,
@@ -220,7 +220,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 700,
     cooldownMs: 1100,
     durationMs: 180,
-    knockback: 38,
+    knockback: 114,
     projectileSpeed: 650,
     spreadDeg: 0,
     projectileColor: 0xba83ff,
@@ -238,7 +238,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     range: 780,
     cooldownMs: 360,
     durationMs: 180,
-    knockback: 75,
+    knockback: 225,
     projectileSpeed: 790,
     spreadDeg: 0,
     projectileColor: 0xff962e,
@@ -250,7 +250,16 @@ export const WEAPONS: readonly WeaponDef[] = [
 ];
 
 /** Standard weapons selectable by players (excludes the vehicle-mounted cannon). */
-export const PLAYER_WEAPON_COUNT = 6;
+const STANDARD = [1, 2, 3, 4, 5, 6] as const;
+export const PLAYER_WEAPON_COUNT = STANDARD.length;
+
+/** UI slots are one-based. Network inputs always carry the resolved catalog ID. */
+export function loadout(mage: boolean): readonly number[] {
+  return mage ? SPELLS : STANDARD;
+}
+export function isLob(index: number) {
+  return index === 6 || index === FIREBALL;
+}
 export const VEHICLE_RAM_WEAPON_INDEX = 8;
 export const WEAPON_COUNT = WEAPONS.length;
 

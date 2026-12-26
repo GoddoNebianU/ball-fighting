@@ -125,7 +125,7 @@ impl GameRoom {
             return false;
         }
         if !settings.teams.is_empty() {
-            if self.mode() == GameMode::Ffa
+            if self.mode() != GameMode::Team
                 || settings
                     .teams
                     .iter()
@@ -638,7 +638,7 @@ mod tests {
 
     #[test]
     fn settings_are_atomic_and_swaps_preserve_life_and_score() {
-        let mut room = room(GameMode::Bomb, 2);
+        let mut room = room(GameMode::Team, 2);
         room.start_game().unwrap();
         room.begin_match().unwrap();
         for teams in [json!({"a":2}), json!({"b":3}), json!({"unknown":1})] {

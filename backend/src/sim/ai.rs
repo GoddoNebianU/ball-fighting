@@ -511,15 +511,12 @@ impl World {
                 goal = Some(self.patrol_goal(index));
             }
 
-            // Plan exactly one path. A second path to the site after patrol
-            // would replace the cached destination twice on every tick.
-            let site = self.bomb.site;
-            let site_distance = distance(ai_x, ai_y, site.x, site.y);
-            let bomb_mode = self.mode == super::types::GameMode::Bomb;
-            let active =
-                bomb_mode && self.players[index].team == if self.bomb.planted { 2 } else { 1 };
-            if bomb_mode && (active || site_distance > 175.) {
-                goal = Some((site.x, site.y));
+            if self.mode == super::types::GameMode::Zombie {
+                let slot = self.players[index].spawn_index;
+                goal = Some((
+                    self.defense.base.x - 175. - 85. * (slot / 3) as f64,
+                    (slot % 3) as f64 * 95. - 95.,
+                ));
             }
             // ---- Move towards the objective ----
             let used_cover = retreating;
@@ -636,18 +633,8 @@ impl World {
             let bot = &self.players[index];
             input.upgrade = bot.level < 3
                 && bot.gold >= 10 * (1 + u32::from(bot.level))
-                && World::near_shop(ai_x, ai_y);
+                && self.near_shop(ai_x, ai_y);
             input.interact = false;
-            if active
-                && (site_distance < 40.
-                    || (self.bomb.actor_id == self.players[index].id && site_distance < 100.))
-                && (self.bomb.actor_id.is_empty() || self.bomb.actor_id == self.players[index].id)
-            {
-                input.move_x = 0.;
-                input.move_y = 0.;
-                input.attack = false;
-                input.interact = true;
-            }
             #[cfg(test)]
             if let Some(lock) = tactic.lock {
                 input.weapon_index = lock;

@@ -52,15 +52,20 @@ pub fn resolve_obstacles(
     radius: f64,
     obstacles: &[Obstacle],
 ) -> (f64, f64) {
-    let mut next_x = x + dx;
-    if collides_obstacles(next_x, y, radius, obstacles) {
-        next_x = x;
+    // A stacked impulse must not jump across thin walls in a single tick.
+    let steps = (dx.abs().max(dy.abs()) / radius.max(1.)).ceil().max(1.) as usize;
+    let (mut px, mut py) = (x, y);
+    for _ in 0..steps {
+        let nx = px + dx / steps as f64;
+        if !collides_obstacles(nx, py, radius, obstacles) {
+            px = nx;
+        }
+        let ny = py + dy / steps as f64;
+        if !collides_obstacles(px, ny, radius, obstacles) {
+            py = ny;
+        }
     }
-    let mut next_y = y + dy;
-    if collides_obstacles(next_x, next_y, radius, obstacles) {
-        next_y = y;
-    }
-    clamp_to_arena(next_x, next_y, radius)
+    clamp_to_arena(px, py, radius)
 }
 
 pub fn step_movement(

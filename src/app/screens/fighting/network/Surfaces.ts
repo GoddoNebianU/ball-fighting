@@ -1,3 +1,4 @@
+import { ARENA } from "@shared/sim/config";
 import * as T from "three";
 import { elevation } from "@shared/sim/terrain";
 import type { GameMap } from "@shared/sim/types";
@@ -46,24 +47,28 @@ export function noiseAtlas() {
   return t;
 }
 
-type Finish = "ground" | "road" | "water" | "stone" | "jelly";
+type Finish = "glass" | "ground" | "road" | "water" | "stone" | "jelly";
 export function finish(
   kind: Finish,
   atlas: T.Texture,
   clock: { value: number },
 ) {
   const m = new T.MeshStandardMaterial({
-    roughness: kind === "jelly" ? 0.28 : 0.93,
+    roughness: kind === "jelly" ? 0.28 : kind === "glass" ? 0.34 : 0.93,
   });
   m.customProgramCacheKey = () => kind;
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.halfArena = {
+      value: new T.Vector2(ARENA.width / 2, ARENA.height / 2),
+    };
     shader.uniforms.grainMap = { value: atlas };
     shader.uniforms.surfaceTime = clock;
     shader.vertexShader =
-      "varying vec3 worldPos;\n" +
+      "varying vec3 worldPos;varying vec3 localPos;\n" +
       shader.vertexShader.replace(
         "#include <project_vertex>",
         `
+ localPos=position;
  #ifdef USE_INSTANCING
  worldPos=(instanceMatrix*vec4(transformed,1.)).xyz;
  #else
@@ -76,25 +81,47 @@ export function finish(
       ground: `
  float incline=1.-abs(normalize(cross(dFdx(worldPos),dFdy(worldPos))).y);
  float ridge=smoothstep(55.,260.,worldPos.y);
- vec3 meadow=mix(vec3(.36,.53,.29),vec3(.42,.59,.34),smoothstep(.44,.56,largeNoise));
- vec3 rock=mix(vec3(.43,.52,.36),vec3(.56,.63,.46),ridge);
+ float patches=smoothstep(.20,.80,largeNoise*.65+grain.g*.35);
+ vec3 meadow=mix(vec3(.26,.35,.20),vec3(.51,.54,.32),patches);
+ vec3 rock=mix(vec3(.38,.41,.32),vec3(.57,.55,.45),ridge);
  diffuseColor.rgb=mix(meadow,rock,max(smoothstep(.08,.19,incline),ridge*.65));
- float shore=1.-smoothstep(306.,315.+grain.g*32.,abs(worldPos.x));
+ diffuseColor.rgb*=1.+.35*(grain.g-.5)+.19*(grain.r-.5);
+ vec2 margin=halfArena-abs(worldPos.xz);
+ float bank=min(min(margin.x,margin.y),abs(worldPos.x)-280.);
+ float shore=1.-smoothstep(12.,27.+grain.g*48.,bank);
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.81,.69,.49),shore);
  `,
-      road: "",
-      stone: "",
+      glass: `
+ float sky=smoothstep(-.5,.5,localPos.y);
+ diffuseColor.rgb*=.58+.62*sky;
+ diffuseColor.rgb+=vec3(.11,.14,.16)*smoothstep(.54,.69,grain.g+localPos.y*.24);
+ `,
+      road: `
+ // Segment-local lateral distance keeps wear aligned on both road axes.
+ float lateral=abs(localPos.z)*178.;
+ float track=1.-smoothstep(2.,11.,abs(abs(lateral-42.)-15.));
+ diffuseColor.rgb*=1.-.12*track+.32*(grain.g-.5)+.33*(grain.r-.5);
+ diffuseColor.rgb+=vec3(.055,.048,.036)*smoothstep(71.,89.,lateral);
+ `,
+      stone: `
+ diffuseColor.rgb*=1.+.19*(grain.r-.5)+.23*(grain.g-.5);
+ `,
       water: `
  vec2 drift=vec2(surfaceTime*.027,surfaceTime*.011);
  float wave=texture2D(grainMap,worldPos.xz/vec2(435.,119.)+drift).g;
- diffuseColor.rgb+=vec3(.28,.25,.21)*smoothstep(.66,.71,wave);
- float foam=smoothstep(260.+wave*12.,268.+wave*12.,abs(worldPos.x));
- if(abs(worldPos.x)<281.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.98,1.),foam);
+ float ripple=texture2D(grainMap,worldPos.xz/vec2(158.,49.)-drift).g;
+ diffuseColor.rgb*=.76+.42*wave+.33*(largeNoise-.5);
+ diffuseColor.rgb+=vec3(.25,.27,.28)*smoothstep(.56,.76,wave*.52+ripple*.48);
+ diffuseColor.rgb+=vec3(.07,.09,.07)*smoothstep(180.,280.,abs(worldPos.x));
+ vec2 outside=abs(worldPos.xz)-halfArena;
+ float coast=max(max(outside.x,outside.y),280.-abs(worldPos.x));
+ float foam=1.-smoothstep(1.,4.+wave*14.,coast);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.85,.84),foam*.78);
  `,
       jelly: "",
     };
     shader.fragmentShader =
-      "uniform sampler2D grainMap;uniform float surfaceTime;varying vec3 worldPos;\n" +
+      "uniform vec2 halfArena;uniform sampler2D grainMap;uniform float surfaceTime;varying vec3 worldPos;varying vec3 localPos;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
@@ -117,15 +144,14 @@ export function finish(
   return m;
 }
 
-// Tile the two banks separately. Water extends continuously below the three spans.
+// Split each bank into tiles so the camera can cull the far shore.
 export function makeLand(map: GameMap, material: T.Material) {
   const land = new T.Group();
   const holes = map.obstacles.filter(
     (o) => o.kind === "lake" || o.kind === "sea",
   );
   for (const x of [-525, 525])
-    for (const y of [-1180, 1180])
-      holes.push({ x, y, width: 130, height: 420 });
+    for (const y of [-510, 510]) holes.push({ x, y, width: 130, height: 420 });
   const cuts = (start: number, end: number, axis: "x" | "y") => {
     const set = new Set([start, end]);
     for (let i = start + 32; i < end; i += 32) set.add(i);
@@ -136,10 +162,14 @@ export function makeLand(map: GameMap, material: T.Material) {
       }
     return [...set].sort((a, b) => a - b);
   };
-  for (let left = -6000; left < 6000; left += 1200)
-    for (let top = -3840; top < 3840; top += 960) {
-      const xs = cuts(left, left + 1200, "x"),
-        ys = cuts(top, top + 960, "y"),
+  for (let left = -map.width / 2; left < map.width / 2; left += map.width / 3)
+    for (
+      let top = -map.height / 2;
+      top < map.height / 2;
+      top += map.height / 2
+    ) {
+      const xs = cuts(left, left + map.width / 3, "x"),
+        ys = cuts(top, top + map.height / 2, "y"),
         w = xs.length;
       const vertices = [],
         indices = [];
@@ -179,6 +209,25 @@ export function slimeGeometry() {
     const y = a.getY(i),
       wide = 1 - 0.22 * y;
     a.setXYZ(i, a.getX(i) * wide, Math.max(-0.42, y), a.getZ(i) * wide);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+export function boulderGeometry() {
+  const g = new T.IcosahedronGeometry(0.52, 1);
+  const points = g.getAttribute("position");
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i),
+      y = points.getY(i),
+      z = points.getZ(i);
+    const scale = 1 + 0.14 * Math.sin(14 * x + 9 * z + 5 * y);
+    points.setXYZ(
+      i,
+      x * scale,
+      Math.min(0.38, y * scale) + 0.14 * x,
+      z * scale,
+    );
   }
   g.computeVertexNormals();
   return g;

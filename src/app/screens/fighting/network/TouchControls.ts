@@ -9,7 +9,7 @@ import { element } from "../../../ui/dom";
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
 
-import { FIREBALL, PLAYER_WEAPON_COUNT, getWeapon } from "@shared/sim/weapons";
+import { FIREBALL, loadout, getWeapon } from "@shared/sim/weapons";
 
 import { i18n, t, weaponShortName } from "../../../i18n";
 
@@ -228,6 +228,8 @@ export class TouchControls {
 
   private mounted = false;
   private activeWeapon = -1;
+  private mage = false;
+  private mana = 100;
   private overlaySuspended = false;
   private playable = true;
 
@@ -348,21 +350,6 @@ export class TouchControls {
       },
       { signal, capture: true },
     );
-    for (let index = 1; index <= PLAYER_WEAPON_COUNT; index += 1) {
-      const button = element(
-        "button",
-        "bf-touch-weapon",
-        weaponShortName(index),
-      );
-      button.type = "button";
-      button.dataset.weapon = String(index);
-      button.addEventListener("click", () => {
-        this.handlers.onWeaponSelect(index);
-        this.setPickerOpen(false);
-      });
-      weapons.appendChild(button);
-      this.weaponButtons.push(button);
-    }
     this.refreshLanguage();
     window.addEventListener("blur", () => this.reset(), {
       signal: this.windowAbort.signal,
@@ -396,12 +383,44 @@ export class TouchControls {
     );
     this.blockButton.setLabel(t("touch.block"));
     this.reloadButton.setLabel(t("touch.reload"));
-    this.weaponToggle.textContent = i18n.language === "zh" ? "切枪" : "Swap";
+    this.weaponToggle.textContent = t("help.weapons");
     this.weaponToggle.setAttribute("aria-label", t("help.weapons"));
     this.weapons.setAttribute("aria-label", t("help.weapons"));
-    for (let index = 0; index < this.weaponButtons.length; index += 1) {
-      this.weaponButtons[index].textContent = weaponShortName(index + 1);
-    }
+    this.buildPicker();
+  }
+
+  private buildPicker(): void {
+    this.weapons.replaceChildren();
+    this.weaponButtons.length = 0;
+    loadout(this.mage).forEach((id, i) => {
+      const button = element("button", "bf-touch-weapon", weaponShortName(id));
+      button.type = "button";
+      button.dataset.weapon = String(id);
+      const cost = getWeapon(id).manaCost;
+      if (cost)
+        button.append(
+          element("span", "bf-touch-cost", t("mage.mana", { n: cost })),
+        );
+      button.addEventListener("click", () => {
+        this.handlers.onWeaponSelect(i + 1);
+        this.setPickerOpen(false);
+      });
+      this.weapons.appendChild(button);
+      this.weaponButtons.push(button);
+    });
+    this.updatePicker();
+  }
+
+  private updatePicker() {
+    const ids = loadout(this.mage);
+    this.weaponButtons.forEach((button, i) => {
+      const id = ids[i];
+      button.setAttribute("aria-pressed", String(this.activeWeapon === id));
+      button.classList.toggle(
+        "low-mana",
+        this.mana < (getWeapon(id).manaCost ?? 0),
+      );
+    });
   }
 
   /** 菜单/结算界面打开时停用并隐藏，关闭后恢复。 */
@@ -440,8 +459,16 @@ export class TouchControls {
   public setWeaponIndex(
     index: number,
     mage = !!getWeapon(index).manaCost,
+    mana = 100,
   ): void {
-    if (index === this.activeWeapon) return;
+    const changed = this.mage !== mage;
+    if (!changed && index === this.activeWeapon) {
+      if (mage && mana !== this.mana) {
+        this.mana = mana;
+        this.updatePicker();
+      }
+      return;
+    }
     if (releaseWeapon(index) || releaseWeapon(this.activeWeapon)) {
       this.aimStick.reset();
       this.root.classList.toggle("grenade", releaseWeapon(index));
@@ -450,13 +477,13 @@ export class TouchControls {
       );
     }
     this.activeWeapon = index;
-    this.root.classList.toggle("fixed-loadout", mage);
-    if (mage) this.setPickerOpen(false);
-    for (let i = 0; i < this.weaponButtons.length; i += 1) {
-      this.weaponButtons[i].setAttribute(
-        "aria-pressed",
-        String(i + 1 === index),
-      );
-    }
+    this.mana = mana;
+    if (changed) {
+      this.mage = mage;
+      this.reloadButton.release();
+      this.root.classList.toggle("is-mage", mage);
+      this.setPickerOpen(false);
+      this.buildPicker();
+    } else this.updatePicker();
   }
 }

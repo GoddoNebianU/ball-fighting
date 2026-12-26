@@ -1,0 +1,14 @@
+These adapted models are released by their creators under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+pine.glb and rock.glb — Quaternius, Stylized Nature MegaKit Standard
+https://quaternius.itch.io/stylized-nature-megakit
+Pine_5 and Rock_Medium_3, reduced textures and adjusted color.
+
+runner.glb and cop.glb — Polyy.AI, 3D Zombies Pack
+https://polyyai.itch.io/3d-zombies-pack
+Zombie Runner and Zombie Cop, reduced textures and resampled walk and attack clips.
+
+outpost.glb — Kenney, City Kit Suburban 2.0, via Eclair Assets
+https://eclair-assets.itch.io/suburban-city-glb-pack-40-free-cc0-3d-models
+Building type P with a new vertex color palette.

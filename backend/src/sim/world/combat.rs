@@ -132,7 +132,11 @@ impl World {
                 p.missiles_left = 2;
                 p.next_missile_at = now + 120.;
             }
-            self.spawn_bullet(index, weapon);
+            if weapon.index == FIREBALL {
+                self.throw_lob(index, weapon);
+            } else {
+                self.spawn_bullet(index, weapon);
+            }
             return;
         }
 
@@ -142,7 +146,7 @@ impl World {
         }
 
         if weapon.index == 6 {
-            self.throw_grenade(index, weapon);
+            self.throw_lob(index, weapon);
         } else {
             self.spawn_bullet(index, weapon);
         }
@@ -189,7 +193,15 @@ impl World {
                 && angle_difference(shooter_aim, (m.y - shooter_y).atan2(m.x - shooter_x)) <= 0.9
                 && self.path_clear(shooter_x, shooter_y, m.x, m.y, 0.)
             {
-                self.hurt_monster(i, &shooter_id, weapon.index, weapon.damage);
+                self.hurt_monster_with_push(
+                    i,
+                    &shooter_id,
+                    weapon.index,
+                    weapon.damage,
+                    shooter_aim.cos(),
+                    shooter_aim.sin(),
+                    weapon.knockback * m.kind.ram_knockback_multiplier(),
+                );
             }
         }
         for i in 0..self.trees.len() {
@@ -247,11 +259,7 @@ impl World {
         let speed = weapon.projectile_speed;
         let muzzle_x = shooter.x + shooter.aim.cos() * (ARENA.player_radius + 8.0);
         let muzzle_y = shooter.y + shooter.aim.sin() * (ARENA.player_radius + 8.0);
-        let travel = if weapon.index == FIREBALL && shooter.input.throw_range > 0. {
-            (shooter.input.throw_range.clamp(50., weapon.range) - ARENA.player_radius - 8.).max(1.)
-        } else {
-            weapon.range
-        };
+        let travel = weapon.range;
         let fan = weapon.index == 1;
         // Keep one pellet in each sector so the fan cannot collapse to a single ray.
         let count = if fan { 7 } else { 1 };
@@ -311,7 +319,7 @@ impl World {
         while index < self.bullets.len() && self.is_playing() {
             if self.server_time >= self.bullets[index].dies_at {
                 let b = self.bullets.remove(index);
-                if matches!(b.weapon_index, 6 | 7 | FIREBALL) {
+                if matches!(b.weapon_index, 6 | 7) {
                     self.explode(&b, b.x, b.y);
                 }
                 continue;
@@ -338,7 +346,7 @@ impl World {
                 || self.crosses_floor(b.launch_roof, new_x, new_y, b.z + b.vz * dt)
             {
                 let b = self.bullets.remove(index);
-                if matches!(b.weapon_index, VEHICLE_WEAPON_INDEX | FIREBALL) {
+                if matches!(b.weapon_index, VEHICLE_WEAPON_INDEX) {
                     self.explode(&b, old_x, old_y);
                     self.structural_hit(new_x, new_y, b.damage, true);
                 }
@@ -370,7 +378,7 @@ impl World {
             let tree_hit = self.tree_hit(index, new_x, new_y);
             let tree_t = tree_hit.map_or(f64::INFINITY, |(_, t)| t);
             let nearest = obstacle_t.min(player_t).min(monster_t).min(tree_t);
-            if nearest.is_finite() && matches!(self.bullets[index].weapon_index, 6 | 7 | FIREBALL) {
+            if nearest.is_finite() && matches!(self.bullets[index].weapon_index, 6 | 7) {
                 let b = self.bullets.remove(index);
                 self.explode(
                     &b,
@@ -395,7 +403,18 @@ impl World {
             if let Some((m, t)) = monster_hit {
                 if t < obstacle_t && t < player_t && t < tree_t {
                     let b = self.bullets.remove(index);
-                    self.hurt_monster(m, &owner_id, b.weapon_index, b.damage);
+                    let speed = b.vx.hypot(b.vy).max(f64::EPSILON);
+                    let impulse = get_weapon(b.weapon_index).knockback
+                        * self.monsters[m].kind.ram_knockback_multiplier();
+                    self.hurt_monster_with_push(
+                        m,
+                        &owner_id,
+                        b.weapon_index,
+                        b.damage,
+                        b.vx / speed,
+                        b.vy / speed,
+                        impulse,
+                    );
                     continue;
                 }
             }
@@ -477,7 +496,7 @@ impl World {
                 && !crate::sim::map::trench(new_x, new_y)
             {
                 let b = self.bullets.remove(index);
-                if matches!(b.weapon_index, VEHICLE_WEAPON_INDEX | FIREBALL) {
+                if matches!(b.weapon_index, VEHICLE_WEAPON_INDEX) {
                     self.explode(&b, new_x, new_y);
                 } else {
                     self.events.push(SimEvent::Impact {

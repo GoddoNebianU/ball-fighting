@@ -1,9 +1,10 @@
+import { ARENA } from "@shared/sim/config";
 import { hudLayout } from "./hudLayout";
 import { Container, Graphics } from "pixi.js";
 import type { GameMap, GameSnapshot } from "@shared/sim/types";
 
 const W = 160,
-  H = 102.4;
+  H = (W * ARENA.height) / ARENA.width;
 const sea = 0x25495a;
 const ink = 0x172f3d;
 
@@ -85,12 +86,28 @@ export class IslandMinimap extends Container {
         .fill(0xffffff)
         .stroke(line);
     }
-    if (snapshot.mode === "bomb") {
-      const site = snapshot.bomb.site;
-      g.circle(x(site.x), y(site.y), 6)
-        .fill(snapshot.bomb.planted ? 0xff4033 : 0xff9464)
+    if (snapshot.mode === "zombie") {
+      const { base, health } = snapshot.defense;
+      const bx = x(base.x),
+        by = y(base.y);
+      g.poly([
+        bx - 6,
+        by - 6,
+        bx + 6,
+        by - 6,
+        bx + 6,
+        by + 1,
+        bx,
+        by + 7,
+        bx - 6,
+        by + 1,
+      ])
+        .fill(health <= 30 ? 0xff795e : 0xfbe9a1)
         .stroke(line);
-      g.circle(x(site.x), y(site.y), 2).fill(ink);
+      for (const m of snapshot.monsters)
+        g.circle(x(m.x), y(m.y), 2.5)
+          .fill(0xff806f)
+          .stroke({ color: ink, width: 1 });
     }
     for (const shop of snapshot.shops) {
       const sx = x(shop.x),

@@ -6,8 +6,8 @@
 
 export const ARENA = {
   /** 世界坐标以 (0, 0) 为中心，x 向右，y 向下 */
-  width: 12000,
-  height: 7680,
+  width: 2700,
+  height: 1600,
   playerRadius: 25,
   playerSpeed: 210,
   maxHealth: 100,
@@ -47,16 +47,16 @@ export interface SpawnPoint {
 
 // Same order as backend/src/sim/config.rs.
 export const SPAWN_POINTS: readonly SpawnPoint[] = [
-  [-1580, 0],
-  [1580, 0],
-  [-700, 720],
-  [700, -720],
-  [-1580, -1320],
-  [1580, 1320],
-  [700, 720],
-  [-700, -720],
-  [-2650, 720],
-  [2650, -720],
+  [-1200, 0],
+  [1200, 0],
+  [-1200, 620],
+  [1200, -620],
+  [-1200, -620],
+  [1200, 620],
+  [-720, -640],
+  [720, 640],
+  [-720, 640],
+  [720, -640],
 ].map(([x, y]) => ({ x, y }));
 
 export function getSpawnPoint(index: number): SpawnPoint {

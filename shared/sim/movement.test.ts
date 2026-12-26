@@ -4,6 +4,7 @@ import { ARENA } from "./config";
 import {
   clampToArena,
   normalizeMoveInput,
+  resolveObstacles,
   stepMovement,
   stepVehicleMotion,
   type VehicleMotionState,
@@ -31,6 +32,13 @@ describe("normalizeMoveInput", () => {
   });
 });
 
+test("a heavy impulse slides along a wall without tunneling through it", () => {
+  const p = resolveObstacles(-100, 0, 200, 80, 25, [
+    { kind: "wall", x: 0, y: 0, width: 16, height: 300 },
+  ]);
+  expect(p.x).toBeLessThanOrEqual(-33);
+  expect(p.y).toBeCloseTo(80);
+});
 describe("stepMovement", () => {
   test("moves at player speed for a 100ms step", () => {
     const next = stepMovement(0, 0, input({ moveX: 1 }), 0.1);

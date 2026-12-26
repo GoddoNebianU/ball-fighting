@@ -1,9 +1,18 @@
+import { BattleModels } from "./BattleModels";
 import { MatchTiming, BulletPlayback } from "./MatchTiming";
-import { BattleResolution } from "./BattleResolution";
+import { BattleResolution, overlayResolution } from "./BattleResolution";
+import { engine } from "../../../getEngine";
 import { isTouchDevice } from "../../../utils/device";
+import { refreshTarget } from "../../../../engine/utils/refreshRate";
 import { getResolution } from "../../../../engine/utils/getResolution";
 import { elevation, sectionAt } from "@shared/sim/terrain";
-import { finish, noiseAtlas, slimeGeometry, makeLand } from "./Surfaces";
+import {
+  finish,
+  boulderGeometry,
+  noiseAtlas,
+  slimeGeometry,
+  makeLand,
+} from "./Surfaces";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
 import type {
@@ -14,7 +23,13 @@ import type {
   HouseDef,
   VehicleSnapshot,
 } from "@shared/sim/types";
-import { cutaway, roof, screenPoint, groundPoint } from "./aim3d";
+import {
+  cutaway,
+  screenPoint,
+  groundPoint,
+  arcHeight,
+  landingHeight,
+} from "./aim3d";
 import { RemoteInterpolator, type RemotePose } from "./RemoteInterpolator";
 import { Container, Text, Graphics } from "pixi.js";
 import { localizedPlayerName } from "../../../i18n";
@@ -25,11 +40,12 @@ import {
   getWeapon,
 } from "@shared/sim/weapons";
 
-const steel = 0x394963,
-  rubber = 0x2a3450,
-  olive = 0x77ae75,
+const steel = 0x495259,
+  rubber = 0x363b40,
+  olive = 0x899579,
   brass = 0xffb932;
 type Shape =
+  | "glass"
   | "box"
   | "round"
   | "ball"
@@ -43,7 +59,20 @@ type Shape =
   | "panel"
   | "tire"
   | "dust";
+const TERRAIN_MARGIN = 64;
+
 export class Battlefield {
+  private staticView?: {
+    map: GameMap;
+    x: number;
+    y: number;
+    yaw: number;
+    rx: number;
+    ry: number;
+  };
+  private readonly staticCounts = new Map<T.InstancedMesh, number>();
+  private shadowElapsed = 0;
+  private readonly hudResolution = engine().renderer.resolution;
   private readonly touch = isTouchDevice();
   private resolution = new BattleResolution(1);
   private roadSource?: GameMap["roads"];
@@ -55,18 +84,23 @@ export class Battlefield {
     dashed: boolean;
   })[] = [];
   private readonly renderer = new T.WebGLRenderer({
-    antialias: !this.touch,
+    antialias: !this.touch && refreshTarget === 60,
+    powerPreference: "high-performance",
     alpha: false,
   });
   private readonly scene = new T.Scene();
+  private readonly models = new BattleModels(this.scene, () => {
+    this.staticView = undefined;
+  });
   private readonly camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
-  private readonly sun = new T.DirectionalLight(0xfff3df, 2.05);
+  private readonly sun = new T.DirectionalLight(0xfff6e9, 1.86);
   private readonly atlas = noiseAtlas();
   private readonly clock = { value: 0 };
   private readonly material = finish("stone", this.atlas, this.clock);
   private readonly landMaterial = finish("ground", this.atlas, this.clock);
   private ground?: T.Group;
   private readonly finishes = {
+    glass: finish("glass", this.atlas, this.clock),
     jelly: finish("jelly", this.atlas, this.clock),
     asphalt: finish("road", this.atlas, this.clock),
     water: finish("water", this.atlas, this.clock),
@@ -77,8 +111,10 @@ export class Battlefield {
     }),
   };
   private angle = 0;
+  private impacts = new Map<string, Vec2 & { until: number }>();
   private collapses = new Map<string, number>();
   private readonly shapes = {
+    glass: new T.BoxGeometry(),
     box: new T.BoxGeometry(),
     jelly: slimeGeometry(),
     asphalt: new T.BoxGeometry(),
@@ -88,7 +124,7 @@ export class Battlefield {
     dust: new T.IcosahedronGeometry(0.5, 1),
     round: new T.CylinderGeometry(0.5, 0.5, 1, 16),
     ball: new T.SphereGeometry(0.5, 12, 8),
-    rock: new T.DodecahedronGeometry(0.55),
+    rock: boulderGeometry(),
     cone: new T.ConeGeometry(0.5, 1, 9),
     crater: new T.CylinderGeometry(0.15, 0.5, 1, 18),
     ring: new T.TorusGeometry(0.49, 0.012, 5, 42).rotateX(Math.PI / 2),
@@ -132,7 +168,7 @@ export class Battlefield {
     hud.style.position = "relative";
     this.scene.background = new T.Color(0xa1c9d5);
     this.scene.add(
-      new T.HemisphereLight(0xf4fbff, 0xffedda, 2.04),
+      new T.HemisphereLight(0xf2f7ff, 0xffefdc, 2.17),
       this.sun,
       this.sun.target,
     );
@@ -151,7 +187,10 @@ export class Battlefield {
     this.sun.shadow.normalBias = 1.6;
     this.sun.shadow.bias = -0.00025;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = T.BasicShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.type = this.touch
+      ? T.BasicShadowMap
+      : T.PCFShadowMap;
     this.overlay.addChild(this.bars);
     for (const shape of Object.keys(this.shapes) as Shape[]) {
       const mesh = new T.InstancedMesh(
@@ -174,8 +213,25 @@ export class Battlefield {
       getResolution(this.touch ? 1.25 : 2),
       Math.max(0.7, Math.sqrt(budget / (w * h))),
     );
-    this.resolution = new BattleResolution(ratio);
+    // Allow an extra step on large high-refresh displays, keeping at least
+    // 720p worth of pixels before going below the usual 70% floor.
+    const floor =
+      refreshTarget === 120
+        ? Math.min(0.7, Math.max(0.6, Math.sqrt((1280 * 720) / (w * h))))
+        : 0.7;
+    this.resolution = new BattleResolution(ratio, refreshTarget, floor);
+    this.setResolution(w, h, ratio);
+  }
+  private setResolution(w: number, h: number, ratio: number) {
     this.renderer.setDrawingBufferSize(w, h, ratio);
+    const hud = engine().renderer;
+    const next = overlayResolution(
+      this.hudResolution,
+      ratio,
+      w * h,
+      refreshTarget,
+    );
+    if (hud.resolution !== next) hud.resolution = next;
   }
   // Ingest every packet, including multiple snapshots between render frames.
   receive(s: GameSnapshot, now: number) {
@@ -208,12 +264,15 @@ export class Battlefield {
     this.poses.clear();
     this.remotes.clear();
     this.collapses.clear();
+    this.impacts.clear();
+    this.staticView = undefined;
     for (const label of this.labels.values()) label.destroy();
     this.labels.clear();
     this.bars.clear();
   }
   dispose() {
     this.clear();
+    this.models.dispose();
     for (const b of this.batches.values()) b.dispose();
     for (const g of Object.values(this.shapes)) g.dispose();
     this.ground?.children.forEach((mesh) =>
@@ -224,6 +283,9 @@ export class Battlefield {
     for (const m of Object.values(this.finishes)) m.dispose();
     this.material.dispose();
     this.sun.shadow.dispose();
+    const hud = engine().renderer;
+    if (hud.resolution !== this.hudResolution)
+      hud.resolution = this.hudResolution;
     this.renderer.domElement.remove();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -331,7 +393,7 @@ export class Battlefield {
       this.oy = segment.y;
       this.oz = segment.height;
       this.yaw = segment.yaw;
-      this.part(0x929eae, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
+      this.part(0x858a8c, 0, 0, 1, span, 178, 5, "asphalt", 0, tilt);
       for (const side of [-1, 1]) {
         this.part(
           0xd6d8dc,
@@ -351,42 +413,62 @@ export class Battlefield {
       if (dashed)
         this.part(0xe1ce97, 0, 0, 3.8, span * 0.83, 2.5, 0.5, "box", 0, tilt);
     }
-    for (const sign of [-1, 1]) {
-      // Keep crossing markings clear of the junction. Place lamps at the curb.
-      for (const x of [1580, 3870]) {
-        if (!this.visible({ x: sign * x, y: 0 }, 260)) continue;
-        this.at(sign * x, 0);
-        this.part(0x929eae, 0, 0, 4.4, 183, 183, 0.6, "asphalt");
-        for (const side of [-1, 1]) {
-          this.part(steel, side * 104, side * 104, 50, 5, 5, 99, "round");
-          this.part(steel, side * 104, side * 87, 99, 6, 38, 5);
-          this.part(0xdedac1, side * 104, side * 64, 98, 14, 21, 6);
-          for (let i = -3; i <= 3; i++)
-            this.part(0xd1cebd, side * 125, i * 20, 5, 36, 9, 1);
-        }
+    this.at(0, 0);
+    // Continue the strait around both islands outside the playable bounds.
+    this.part(
+      0x759fa9,
+      0,
+      0,
+      -39,
+      map.width + 6000,
+      map.height + 6000,
+      6,
+      "water",
+    );
+    for (const side of [-1, 1]) {
+      const bankWidth = map.width / 2 - 280;
+      for (const end of [-1, 1]) {
+        this.part(
+          0xb4a48a,
+          side * (280 + bankWidth / 2),
+          end * (map.height / 2 - 3),
+          -19,
+          bankWidth,
+          6,
+          38,
+        );
       }
-      if (!this.visible({ x: sign * 1300, y: 0 }, 540)) continue;
-      this.at(sign * 1300, 0);
-      for (const side of [-1, 1]) {
-        this.part(0x898983, 0, side * 302, 1, 205, 395, 2);
-        for (let i = 0; i < 5; i++)
-          this.part(0xeee2bc, 0, side * (140 + 86 * i), 2.2, 148, 3, 0.3);
+      for (let i = -10; i <= 10; i++) {
+        const y = i * 78;
+        const x = side * (map.width / 2 - 3);
+        const h = elevation(x, y);
+        this.part(0xb4a48a, x, y, (h - 40) / 2, 6, 78, h + 40);
+      }
+      for (const dy of [-61, 0, 61]) {
+        this.part(0xaca99b, side * (map.width / 2 - 7), dy, 11, 12, 57, 20);
+        for (const stripe of [-17, 0, 17])
+          this.part(
+            0xe6d4a6,
+            side * (map.width / 2 - 7),
+            dy + stripe,
+            22,
+            12,
+            8,
+            2,
+          );
       }
     }
-    this.at(0, 0);
-    this.part(0x76b1c4, 0, 0, -29, 560, 7680, 6, "water");
     for (const side of [-1, 1]) {
-      this.part(0x70695a, side * 281, 0, -16, 6, 7680, 32);
-      for (let i = -48; i <= 48; i++) {
+      this.part(0x70695a, side * 281, 0, -20, 6, map.height, 40);
+      for (let i = -10; i <= 10; i++) {
         const y = i * 80;
         if (!this.visible({ x: side * 280, y })) continue;
         this.part(0x837c6a, side * 280, y, -9, 19, 77, 22);
         this.part(0x5d6059, side * 268, y + 6, -21, 21, 42, 28, "rock", i);
       }
     }
-    for (const y of [-2080, 0, 2080]) {
-      if (!this.visible({ x: 0, y }, 480)) continue;
-      this.at(0, y);
+    if (this.visible({ x: 0, y: 0 }, 480)) {
+      this.at(0, 0);
       this.part(0x878781, 0, 0, -8, 568, 360, 18);
       for (const side of [-1, 1]) {
         for (const x of [-272, 272, -96, 96]) {
@@ -413,6 +495,33 @@ export class Battlefield {
           this.part(0xffc759, x, side * 172, 64, 7, 7, 5);
         }
       }
+    }
+  }
+  public impact(id: string, x: number, y: number) {
+    this.impacts.set(id, { x, y, until: this.clock.value + 0.29 });
+  }
+  // Trace actual displacement so a wall or a blocked hit cuts the streak short.
+  private trail(id: string, x: number, y: number, z: number) {
+    const start = this.impacts.get(id);
+    if (!start) return;
+    const dx = x - start.x,
+      dy = y - start.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 24 || length > 300) return;
+    const fade = Math.min(1, (start.until - this.clock.value) * 7);
+    this.at(x, y, Math.atan2(dy, dx), z);
+    for (const side of [-1, 0, 1]) {
+      const span = Math.min(length - 12, side ? 65 : 105) * fade;
+      this.part(
+        0xfff9dc,
+        -span / 2 - 12,
+        side * 13,
+        side ? 17 : 28,
+        span,
+        5,
+        5,
+        "dust",
+      );
     }
   }
   public collapse(id: string, section: number) {
@@ -588,18 +697,53 @@ export class Battlefield {
             ? 0x131817
             : (id + k + i * 3 + floor) % 7 === 2
               ? 0xe6cb8d
-              : 0x8ab4c8;
-          b(0x537989, paneX, sy * 101, base + 27, 42, 5, glazing + 4);
-          b(glass, paneX, sy * 104, base + 27, 36, 2, glazing);
+              : 0x7797a4;
+          b(0x536569, paneX, sy * 101, base + 27, 42, 5, glazing + 4);
+          b(
+            glass,
+            paneX,
+            sy * 104,
+            base + 27,
+            36,
+            2,
+            glazing,
+            broken ? "box" : "glass",
+          );
+          b(0xd6d3c4, paneX, sy * 105, base + 25 - glazing / 2, 46, 9, 3);
+          if (!broken) b(0x566569, paneX, sy * 106, base + 27, 2, 2, glazing);
           if (broken)
             b(0x61594f, paneX, sy * 108, base + 25, 32, 2, 4, "box", 0, 0.55);
         }
-        b(0x537989, sx * 141, y, base + 27, 5, 39, 34);
-        b(0x8ab4c8, sx * 144, y, base + 28, 2, 33, 28);
+        b(0x536569, sx * 141, y, base + 27, 5, 39, 34);
+        b(0x7797a4, sx * 144, y, base + 28, 2, 33, 28, "glass");
+        b(0xd6d3c4, sx * 145, y, base + 12, 9, 43, 3);
+        b(0x566569, sx * 146, y, base + 28, 2, 2, 28);
       }
-      b(hp < 50 ? 0x494846 : 0xb2c6d5, x, y, top, 140, 100, 4);
+      b(hp < 50 ? 0x494846 : 0xbcbcb4, x, y, top, 140, 100, 4);
       b(accent, x, sy * 98, top + 6, 141, 6, 11);
       b(accent, sx * 138, y, top + 6, 6, 99, 11);
+      if (kind !== "cottage" && kind !== "garage" && kind !== "warehouse") {
+        for (const offset of [-34, 34])
+          b(0x99998e, x + offset, y, top + 2.2, 1.4, 94, 0.4);
+        if (i === 0 && kind !== "clinic") {
+          b(0x717978, x, y, top + 4, 66, 36, 4);
+          b(0xd4d3c8, x, y, top + 12, 60, 30, 14);
+          for (const dx of [-15, 15]) {
+            b(0x515c5d, x + dx, y, top + 20, 24, 24, 2, "round");
+            for (let j = -2; j <= 2; j++)
+              b(
+                0xa9b1ac,
+                x + dx + j * 4,
+                y,
+                top + 21,
+                1.5,
+                21 - Math.abs(j) * 3,
+                1,
+              );
+          }
+          b(0x878a80, x - 45, y, top + 5, 32, 5, 5);
+        }
+      }
       if (hp < 100) {
         for (let k = 0; k < Math.ceil((100 - hp) / 12); k++) {
           const dx = x - 26 + k * 7,
@@ -648,16 +792,16 @@ export class Battlefield {
       if (kind === "cottage") {
         for (let j = 0; j < 8; j++)
           b(
-            j % 2 ? 0xd9897d : 0xe19d88,
+            j % 2 ? 0xb3745f : 0xc78b72,
             x + 8.6 * (j - 3.5) * 2,
             y,
-            top + 8,
-            17,
+            top + 12,
             103,
+            17.3,
             6,
             "box",
             Math.PI / 2,
-            sy * 0.12,
+            -sy * 0.16,
           );
         if (i === 0) {
           b(0x764734, x, y, top + 25, 22, 19, 41);
@@ -665,7 +809,7 @@ export class Battlefield {
         }
       } else if (kind === "warehouse" || kind === "garage") {
         for (let j = 0; j < 11; j++)
-          b(0x98bcc5, x - 62 + j * 12.4, y, top + 4, 10, 99, 4);
+          b(0xa3b1b3, x - 62 + j * 12.4, y, top + 4, 10, 99, 4);
         if (i < 2) {
           b(0x324647, x, y, top + 9, 92, 40, 8);
           for (let j = -3; j <= 3; j++)
@@ -715,14 +859,48 @@ export class Battlefield {
       }
     }
   }
-  private terrain(map: GameMap, p: Vec2, z: number, s: GameSnapshot) {
+  // Keep fixed scenery at the start of each instance buffer. The padded
+  // culling bounds cover camera movement until the next rebuild.
+  private terrain(map: GameMap) {
+    const view = this.staticView;
+    if (
+      view &&
+      view.map === map &&
+      view.yaw === this.angle &&
+      view.rx === this.rx &&
+      view.ry === this.ry &&
+      Math.hypot(this.cx - view.x, this.cy - view.y) < TERRAIN_MARGIN
+    ) {
+      for (const [mesh, count] of this.staticCounts) mesh.count = count;
+      return false;
+    }
+    this.staticView = {
+      map,
+      x: this.cx,
+      y: this.cy,
+      yaw: this.angle,
+      rx: this.rx,
+      ry: this.ry,
+    };
+    for (const mesh of this.batches.values()) mesh.count = 0;
+    this.rx += TERRAIN_MARGIN;
+    this.ry += TERRAIN_MARGIN;
+    this.models.resetTerrain();
+    this.staticTerrain(map);
+    this.rx = this.staticView.rx;
+    this.ry = this.staticView.ry;
+    for (const mesh of this.batches.values())
+      this.staticCounts.set(mesh, mesh.count);
+    return true;
+  }
+  private staticTerrain(map: GameMap) {
     if (!this.ground) {
       this.ground = makeLand(map, this.landMaterial);
       this.scene.add(this.ground);
     }
     this.district(map);
     for (const x of [-525, 525])
-      for (const y of [-1180, 1180]) {
+      for (const y of [-510, 510]) {
         if (!this.visible({ x, y }, 290)) continue;
         this.at(x, y);
 
@@ -735,9 +913,6 @@ export class Battlefield {
         }
       }
 
-    for (const h of map.houses)
-      if (this.visible(h, 440, this.mapHeight(h)))
-        this.building(h, p, z, s.searchedHouses.includes(h.id));
     for (const o of map.obstacles) {
       const height = this.mapHeight(o);
       if (!this.visible(o, Math.max(o.width, o.height) / 2 + 300, height))
@@ -749,7 +924,7 @@ export class Battlefield {
           if (o.kind === "sea" && o.x === 0) break;
           this.oz = 0;
           this.part(
-            o.kind === "sea" ? 0x76b1c4 : 0x81bbb6,
+            o.kind === "sea" ? 0x759fa9 : 0x83aaa5,
             0,
             0,
             -6,
@@ -822,22 +997,13 @@ export class Battlefield {
           }
           break;
         case "rock":
-          this.part(0xa2afc2, 0, 0, 19, o.width, o.height, 70, "rock", o.x);
+          if (this.models.place("rock", o.x, o.y, height - 6, o.x)) break;
+          this.part(0x9b9a90, 0, 0, 19, o.width, o.height, 70, "rock", o.x);
           break;
         case "pine":
-          this.part(0xa76746, 0, 0, 44, 16, 16, 88, "round");
-          for (let i = 0; i < 3; i++)
-            this.part(
-              [0x507f75, 0x70a189, 0x9ac18b][i],
-              0,
-              0,
-              65 + 30 * i,
-              94 - i * 19,
-              94 - i * 19,
-              90,
-              "cone",
-              o.x,
-            );
+          if (this.models.place("pine", o.x, o.y, height, o.x)) break;
+          this.part(0x79614a, 0, 0, 38, 13, 13, 76, "round");
+          this.part(0x66836b, 0, 0, 92, 91, 91, 143, "cone");
       }
     }
   }
@@ -1159,11 +1325,13 @@ export class Battlefield {
     yaw: number,
   ) {
     const ratio = this.resolution.sample(dt);
-    if (ratio !== undefined) this.renderer.setDrawingBufferSize(w, h, ratio);
+    if (ratio !== undefined) this.setResolution(w, h, ratio);
     this.angle = yaw;
     this.viewCos = Math.cos(yaw);
     this.viewSin = Math.sin(yaw);
     this.clock.value = time * 0.001;
+    for (const [id, hit] of this.impacts)
+      if (hit.until <= this.clock.value) this.impacts.delete(id);
     this.rx = w / (2 * scale);
     this.ry = h / (1.6 * scale);
     const center = groundPoint(
@@ -1190,10 +1358,15 @@ export class Battlefield {
     cam.lookAt(this.cx, 0, this.cy);
     this.sun.position.set(this.cx - 900, 1850, this.cy + 610);
     this.sun.target.position.set(this.cx, 0, this.cy);
-    for (const b of this.batches.values()) b.count = 0;
+
     this.bars.clear();
     for (const label of this.labels.values()) label.visible = false;
-    this.terrain(map, pos, me?.z ?? 0, s);
+    this.models.begin(s.mode === "zombie");
+    const rebuilt = this.terrain(map);
+    // Cutaways, collapse animations and loot change independently of the camera.
+    for (const h of map.houses)
+      if (this.visible(h, 440, this.mapHeight(h)))
+        this.building(h, pos, me?.z ?? 0, s.searchedHouses.includes(h.id));
     const b = this.part.bind(this);
     const condition = (
       v: Vec2 & { health: number; maxHealth: number },
@@ -1276,6 +1449,7 @@ export class Battlefield {
               : p.vehicleKind
                 ? 54
                 : 0);
+      if (!p.vehicleKind) this.trail(p.id, x, y, z);
       const rider =
         p.vehicleKind && p.vehicleKind !== "horse" && p.vehicleKind !== "tank"
           ? p.vehicleSeat === "passenger"
@@ -1359,7 +1533,32 @@ export class Battlefield {
     }
     for (const v of s.monsters)
       if (this.visible(v) && v.health > 0) {
+        this.trail(v.id, v.x, v.y, 0);
         this.at(v.x, v.y, v.aim);
+        if (v.kind === "zombie") {
+          condition(v, 86);
+          const attack = s.players.some(
+            (p) => !p.isDead && Math.hypot(p.x - v.x, p.y - v.y) < 65,
+          );
+          const variant = Number(v.id.split("-").pop()) % 2 ? "cop" : "runner";
+          if (
+            !this.models.place(
+              variant,
+              v.x,
+              v.y,
+              elevation(v.x, v.y),
+              v.aim,
+              dt,
+              attack,
+            )
+          ) {
+            b(0x576667, 0, 0, 26, 32, 40, 50, "panel");
+            b(0x98ab7c, 6, 0, 62, 34, 34, 34, "ball");
+            for (const side of [-1, 1])
+              b(0x98ab7c, 19, side * 21, 41, 41, 10, 10, "panel");
+          }
+          continue;
+        }
         const r = v.kind === "shoggoth" ? 52 : v.kind === "deep_one" ? 24 : 32;
         condition(v, 2 * r);
         const color = v.ranged ? 0x633947 : 0x344e49;
@@ -1428,42 +1627,57 @@ export class Battlefield {
       b(0xe2e0cb, 0, 0, 13, 41, 32, 21);
       for (const i of [0, 1]) b(0xb63921, 0, 0, 24, 23, 7, 2, "box", i * 1.57);
     }
-    if (s.mode === "bomb") {
-      this.at(s.bomb.site.x, s.bomb.site.y);
-      b(0xff7632, 0, 0, 6, 200, 200, 60, "ring");
-      if (s.bomb.planted) b(rubber, 0, 0, 18, 56, 38, 30);
+    if (s.mode === "zombie") {
+      const { base, health } = s.defense;
+      this.at(base.x, base.y);
+      const color = health > 30 ? 0x47988a : 0xd46750;
+      b(color, 0, 0, 8, 180, 180, 55, "ring");
+      if (
+        !s.players.some(
+          (p) => !p.isDead && Math.hypot(p.x - base.x, p.y - base.y) < 85,
+        ) &&
+        !this.models.place("outpost", base.x, base.y, this.oz + 4, Math.PI / 2)
+      )
+        b(color, 0, 0, 26, 96, 76, 46, "panel");
+      condition({ ...base, health, maxHealth: 100 }, 105);
     }
     for (const v of s.strikes) {
       const t = Math.min(1, Math.max(0, (time - v.start) / (v.due - v.start)));
-      const building = map.houses.find(
-        (h) =>
-          Math.abs(v.target.x - h.x) < h.width / 2 &&
-          Math.abs(v.target.y - h.y) < h.height / 2 &&
-          h.integrity[sectionAt(h, v.target.x, v.target.y)] > 0,
-      );
-      this.at(v.target.x, v.target.y, 0, building ? roof(building) : 0);
+      const end = landingHeight(map, v.target);
+      this.at(v.target.x, v.target.y, 0, end, 0);
       b(0xff5437, 0, 0, 8, 310, 310, 95, "ring");
-      b(
-        steel,
-        (v.origin.x - v.target.x) * (1 - t),
-        (v.origin.y - v.target.y) * (1 - t),
-        15 + 600 * t * (1 - t),
-        18,
-        18,
-        18,
-        "ball",
-      );
+      if (v.kind === 2 || v.kind === 3) continue;
+      const start = landingHeight(map, v.origin) + 32;
+      const x = (v.origin.x - v.target.x) * (1 - t),
+        y = (v.origin.y - v.target.y) * (1 - t);
+      const z =
+        (start - end) * (1 - t) +
+        4 * arcHeight(map, v.origin, v.target) * t * (1 - t);
+      if (v.kind === 4) {
+        b(0xf79751, x, y, z, 32, 32, 32, "ball");
+        b(0xffe5a8, x, y, z + 7, 23, 23, 23, "ball");
+      } else b(steel, x, y, z, 18, 18, 18, "ball");
     }
     for (const mesh of this.batches.values()) {
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;
-      // Instances are packed from index zero each frame. Leave unused capacity on the GPU.
+      const start = rebuilt ? 0 : this.staticCounts.get(mesh)!;
+      if (start === mesh.count) continue;
       for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
         if (!attribute) continue;
         attribute.clearUpdateRanges();
-        attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+        attribute.addUpdateRange(
+          start * attribute.itemSize,
+          (mesh.count - start) * attribute.itemSize,
+        );
         attribute.needsUpdate = true;
       }
+    }
+    // Reuse the world-space shadow map between lighting passes at high refresh.
+    this.shadowElapsed += dt;
+    if (rebuilt || this.shadowElapsed >= 1 / 60 - 0.0005) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowElapsed = 0;
     }
     this.renderer.render(this.scene, cam);
   }
