@@ -49,7 +49,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         cooldown_ms: 900.0,
         duration_ms: 180.0,
         knockback: 48.0,
-        projectile_speed: 1150.0,
+        projectile_speed: 575.0,
         spread_deg: 13.0,
         max_ammo: 5.0,
         reload_ms: 2150.0,
@@ -65,7 +65,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         cooldown_ms: 360.0,
         duration_ms: 150.0,
         knockback: 165.0,
-        projectile_speed: 1050.0,
+        projectile_speed: 525.0,
         spread_deg: 3.25,
         max_ammo: 12.0,
         reload_ms: 1250.0,
@@ -81,7 +81,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         cooldown_ms: 105.0,
         duration_ms: 60.0,
         knockback: 55.0,
-        projectile_speed: 1400.0,
+        projectile_speed: 700.0,
         spread_deg: 6.0,
         max_ammo: 30.0,
         reload_ms: 1900.0,
@@ -97,7 +97,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         cooldown_ms: 2350.0,
         duration_ms: 700.0,
         knockback: 560.0,
-        projectile_speed: 2600.0,
+        projectile_speed: 1300.0,
         spread_deg: 0.55,
         max_ammo: 3.0,
         reload_ms: 3600.0,
@@ -129,7 +129,7 @@ pub const WEAPONS: [WeaponDef; 9] = [
         cooldown_ms: 1800.0,
         duration_ms: 300.0,
         knockback: 360.0,
-        projectile_speed: 2000.0,
+        projectile_speed: 1000.0,
         spread_deg: 0.0,
         max_ammo: 2.0,
         reload_ms: 3000.0,
@@ -187,7 +187,7 @@ pub fn player_hit_damage(index: i32, damage: f64, travel: f64) -> f64 {
 
 pub fn grenade_flight_ms(range: f64) -> f64 {
     let weapon = get_weapon(6);
-    430. + range.clamp(50., weapon.range) * 1000. / weapon.projectile_speed
+    860. + range.clamp(50., weapon.range) * 1000. / weapon.projectile_speed
 }
 
 pub fn get_weapon(index: i32) -> WeaponDef {

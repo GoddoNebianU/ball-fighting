@@ -297,9 +297,9 @@ fn grenade_splash_respects_walls() {
     }];
     w.players[0].input.throw_range = 200.;
     w.throw_grenade(0, get_weapon(6));
-    step_for(&mut w, 0.5);
+    step_for(&mut w, 1.0);
     assert_eq!(w.players[1].health, ARENA.max_health);
-    step_for(&mut w, 0.06);
+    step_for(&mut w, 0.12);
     assert!(w.players[1].health < ARENA.max_health);
     assert_eq!(w.players[2].health, ARENA.max_health);
     assert!(w
@@ -503,15 +503,17 @@ fn ai_only_fires_within_its_sight_range() {
     assert!(!world.players[bot].input.attack);
     assert!(world.players[bot].ai.target_id.is_none());
 
-    // 300 units is inside perception; after the reaction window the bot
+    // 120 units is inside perception; after the reaction window the bot
     // should take the shot.
     world.players[0].x = 120.0;
     world.server_time = 1_600.0;
+    let mut fired = false;
     for _ in 0..12 {
         world.update_ai(0.05);
+        fired |= world.players[bot].input.attack;
         world.server_time += 50.0;
     }
-    assert!(world.players[bot].input.attack);
+    assert!(fired);
 }
 
 #[test]
@@ -1002,6 +1004,8 @@ fn obstacles_block_bullets() {
         height: 200.0,
     }];
     fire_pistol(&mut world);
+    world.step(STEP);
+    world.players[0].input.attack = false;
     step_for(&mut world, 0.5);
     assert_eq!(world.players[1].health, ARENA.max_health);
     assert!(world.bullets.is_empty());
@@ -1461,7 +1465,7 @@ fn drivers_can_attack_with_personal_weapons() {
             attack: true,
             ..Default::default()
         };
-        step_for(&mut world, 0.55);
+        step_for(&mut world, 0.85);
         assert!(
             world.players[1].health < ARENA.max_health,
             "{kind} driver should be able to shoot"
@@ -1738,7 +1742,7 @@ fn aimed_barrage_has_one_ammo_cost_five_delayed_hits_and_resets() {
     );
     assert_eq!(w.players[0].next_attack_at, get_weapon(6).cooldown_ms * 0.6);
     assert_eq!(w.players[1].health, ARENA.max_health);
-    w.server_time = 600.;
+    w.server_time = 1200.;
     w.resolve_strikes();
     assert_eq!(w.strikes.len(), 4);
     assert_eq!(w.players[1].health, ARENA.max_health - 82.);
@@ -1814,7 +1818,7 @@ fn elevated_fire_needs_correct_pitch_and_cannot_hit_through_floors() {
     for pitch in [0., -0.6] {
         w.players[0].input.slope = pitch;
         w.spawn_bullet(0, get_weapon(2));
-        for _ in 0..28 {
+        for _ in 0..56 {
             w.update_bullets(STEP);
         }
         assert_eq!(w.players[1].health < ARENA.max_health, pitch != 0.);
@@ -1838,7 +1842,7 @@ fn trench_covers_a_player_from_level_fire() {
     for slope in [0., -32. / 380.] {
         w.players[0].input.slope = slope;
         w.spawn_bullet(0, get_weapon(2));
-        for _ in 0..30 {
+        for _ in 0..60 {
             w.update_bullets(STEP);
         }
         assert_eq!(w.players[1].health < ARENA.max_health, slope < 0.);
@@ -1900,10 +1904,10 @@ fn projectiles_keep_weapon_velocity_and_burst_spread_resets() {
     let mut w = make_fixture();
     w.players[0].aim = 0.;
     for (index, speed, cooldown) in [
-        (1, 1150., 900.),
-        (2, 1050., 360.),
-        (3, 1400., 105.),
-        (4, 2600., 2350.),
+        (1, 575., 900.),
+        (2, 525., 360.),
+        (3, 700., 105.),
+        (4, 1300., 2350.),
         (7, 900., 2300.),
     ] {
         let weapon = get_weapon(index);
@@ -2052,7 +2056,7 @@ fn sniper_damage_depends_on_travel_and_katana_boosts_stride() {
         w.players[1].x = x;
         w.players[0].aim = 0.;
         w.spawn_bullet(0, get_weapon(4));
-        step_for(&mut w, 0.16);
+        step_for(&mut w, 0.32);
         assert_eq!(w.players[1].health, ARENA.max_health - damage);
     }
     let mut w = make_fixture();

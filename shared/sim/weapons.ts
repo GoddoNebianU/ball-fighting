@@ -58,7 +58,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cooldownMs: 900,
     durationMs: 180,
     knockback: 48,
-    projectileSpeed: 1150,
+    projectileSpeed: 575,
     spreadDeg: 13,
     projectileColor: 0xff9955,
     maxAmmo: 5,
@@ -75,7 +75,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cooldownMs: 360,
     durationMs: 150,
     knockback: 165,
-    projectileSpeed: 1050,
+    projectileSpeed: 525,
     spreadDeg: 3.25,
     projectileColor: 0xfff2a8,
     maxAmmo: 12,
@@ -92,7 +92,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cooldownMs: 105,
     durationMs: 60,
     knockback: 55,
-    projectileSpeed: 1400,
+    projectileSpeed: 700,
     spreadDeg: 6,
     projectileColor: 0xffd166,
     maxAmmo: 30,
@@ -109,7 +109,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cooldownMs: 2350,
     durationMs: 700,
     knockback: 560,
-    projectileSpeed: 2600,
+    projectileSpeed: 1300,
     spreadDeg: 0.55,
     projectileColor: 0x9fe8ff,
     maxAmmo: 3,
@@ -143,7 +143,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cooldownMs: 1800,
     durationMs: 300,
     knockback: 360,
-    projectileSpeed: 2000,
+    projectileSpeed: 1000,
     spreadDeg: 0,
     projectileColor: 0xff8b33,
     maxAmmo: 2,
@@ -212,7 +212,7 @@ export function playerHitDamage(index: number, travel: number): number {
 export function grenadeFlightMs(range: number): number {
   const weapon = getWeapon(6);
   return (
-    430 +
+    860 +
     (Math.max(50, Math.min(range, weapon.range)) * 1000) /
       weapon.projectileSpeed
   );
