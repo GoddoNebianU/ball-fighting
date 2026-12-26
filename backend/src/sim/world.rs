@@ -3,6 +3,7 @@ use super::terrain::elevation;
 mod arena;
 mod combat;
 mod island_rules;
+mod magic;
 #[cfg(test)]
 mod metrics;
 mod shop;
@@ -28,8 +29,9 @@ use super::types::{
     TreeSnapshot, Vehicle, VehicleKind, VehicleSeat, VehicleSnapshot,
 };
 use super::weapons::{
-    get_weapon, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, PLAYER_WEAPON_COUNT,
-    VEHICLE_RAM_WEAPON_INDEX, VEHICLE_WEAPON_INDEX, WEAPONS,
+    get_weapon, mana_cost, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, FIREBALL, FIRE_MAGE,
+    MAGIC_MISSILE, MANA_PER_SECOND, MAX_MANA, PLAYER_WEAPON_COUNT, VEHICLE_RAM_WEAPON_INDEX,
+    VEHICLE_WEAPON_INDEX, WEAPONS,
 };
 use crate::rng::Rng;
 
@@ -80,7 +82,11 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
         },
         attack: input.attack,
         block: input.block,
-        weapon_index: weapon_index.clamp(1, PLAYER_WEAPON_COUNT as i32),
+        weapon_index: if mana_cost(weapon_index).is_some() {
+            weapon_index
+        } else {
+            weapon_index.clamp(1, PLAYER_WEAPON_COUNT as i32)
+        },
         reload: input.reload,
         interact: input.interact,
         upgrade: input.upgrade,
@@ -223,6 +229,9 @@ impl World {
             gold: 0,
             driving: false,
             skin: 0,
+            mana: MAX_MANA,
+            missiles_left: 0,
+            next_missile_at: 0.,
             shield: 0,
             frenzy: 0,
             barrage: 0,
@@ -314,6 +323,9 @@ impl World {
         player.name = name;
         player.color = color;
         player.is_ai = bot.is_some();
+        if player.skin == FIRE_MAGE {
+            player.set_skin(0);
+        }
         player.connected = true;
         player.is_host = false;
         player.input = MoveInput::default();
@@ -453,6 +465,9 @@ impl World {
             return false;
         }
         player.input = sanitize_input(input);
+        if !player.can_equip(player.input.weapon_index) {
+            player.input.weapon_index = player.weapon_index;
+        }
         player.last_processed_seq = seq;
         player.last_input_at = self.server_time;
         true
@@ -563,6 +578,9 @@ impl World {
                 };
             }
 
+            if self.players[index].skin == FIRE_MAGE {
+                self.update_magic(index, dt);
+            }
             self.interactions(index);
             if !self.step_ladder(index, dt) {
                 self.update_player(index, dt);
@@ -646,8 +664,7 @@ impl World {
             player.aim = normalize_angle(player.input.aim);
 
             if player.input.weapon_index != player.weapon_index
-                && player.input.weapon_index >= 1
-                && (player.input.weapon_index as usize) <= PLAYER_WEAPON_COUNT
+                && player.can_equip(player.input.weapon_index)
             {
                 player.weapon_index = player.input.weapon_index;
                 player.reload_end_at = 0.0;
@@ -964,6 +981,8 @@ impl World {
         player.push_vy = 0.0;
         player.health = player.max_health;
         player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
+        player.mana = MAX_MANA;
+        player.missiles_left = 0;
         player.next_attack_at = 0.0;
         player.burst_count = 0;
         player.last_burst_at = 0.;
@@ -1090,8 +1109,14 @@ fn reset_player(player: &mut SimPlayer) {
     player.push_vx = 0.0;
     player.push_vy = 0.0;
     player.aim = 0.0;
-    player.weapon_index = DEFAULT_WEAPON_INDEX;
+    player.weapon_index = if player.skin == FIRE_MAGE {
+        FIREBALL
+    } else {
+        DEFAULT_WEAPON_INDEX
+    };
     player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
+    player.mana = MAX_MANA;
+    player.missiles_left = 0;
     player.next_attack_at = 0.0;
     player.burst_count = 0;
     player.last_burst_at = 0.;
@@ -1110,7 +1135,7 @@ fn reset_player(player: &mut SimPlayer) {
     player.health = ARENA.max_health;
     player.clear_vehicle();
     player.input = MoveInput {
-        weapon_index: DEFAULT_WEAPON_INDEX,
+        weapon_index: player.weapon_index,
         ..MoveInput::default()
     };
     player.last_processed_seq = -1;

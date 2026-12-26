@@ -9,7 +9,7 @@ import { element } from "../../../ui/dom";
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
 
-import { WEAPONS } from "@shared/sim/weapons";
+import { FIREBALL, PLAYER_WEAPON_COUNT, getWeapon } from "@shared/sim/weapons";
 
 import { i18n, t, weaponShortName } from "../../../i18n";
 
@@ -35,7 +35,8 @@ interface StickHandle {
   setLabel(text: string): void;
 }
 
-const releaseWeapon = (index: number) => index === 4 || index === 6;
+const releaseWeapon = (index: number) =>
+  index === 4 || index === 6 || index === FIREBALL;
 const MOVE_DEADZONE = 0.18;
 const AIM_DEADZONE = 0.12;
 const FIRE_THRESHOLD = 0.35;
@@ -347,8 +348,7 @@ export class TouchControls {
       },
       { signal, capture: true },
     );
-    for (let index = 1; index < WEAPONS.length; index += 1) {
-      if (WEAPONS[index].vehicleOnly) continue;
+    for (let index = 1; index <= PLAYER_WEAPON_COUNT; index += 1) {
       const button = element(
         "button",
         "bf-touch-weapon",
@@ -437,7 +437,10 @@ export class TouchControls {
   }
 
   /** 根据服务器快照高亮当前武器。 */
-  public setWeaponIndex(index: number): void {
+  public setWeaponIndex(
+    index: number,
+    mage = !!getWeapon(index).manaCost,
+  ): void {
     if (index === this.activeWeapon) return;
     if (releaseWeapon(index) || releaseWeapon(this.activeWeapon)) {
       this.aimStick.reset();
@@ -447,6 +450,8 @@ export class TouchControls {
       );
     }
     this.activeWeapon = index;
+    this.root.classList.toggle("fixed-loadout", mage);
+    if (mage) this.setPickerOpen(false);
     for (let i = 0; i < this.weaponButtons.length; i += 1) {
       this.weaponButtons[i].setAttribute(
         "aria-pressed",

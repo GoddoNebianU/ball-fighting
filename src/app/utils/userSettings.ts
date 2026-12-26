@@ -18,7 +18,7 @@ class UserSettings {
 
   public getSkin(): number {
     const skin = storage.getNumber("bf_skin") ?? 0;
-    return Number.isInteger(skin) && skin >= 0 && skin <= 3 ? skin : 0;
+    return Number.isInteger(skin) && skin >= 0 && skin <= 4 ? skin : 0;
   }
   public setSkin(value: number): void {
     storage.setNumber("bf_skin", value);

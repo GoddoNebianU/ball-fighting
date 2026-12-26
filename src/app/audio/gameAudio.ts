@@ -213,6 +213,21 @@ class GameAudio {
         break;
       }
       case "shot":
+        if (weapon >= 9 && weapon <= 11) {
+          this.tone(ctx, weapon === 10 ? 980 : 510, 0.16, {
+            type: "sine",
+            slideTo: weapon === 10 ? 450 : 95,
+            gain: 0.16 * gain,
+            pan,
+          });
+          this.noise(ctx, weapon === 9 ? 0.32 : 0.12, {
+            frequency: 2100,
+            slideTo: 350,
+            gain: 0.11 * gain,
+            pan,
+          });
+          break;
+        }
         this.tone(
           ctx,
           175 + Math.random() * 40,

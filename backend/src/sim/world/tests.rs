@@ -2066,3 +2066,176 @@ fn sniper_damage_depends_on_travel_and_katana_boosts_stride() {
     w.step(STEP);
     assert!((w.players[0].x - ARENA.player_speed * STEP * 1.15).abs() < 1e-6);
 }
+
+#[test]
+fn staff_spells_use_one_pool_and_cannot_be_swapped_for_guns() {
+    let mut w = make_fixture();
+    w.players[0].set_skin(FIRE_MAGE);
+    w.start_match();
+    let bolt = crate::sim::weapons::FIRE_BOLT;
+    for (id, request, expected) in [
+        ("attacker", 5, FIREBALL),
+        ("target", MAGIC_MISSILE, DEFAULT_WEAPON_INDEX),
+    ] {
+        w.set_input(
+            id,
+            1,
+            &MoveInput {
+                weapon_index: request,
+                ..Default::default()
+            },
+        );
+        assert_eq!(w.get_player(id).unwrap().input.weapon_index, expected);
+    }
+    w.players[0].input.attack = true;
+    w.try_attack(0, get_weapon(FIREBALL));
+    assert_eq!(w.get_snapshot().players[0].ammo, 65.);
+    w.set_input(
+        "attacker",
+        2,
+        &MoveInput {
+            weapon_index: bolt,
+            reload: true,
+            ..Default::default()
+        },
+    );
+    w.update_player(0, STEP);
+    assert_eq!(w.get_snapshot().players[0].ammo, 65.);
+    assert_eq!(w.players[0].reload_end_at, 0.);
+    w.players[0].input.attack = true;
+    w.server_time = 1600.;
+    w.try_attack(0, get_weapon(bolt));
+    assert_eq!(w.bullets.len(), 2);
+    assert_eq!(w.players[0].mana, 59.);
+    w.players[0].mana = 5.;
+    w.server_time = 2100.;
+    w.try_attack(0, get_weapon(bolt));
+    assert_eq!(w.bullets.len(), 2);
+    w.update_magic(0, 0.1);
+    w.try_attack(0, get_weapon(bolt));
+    assert_eq!(w.players[0].mana, 0.);
+    assert_eq!(w.bullets.len(), 3);
+    w.players[0].input.attack = false;
+    step_for(&mut w, 1.);
+    assert!((w.players[0].mana - 10.).abs() < 0.2);
+    w.update_magic(0, 12.);
+    assert_eq!(w.players[0].mana, MAX_MANA);
+    w.players[0].mana = 1.;
+    w.respawn_player(0);
+    assert_eq!(w.get_snapshot().players[0].ammo, MAX_MANA);
+}
+
+#[test]
+fn missiles_launch_in_three_steps_track_an_off_axis_enemy_and_stop_at_cover() {
+    for wall in [false, true] {
+        let mut w = make_fixture();
+        place_duel(&mut w);
+        w.players[1].x = 265.;
+        w.players[1].y = 95.;
+        if wall {
+            w.obstacles.push(Obstacle {
+                kind: "wall",
+                x: 130.,
+                y: 0.,
+                width: 30.,
+                height: 400.,
+            });
+        }
+        w.players[0].set_skin(FIRE_MAGE);
+        w.players[0].weapon_index = MAGIC_MISSILE;
+        w.players[0].input.weapon_index = MAGIC_MISSILE;
+        w.players[0].input.attack = true;
+        w.try_attack(0, get_weapon(MAGIC_MISSILE));
+        w.players[0].input.attack = false;
+        assert_eq!(w.bullets.len(), 1);
+        assert_eq!(w.players[0].mana, 76.);
+        w.step(STEP);
+        assert!(w.bullets[0].vy > 0.);
+        for tick in 2..=15 {
+            w.step(STEP);
+            let count = w
+                .events
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        SimEvent::Shot {
+                            weapon_index: MAGIC_MISSILE,
+                            ..
+                        }
+                    )
+                })
+                .count();
+            assert_eq!(
+                count,
+                if tick < 8 {
+                    1
+                } else if tick < 15 {
+                    2
+                } else {
+                    3
+                }
+            );
+        }
+        assert!((w.players[0].mana - 78.5).abs() < 0.01);
+        step_for(&mut w, 0.8);
+        assert_eq!(w.players[1].health < ARENA.max_health, !wall);
+        assert!(w.bullets.is_empty());
+    }
+}
+
+#[test]
+fn fireball_detonates_at_selected_range_and_cover_blocks_splash() {
+    for wall in [false, true] {
+        let mut w = make_fixture();
+        place_duel(&mut w);
+        w.players[1].y = 72.;
+        if wall {
+            w.obstacles.push(Obstacle {
+                kind: "wall",
+                x: 135.,
+                y: 0.,
+                width: 24.,
+                height: 400.,
+            });
+        }
+        w.players[0].set_skin(FIRE_MAGE);
+        w.players[0].input.attack = true;
+        w.players[0].input.throw_range = 200.;
+        w.try_attack(0, get_weapon(FIREBALL));
+        w.players[0].input.attack = false;
+        step_for(&mut w, 0.5);
+        assert!(w.bullets.is_empty());
+        assert_eq!(w.players[1].health < ARENA.max_health, !wall);
+        assert!(w.events.iter().any(|e| matches!(e,SimEvent::Impact{weapon_index:FIREBALL,x,..} if if wall {*x<135.} else {(*x-200.).abs()<10.})));
+    }
+}
+
+#[test]
+fn mage_loot_and_restarts_respect_the_staff_loadout() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    w.players[0].set_skin(FIRE_MAGE);
+    for mode in [GameMode::Ffa, GameMode::Team, GameMode::Bomb] {
+        w.mode = mode;
+        w.start_match();
+        assert_eq!(w.players[0].weapon_index, FIREBALL);
+        assert_eq!(w.players[0].missiles_left, 0);
+        w.players[0].x = 0.;
+        w.players[0].y = 0.;
+        w.players[0].gold = 100;
+        assert!(!w.buy_shop_item("attacker", "barrage"));
+        w.players[0].mana = 7.;
+        let elite = w
+            .monsters
+            .iter()
+            .position(|m| m.kind == MonsterKind::Shoggoth)
+            .unwrap();
+        w.hurt_monster(elite, "attacker", FIREBALL, 1000.);
+        assert_eq!(
+            (w.players[0].shield, w.players[0].barrage, w.players[0].mana),
+            (50, 0, MAX_MANA)
+        );
+        w.players[0].missiles_left = 2;
+    }
+}

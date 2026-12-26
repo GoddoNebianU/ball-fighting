@@ -7,6 +7,8 @@
 
 import type { GameStatus, MoveInput } from "@shared/sim/types";
 import {
+  FIREBALL,
+  SPELLS,
   getWeapon,
   DEFAULT_WEAPON_INDEX,
   PLAYER_WEAPON_COUNT,
@@ -48,10 +50,12 @@ export class NetworkInputController {
   private attackKey = false;
   private attackMouse = false;
   private attackLatchUntil = 0;
+  private pendingAttack = false;
   private blockKey = false;
   private reloadKey = false;
   // Preserve short taps even if both pointer events arrive between frames.
   private interactUntil = 0;
+  private mage = false;
   private weaponIndex = DEFAULT_WEAPON_INDEX;
 
   public yaw = 0;
@@ -71,8 +75,14 @@ export class NetworkInputController {
   private touchMoveX = 0;
   private touchMoveY = 0;
   private tankDriver = false;
-  private get grenade(): boolean {
-    return !this.tankDriver && this.weaponIndex === 6;
+  private get aimedBlast(): boolean {
+    return (
+      !this.tankDriver &&
+      (this.weaponIndex === 6 || this.weaponIndex === FIREBALL)
+    );
+  }
+  private get throwLimit() {
+    return getWeapon(this.weaponIndex === FIREBALL ? FIREBALL : 6).range;
   }
   public throwPreview = 0;
   private releaseUntil = 0;
@@ -84,10 +94,16 @@ export class NetworkInputController {
       this.tankDriver = active;
     }
   }
+  private latchAttack() {
+    this.pendingAttack = true;
+    this.attackLatchUntil = performance.now() + 120;
+  }
+
   private cancelThrow(): void {
     this.throwPreview = 0;
     this.releasedShot = undefined;
     this.releaseUntil = 0;
+    this.pendingAttack = false;
     this.attackLatchUntil = 0;
     this.attackKey = false;
     this.attackMouse = false;
@@ -97,11 +113,11 @@ export class NetworkInputController {
     if (
       this.suspended ||
       this.tankDriver ||
-      !(this.grenade || this.weaponIndex === 4)
+      !(this.aimedBlast || this.weaponIndex === 4)
     )
       return;
     this.throwPreview =
-      strength > 0 ? Math.max(50, strength * getWeapon(6).range) : 0;
+      strength > 0 ? Math.max(50, strength * this.throwLimit) : 0;
     if (release && this.throwPreview) this.releaseThrow(this.touchAim);
   }
   private releaseThrow(angle: number | null): void {
@@ -244,7 +260,7 @@ export class NetworkInputController {
   public setTouchAttack(active: boolean): void {
     if (this.touchAttack === active) return;
     this.touchAttack = active;
-    if (active) this.attackLatchUntil = performance.now() + 120;
+    if (active) this.latchAttack();
     this.markChanged();
   }
 
@@ -267,10 +283,28 @@ export class NetworkInputController {
     } else this.keysDown.delete(key);
     this.markChanged();
   }
+  public setMage(active: boolean, selected = FIREBALL) {
+    if (active === this.mage) return;
+    this.cancelThrow();
+    this.mage = active;
+    this.weaponIndex = active
+      ? (SPELLS.find((i) => i === selected) ?? FIREBALL)
+      : DEFAULT_WEAPON_INDEX;
+    this.markChanged();
+  }
+
   public setWeaponIndex(index: number): void {
-    const next = Math.max(1, Math.min(PLAYER_WEAPON_COUNT, Math.trunc(index)));
+    const next = this.mage
+      ? SPELLS[index - 1]
+      : Math.max(1, Math.min(PLAYER_WEAPON_COUNT, Math.trunc(index)));
+    if (next === undefined) return;
     if (next === this.weaponIndex) return;
-    if ([4, 6].includes(next) || [4, 6].includes(this.weaponIndex))
+    this.pendingAttack = false;
+    this.attackLatchUntil = 0;
+    if (
+      [4, 6, FIREBALL].includes(next) ||
+      [4, 6, FIREBALL].includes(this.weaponIndex)
+    )
       this.cancelThrow();
     this.weaponIndex = next;
     this.markChanged();
@@ -349,6 +383,7 @@ export class NetworkInputController {
       this.accumulator >= SEND_INTERVAL_SECONDS
     ) {
       this.sendInput(this.seq, input);
+      this.pendingAttack = false;
       this.lastSentSeq = this.seq;
       this.seq += 1;
       this.accumulator = 0;
@@ -373,7 +408,7 @@ export class NetworkInputController {
     moveY = Math.max(-1, Math.min(1, moveY));
 
     let aim = 0;
-    let cursorDistance = getWeapon(6).range;
+    let cursorDistance = this.throwLimit;
     if (this.touchAim !== null) {
       aim = this.touchAim;
     } else if (this.hasPointer) {
@@ -384,18 +419,22 @@ export class NetworkInputController {
       cursorDistance = Math.max(
         50,
         Math.min(
-          getWeapon(6).range,
+          this.throwLimit,
           Math.hypot(worldX - origin.x, worldY - origin.y),
         ),
       );
     }
 
-    if (this.grenade && this.touchAim === null)
+    if (this.aimedBlast && this.touchAim === null)
       this.throwPreview =
         this.attackKey || this.attackMouse ? cursorDistance : 0;
+    // Preserve a tap through a slow render frame, but expire stalled inputs.
+    const now = performance.now();
     const released =
-      (this.grenade || this.weaponIndex === 4) &&
-      performance.now() < this.releaseUntil;
+      (this.aimedBlast || this.weaponIndex === 4) &&
+      this.releaseUntil > 0 &&
+      (now < this.releaseUntil ||
+        (!this.releasedShot && now < this.releaseUntil + 380));
     if (released && this.releaseAngle === null) {
       this.releaseAngle = aim;
       this.releaseRange = cursorDistance;
@@ -412,11 +451,8 @@ export class NetworkInputController {
     if (result) {
       aim = result.aim;
       this.slope = result.slope;
-      if (this.grenade && (!touch || result.locked)) {
-        const range = Math.max(
-          50,
-          Math.min(getWeapon(6).range, result.distance),
-        );
+      if (this.aimedBlast && (!touch || result.locked)) {
+        const range = Math.max(50, Math.min(this.throwLimit, result.distance));
         if (this.throwPreview) this.throwPreview = range;
         if (released) this.releaseRange = range;
       }
@@ -438,14 +474,15 @@ export class NetworkInputController {
       moveY: Math.sin(this.yaw) * moveX + Math.cos(this.yaw) * moveY,
       aim,
       slope: this.slope,
-      throwRange: released && this.grenade ? this.releaseRange : 0,
+      throwRange: released && this.aimedBlast ? this.releaseRange : 0,
       attack:
-        this.grenade || (touch && this.weaponIndex === 4 && !this.tankDriver)
+        this.aimedBlast || (touch && this.weaponIndex === 4 && !this.tankDriver)
           ? released
           : this.attackKey ||
             this.attackMouse ||
             this.touchAttack ||
-            performance.now() < this.attackLatchUntil,
+            now < this.attackLatchUntil ||
+            (this.pendingAttack && now < this.attackLatchUntil + 380),
       block: this.blockKey || this.touchBlock,
       weaponIndex: this.weaponIndex,
       interact:
@@ -487,7 +524,7 @@ export class NetworkInputController {
 
     if (event.code === "KeyJ" && !this.attackKey) {
       this.attackKey = true;
-      this.attackLatchUntil = performance.now() + 120;
+      this.latchAttack();
       this.markChanged();
     } else if (event.code === "Space" && !this.blockKey) {
       this.blockKey = true;
@@ -517,7 +554,7 @@ export class NetworkInputController {
     if (this.destroyed) return;
 
     if (event.code === "KeyJ" && this.attackKey) {
-      if (this.grenade) this.releaseThrow(null);
+      if (this.aimedBlast) this.releaseThrow(null);
       this.attackKey = false;
       this.markChanged();
     } else if (event.code === "Space" && this.blockKey) {
@@ -549,7 +586,7 @@ export class NetworkInputController {
     if (this.destroyed || this.suspended) return;
     if (event.pointerType === "touch" || event.button === 2) {
       if (event.target === this.canvas && !this.orbit) {
-        if (this.grenade && this.attackMouse) this.cancelThrow();
+        if (this.aimedBlast && this.attackMouse) this.cancelThrow();
         this.orbit = { id: event.pointerId, x: event.clientX };
         this.canvas?.setPointerCapture(event.pointerId);
       }
@@ -560,7 +597,7 @@ export class NetworkInputController {
 
     this.touchAim = null;
     this.updatePointer(event);
-    this.attackLatchUntil = performance.now() + 120;
+    this.latchAttack();
     if (!this.attackMouse) {
       this.attackMouse = true;
       this.markChanged();
@@ -576,7 +613,7 @@ export class NetworkInputController {
     if (this.destroyed || event.pointerType === "touch") return;
     if (event.button !== 0) return;
     if (this.attackMouse) {
-      if (this.grenade) {
+      if (this.aimedBlast) {
         this.touchAim = null;
         this.updatePointer(event);
         this.releaseThrow(null);

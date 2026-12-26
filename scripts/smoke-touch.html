@@ -115,7 +115,7 @@
       );
       controls.setSuspended(true);
       check(shots.at(-1) === false, "suspend");
-      for (const index of [4, 6]) {
+      for (const index of [4, 6, 9]) {
         controls.setSuspended(false);
         controls.setWeaponIndex(index);
         shots.length = throws.length = 0;

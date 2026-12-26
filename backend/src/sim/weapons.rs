@@ -23,7 +23,23 @@ pub struct WeaponDef {
     pub vehicle_only: bool,
 }
 
-pub const WEAPONS: [WeaponDef; 9] = [
+pub const FIRE_MAGE: u8 = 4;
+pub const FIREBALL: i32 = 9;
+pub const MAGIC_MISSILE: i32 = 10;
+pub const FIRE_BOLT: i32 = 11;
+pub const MAX_MANA: f64 = 100.;
+pub const MANA_PER_SECOND: f64 = 10.;
+
+pub fn mana_cost(index: i32) -> Option<f64> {
+    match index {
+        FIREBALL => Some(35.),
+        MAGIC_MISSILE => Some(24.),
+        FIRE_BOLT => Some(6.),
+        _ => None,
+    }
+}
+
+pub const WEAPONS: [WeaponDef; 12] = [
     WeaponDef {
         index: 0,
         name: "野怪",
@@ -167,6 +183,54 @@ pub const WEAPONS: [WeaponDef; 9] = [
         reload_ms: 0.0,
         preferred_range: 0.0,
         vehicle_only: true,
+    },
+    WeaponDef {
+        index: 9,
+        name: "火球术",
+        kind: WeaponKind::Projectile,
+        damage: 85.,
+        range: 760.,
+        cooldown_ms: 1500.,
+        duration_ms: 180.,
+        knockback: 320.,
+        projectile_speed: 500.,
+        spread_deg: 0.,
+        max_ammo: MAX_MANA,
+        reload_ms: 0.,
+        preferred_range: 400.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: 10,
+        name: "魔法飞弹",
+        kind: WeaponKind::Projectile,
+        damage: 15.,
+        range: 700.,
+        cooldown_ms: 1100.,
+        duration_ms: 180.,
+        knockback: 38.,
+        projectile_speed: 650.,
+        spread_deg: 0.,
+        max_ammo: MAX_MANA,
+        reload_ms: 0.,
+        preferred_range: 400.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: 11,
+        name: "火焰箭",
+        kind: WeaponKind::Projectile,
+        damage: 21.,
+        range: 780.,
+        cooldown_ms: 360.,
+        duration_ms: 180.,
+        knockback: 75.,
+        projectile_speed: 790.,
+        spread_deg: 0.,
+        max_ammo: MAX_MANA,
+        reload_ms: 0.,
+        preferred_range: 400.,
+        vehicle_only: false,
     },
 ];
 

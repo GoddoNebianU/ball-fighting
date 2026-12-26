@@ -531,6 +531,9 @@ pub struct SimPlayer {
     pub max_health: f64,
     pub weapon_index: i32,
     pub ammo: Vec<f64>,
+    pub mana: f64,
+    pub missiles_left: u8,
+    pub next_missile_at: f64,
     pub next_attack_at: f64,
     pub attack_until: f64,
     pub reload_end_at: f64,
@@ -884,6 +887,7 @@ pub enum SimEvent {
     },
     #[serde(rename_all = "camelCase")]
     EliteSlain {
+        mage: bool,
         player_name: String,
         x: f64,
         y: f64,

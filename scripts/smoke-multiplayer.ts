@@ -147,6 +147,8 @@ interface Snapshot {
   players: Array<{
     id: string;
     skin: number;
+    weaponIndex: number;
+    ammo: number;
     team: number;
     isAI: boolean;
     isDead: boolean;
@@ -186,7 +188,7 @@ try {
     roomName: "Smoke Room",
     mode: "team",
     mapId: "strait",
-    skin: 2,
+    skin: 4,
     maxPlayers: 4,
     aiDifficulty: "hard",
     playerName: "SmokeA",
@@ -231,6 +233,38 @@ try {
       height: number;
     };
   }>("game:started");
+  const mage = started.snapshot.players.find(
+    (p) => p.id === created.yourPlayerId,
+  );
+  assert.ok(
+    mage && mage.skin === 4 && mage.weaponIndex === 9 && mage.ammo === 100,
+  );
+  await clientA.send("player:input", {
+    seq: 1,
+    input: { weaponIndex: 10, aim: 0, attack: true },
+  });
+  await clientA.waitFor("game:snapshot", (data) => {
+    const cast = data as Snapshot;
+    return (
+      cast.players.some(
+        (p) =>
+          p.id === created.yourPlayerId &&
+          p.weaponIndex === 10 &&
+          p.ammo < 80 &&
+          p.ammo >= 76,
+      ) && cast.bullets.some((b) => b.ownerId === created.yourPlayerId)
+    );
+  });
+  await clientA.send("player:input", {
+    seq: 2,
+    input: { weaponIndex: 11, attack: false },
+  });
+  await clientA.waitFor("game:snapshot", (data) =>
+    (data as Snapshot).players.some(
+      (p) =>
+        p.id === created.yourPlayerId && p.weaponIndex === 11 && p.ammo < 100,
+    ),
+  );
   assert.equal(started.map.season, "strait");
   assert.equal(started.map.width, 12000);
   assert.ok(started.map.obstacles.length);
@@ -509,7 +543,7 @@ try {
   clientA.close();
 
   console.log(
-    "SMOKE PASS: strait/team/skin/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
+    "SMOKE PASS: strait/team/skin/mage/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
   );
   process.exit(0);
 } catch (error) {

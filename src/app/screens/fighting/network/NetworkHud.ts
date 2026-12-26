@@ -122,6 +122,7 @@ export class NetworkHud extends Container {
   private lastVehicleFuel = -1;
   private lastReloading = false;
   private reloadVisible = false;
+  private lastMana = -1;
   private reloadStartedAt = 0;
 
   private readonly crosshair = new Container();
@@ -954,6 +955,7 @@ export class NetworkHud extends Container {
       this.setWalletText("");
       this.setWeaponLabel("-");
       this.setAmmoText("--");
+      this.lastMana = -1;
       this.reloadFill.clear();
       this.lastReloading = false;
       this.updateVehicle(null, null);
@@ -1007,20 +1009,35 @@ export class NetworkHud extends Container {
     const def = getWeapon(shownWeaponIndex);
     this.setWeaponLabel(weaponName(shownWeaponIndex));
     this.setAmmoText(
-      tankDriver ||
-        local.ammo === -1 ||
-        def.maxAmmo === Number.POSITIVE_INFINITY
-        ? "∞"
-        : String(local.ammo),
+      def.manaCost
+        ? t("mage.mana", { n: Math.floor(local.ammo) })
+        : tankDriver ||
+            local.ammo === -1 ||
+            def.maxAmmo === Number.POSITIVE_INFINITY
+          ? "∞"
+          : String(local.ammo),
     );
 
+    if (!def.manaCost) this.lastMana = -1;
     const reloading = local.reloading && !tankDriver;
     if (reloading && !this.lastReloading) {
       this.reloadStartedAt = frame.now;
     }
     this.lastReloading = reloading;
 
-    if (reloading) {
+    if (def.manaCost) {
+      this.reloadVisible = true;
+      const mana = Math.floor(local.ammo);
+      if (mana !== this.lastMana) {
+        this.lastMana = mana;
+        this.reloadFill.clear();
+        if (mana > 0)
+          this.reloadFill
+            .rect(0, 0, VITALS_BAR_W * (mana / def.maxAmmo), 4)
+            .fill(0x62caff);
+      }
+      this.ammoText.style.fill = mana >= def.manaCost ? 0x88ddff : RED_BRIGHT;
+    } else if (reloading) {
       const elapsed = frame.now - this.reloadStartedAt;
       const progress =
         def.reloadMs > 0

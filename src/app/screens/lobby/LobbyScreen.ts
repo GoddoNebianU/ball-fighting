@@ -595,6 +595,8 @@ export class LobbyScreen extends Container {
     const hero = element("div", "hero");
     const scene = element("div", "scene");
     scene.append(avatar(this.skin));
+    if (this.skin === 4)
+      scene.append(element("span", "mage-hint", t("mage.hint")));
     const choices = element("div", "skins");
     choices.setAttribute("role", "group");
     choices.setAttribute("aria-label", t("lobby.skin"));

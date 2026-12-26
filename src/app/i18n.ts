@@ -47,6 +47,22 @@ const en = {
   "skin.cat": "Cat",
   "skin.bunny": "Bunny",
   "skin.bear": "Bear",
+  "skin.mage": "Fire Mage",
+  "mage.elite": "{name} defeated the titan · Shield + full mana",
+  "mage.help":
+    "1–3 or tap a spell. Release Fireball to detonate at your aim point. Magic Missile fires three homing shots. Fire Bolt fires one small fireball. All share regenerating mana.",
+  "mage.hint": "Fire Mage · Staff only · 100 MP · +10/s",
+  "mage.mana": "{n} MP",
+  "mage.bar": "Staff spells",
+  "mage.fireball": "Aim and release to explode at the target or on impact.",
+  "mage.missile": "Fire three homing missiles in succession.",
+  "mage.bolt": "Launch one small fireball.",
+  "weapon.9.name": "Fireball",
+  "weapon.9.short": "Fireball",
+  "weapon.10.name": "Magic Missile",
+  "weapon.10.short": "Missiles",
+  "weapon.11.name": "Fire Bolt",
+  "weapon.11.short": "Fire Bolt",
   "rules.ffa":
     "First to {kills} kills wins. If time runs out, the most kills wins.",
   "rules.team":
@@ -295,7 +311,7 @@ const en = {
   "help.keyDrive": "W A S D / left stick",
   "help.drive": "Steer in the direction of travel. Push back to reverse.",
   "help.touchHint":
-    "Rotate with Q/C, drag with the right mouse button or swipe on open space. Move with the left stick and aim with the right. For sniper rifles and grenades, drag to aim and release to fire. Drag to × to cancel. Use E at the yellow ladder to climb or descend.",
+    "Rotate with Q/C, drag with the right mouse button or swipe on open space. Move with the left stick and aim with the right. For Fireball, sniper rifles and grenades, drag to aim and release to fire. Drag to × to cancel. Use E at the yellow ladder to climb or descend.",
   "help.done": "Got it",
 
   "hud.statusWaiting": "Waiting to start",
@@ -420,6 +436,22 @@ const zh: Record<TranslationKey, string> = {
   "skin.cat": "小猫",
   "skin.bunny": "小兔",
   "skin.bear": "小熊",
+  "skin.mage": "火焰法师",
+  "mage.elite": "{name} 击倒巨型修格斯，获得护盾并回满法力",
+  "mage.help":
+    "按 1–3 或点技能切换。火球术瞄准后松开发射，魔法飞弹自动追踪三连发，火焰箭发射一枚小火球。三招共享自动回复的法力。",
+  "mage.hint": "火焰法师 · 专属法杖 · 法力 100 · 每秒回复 10",
+  "mage.mana": "{n} 法力",
+  "mage.bar": "法杖技能",
+  "mage.fireball": "瞄准后松开发射，在目标点或碰撞处爆炸。",
+  "mage.missile": "连续发射三枚自动追踪敌人的魔法飞弹。",
+  "mage.bolt": "发射一枚小火球。",
+  "weapon.9.name": "火球术",
+  "weapon.9.short": "火球术",
+  "weapon.10.name": "魔法飞弹",
+  "weapon.10.short": "魔法飞弹",
+  "weapon.11.name": "火焰箭",
+  "weapon.11.short": "火焰箭",
   "rules.ffa": "率先击杀 {kills} 人或时间结束时击杀最多的玩家获胜。",
   "rules.team": "全队累计击杀 {kills} 人即可获胜，队友间无伤害。",
   "rules.bomb":
@@ -660,7 +692,7 @@ const zh: Record<TranslationKey, string> = {
   "help.keyDrive": "W A S D / 左摇杆",
   "help.drive": "控制行驶方向，向车尾方向推可倒车。",
   "help.touchHint":
-    "按 Q/C、按住鼠标右键拖动或横滑屏幕空白处旋转视角。左摇杆移动，右摇杆瞄准。狙击枪和榴弹拖动瞄准，松手开火，拖到 × 取消。在黄色梯子旁按 E 上下楼。",
+    "按 Q/C、按住鼠标右键拖动或横滑屏幕空白处旋转视角。左摇杆移动，右摇杆瞄准。火球术、狙击枪和榴弹拖动瞄准，松手开火，拖到 × 取消。在黄色梯子旁按 E 上下楼。",
   "help.done": "关闭",
 
   "hud.statusWaiting": "等待开始",
@@ -881,7 +913,7 @@ export function closedReasonLabel(reason: string): string {
 
 function clampWeaponIndex(index: number): number {
   const rounded = Number.isFinite(index) ? Math.round(index) : 0;
-  return Math.min(8, Math.max(0, rounded));
+  return Math.min(11, Math.max(0, rounded));
 }
 
 /** Update static DOM labels that opted into the dictionary. */

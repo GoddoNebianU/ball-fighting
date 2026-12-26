@@ -426,3 +426,70 @@ body:has(.match-panel) .bf-fullscreen {
     gap: 7px;
   }
 }
+.staff-spells {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+  background: #192f40d9;
+  border-radius: 16px;
+}
+.staff-spells button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0 6px;
+  border: 2px solid transparent;
+  min-height: 48px;
+  padding: 4px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.staff-spells b {
+  grid-row: span 2;
+  color: #ffdc8d;
+  font-size: 16px;
+}
+.staff-spells small {
+  color: #88ddff;
+  font-size: 11px;
+}
+.staff-spells button[aria-pressed="true"] {
+  border-color: #ffce73;
+  background: #654139;
+}
+.staff-spells .depleted small {
+  color: #ff978b;
+}
+.staff-spells:not([hidden]) ~ .match-actions {
+  bottom: 84px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .staff-spells {
+    bottom: calc(
+      max(18px, env(safe-area-inset-bottom)) + clamp(96px, 26vmin, 124px) + 7px
+    );
+    right: calc(
+      max(14px, env(safe-area-inset-right)) + clamp(46px, 12vmin, 58px) + 6px
+    );
+    left: auto;
+    transform: none;
+    gap: 3px;
+    padding: 3px;
+  }
+  .staff-spells button {
+    min-width: 58px;
+    font-size: 11px;
+    padding: 3px 5px;
+    grid-template-columns: 1fr;
+  }
+  .staff-spells b {
+    display: none;
+  }
+  .staff-spells:not([hidden]) ~ .match-actions {
+    bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}

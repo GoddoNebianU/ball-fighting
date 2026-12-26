@@ -783,3 +783,7 @@ html.bf-has-fullscreen {
   height: 22px;
   cursor: pointer;
 }
+.bf-touch-controls.fixed-loadout .bf-touch-button--reload,
+.bf-touch-controls.fixed-loadout .bf-touch-button--switch {
+  display: none;
+}

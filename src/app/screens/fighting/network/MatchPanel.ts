@@ -1,3 +1,4 @@
+import { FIRE_MAGE, SPELLS, getWeapon } from "@shared/sim/weapons";
 import { nearShop as inShopRange } from "@shared/sim/shop";
 import { element } from "../../../ui/dom";
 import type {
@@ -7,7 +8,7 @@ import type {
   Vec2,
 } from "@shared/sim/types";
 import { VEHICLE_SPECS } from "@shared/sim/vehicles";
-import { i18n, localizedPlayerName, t } from "../../../i18n";
+import { i18n, localizedPlayerName, t, weaponShortName } from "../../../i18n";
 import type { NetworkInputController } from "./NetworkInputController";
 import "./match.css";
 
@@ -32,6 +33,17 @@ export class MatchPanel {
   private root = node("div", document.body, "match-panel");
   private toggle = node("button", this.root, "match-toggle");
   private board = node("div", this.root, "match-board");
+  private spells = node("div", this.root, "staff-spells");
+  private spellButtons = SPELLS.map((id, i) => {
+    const button = node("button", this.spells, "");
+    set(node("b", button, ""), String(i + 1));
+    const name = node("span", button, "");
+    const cost = getWeapon(id).manaCost!;
+    const price = node("small", button, "");
+    button.onclick = () => this.input.setWeaponIndex(i + 1);
+    return { button, name, price, cost, id };
+  });
+  private spellState = "";
   private actions = node("div", this.root, "match-actions");
   private use = node("button", this.actions, "");
   private buy = node("button", this.actions, "");
@@ -114,11 +126,34 @@ export class MatchPanel {
     if (this.toggle.getAttribute("aria-label") !== labelText)
       this.toggle.setAttribute("aria-label", labelText);
     if (!s || !p || this.root.hidden || s.status !== "playing") {
-      this.actions.hidden = this.board.hidden = true;
+      this.spells.hidden = this.actions.hidden = this.board.hidden = true;
       this.open = false;
       return;
     }
     this.board.hidden = !this.open;
+    this.spells.hidden =
+      p.skin !== FIRE_MAGE ||
+      p.isDead ||
+      this.open ||
+      (p.vehicleKind === "tank" && p.vehicleSeat === "driver");
+    if (!this.spells.hidden) {
+      const state = [i18n.language, p.weaponIndex, Math.floor(p.ammo)].join(
+        "/",
+      );
+      if (state !== this.spellState) {
+        this.spellState = state;
+        this.spells.setAttribute("role", "group");
+        this.spells.setAttribute("aria-label", t("mage.bar"));
+        const tips = ["mage.fireball", "mage.missile", "mage.bolt"] as const;
+        this.spellButtons.forEach(({ button, name, price, cost, id }, i) => {
+          set(name, weaponShortName(id));
+          set(price, t("mage.mana", { n: cost }));
+          button.title = t(tips[i]);
+          button.setAttribute("aria-pressed", String(id === p.weaponIndex));
+          button.classList.toggle("depleted", p.ammo < cost);
+        });
+      }
+    }
 
     if (this.open) this.rank(s, p, room);
     const near = (v: Vec2, r: number) => Math.hypot(p.x - v.x, p.y - v.y) <= r;

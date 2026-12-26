@@ -28,8 +28,15 @@ export interface WeaponDef {
   readonly preferredRange: number;
   /** Mounted vehicle weapon; never selectable as a personal weapon. */
   readonly vehicleOnly?: boolean;
+  readonly manaCost?: number;
 }
 
+export const FIRE_MAGE = 4;
+export const FIREBALL = 9;
+export const MAGIC_MISSILE = 10;
+export const FIRE_BOLT = 11;
+export const SPELLS = [FIREBALL, MAGIC_MISSILE, FIRE_BOLT] as const;
+export const MAX_MANA = 100;
 export const WEAPONS: readonly WeaponDef[] = [
   {
     index: 0,
@@ -186,9 +193,63 @@ export const WEAPONS: readonly WeaponDef[] = [
     preferredRange: 0,
     vehicleOnly: true,
   },
+  {
+    index: 9,
+    name: "Fireball",
+    shortName: "Fireball",
+    kind: "projectile",
+    damage: 85,
+    range: 760,
+    cooldownMs: 1500,
+    durationMs: 180,
+    knockback: 320,
+    projectileSpeed: 500,
+    spreadDeg: 0,
+    projectileColor: 0xff5c24,
+    maxAmmo: MAX_MANA,
+    reloadMs: 0,
+    preferredRange: 400,
+    manaCost: 35,
+  },
+  {
+    index: 10,
+    name: "Magic Missile",
+    shortName: "Magic Missile",
+    kind: "projectile",
+    damage: 15,
+    range: 700,
+    cooldownMs: 1100,
+    durationMs: 180,
+    knockback: 38,
+    projectileSpeed: 650,
+    spreadDeg: 0,
+    projectileColor: 0xba83ff,
+    maxAmmo: MAX_MANA,
+    reloadMs: 0,
+    preferredRange: 400,
+    manaCost: 24,
+  },
+  {
+    index: 11,
+    name: "Fire Bolt",
+    shortName: "Fire Bolt",
+    kind: "projectile",
+    damage: 21,
+    range: 780,
+    cooldownMs: 360,
+    durationMs: 180,
+    knockback: 75,
+    projectileSpeed: 790,
+    spreadDeg: 0,
+    projectileColor: 0xff962e,
+    maxAmmo: MAX_MANA,
+    reloadMs: 0,
+    preferredRange: 400,
+    manaCost: 6,
+  },
 ];
 
-/** Personal weapons selectable by players (excludes the vehicle-mounted cannon). */
+/** Standard weapons selectable by players (excludes the vehicle-mounted cannon). */
 export const PLAYER_WEAPON_COUNT = 6;
 export const VEHICLE_RAM_WEAPON_INDEX = 8;
 export const WEAPON_COUNT = WEAPONS.length;

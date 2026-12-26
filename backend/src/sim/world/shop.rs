@@ -25,6 +25,7 @@ impl World {
         {
             let player = &self.players[index];
             if player.z > 0.
+                || (item == "barrage" && player.skin == FIRE_MAGE)
                 || player.is_dead
                 || !player.connected
                 || !Self::near_shop(player.x, player.y)

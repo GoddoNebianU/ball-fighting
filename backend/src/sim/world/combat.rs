@@ -84,7 +84,14 @@ impl World {
             if !player.input.attack || player.input.block || now < player.next_attack_at {
                 return;
             }
-            if !vehicle_only {
+            if let Some(cost) = mana_cost(weapon.index) {
+                if player.skin != FIRE_MAGE || player.mana < cost {
+                    return;
+                }
+            } else if !vehicle_only {
+                if player.skin == FIRE_MAGE {
+                    return;
+                }
                 if player.reload_end_at > 0.0 {
                     return;
                 }
@@ -117,6 +124,17 @@ impl World {
                 .get(player.weapon_index as usize)
                 .unwrap_or(&0.0)
         };
+
+        if let Some(cost) = mana_cost(weapon.index) {
+            let p = &mut self.players[index];
+            p.mana -= cost;
+            if weapon.index == MAGIC_MISSILE {
+                p.missiles_left = 2;
+                p.next_missile_at = now + 120.;
+            }
+            self.spawn_bullet(index, weapon);
+            return;
+        }
 
         if weapon.kind == WeaponKind::Melee {
             self.perform_melee(index, weapon);
@@ -229,6 +247,11 @@ impl World {
         let speed = weapon.projectile_speed;
         let muzzle_x = shooter.x + shooter.aim.cos() * (ARENA.player_radius + 8.0);
         let muzzle_y = shooter.y + shooter.aim.sin() * (ARENA.player_radius + 8.0);
+        let travel = if weapon.index == FIREBALL && shooter.input.throw_range > 0. {
+            (shooter.input.throw_range.clamp(50., weapon.range) - ARENA.player_radius - 8.).max(1.)
+        } else {
+            weapon.range
+        };
         let fan = weapon.index == 1;
         // Keep one pellet in each sector so the fan cannot collapse to a single ray.
         let count = if fan { 7 } else { 1 };
@@ -266,7 +289,7 @@ impl World {
                 vy: aim.sin() * speed,
                 damage: weapon.damage,
                 radius: ARENA.bullet_radius,
-                dies_at: self.server_time + (weapon.range / speed) * 1000.0,
+                dies_at: self.server_time + (travel / speed) * 1000.0,
             };
             self.bullet_serial += 1;
             self.bullets.push(bullet);
@@ -288,12 +311,15 @@ impl World {
         while index < self.bullets.len() && self.is_playing() {
             if self.server_time >= self.bullets[index].dies_at {
                 let b = self.bullets.remove(index);
-                if matches!(b.weapon_index, 6 | 7) {
+                if matches!(b.weapon_index, 6 | 7 | FIREBALL) {
                     self.explode(&b, b.x, b.y);
                 }
                 continue;
             }
 
+            if self.bullets[index].weapon_index == MAGIC_MISSILE {
+                self.steer_missile(index, dt);
+            }
             let (old_x, old_y, vx, vy, owner_id) = {
                 let bullet = &self.bullets[index];
                 (
@@ -312,7 +338,7 @@ impl World {
                 || self.crosses_floor(b.launch_roof, new_x, new_y, b.z + b.vz * dt)
             {
                 let b = self.bullets.remove(index);
-                if b.weapon_index == VEHICLE_WEAPON_INDEX {
+                if matches!(b.weapon_index, VEHICLE_WEAPON_INDEX | FIREBALL) {
                     self.explode(&b, old_x, old_y);
                     self.structural_hit(new_x, new_y, b.damage, true);
                 }
@@ -344,7 +370,7 @@ impl World {
             let tree_hit = self.tree_hit(index, new_x, new_y);
             let tree_t = tree_hit.map_or(f64::INFINITY, |(_, t)| t);
             let nearest = obstacle_t.min(player_t).min(monster_t).min(tree_t);
-            if nearest.is_finite() && matches!(self.bullets[index].weapon_index, 6 | 7) {
+            if nearest.is_finite() && matches!(self.bullets[index].weapon_index, 6 | 7 | FIREBALL) {
                 let b = self.bullets.remove(index);
                 self.explode(
                     &b,
@@ -451,7 +477,7 @@ impl World {
                 && !crate::sim::map::trench(new_x, new_y)
             {
                 let b = self.bullets.remove(index);
-                if b.weapon_index == VEHICLE_WEAPON_INDEX {
+                if matches!(b.weapon_index, VEHICLE_WEAPON_INDEX | FIREBALL) {
                     self.explode(&b, new_x, new_y);
                 } else {
                     self.events.push(SimEvent::Impact {

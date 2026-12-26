@@ -497,3 +497,20 @@
     max-width: min(100%, 76vh);
   }
 }
+.bf-lobby .mage-hint {
+  position: absolute;
+  bottom: 3%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bf-ink);
+  color: var(--bf-paper);
+  padding: 6px 12px;
+  border-radius: 16px;
+  font-size: clamp(11px, 1.5vw, 14px);
+  white-space: nowrap;
+}
+@media (max-width: 420px), (max-height: 480px) {
+  .bf-lobby .skins button {
+    padding-inline: 4px;
+  }
+}

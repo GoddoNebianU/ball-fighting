@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { NetworkInputController } from "./NetworkInputController";
 const frame = (input: NetworkInputController) =>
   input.update(1 / 60, { x: 0, y: 0 }, { x: 0, y: 0, scale: 1 }, "playing");
@@ -55,4 +55,50 @@ test("touch sniper holds fire until release and preserves the resolved pitch", (
   expect(frame(input).aim).toBe(shot.aim);
   input.setWeaponIndex(2);
   expect(frame(input).attack).toBe(false);
+});
+
+test("staff slots select spells, release fireball and ignore gun keys", () => {
+  const input = new NetworkInputController(() => {});
+  input.setMage(true);
+  input.setTouchAim(0.4);
+  input.setThrow(0.5, false);
+  expect(frame(input)).toMatchObject({ weaponIndex: 9, attack: false });
+  input.setThrow(0.5, true);
+  expect(frame(input)).toMatchObject({
+    weaponIndex: 9,
+    attack: true,
+    throwRange: 380,
+  });
+  input.setWeaponIndex(2);
+  expect(frame(input)).toMatchObject({ weaponIndex: 10, attack: false });
+  input.setTouchAttack(true);
+  expect(frame(input)).toMatchObject({ weaponIndex: 10, attack: true });
+  input.setWeaponIndex(3);
+  input.setWeaponIndex(5);
+  expect(frame(input).weaponIndex).toBe(11);
+  input.setMage(false);
+  expect(frame(input).weaponIndex).toBe(2);
+});
+
+test("a slow render frame delivers a staff release once and respects cancellation", () => {
+  const clock = spyOn(performance, "now").mockReturnValue(1000);
+  try {
+    const input = new NetworkInputController(() => {});
+    input.setMage(true);
+    input.setTouchAim(0);
+    input.setThrow(0.5, true);
+    clock.mockReturnValue(1200);
+    expect(frame(input).attack).toBe(true);
+    expect(frame(input).attack).toBe(false);
+    input.setThrow(0.5, true);
+    input.setWeaponIndex(3);
+    expect(frame(input).attack).toBe(false);
+    input.setTouchAttack(true);
+    input.setTouchAttack(false);
+    clock.mockReturnValue(1400);
+    expect(frame(input).attack).toBe(true);
+    expect(frame(input).attack).toBe(false);
+  } finally {
+    clock.mockRestore();
+  }
 });

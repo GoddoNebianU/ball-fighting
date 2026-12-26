@@ -18,7 +18,12 @@ import { cutaway, roof, screenPoint, groundPoint } from "./aim3d";
 import { RemoteInterpolator, type RemotePose } from "./RemoteInterpolator";
 import { Container, Text, Graphics } from "pixi.js";
 import { localizedPlayerName } from "../../../i18n";
-import { getWeapon } from "@shared/sim/weapons";
+import {
+  FIRE_MAGE,
+  FIREBALL,
+  MAGIC_MISSILE,
+  getWeapon,
+} from "@shared/sim/weapons";
 
 const steel = 0x394963,
   rubber = 0x2a3450,
@@ -1043,8 +1048,75 @@ export class Battlefield {
     face(0xfffbee, -0.42, 0.52, 0.741, 0.085, 0.085, 0.09);
     if (local || p.shield > 0 || p.protectedUntil > time)
       b(local ? 0xffdf77 : 0x77ccff, 0, 0, 6, 65, 65, 45, "ring");
+    if (p.skin === FIRE_MAGE) {
+      const brim = mid + height * 0.89;
+      b(
+        0x39315c,
+        0,
+        -width * 0.58,
+        brim,
+        width * 2.62,
+        width * 2.05,
+        height * 0.16,
+        "round",
+      );
+      b(
+        0x665095,
+        0,
+        -width * 0.58,
+        brim + height * 0.1,
+        width * 2.46,
+        width * 1.98,
+        height * 0.12,
+        "round",
+      );
+      b(
+        0x54408b,
+        -width * 0.14,
+        -width * 0.58,
+        brim + height * 0.79,
+        width * 1.7,
+        width * 1.58,
+        height * 1.62,
+        "cone",
+        0,
+        0.2,
+      );
+      b(
+        0xffa32b,
+        0,
+        -width * 0.58,
+        brim + height * 0.24,
+        width * 1.53,
+        width * 1.41,
+        height * 0.19,
+        "round",
+      );
+      b(0xffdb66, 0, width * 0.24, brim + height * 0.28, 10, 7, 10, "rock");
+      b(
+        0x6756aa,
+        -width * 0.18,
+        -width * 0.58,
+        brim + height * 1.63,
+        width * 0.55,
+        width * 0.42,
+        height * 0.58,
+        "cone",
+        0,
+        -1.15,
+      );
+    }
     this.yaw = aim;
     if (p.vehicleKind === "tank") return;
+    if (p.skin === FIRE_MAGE) {
+      const glow = getWeapon(p.weaponIndex).projectileColor;
+      const reach = p.state === "attack" ? 47 : 42;
+      b(0x804729, reach - 17, 10, mid + 1, 42, 6, 6, "panel", 0, 0.3);
+      b(0xf5bb43, reach, 10, mid + 7, 9, 13, 13, "panel");
+      b(glow, reach + 8, 10, mid + 10, 18, 16, 21, "rock");
+      b(0xfff6ad, reach + 10, 10, mid + 16, 8, 8, 10, "ball");
+      return;
+    }
     const w = p.weaponIndex,
       l = [0, 42, 22, 45, 61, 51, 32][w];
     const z = mid + 3,
@@ -1233,7 +1305,12 @@ export class Battlefield {
       }
       label.visible = true;
       label.text = localizedPlayerName(p.name);
-      const pt = screenPoint(x, y, z + 60 + elevation(x, y), yaw),
+      const pt = screenPoint(
+          x,
+          y,
+          z + (p.skin === FIRE_MAGE ? 99 : 60) + elevation(x, y),
+          yaw,
+        ),
         px = pt.x * scale + offset.x,
         py = pt.y * scale + offset.y - 16;
       label.position.set(px, py - 4);
@@ -1254,7 +1331,31 @@ export class Battlefield {
       const point = this.bullets.pose(v);
       if (!this.visible(point, 140, point.z + 32)) continue;
       this.at(point.x, point.y, Math.atan2(v.vy, v.vx), point.z + 32, 0);
-      b(getWeapon(v.weaponIndex).projectileColor, 0, 0, 0, 26, 6, 6, "ball");
+      const weapon = getWeapon(v.weaponIndex);
+      if (weapon.manaCost) {
+        const size = v.weaponIndex === FIREBALL ? 28 : 14;
+        b(
+          weapon.projectileColor,
+          -size * 0.72,
+          0,
+          0,
+          size * 2,
+          size * 0.62,
+          size * 0.62,
+          "ball",
+        );
+        b(weapon.projectileColor, 0, 0, 0, size, size, size, "ball");
+        b(
+          v.weaponIndex === MAGIC_MISSILE ? 0xc9faff : 0xffe980,
+          size * 0.18,
+          0,
+          size * 0.26,
+          size * 0.8,
+          size * 0.8,
+          size * 0.8,
+          "ball",
+        );
+      } else b(weapon.projectileColor, 0, 0, 0, 26, 6, 6, "ball");
     }
     for (const v of s.monsters)
       if (this.visible(v) && v.health > 0) {

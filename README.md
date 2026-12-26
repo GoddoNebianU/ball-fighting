@@ -13,7 +13,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 - 60Hz authoritative simulation, 30Hz binary snapshots, 60Hz input
 - Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
-- Cream, navy and teal interface with four selectable characters and a 3D battlefield with two islands
+- Cream, navy and teal interface with five selectable characters and a 3D battlefield with two islands
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, bomb plants/defuses, room joins/leaves and disconnects
@@ -41,7 +41,17 @@ Hosts select the game mode when creating a room. The base time limit is three mi
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
 - **Demolition** gives each player one life in a single round. Red holds E at A without firing for three seconds to plant. Blue has 35 seconds to complete a five-second defuse. Red wins on detonation or elimination of blue. Before planting, blue wins by eliminating red or holding until timeout. Eliminated players spectate.
 
-Players start with 100 HP and a pistol. Keys 1–6 follow the order below.
+All characters start with 100 HP. Pick the **Fire Mage** in the lobby to use a staff with three spells. Select with 1–3 or tap a spell. They share 100 mana and recover 10 per second. The mage respawns with full mana.
+
+| Key | Spell         | Mana | Effect                                                                                                     |
+| --- | ------------- | ---: | ---------------------------------------------------------------------------------------------------------- |
+| 1   | Fireball      |   35 | Aim and release. Explodes on impact or at the selected distance, dealing up to 85 damage within 155 units. |
+| 2   | Magic Missile |   24 | Fires three homing missiles 120 ms apart, each dealing 15 damage. Cover blocks them.                       |
+| 3   | Fire Bolt     |    6 | Fires one small fireball for 21 damage.                                                                    |
+
+Mages cannot buy grenade barrages. Chests give lightning or overflow gold, and the titan grants a shield and full mana. Tank drivers still operate the mounted cannon.
+
+Other characters start with a pistol. Keys 1–6 follow the order below.
 
 | Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                             |
 | ---------------- | -----: | --------------: | ---: | ----------------------------------------------------------------- |

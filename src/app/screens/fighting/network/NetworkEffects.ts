@@ -122,7 +122,7 @@ export class NetworkEffects extends Container {
     weaponIndex: number,
   ): void {
     const def = WEAPONS[weaponIndex] ?? WEAPONS[0];
-    const color = bulletColor(weaponIndex);
+    const color = def.manaCost ? def.projectileColor : bulletColor(weaponIndex);
     const g = new Graphics();
 
     if (def.kind === "melee") {

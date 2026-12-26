@@ -258,16 +258,17 @@ impl World {
         };
         // Every chest arms a skill. Overflow converts to currency.
         let p = &mut self.players[index];
-        let reward = if (self.rng.random() < 0.5 || p.storm >= 3) && p.barrage < 3 {
-            p.barrage += 1;
-            "barrage"
-        } else if p.storm < 3 {
-            p.storm += 1;
-            "storm"
-        } else {
-            p.gold += 20;
-            "bonus"
-        };
+        let reward =
+            if p.skin != FIRE_MAGE && (self.rng.random() < 0.5 || p.storm >= 3) && p.barrage < 3 {
+                p.barrage += 1;
+                "barrage"
+            } else if p.storm < 3 {
+                p.storm += 1;
+                "storm"
+            } else {
+                p.gold += 20;
+                "bonus"
+            };
         self.events.push(SimEvent::HouseSearched {
             reward,
             player_id,
@@ -621,8 +622,14 @@ impl World {
                 if let Some(k) = self.get_player_index(owner) {
                     let p = &mut self.players[k];
                     p.shield = 50;
-                    p.barrage = (p.barrage + 1).min(3);
+                    let mage = p.skin == FIRE_MAGE;
+                    if mage {
+                        p.mana = MAX_MANA;
+                    } else {
+                        p.barrage = (p.barrage + 1).min(3);
+                    }
                     self.events.push(SimEvent::EliteSlain {
+                        mage,
                         player_name: p.name.clone(),
                         x,
                         y,

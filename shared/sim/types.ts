@@ -127,6 +127,7 @@ export interface PlayerSnapshot {
   health: number;
   maxHealth: number;
   weaponIndex: number;
+  /** Remaining ammunition, or the shared mana pool for staff spells. */
   ammo: number;
   reloading: boolean;
   protectedUntil: number;
@@ -317,7 +318,13 @@ export type SimEvent =
       x: number;
       y: number;
     }
-  | { type: "elite_slain"; playerName: string; x: number; y: number }
+  | {
+      type: "elite_slain";
+      mage?: boolean;
+      playerName: string;
+      x: number;
+      y: number;
+    }
   | {
       type: "house_searched";
       reward: "storm" | "barrage" | "bonus";

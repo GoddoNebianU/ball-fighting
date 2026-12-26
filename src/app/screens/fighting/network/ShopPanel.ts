@@ -1,3 +1,4 @@
+import { FIRE_MAGE } from "@shared/sim/weapons";
 import type { NetworkClient } from "../../../multiplayer/NetworkClient";
 import {
   SHOP_ITEMS,
@@ -63,7 +64,11 @@ export class ShopPanel {
       this.tabs.push(tab);
     });
     this.root.append(tabs);
+    const mage =
+      client.snapshot?.players.find((p) => p.id === client.playerId)?.skin ===
+      FIRE_MAGE;
     for (const item of SHOP_ITEMS) {
+      if (mage && item.id === "barrage") continue;
       const root = document.createElement("div");
       root.className = "shop-item";
       root.dataset.group = String(

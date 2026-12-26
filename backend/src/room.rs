@@ -221,7 +221,7 @@ impl GameRoom {
             return false;
         };
 
-        self.world.players[index].skin = config.skin;
+        self.world.players[index].set_skin(config.skin);
         if is_host || self.host_id.is_none() {
             self.set_host(&player_id);
         }
@@ -246,7 +246,7 @@ impl GameRoom {
         else {
             return false;
         };
-        self.world.players[index].skin = config.skin;
+        self.world.players[index].set_skin(config.skin);
         true
     }
 

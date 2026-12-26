@@ -11,7 +11,10 @@ impl World {
                     .ammo
                     .get(player.weapon_index as usize)
                     .unwrap_or(&0.0);
-                let ammo = if weapon.max_ammo.is_finite() && raw_ammo.is_finite() {
+                // A staff reports its single shared resource through the active ammo field.
+                let ammo = if player.skin == FIRE_MAGE {
+                    player.mana
+                } else if weapon.max_ammo.is_finite() && raw_ammo.is_finite() {
                     raw_ammo
                 } else {
                     -1.0

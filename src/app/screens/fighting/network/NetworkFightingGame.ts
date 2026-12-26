@@ -37,7 +37,12 @@ import type {
   SimEvent,
 } from "@shared/sim/types";
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
-import { VEHICLE_RAM_WEAPON_INDEX, getWeapon } from "@shared/sim/weapons";
+import {
+  FIRE_MAGE,
+  FIREBALL,
+  VEHICLE_RAM_WEAPON_INDEX,
+  getWeapon,
+} from "@shared/sim/weapons";
 
 import { roomPathFor, showPath } from "../../../routes";
 import { gameAudio } from "../../../audio/gameAudio";
@@ -273,6 +278,10 @@ export class NetworkFightingGame extends Container {
     const tank =
       localSnapshot?.vehicleKind === "tank" &&
       localSnapshot.vehicleSeat === "driver";
+    this.input.setMage(
+      localSnapshot?.skin === FIRE_MAGE,
+      localSnapshot?.weaponIndex,
+    );
     this.input.setTankDriver(tank);
     if (!tank && localSnapshot?.weaponIndex === 6 && !this.shownThrowHint) {
       this.shownThrowHint = true;
@@ -374,6 +383,7 @@ export class NetworkFightingGame extends Container {
       );
     this.touchControls?.setWeaponIndex(
       tank ? 7 : (localSnapshot?.weaponIndex ?? -1),
+      localSnapshot?.skin === FIRE_MAGE,
     );
     this.touchControls?.setPlayable(
       status === "playing" &&
@@ -751,7 +761,11 @@ export class NetworkFightingGame extends Container {
         break;
       }
       case "impact": {
-        if (event.weaponIndex === 6 || event.weaponIndex === 7) {
+        if (
+          event.weaponIndex === 6 ||
+          event.weaponIndex === 7 ||
+          event.weaponIndex === FIREBALL
+        ) {
           this.effectLayer.explosion(
             ...this.effectPoint(event.x, event.y),
             event.weaponIndex === 7 ? 175 : 155,
@@ -817,7 +831,9 @@ export class NetworkFightingGame extends Container {
       }
       case "elite_slain": {
         this.hud.pushNotice(
-          t("hud.elite", { name: localizedPlayerName(event.playerName) }),
+          t(event.mage ? "mage.elite" : "hud.elite", {
+            name: localizedPlayerName(event.playerName),
+          }),
           "warning",
         );
         this.effectLayer.explosion(...this.effectPoint(event.x, event.y), 210);
@@ -1024,7 +1040,9 @@ export class NetworkFightingGame extends Container {
       tankDriver ? VEHICLE_WEAPON_INDEX : localSnapshot.weaponIndex,
     );
     const hasAmmo =
-      weapon.vehicleOnly || localSnapshot.ammo === -1 || localSnapshot.ammo > 0;
+      weapon.vehicleOnly ||
+      localSnapshot.ammo === -1 ||
+      localSnapshot.ammo >= (weapon.manaCost ?? 1);
     const canFire =
       input.attack &&
       !input.block &&
@@ -1468,7 +1486,7 @@ export class NetworkFightingGame extends Container {
     const halfW = ARENA.width / 2;
     const halfH = ARENA.height / 2;
     let distance = this.input.lockDistance || weapon.range;
-    if (weapon.index === 6) {
+    if (weapon.index === 6 || weapon.index === FIREBALL) {
       distance = this.input.throwPreview;
       if (!distance) return null;
     }
@@ -1513,8 +1531,8 @@ export class NetworkFightingGame extends Container {
         this.input.lockDistance > 0 &&
         Math.abs(distance - this.input.lockDistance) < 1,
       spread: weapon.spreadDeg,
-      blast: weapon.index === 6 ? 155 * scale : 0,
-      barrage: localSnapshot.barrage > 0,
+      blast: weapon.index === 6 || weapon.index === FIREBALL ? 155 * scale : 0,
+      barrage: weapon.index === 6 && localSnapshot.barrage > 0,
       color: weapon.projectileColor,
     };
   }

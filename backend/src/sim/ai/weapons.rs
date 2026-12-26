@@ -204,7 +204,7 @@ impl World {
         let mut best_index = player.weapon_index;
         let mut best_score = f64::NEG_INFINITY;
         for (weapon_index, weapon) in WEAPONS.iter().enumerate() {
-            if weapon_index == 0 || weapon.vehicle_only {
+            if weapon_index == 0 || weapon_index > crate::sim::weapons::PLAYER_WEAPON_COUNT {
                 continue;
             }
             let ammo = player.ammo.get(weapon_index).copied().unwrap_or(0.0);
