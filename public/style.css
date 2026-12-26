@@ -530,12 +530,15 @@ html.bf-has-fullscreen {
   outline-offset: 2px;
 }
 
+.match-panel,
 .bf-touch-controls {
   --stick: clamp(96px, 26vmin, 124px);
   --base: max(18px, env(safe-area-inset-bottom));
   --edge: max(14px, env(safe-area-inset-right));
   --action: clamp(46px, 12vmin, 58px);
   --row: calc(var(--base) + var(--stick) + 12px);
+}
+.bf-touch-controls {
   position: fixed;
   inset: 0;
   z-index: 1500;
@@ -651,6 +654,7 @@ html.bf-has-fullscreen {
   }
 }
 @media (orientation: landscape) and (max-height: 350px) {
+  .match-panel,
   .bf-touch-controls {
     --stick: 76px;
   }

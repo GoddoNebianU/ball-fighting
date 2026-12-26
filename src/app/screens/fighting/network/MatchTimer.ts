@@ -1,3 +1,4 @@
+import { TIMER_W, TIMER_W_COMPACT, TIMER_H_COMPACT } from "./hudLayout";
 import type { HudFrame } from "./NetworkHud";
 import { Container, Graphics, type Text } from "pixi.js";
 import type { GameSnapshot, PlayerSnapshot } from "@shared/sim/types";
@@ -14,10 +15,7 @@ import {
 import { makeText, makeDisplay } from "./hudText";
 const PANEL_FILL_ALPHA_SOFT = 0.8;
 
-const TIMER_W = 152;
 const TIMER_H = 50;
-const TIMER_W_COMPACT = 122;
-export const TIMER_H_COMPACT = 46;
 
 function formatTime(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));

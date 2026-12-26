@@ -1,3 +1,4 @@
+import { hudLayout } from "./hudLayout";
 import { Container, Graphics } from "pixi.js";
 import type { GameMap, GameSnapshot } from "@shared/sim/types";
 
@@ -22,13 +23,9 @@ export class IslandMinimap extends Container {
   }
 
   setViewport(width: number, height: number, touch: boolean): void {
-    const size = touch
-      ? Math.min(0.84, Math.max(0.58, (height - 180) / 310))
-      : width < 800
-        ? 0.8
-        : 1.15;
-    this.scale.set(size);
-    this.position.set(touch ? 12 : 16, touch ? (width < 520 ? 148 : 94) : 16);
+    const { mapX, mapY, mapScale } = hudLayout(width, height, touch);
+    this.scale.set(mapScale);
+    this.position.set(mapX, mapY);
   }
   setMap(map: GameMap): void {
     this.previous = undefined;

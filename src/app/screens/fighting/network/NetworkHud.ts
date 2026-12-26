@@ -30,7 +30,8 @@ import {
   healthColor,
 } from "../../../ui/theme";
 import { makeText, makeDisplay } from "./hudText";
-import { MatchTimer, TIMER_H_COMPACT } from "./MatchTimer";
+import { hudLayout, VITALS_W, VEHICLE_H, PERKS_H } from "./hudLayout";
+import { MatchTimer } from "./MatchTimer";
 
 const FEED_ROWS = 3;
 const CHAT_ROWS = 2;
@@ -39,13 +40,9 @@ type NoticeTone = "info" | "warning" | "danger";
 const SHOW_SCORE_MIN_WIDTH = 880;
 /** Ink fills sit at partial opacity so the arena stays readable behind them. */
 const PANEL_FILL_ALPHA = 0.76;
-const VITALS_W = 266;
 const VITALS_H = 78;
-const VEHICLE_H = 112;
 const VITALS_PAD = 12;
 const VITALS_BAR_W = VITALS_W - VITALS_PAD * 2;
-const VITALS_SCALE = 0.9;
-const VITALS_SCALE_COMPACT = 0.68;
 const HP_SEGMENTS = 10;
 
 export interface AimGuide {
@@ -92,6 +89,7 @@ export class NetworkHud extends Container {
   private viewW = 1280;
   private viewH = 720;
   private touchMode = false;
+  private slots = hudLayout(1280, 720, false);
   private compact = false;
   private crosshairVisible = true;
 
@@ -273,6 +271,9 @@ export class NetworkHud extends Container {
     this.updateAimGuide(frame.aimGuide ?? null);
     this.updateCountdownFrame(frame.now);
     this.updateChat(frame.now);
+    this.chatFeed.visible =
+      this.chatLines.length > 0 && !this.bannerLayer.visible;
+    this.killConfirm.visible = !this.bannerLayer.visible;
     this.updateNotices(frame.now);
 
     if (!frame.snapshot) {
@@ -552,28 +553,22 @@ export class NetworkHud extends Container {
   }
 
   private positionVitals() {
-    const compact = this.compact;
-    const w = this.viewW,
-      h = this.viewH;
-    const scale = compact ? VITALS_SCALE_COMPACT : VITALS_SCALE;
-    this.vitals.scale.set(scale);
+    const { vitalsScale, vitalsTop, compact } = this.slots;
+    this.vitals.scale.set(vitalsScale);
     this.vitals.position.set(
       compact ? 10 : 16,
-      this.touchMode
-        ? w < 520
-          ? TIMER_H_COMPACT + 16
-          : 8
-        : h - 16 - this.vitalsHeight * scale,
+      compact ? vitalsTop : this.viewH - 16 - this.vitalsHeight * vitalsScale,
     );
   }
 
   private layout(): void {
     const w = this.viewW;
     const h = this.viewH;
-    const compact = this.touchMode || w < 720;
+    this.slots = hudLayout(w, h, this.touchMode);
+    const { compact, stacked, feedTop, feedRight, feedWidth } = this.slots;
     this.compact = compact;
 
-    this.timer.layout(w, compact, this.touchMode && w < 520);
+    this.timer.layout(w, compact, stacked);
     this.positionVitals();
 
     this.layoutChat();
@@ -599,8 +594,11 @@ export class NetworkHud extends Container {
     this.countdownHint.position.set(w / 2, h / 2 + 92);
 
     this.layoutRespawn();
-    this.killConfirm.position.set(w / 2, w < 520 ? 153 : 76);
-    this.bannerText.position.set(w / 2, 84);
+    this.killConfirm.position.set(
+      stacked ? w / 2 : feedRight - feedWidth / 2,
+      feedTop + 15,
+    );
+
     this.layoutFeed();
     this.drawBanner();
   }
@@ -648,10 +646,12 @@ export class NetworkHud extends Container {
 
   private drawBanner(): void {
     const w = this.viewW;
-    const width = Math.min(this.compact ? 340 : 520, w - 24);
+    const { mapX, mapScale, stacked } = this.slots;
+    const left = stacked ? 12 : mapX + 160 * mapScale + 12;
+    const width = Math.min(this.compact ? 340 : 520, w - left - 12);
     const height = 36;
-    const x = w / 2 - width / 2;
-    const y = this.compact ? 112 : 88;
+    const x = Math.max(left, (w - width) / 2);
+    const y = this.slots.stacked ? this.slots.feedTop : 100;
     const color =
       this.bannerTone === "danger"
         ? RED_BRIGHT
@@ -668,7 +668,8 @@ export class NetworkHud extends Container {
       inner: false,
     });
     this.bannerBg.position.set(x, y);
-    this.bannerText.position.set(w / 2, y + height / 2);
+    this.fitLine(this.bannerText, width - 12);
+    this.bannerText.position.set(x + width / 2, y + height / 2);
     this.bannerText.style.fill = color;
   }
 
@@ -766,7 +767,10 @@ export class NetworkHud extends Container {
     if (this.killUntil > now) {
       const remaining = (this.killUntil - now) / 950;
       this.killConfirm.alpha = Math.min(1, remaining * 2.2);
-      const scale = 1 + (1 - Math.max(0, remaining)) * 0.04;
+      const scale = Math.min(
+        this.slots.feedWidth / (this.killText.width + 24),
+        1 + (1 - Math.max(0, remaining)) * 0.04,
+      );
       this.killConfirm.scale.set(scale);
     } else if (this.killConfirm.alpha > 0) {
       this.killConfirm.alpha = 0;
@@ -821,17 +825,18 @@ export class NetworkHud extends Container {
   }
 
   private layoutFeed(): void {
-    const w = this.viewW;
-    const wide = !this.compact && w >= SHOW_SCORE_MIN_WIDTH;
-    const x = wide ? w - 16 : w / 2;
-    const top =
-      this.touchMode && w < 520 ? 136 : wide ? 68 : this.compact ? 88 : 96;
-    for (let i = 0; i < this.feedRows.length; i += 1) {
-      const row = this.feedRows[i];
-      row.anchor.set(wide ? 1 : 0.5, 0);
-      row.style.align = wide ? "right" : "center";
-      row.position.set(x, top + i * 16);
-    }
+    const { stacked, feedTop, feedRight, feedWidth } = this.slots;
+    this.feedRows.forEach((row, i) => {
+      row.anchor.set(stacked ? 0.5 : 1, 0);
+      row.style.align = stacked ? "center" : "right";
+      row.position.set(stacked ? this.viewW / 2 : feedRight, feedTop + i * 18);
+      this.fitLine(row, feedWidth);
+    });
+  }
+
+  private fitLine(line: Text, width: number) {
+    line.scale.set(1);
+    line.scale.set(Math.min(1, width / Math.max(1, line.width)));
   }
 
   private updateNotices(now: number): void {
@@ -845,12 +850,15 @@ export class NetworkHud extends Container {
     for (let i = 0; i < this.feedRows.length; i += 1) {
       const row = this.feedRows[i];
       const entry = recent[i];
-      if (!entry) {
+      if (!entry || this.killConfirm.alpha > 0 || this.bannerLayer.visible) {
         row.visible = false;
         continue;
       }
       row.visible = true;
-      if (row.text !== entry.text) row.text = entry.text;
+      if (row.text !== entry.text) {
+        row.text = entry.text;
+        this.fitLine(row, this.slots.feedWidth);
+      }
       const color =
         entry.tone === "danger"
           ? RED_DEEP
@@ -872,12 +880,13 @@ export class NetworkHud extends Container {
   ): void {
     const kind = vehicle?.kind ?? local?.vehicleKind ?? null;
     const baseHeight = vehicle ? VEHICLE_H : VITALS_H;
-    const height = baseHeight + (this.perks.text ? 22 : 0);
+    const height = baseHeight + (this.perks.text ? PERKS_H : 0);
     this.perks.y = baseHeight - 1;
     if (height !== this.vitalsHeight) {
       this.vitalsHeight = height;
       this.drawVitalsBackground();
       this.positionVitals();
+      this.layoutChat();
     }
     if (!local || !kind || !vehicle) {
       if (this.lastVehicleText !== "") {
@@ -1127,15 +1136,15 @@ export class NetworkHud extends Container {
   }
 
   private layoutChat(): void {
-    this.chatFeed.visible = this.chatLines.length > 0;
-    if (!this.chatFeed.visible) return;
+    if (!this.chatLines.length) return;
 
-    if (this.touchMode) {
-      const startY = this.viewW < 520 ? 120 : 70;
+    if (this.compact) {
+      const startY = this.slots.chatTop;
       for (let i = 0; i < this.chatLines.length; i += 1) {
         const line = this.chatLines[i];
         line.node.anchor.set(0, 0);
         line.node.style.fontSize = 11;
+        this.fitLine(line.node, this.slots.chatWidth);
         line.node.position.set(12, startY);
         line.node.visible = i === this.chatLines.length - 1;
       }
@@ -1147,6 +1156,7 @@ export class NetworkHud extends Container {
       const line = this.chatLines[i];
       line.node.anchor.set(0, 1);
       line.node.style.fontSize = 12;
+      this.fitLine(line.node, this.slots.chatWidth);
       line.node.visible = true;
       line.node.position.set(16, baseY - (this.chatLines.length - 1 - i) * 18);
     }

@@ -469,12 +469,8 @@ body:has(.match-panel) .bf-fullscreen {
 }
 @media (pointer: coarse), (max-width: 760px) {
   .staff-spells {
-    bottom: calc(
-      max(18px, env(safe-area-inset-bottom)) + clamp(96px, 26vmin, 124px) + 7px
-    );
-    right: calc(
-      max(14px, env(safe-area-inset-right)) + clamp(46px, 12vmin, 58px) + 6px
-    );
+    bottom: calc(var(--row) - 5px);
+    right: calc(var(--edge) + var(--action) + 6px);
     left: auto;
     transform: none;
     gap: 3px;
@@ -491,5 +487,13 @@ body:has(.match-panel) .bf-fullscreen {
   }
   .staff-spells:not([hidden]) ~ .match-actions {
     bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}
+@media (pointer: fine) and (min-width: 761px) and (max-width: 880px) {
+  .staff-spells,
+  .staff-spells:not([hidden]) ~ .match-actions {
+    left: auto;
+    right: 16px;
+    transform: none;
   }
 }
