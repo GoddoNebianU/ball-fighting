@@ -1,9 +1,12 @@
+import type { zombieRole } from "@shared/sim/zombies";
 import * as T from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
-type Model = "pine" | "rock" | "outpost" | "runner" | "cop";
+type Model = "pine" | "rock" | "outpost" | ReturnType<typeof zombieRole>;
 type Actor = {
+  id?: string;
+  remainingStride: number;
   object: T.Object3D;
   mixer?: T.AnimationMixer;
   action?: T.AnimationAction;
@@ -57,7 +60,7 @@ export class BattleModels {
             ? 96 / Math.max(size.x, size.z)
             : name === "outpost"
               ? 125 / Math.max(size.x, size.z)
-              : (name === "pine" ? 165 : 82) / size.y;
+              : (name === "pine" ? 165 : name === "brute" ? 113 : 94) / size.y;
         this.pools.set(name, { asset, scale, actors: [], used: 0 });
         this.invalidate();
       },
@@ -67,6 +70,7 @@ export class BattleModels {
   }
   begin(dynamic: boolean) {
     if (dynamic) {
+      this.load("red_hoodie");
       this.load("cop");
       this.load("runner");
       this.load("outpost");
@@ -94,11 +98,20 @@ export class BattleModels {
     yaw: number,
     dt = 0,
     attack = false,
+    id?: string,
   ) {
     const pool = this.pools.get(name);
-    if (!pool) return false;
+    if (!pool) {
+      this.load(name);
+      return false;
+    }
     const { actors, asset, scale } = pool;
     const index = pool.used++;
+    if (id && actors[index]?.id !== id) {
+      const slot = actors.findIndex((a, i) => i > index && a.id === id);
+      if (slot >= 0)
+        [actors[index], actors[slot]] = [actors[slot], actors[index]];
+    }
     let actor = actors[index];
     if (!actor) {
       const object = asset.animations.length
@@ -106,6 +119,7 @@ export class BattleModels {
         : asset.scene.clone();
       this.scene.add(object);
       actor = {
+        remainingStride: 0,
         object,
         mixer: asset.animations.length
           ? new T.AnimationMixer(object)
@@ -114,22 +128,52 @@ export class BattleModels {
       actors.push(actor);
     }
     const { object, mixer } = actor;
+    const fresh = actor.id !== id;
+    const travel = fresh
+      ? 0
+      : Math.hypot(x - object.position.x, y - object.position.z);
+    if (fresh) {
+      mixer?.stopAllAction();
+      actor.action = undefined;
+      actor.id = id;
+    }
     object.visible = true;
     object.position.set(x, z, y);
-    object.rotation.y = Math.PI / 2 - yaw;
+    const heading = Math.PI / 2 - yaw;
+    const turn = heading - object.rotation.y;
+    object.rotation.y =
+      !id || fresh
+        ? heading
+        : object.rotation.y +
+          Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-18 * dt));
     object.scale.setScalar(scale);
     if (mixer) {
       const clip = asset.animations.find(
-        (a) => a.name === (attack ? "Zombie Attack" : "Zombie Shamble"),
+        (a) => a.name === (attack ? "Zombie Attack" : "Zombie Pursuit"),
       )!;
       const action = mixer.clipAction(clip);
       if (action !== actor.action) {
         actor.action?.fadeOut(0.14);
-        action.reset().fadeIn(0.14).play();
-        action.time = (index * 0.37) % clip.duration;
+        action.reset().play();
+        if (actor.action) action.fadeIn(0.14);
+        action.time = attack ? 0 : (index * 0.37) % clip.duration;
         actor.action = action;
       }
-      mixer.update(dt * 1.35);
+      // Two planted steps per cycle. Cap knockback so it cannot spin the gait.
+      const stride = name === "brute" ? 108 : 90;
+      // Spread each network step across frames, even when rendering at 120 Hz.
+      actor.remainingStride =
+        fresh || attack
+          ? 0
+          : Math.min(stride / 2, actor.remainingStride + travel);
+      const advance = actor.remainingStride * (1 - Math.exp(-24 * dt));
+      actor.remainingStride -= advance;
+      action.timeScale = attack
+        ? 1.6
+        : dt > 0
+          ? Math.min(6, (advance * clip.duration) / (stride * dt))
+          : 0;
+      mixer.update(dt);
     }
     return true;
   }

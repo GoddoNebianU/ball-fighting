@@ -475,7 +475,13 @@ impl World {
                 let attacker_name = self
                     .get_player(&owner_id)
                     .map(|p| p.name.clone())
-                    .unwrap_or_else(|| "游猎者".into());
+                    .unwrap_or_else(|| {
+                        if owner_id.starts_with("zombie-") {
+                            MonsterKind::Zombie.name().into()
+                        } else {
+                            "游猎者".into()
+                        }
+                    });
                 self.apply_damage(
                     &owner_id,
                     &attacker_name,

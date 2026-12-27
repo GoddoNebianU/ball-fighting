@@ -137,7 +137,7 @@ impl World {
             server_time: self.server_time,
             status: self.status,
             elapsed_ms: self.server_time,
-            time_left_ms: (ARENA.match_duration_ms - self.server_time).max(0.0),
+            time_left_ms: (self.match_duration_ms() - self.server_time).max(0.0),
             score_limit: ARENA.score_limit,
             players,
             bullets,

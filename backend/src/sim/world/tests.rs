@@ -2175,7 +2175,7 @@ fn zombie_waves_and_restart() {
         assert!(w.near_shop(p.x, p.y));
     }
     assert!(w.monsters.is_empty());
-    for wave in 1..=5 {
+    for wave in 1..=15 {
         w.server_time = w.defense.next_wave_at;
         w.step(STEP);
         assert_eq!(w.defense.wave, wave);
@@ -2202,7 +2202,7 @@ fn zombie_timeout_loses() {
     let mut w = make_fixture();
     w.mode = GameMode::Zombie;
     w.start_match();
-    w.server_time = ARENA.match_duration_ms;
+    w.server_time = w.match_duration_ms();
     w.step(STEP);
     assert_eq!(w.winner_id.as_deref(), Some("zombies"));
 }
@@ -2261,4 +2261,35 @@ fn stacked_impulses_cannot_tunnel_through_thin_wall() {
     let (x, y) = resolve_obstacles(0., 0., dx, 30., radius, &[wall]);
     assert!(x > 0. && x <= 60. - 8. - radius);
     assert!((y - 30.).abs() < 1e-6);
+}
+
+#[test]
+fn zombie_specialists_attack_at_range_and_do_not_hit_their_own_line() {
+    let mut w = make_fixture();
+    w.mode = GameMode::Zombie;
+    w.defense.base.x = 550.;
+    w.defense.health = 100;
+    w.monsters.clear();
+    w.obstacles.clear();
+    w.players[0].x = 150.;
+    w.players[0].y = 0.;
+    w.players[1].is_dead = true;
+    for role in ["chef", "bloater"] {
+        w.monsters.push(Monster {
+            id: format!("zombie-6-1-{role}"),
+            kind: MonsterKind::Zombie,
+            ranged: role == "bloater",
+            health: 80.,
+            max_health: 80.,
+            ..Monster::default()
+        });
+    }
+    w.update_monsters(STEP);
+    assert_eq!(w.strikes.len(), 1);
+    assert_eq!(w.bullets.len(), 1);
+    assert!(w.monster_hit(0, 8., 0.).is_none());
+    w.hurt_monster(0, "attacker", 2, 100.);
+    assert!(w.strikes.is_empty());
+    step_for(&mut w, 0.5);
+    assert!(w.players[0].health < 100.);
 }

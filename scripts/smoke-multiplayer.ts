@@ -212,7 +212,7 @@ async function smokeZombieDefense(): Promise<void> {
       (data) => (data as GameSnapshot).defense.wave === 1,
     );
     assert.equal(wave.mode, "zombie");
-    assert.equal(wave.defense.waves, 5);
+    assert.equal(wave.defense.waves, 15);
     assert.deepEqual(wave.defense.base, snapshot.defense.base);
     assert.equal(wave.defense.nextWaveAt, 0);
     assert.ok(wave.defense.pending > 0);

@@ -82,7 +82,7 @@ export function finish(
  float incline=1.-abs(normalize(cross(dFdx(worldPos),dFdy(worldPos))).y);
  float ridge=smoothstep(55.,260.,worldPos.y);
  float patches=smoothstep(.20,.80,largeNoise*.65+grain.g*.35);
- vec3 meadow=mix(vec3(.26,.35,.20),vec3(.51,.54,.32),patches);
+ vec3 meadow=mix(vec3(.12,.26,.14),vec3(.42,.52,.23),patches);
  vec3 rock=mix(vec3(.38,.41,.32),vec3(.57,.55,.45),ridge);
  diffuseColor.rgb=mix(meadow,rock,max(smoothstep(.08,.19,incline),ridge*.65));
  diffuseColor.rgb*=1.+.35*(grain.g-.5)+.19*(grain.r-.5);
@@ -100,7 +100,7 @@ export function finish(
  // Segment-local lateral distance keeps wear aligned on both road axes.
  float lateral=abs(localPos.z)*178.;
  float track=1.-smoothstep(2.,11.,abs(abs(lateral-42.)-15.));
- diffuseColor.rgb*=1.-.12*track+.32*(grain.g-.5)+.33*(grain.r-.5);
+ diffuseColor.rgb*=.81-.18*track+.32*(grain.g-.5)+.33*(grain.r-.5);
  diffuseColor.rgb+=vec3(.055,.048,.036)*smoothstep(71.,89.,lateral);
  `,
       stone: `

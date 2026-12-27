@@ -39,7 +39,7 @@ Hosts select the game mode when creating a room. The base time limit is three mi
 
 - **Free-for-all** rewards the first player to 15 kills or the leader at timeout.
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
-- **Zombie Survival** puts all players and bots on one team. Defend the east bridgehead against five waves advancing from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
+- **Zombie Survival** puts all players and bots on one team. Defend the east bridgehead against 15 waves in eight minutes advancing from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
 
 All characters start with 100 HP. Pick the **Fire Mage** in the lobby to use a staff with three spells. Press 1–3 or tap Swap to select. They share 100 mana and recover 10 per second. The mage respawns with full mana.
 

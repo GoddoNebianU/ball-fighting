@@ -315,7 +315,7 @@ impl World {
     }
 
     pub(super) fn check_teams(&mut self) {
-        let timed_out = self.server_time >= ARENA.match_duration_ms;
+        let timed_out = self.server_time >= self.match_duration_ms();
         if self.mode == GameMode::Team {
             let [a, b] = self.team_scores;
             if timed_out || a.max(b) >= ARENA.score_limit {
@@ -384,6 +384,25 @@ impl World {
                 self.monsters[i].health = 0.;
                 continue;
             }
+            let role = if kind == MonsterKind::Zombie {
+                id.rsplit('-').next().unwrap_or_default()
+            } else {
+                ""
+            };
+            // Movement, engagement distance, recovery and damage.
+            let (pace, range, cooldown, damage) = match role {
+                "runner" => (1.65, 62., 520., 9.),
+                "cop" => (0.8, 62., 1000., 18.),
+                "chef" => (0.92, 180., 2200., 24.),
+                "bloater" => (0.75, 330., 1750., 12.),
+                "brute" => (0.72, 78., 1450., 34.),
+                _ => (
+                    1.,
+                    kind.attack_range(),
+                    kind.attack_cooldown(),
+                    kind.damage(),
+                ),
+            };
             let prey = self
                 .players
                 .iter()
@@ -393,7 +412,7 @@ impl World {
                         && p.connected
                         && p.z <= 0.
                         && (if kind == MonsterKind::Zombie {
-                            distance(x, y, p.x, p.y) <= kind.attack_range()
+                            distance(x, y, p.x, p.y) <= range
                         } else {
                             distance(home.x, home.y, p.x, p.y) < 550.
                         })
@@ -432,22 +451,22 @@ impl World {
             self.monsters[i].aim = aim;
             let d = distance(x, y, gx, gy);
             if let Some((target, _, _)) = prey {
-                if d <= kind.attack_range() {
+                if d <= range {
                     if now < self.monsters[i].next_attack {
                         continue;
                     }
-                    self.monsters[i].next_attack = now + kind.attack_cooldown();
-                    if kind == MonsterKind::Shoggoth {
+                    self.monsters[i].next_attack = now + cooldown;
+                    if kind == MonsterKind::Shoggoth || role == "chef" {
                         self.strikes.push(Strike {
                             origin: Point { x, y },
                             target: Point { x: gx, y: gy },
                             owner: id,
-                            damage: kind.damage(),
+                            damage,
                             start: now,
                             due: now + 850.,
                             kind: 3,
                         });
-                    } else if kind.ranged() {
+                    } else if self.monsters[i].ranged {
                         self.events.push(SimEvent::Shot {
                             player_id: id.clone(),
                             weapon_index: 2,
@@ -470,7 +489,7 @@ impl World {
                             y,
                             vx: aim.cos() * kind.projectile_speed(),
                             vy: aim.sin() * kind.projectile_speed(),
-                            damage: kind.damage(),
+                            damage,
                             radius: 5.,
                             dies_at: now + 1500.,
                         });
@@ -488,7 +507,7 @@ impl World {
                             kind.name(),
                             target,
                             get_weapon(0),
-                            kind.damage(),
+                            damage,
                             aim.cos(),
                             aim.sin(),
                         );
@@ -501,7 +520,7 @@ impl World {
             }
             let step = d.min(
                 dt * if kind == MonsterKind::Zombie {
-                    95. + 12. * f64::from(self.defense.wave)
+                    (102. + 4. * f64::from(self.defense.wave)) * pace
                 } else if prey.is_some() {
                     kind.speed()
                 } else {
@@ -547,6 +566,13 @@ impl World {
         self.monsters[i].health -= damage;
         if push > 0.0 {
             let m = &mut self.monsters[i];
+            let push = if kind == MonsterKind::Zombie
+                && (id.ends_with("-cop") || id.ends_with("-brute"))
+            {
+                push * 0.4
+            } else {
+                push
+            };
             m.push_vx += dir_x * push;
             m.push_vy += dir_y * push;
             // Preserve a heavy single hit without adding a whole squad's
@@ -570,8 +596,10 @@ impl World {
             m.respawn_at = self.server_time + kind.respawn_ms();
             m.push_vx = 0.0;
             m.push_vy = 0.0;
-            if kind == MonsterKind::Shoggoth {
+            if kind == MonsterKind::Shoggoth || id.ends_with("-chef") {
                 self.strikes.retain(|s| s.owner != id);
+            }
+            if kind == MonsterKind::Shoggoth {
                 if let Some(k) = self.get_player_index(owner) {
                     let p = &mut self.players[k];
                     p.shield = 50;
@@ -626,7 +654,7 @@ impl World {
     }
     pub(super) fn tree_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
         let b = &self.bullets[index];
-        if b.owner_id.starts_with("wild-") {
+        if b.owner_id.starts_with("wild-") || b.owner_id.starts_with("zombie-") {
             return None;
         }
         let (dx, dy) = (x - b.x, y - b.y);
@@ -649,7 +677,7 @@ impl World {
 
     pub(super) fn monster_hit(&self, index: usize, x: f64, y: f64) -> Option<(usize, f64)> {
         let b = &self.bullets[index];
-        if b.owner_id.starts_with("wild-") {
+        if b.owner_id.starts_with("wild-") || b.owner_id.starts_with("zombie-") {
             return None;
         }
         let (dx, dy) = (x - b.x, y - b.y);
@@ -692,7 +720,13 @@ impl World {
         z: f64,
     ) {
         let name = if weapon_index == 0 {
-            MonsterKind::Shoggoth.name().to_string()
+            if owner_id.starts_with("zombie-") {
+                MonsterKind::Zombie
+            } else {
+                MonsterKind::Shoggoth
+            }
+            .name()
+            .to_string()
         } else if let Some(owner) = self.get_player(owner_id) {
             owner.name.clone()
         } else {

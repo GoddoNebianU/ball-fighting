@@ -67,7 +67,7 @@ const en = {
   "rules.team":
     "First team to {kills} kills wins. Teammates cannot hurt each other.",
   "rules.zombie":
-    "Defend the east bridgehead together. Clear all five waves before time runs out. Each breach costs 10% of base health. Respawn in 3s.",
+    "Defend the east bridgehead together. Clear all 15 waves in eight minutes before time runs out. Each breach costs 10% of base health. Respawn in 3s.",
   "mode.ffa": "Free-for-all",
   "mode.team": "Team deathmatch",
   "mode.zombie": "Zombie Survival",
@@ -454,7 +454,7 @@ const zh: Record<TranslationKey, string> = {
   "rules.ffa": "率先击杀 {kills} 人或时间结束时击杀最多的玩家获胜。",
   "rules.team": "全队累计击杀 {kills} 人即可获胜，队友间无伤害。",
   "rules.zombie":
-    "合作守住东桥头，限时消灭五波丧尸。每只突破防线的丧尸会扣除基地 10% 耐久。阵亡后 3 秒复活。",
+    "合作守住东桥头，八分钟内消灭 15 波丧尸。每只突破防线的丧尸会扣除基地 10% 耐久。阵亡后 3 秒复活。",
   "mode.ffa": "混战",
   "mode.team": "团队战",
   "mode.zombie": "丧尸生存",

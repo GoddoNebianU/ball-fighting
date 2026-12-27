@@ -1,3 +1,4 @@
+import { zombieRole } from "../sim/zombies";
 /**
  * Binary decoder for `game:snapshot` payloads.
  *
@@ -199,7 +200,10 @@ function readMonster(reader: SnapshotReader): MonsterSnapshot {
   const health = reader.f32();
   const maxHealth = reader.f32();
   const kind = readEnum(MONSTER_KINDS, reader.u8() - 1, "monster kind");
-  const ranged = kind === "star_spawn" || kind === "elder_thing";
+  const ranged =
+    (kind === "zombie" && zombieRole(id) === "bloater") ||
+    kind === "star_spawn" ||
+    kind === "elder_thing";
   return { id, x, y, aim, kind, ranged, health, maxHealth };
 }
 

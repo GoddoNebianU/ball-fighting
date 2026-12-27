@@ -194,7 +194,7 @@ impl World {
                 leader_id = Some(player.id.as_str());
             }
         }
-        let time_left = (ARENA.match_duration_ms - self.server_time).max(0.0);
+        let time_left = (self.match_duration_ms() - self.server_time).max(0.0);
         (my_kills, leader_kills, time_left, leader_id)
     }
 }

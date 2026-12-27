@@ -1,12 +1,20 @@
 use super::*;
 
 impl World {
+    pub(crate) fn match_duration_ms(&self) -> f64 {
+        if self.mode == GameMode::Zombie {
+            480_000.
+        } else {
+            ARENA.match_duration_ms
+        }
+    }
+
     pub(super) fn start_defense(&mut self) {
         self.defense = Defense {
             base: Point { x: 550., y: 0. },
             health: 100,
             wave: 0,
-            waves: 5,
+            waves: 15,
             pending: 0,
             next_wave_at: 4000.,
         };
@@ -41,21 +49,32 @@ impl World {
                 return;
             }
             d.wave += 1;
-            d.pending = 3 * (1 + d.wave + self.players.len() as u8);
+            d.pending = 3 * (2 + d.wave / 3 + self.players.len() as u8);
             d.next_wave_at = 0.;
             self.next_spawn_at = self.server_time;
         }
         if d.pending == 0 || self.server_time < self.next_spawn_at {
             return;
         }
-        self.next_spawn_at = self.server_time + 1200. - f64::from(d.wave) * 90.;
+        self.next_spawn_at = self.server_time + 1250. - f64::from(d.wave) * 35.;
         for y in [-95., 0., 95.] {
             let x = -950.;
             let kind = MonsterKind::Zombie;
-            let health = kind.max_health() + f64::from(d.wave - 1) * 12.;
+            // The role tag travels in the existing monster ID, including on reconnect.
+            let slot = (d.pending + d.wave) % 9;
+            let (role, durability) = match slot {
+                0 if d.wave.is_multiple_of(5) => ("brute", 4.0),
+                1 if d.wave >= 6 => ("bloater", 1.4),
+                2 if d.wave >= 4 => ("chef", 1.1),
+                3 | 6 if d.wave >= 2 || slot == 3 => ("cop", 1.8),
+                4 | 7 => ("runner", 0.7),
+                _ => ("red_hoodie", 1.0),
+            };
+            let health = (kind.max_health() + f64::from(d.wave - 1) * 4.) * durability;
             self.monsters.push(Monster {
-                id: format!("zombie-{}-{}", d.wave, d.pending),
+                id: format!("zombie-{}-{}-{role}", d.wave, d.pending),
                 kind,
+                ranged: role == "bloater",
                 home: Point { x, y },
                 x,
                 y,

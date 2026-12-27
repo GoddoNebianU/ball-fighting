@@ -1,3 +1,4 @@
+import { zombieRole } from "@shared/sim/zombies";
 import { BattleModels } from "./BattleModels";
 import { MatchTiming, BulletPlayback } from "./MatchTiming";
 import { BattleResolution, overlayResolution } from "./BattleResolution";
@@ -93,7 +94,7 @@ export class Battlefield {
     this.staticView = undefined;
   });
   private readonly camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
-  private readonly sun = new T.DirectionalLight(0xfff6e9, 1.86);
+  private readonly sun = new T.DirectionalLight(0xffedcd, 2.15);
   private readonly atlas = noiseAtlas();
   private readonly clock = { value: 0 };
   private readonly material = finish("stone", this.atlas, this.clock);
@@ -168,7 +169,7 @@ export class Battlefield {
     hud.style.position = "relative";
     this.scene.background = new T.Color(0xa1c9d5);
     this.scene.add(
-      new T.HemisphereLight(0xf2f7ff, 0xffefdc, 2.17),
+      new T.HemisphereLight(0xdbeeff, 0xffe4cc, 1.72),
       this.sun,
       this.sun.target,
     );
@@ -1536,11 +1537,22 @@ export class Battlefield {
         this.trail(v.id, v.x, v.y, 0);
         this.at(v.x, v.y, v.aim);
         if (v.kind === "zombie") {
-          condition(v, 86);
+          const variant = zombieRole(v.id);
+          condition(v, variant === "brute" ? 118 : 99);
+          const range = v.ranged
+            ? 330
+            : variant === "chef"
+              ? 180
+              : variant === "brute"
+                ? 78
+                : 62;
           const attack = s.players.some(
-            (p) => !p.isDead && Math.hypot(p.x - v.x, p.y - v.y) < 65,
+            (p) =>
+              !p.isDead &&
+              p.z <= 0 &&
+              Math.hypot(p.x - v.x, p.y - v.y) <= range,
           );
-          const variant = Number(v.id.split("-").pop()) % 2 ? "cop" : "runner";
+
           if (
             !this.models.place(
               variant,
@@ -1550,6 +1562,7 @@ export class Battlefield {
               v.aim,
               dt,
               attack,
+              v.id,
             )
           ) {
             b(0x576667, 0, 0, 26, 32, 40, 50, "panel");
