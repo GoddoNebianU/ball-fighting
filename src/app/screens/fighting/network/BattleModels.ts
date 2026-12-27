@@ -11,7 +11,22 @@ type Actor = {
   mixer?: T.AnimationMixer;
   action?: T.AnimationAction;
 };
-type Pool = { asset: GLTF; actors: Actor[]; used: number; scale: number };
+type Pool = {
+  asset: GLTF;
+  actors: Actor[];
+  used: number;
+  scale: number;
+  clips: ReturnType<typeof zombieClips>;
+};
+
+export function zombieClips(animations: T.AnimationClip[]) {
+  // Older cop and runner assets used Shamble for the pursuit cycle.
+  const pursuit =
+    animations.find((clip) => clip.name === "Zombie Pursuit") ??
+    animations.find((clip) => clip.name === "Zombie Shamble");
+  const attack = animations.find((clip) => clip.name === "Zombie Attack");
+  return { pursuit, attack: attack ?? pursuit };
+}
 
 function release(root: T.Object3D) {
   root.traverse((node) => {
@@ -41,8 +56,9 @@ export class BattleModels {
   private load(name: Model) {
     if (this.requested.has(name)) return;
     this.requested.add(name);
+    const version = name === "cop" || name === "runner" ? "?v=2" : "";
     this.loader.load(
-      import.meta.env.BASE_URL + "models/" + name + ".glb",
+      import.meta.env.BASE_URL + "models/" + name + ".glb" + version,
       (asset) => {
         if (this.disposed) {
           release(asset.scene);
@@ -61,7 +77,13 @@ export class BattleModels {
             : name === "outpost"
               ? 125 / Math.max(size.x, size.z)
               : (name === "pine" ? 165 : name === "brute" ? 113 : 94) / size.y;
-        this.pools.set(name, { asset, scale, actors: [], used: 0 });
+        this.pools.set(name, {
+          asset,
+          scale,
+          actors: [],
+          used: 0,
+          clips: zombieClips(asset.animations),
+        });
         this.invalidate();
       },
       undefined,
@@ -148,9 +170,12 @@ export class BattleModels {
           Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-18 * dt));
     object.scale.setScalar(scale);
     if (mixer) {
-      const clip = asset.animations.find(
-        (a) => a.name === (attack ? "Zombie Attack" : "Zombie Pursuit"),
-      )!;
+      const clip = attack ? pool.clips.attack : pool.clips.pursuit;
+      if (!clip) {
+        actor.action?.stop();
+        actor.action = undefined;
+        return true;
+      }
       const action = mixer.clipAction(clip);
       if (action !== actor.action) {
         actor.action?.fadeOut(0.14);
