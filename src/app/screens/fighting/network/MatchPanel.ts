@@ -175,6 +175,16 @@ export class MatchPanel {
               near(v, 80) &&
               (v.driverId === null ||
                 (VEHICLE_SPECS[v.kind].seats > 1 &&
+                  (!v.equipment ||
+                    [
+                      "rigTow",
+                      "rigRescue",
+                      "rigCable",
+                      "rigHover",
+                      "rigBroadside",
+                      "rigShield",
+                      "rigMedic",
+                    ].includes(v.equipment.id)) &&
                   v.passengerId === null &&
                   v.driverId !== p.id)) &&
               (v.kind !== "heli" || v.fuel >= 0.999),

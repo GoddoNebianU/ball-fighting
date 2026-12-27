@@ -1,6 +1,41 @@
 use super::*;
 
+fn spawn_role(wave: u8, pending: u8) -> (&'static str, f64) {
+    let slot = (pending + wave) % 9;
+    match slot {
+        0 if wave.is_multiple_of(5) => ("brute", 4.0),
+        1 if wave >= 6 => ("bloater", 1.4),
+        2 if wave >= 4 => ("chef", 1.1),
+        3 | 6 if wave >= 2 || slot == 3 => ("cop", 1.8),
+        4 | 7 => ("runner", 0.7),
+        _ => ("red_hoodie", 1.0),
+    }
+}
 impl World {
+    pub(super) fn radar_contacts(&self) -> u16 {
+        let d = &self.defense;
+        if self.mode != GameMode::Zombie || (d.pending == 0 && d.wave >= d.waves) {
+            return 0;
+        }
+        let (wave, pending) = if d.pending > 0 {
+            (d.wave, d.pending)
+        } else {
+            let next = d.wave + 1;
+            (next, 3 * (2 + next / 3 + self.players.len() as u8))
+        };
+        (0..3).fold(0, |code, i| {
+            code * 10
+                + match spawn_role(wave, pending - i).0 {
+                    "runner" => 2,
+                    "cop" => 3,
+                    "chef" => 4,
+                    "bloater" => 5,
+                    "brute" => 6,
+                    _ => 1,
+                }
+        })
+    }
+
     pub(crate) fn match_duration_ms(&self) -> f64 {
         if self.mode == GameMode::Zombie {
             480_000.
@@ -61,15 +96,7 @@ impl World {
             let x = -950.;
             let kind = MonsterKind::Zombie;
             // The role tag travels in the existing monster ID, including on reconnect.
-            let slot = (d.pending + d.wave) % 9;
-            let (role, durability) = match slot {
-                0 if d.wave.is_multiple_of(5) => ("brute", 4.0),
-                1 if d.wave >= 6 => ("bloater", 1.4),
-                2 if d.wave >= 4 => ("chef", 1.1),
-                3 | 6 if d.wave >= 2 || slot == 3 => ("cop", 1.8),
-                4 | 7 => ("runner", 0.7),
-                _ => ("red_hoodie", 1.0),
-            };
+            let (role, durability) = spawn_role(d.wave, d.pending);
             let health = (kind.max_health() + f64::from(d.wave - 1) * 4.) * durability;
             self.monsters.push(Monster {
                 id: format!("zombie-{}-{}-{role}", d.wave, d.pending),

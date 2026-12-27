@@ -134,6 +134,7 @@ export function stepVehicleMotion(
   deltaSeconds: number,
   kind: VehicleKind,
   obstacles: readonly Obstacle[] = [],
+  speedLimit = Infinity,
 ): VehicleMotionState {
   const spec = VEHICLE_SPECS[kind];
   const dt = Math.max(
@@ -200,6 +201,7 @@ export function stepVehicleMotion(
     Math.min(spec.maxForwardSpeed, currentSpeed),
   );
 
+  currentSpeed = Math.max(-speedLimit, Math.min(speedLimit, currentSpeed));
   const speedRatio =
     spec.minTurnSpeed > 0
       ? Math.min(1, Math.abs(currentSpeed) / spec.minTurnSpeed)

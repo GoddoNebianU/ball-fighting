@@ -641,10 +641,162 @@ pub struct PlayerSnapshot {
     pub vehicle_fuel: f64,
 }
 
-/// Live vehicle in the authoritative simulation. Occupied seats are tracked
-/// here; snapshots include every vehicle so clients can see free passenger seats.
+/// Binary IDs match shared/sim/fleet.ts. JSON join snapshots use shop IDs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[repr(u8)]
+pub enum Rig {
+    #[default]
+    #[serde(rename = "rigStock")]
+    Stock,
+    #[serde(rename = "rigPlow")]
+    Plow,
+    #[serde(rename = "rigRoller")]
+    Roller,
+    #[serde(rename = "rigFork")]
+    Fork,
+    #[serde(rename = "rigTow")]
+    Tow,
+    #[serde(rename = "rigBrush")]
+    Brush,
+    #[serde(rename = "rigHammer")]
+    Hammer,
+    #[serde(rename = "rigHopper")]
+    Hopper,
+    #[serde(rename = "rigDrifter")]
+    Drifter,
+    #[serde(rename = "rigJet")]
+    Jet,
+    #[serde(rename = "rigRescue")]
+    Rescue,
+    #[serde(rename = "rigCable")]
+    Cable,
+    #[serde(rename = "rigHover")]
+    Hover,
+    #[serde(rename = "rigMortar")]
+    Mortar,
+    #[serde(rename = "rigBroadside")]
+    Broadside,
+    #[serde(rename = "rigRail")]
+    Rail,
+    #[serde(rename = "rigFlame")]
+    Flame,
+    #[serde(rename = "rigArc")]
+    Arc,
+    #[serde(rename = "rigSaw")]
+    Saw,
+    #[serde(rename = "rigShield")]
+    Shield,
+    #[serde(rename = "rigNet")]
+    Net,
+    #[serde(rename = "rigWater")]
+    Water,
+    #[serde(rename = "rigMagnet")]
+    Magnet,
+    #[serde(rename = "rigBarrier")]
+    Barrier,
+    #[serde(rename = "rigHive")]
+    Hive,
+    #[serde(rename = "rigMedic")]
+    Medic,
+    #[serde(rename = "rigWeld")]
+    Weld,
+    #[serde(rename = "rigSupply")]
+    Supply,
+    #[serde(rename = "rigLure")]
+    Lure,
+    #[serde(rename = "rigRadar")]
+    Radar,
+    #[serde(rename = "rigSalvage")]
+    Salvage,
+}
+impl Rig {
+    pub fn offer(item: &str) -> Option<(Self, u32)> {
+        Some(match item {
+            "rigPlow" => (Self::Plow, 25),
+            "rigRoller" => (Self::Roller, 30),
+            "rigFork" => (Self::Fork, 20),
+            "rigTow" => (Self::Tow, 25),
+            "rigBrush" => (Self::Brush, 20),
+            "rigHammer" => (Self::Hammer, 35),
+            "rigHopper" => (Self::Hopper, 20),
+            "rigDrifter" => (Self::Drifter, 15),
+            "rigJet" => (Self::Jet, 25),
+            "rigRescue" => (Self::Rescue, 25),
+            "rigCable" => (Self::Cable, 35),
+            "rigHover" => (Self::Hover, 30),
+            "rigMortar" => (Self::Mortar, 35),
+            "rigBroadside" => (Self::Broadside, 30),
+            "rigRail" => (Self::Rail, 40),
+            "rigFlame" => (Self::Flame, 30),
+            "rigArc" => (Self::Arc, 35),
+            "rigSaw" => (Self::Saw, 25),
+            "rigShield" => (Self::Shield, 35),
+            "rigNet" => (Self::Net, 20),
+            "rigWater" => (Self::Water, 25),
+            "rigMagnet" => (Self::Magnet, 30),
+            "rigBarrier" => (Self::Barrier, 25),
+            "rigHive" => (Self::Hive, 40),
+            "rigMedic" => (Self::Medic, 30),
+            "rigWeld" => (Self::Weld, 25),
+            "rigSupply" => (Self::Supply, 20),
+            "rigLure" => (Self::Lure, 25),
+            "rigRadar" => (Self::Radar, 20),
+            "rigSalvage" => (Self::Salvage, 15),
+            _ => return None,
+        })
+    }
+    pub fn dual(self) -> bool {
+        matches!(
+            self,
+            Self::Stock
+                | Self::Tow
+                | Self::Rescue
+                | Self::Cable
+                | Self::Hover
+                | Self::Broadside
+                | Self::Shield
+                | Self::Medic
+        )
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct Equipment {
+    pub rig: Rig,
+    pub ready: f64,
+    pub active: f64,
+    pub next: f64,
+    pub target: Point,
+    pub origin: Point,
+    pub cargo: u16,
+    pub direction: f64,
+    pub distance: f64,
+    pub link: String,
+    pub grenade: Option<SimBullet>,
+    // Interpolated by the server, including the last tick on the far bank.
+    pub transit: Option<(Point, Point, f64)>,
+}
+impl Equipment {
+    pub fn speed_limit(&self, now: f64) -> u16 {
+        use Rig::*;
+        if self.transit.is_some() {
+            return 0;
+        }
+        match self.rig {
+            Hammer | Radar | Medic if self.active > now => 0,
+            Plow | Shield if self.active > now => 145,
+            Fork if self.cargo > 0 => 165,
+            Roller | Hammer | Plow | Mortar | Shield | Rescue => 260,
+            Tow | Fork | Barrier | Water | Weld | Flame | Broadside | Hive | Rail => 340,
+            Salvage => 440 - self.cargo.min(50) * 6,
+            Stock | Hopper | Drifter | Jet => u16::MAX,
+            _ => 400,
+        }
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Vehicle {
+    pub equipment: Equipment,
+    pub kits: Vec<SimPack>,
     pub id: String,
     pub kind: VehicleKind,
     pub x: f64,
@@ -684,7 +836,22 @@ pub struct TreeSnapshot {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct EquipmentSnapshot {
+    pub speed_limit: u16,
+    pub origin: Point,
+    pub direction: f64,
+    pub id: Rig,
+    pub ready: f64,
+    pub active: f64,
+    pub target: Point,
+    pub cargo: u16,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VehicleSnapshot {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equipment: Option<EquipmentSnapshot>,
     pub id: String,
     pub kind: VehicleKind,
     pub x: f64,
@@ -928,6 +1095,8 @@ pub struct Monster {
     pub home: Point,
     #[serde(skip)]
     pub next_attack: f64,
+    #[serde(skip)]
+    pub disabled_until: f64,
     #[serde(skip)]
     pub respawn_at: f64,
     #[serde(skip)]

@@ -25,6 +25,7 @@ interface ShopRow {
 export class ShopPanel {
   private readonly dialog = document.createElement("dialog");
   private readonly root = document.createElement("div");
+  private readonly filter = document.createElement("select");
   private readonly goldText = document.createElement("span");
   private readonly tabs: HTMLButtonElement[] = [];
   private readonly groups = ["shop.skills", "shop.gear", "shop.rides"] as const;
@@ -63,7 +64,12 @@ export class ShopPanel {
       tabs.append(tab);
       this.tabs.push(tab);
     });
-    this.root.append(tabs);
+    this.filter.className = "shop-filter";
+    this.filter.onchange = () => {
+      this.select(2);
+      list.scrollTop = 0;
+    };
+    this.root.append(tabs, this.filter);
     const mage =
       client.snapshot?.players.find((p) => p.id === client.playerId)?.skin ===
       FIRE_MAGE;
@@ -81,18 +87,22 @@ export class ShopPanel {
       const icon = document.createElement("span");
       icon.className = "shop-icon";
       icon.setAttribute("aria-hidden", "true");
-      icon.textContent = {
-        barrage: "✹",
-        storm: "ϟ",
-        shield: "⬡",
-        frenzy: "»",
-        damage: "◎",
-        vitality: "✚",
-        horse: "♞",
-        heli: "✣",
-        buggy: "➤",
-        tank: "◩",
-      }[item.id];
+      icon.textContent = item.id.startsWith("rig")
+        ? String(SHOP_ITEMS.indexOf(item) - 9).padStart(2, "0")
+        : (
+            {
+              barrage: "✹",
+              storm: "ϟ",
+              shield: "⬡",
+              frenzy: "»",
+              damage: "◎",
+              vitality: "✚",
+              horse: "♞",
+              heli: "✣",
+              buggy: "➤",
+              tank: "◩",
+            } as Record<string, string>
+          )[item.id];
       root.append(icon);
       const info = document.createElement("div");
       info.className = "shop-item-info";
@@ -182,14 +192,30 @@ export class ShopPanel {
     this.tabs.forEach((tab, i) =>
       tab.setAttribute("aria-pressed", String(index === i)),
     );
-    for (const { root } of this.rows)
-      root.hidden = root.dataset.group !== String(index);
+    this.filter.hidden = index !== 2;
+    const category = this.filter.selectedIndex;
+    this.rows.forEach(({ root, item }) => {
+      const number = SHOP_ITEMS.indexOf(item) - 10;
+      root.hidden =
+        root.dataset.group !== String(index) ||
+        (index === 2 &&
+          category > 0 &&
+          (number < 0 || Math.floor(number / 6) !== category - 1));
+    });
   }
 
   private applyLabels(): void {
     this.tabs.forEach((tab, i) => {
       tab.textContent = t(this.groups[i]);
     });
+    const index = this.filter.selectedIndex;
+    this.filter.setAttribute("aria-label", t("shop.rides"));
+    this.filter.replaceChildren(
+      ...t("shop.categories")
+        .split("|")
+        .map((name) => new Option(name)),
+    );
+    this.filter.selectedIndex = Math.max(0, index);
     this.dialog.setAttribute("aria-label", t("shop.title"));
     this.root.querySelector("strong")!.textContent = t("shop.title");
     this.closeButton.textContent = t("common.done");

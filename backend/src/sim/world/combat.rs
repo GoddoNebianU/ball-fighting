@@ -352,6 +352,11 @@ impl World {
                 }
                 continue;
             }
+            if self.intercept(index, new_x, new_y) {
+                self.bullets.remove(index);
+                continue;
+            }
+            let b = &self.bullets[index];
             let hit = self.find_bullet_hit(index, old_x, old_y, new_x, new_y);
             let player_t = hit.map_or(f64::INFINITY, |(_, t)| t);
             let obstacle_hit = self

@@ -1,6 +1,8 @@
 import type { VehicleKind } from "./types";
 
+import { FLEET, type RigId } from "./fleet";
 export type ShopItemId =
+  | RigId
   | "damage"
   | "vitality"
   | "shield"
@@ -30,6 +32,7 @@ export const SHOP_ITEMS: readonly ShopItemDef[] = [
   { id: "horse", price: 15, vehicle: "horse" },
   { id: "tank", price: 40, vehicle: "tank" },
   { id: "heli", price: 30, vehicle: "heli" },
+  ...FLEET,
 ];
 
 const SHOP_ITEM_MAP = new Map<string, ShopItemDef>(

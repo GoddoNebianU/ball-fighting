@@ -50,6 +50,16 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         maxHealth: 360,
         driverId: null,
         passengerId: null,
+        equipment: {
+          id: "rigShield",
+          ready: 2000,
+          active: 1500,
+          target: { x: 1, y: -2 },
+          cargo: 120,
+          speedLimit: 145,
+          origin: { x: 0, y: 0 },
+          direction: 0.5,
+        },
       },
     ],
     trees: [
@@ -150,11 +160,11 @@ test("decodes the encoder fixture shared with the Rust server", () => {
 
 test("rejects unknown versions, truncation, and trailing bytes", () => {
   const bytes = fixtureBytes();
-  expect(bytes[0]).toBe(7);
+  expect(bytes[0]).toBe(8);
   expect(() => decodeSnapshot(bytes.subarray(0, bytes.length - 1))).toThrow();
   expect(() =>
-    decodeSnapshot(new Uint8Array([8, ...bytes.subarray(1)])),
-  ).toThrow("unsupported snapshot version 8");
+    decodeSnapshot(new Uint8Array([9, ...bytes.subarray(1)])),
+  ).toThrow("unsupported snapshot version 9");
   expect(() => decodeSnapshot(new Uint8Array([...bytes, 0]))).toThrow(
     "trailing bytes",
   );

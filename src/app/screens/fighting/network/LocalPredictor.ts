@@ -42,6 +42,7 @@ export class LocalPredictor {
   private speed = 0;
   private turnRate = 0;
   private ready = false;
+  private speedLimit = Infinity;
   private vehicleKind: VehicleKind | null = null;
   private vehicleSeat: VehicleSeat | null = null;
   private houses: readonly HouseDef[] = [];
@@ -95,6 +96,7 @@ export class LocalPredictor {
     const vehicleChanged =
       this.vehicleKind !== snapshot.vehicleKind ||
       this.vehicleSeat !== snapshot.vehicleSeat;
+    this.speedLimit = vehicle?.equipment?.speedLimit ?? Infinity;
     this.vehicleKind = snapshot.vehicleKind;
     this.vehicleSeat = snapshot.vehicleSeat;
     const driving = this.vehicleSeat === "driver" && this.vehicleKind !== null;
@@ -143,6 +145,7 @@ export class LocalPredictor {
           step.dt,
           this.vehicleKind!,
           this.obstacles,
+          this.speedLimit,
         );
         this.x = next.x;
         this.y = next.y;
@@ -203,6 +206,7 @@ export class LocalPredictor {
         dt,
         this.vehicleKind,
         this.obstacles,
+        this.speedLimit,
       );
       this.x = next.x;
       this.y = next.y;

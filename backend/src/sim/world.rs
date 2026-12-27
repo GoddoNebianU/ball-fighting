@@ -3,6 +3,8 @@ use super::terrain::elevation;
 mod arena;
 mod combat;
 mod defense;
+mod fleet;
+use super::types::{Equipment, Rig};
 mod island_rules;
 mod magic;
 #[cfg(test)]
@@ -598,6 +600,7 @@ impl World {
         if self.is_finished() {
             return;
         }
+        self.tick_equipment();
         self.tick_vehicles(dt);
         self.update_vehicle_rams();
         if self.status != GameStatus::Playing {
@@ -656,6 +659,14 @@ impl World {
             }
         }
 
+        if is_driver
+            && self
+                .vehicle_index_for_player(index)
+                .is_some_and(|vi| self.vehicles[vi].equipment.transit.is_some())
+        {
+            self.update_player_state(index);
+            return;
+        }
         if is_driver {
             self.ram_scenery(index, dt);
         }
@@ -770,6 +781,7 @@ impl World {
                         input,
                         dt,
                         v.kind,
+                        f64::from(v.equipment.speed_limit(now)),
                         obstacles,
                     );
                     (motion, fuel, v.kind, v.passenger_id.clone(), v.id.clone())
@@ -839,6 +851,10 @@ impl World {
             }
         }
 
+        if is_driver && self.operate_rig(index, dt) {
+            self.update_player_state(index);
+            return;
+        }
         let mut weapon = weapon;
         if is_driver && kind == Some(VehicleKind::Tank) {
             weapon = get_weapon(VEHICLE_WEAPON_INDEX);
@@ -970,11 +986,25 @@ impl World {
                 )
             })
             .unwrap();
+        let mut pad = (spawn.x, spawn.y);
+        for v in &mut self.vehicles {
+            if v.equipment.rig == Rig::Rescue && v.equipment.link == self.players[index].id {
+                v.equipment.link.clear();
+                v.equipment.cargo = 0;
+                if v.driver_id.as_ref().is_some_and(|id| {
+                    self.players
+                        .iter()
+                        .any(|p| &p.id == id && team != 0 && p.team == team)
+                }) {
+                    pad = (v.x, v.y);
+                }
+            }
+        }
         let player = &mut self.players[index];
         player.z = 0.;
         player.climb = 0;
-        player.x = spawn.x;
-        player.y = spawn.y;
+        player.x = pad.0;
+        player.y = pad.1;
         player.protected_until = self.server_time + ARENA.spawn_protection_ms;
         player.vx = 0.0;
         player.vy = 0.0;

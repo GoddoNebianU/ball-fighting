@@ -912,7 +912,9 @@ export class NetworkHud extends Container {
       0,
       Math.min(1, vehicle.health / Math.max(1, vehicle.maxHealth)),
     );
-    let text = t(`vehicle.${kind}` as TranslationKey);
+    let text = vehicle.equipment
+      ? t(`shop.${vehicle.equipment.id}.name` as TranslationKey)
+      : t(`vehicle.${kind}` as TranslationKey);
     text += "  ·  " + Math.round(durability * 100) + "%";
     if (isHeli) {
       const seconds = Math.max(
@@ -1005,6 +1007,34 @@ export class NetworkHud extends Container {
           VITALS_BAR_W / Math.max(1, this.perks.getLocalBounds().width),
         ),
       );
+    }
+    const rig = frame.vehicle?.equipment;
+    if (rig && local.vehicleSeat === "driver") {
+      const remaining = Math.max(
+        0,
+        rig.ready - (frame.snapshot?.serverTime ?? 0),
+      );
+      const contacts =
+        rig.id === "rigRadar" &&
+        rig.cargo &&
+        rig.active > (frame.snapshot?.serverTime ?? 0);
+      this.setWeaponLabel(
+        contacts
+          ? String(rig.cargo)
+              .split("")
+              .map((n) => t("radar.roles").split("|")[Number(n) - 1])
+              .join(" / ")
+          : t("rig.action") +
+              (rig.cargo && rig.id !== "rigRadar" ? " ×" + rig.cargo : ""),
+      );
+      this.setAmmoText(
+        remaining > 0 ? (remaining / 1000).toFixed(1) + "s" : "✓",
+      );
+      this.reloadVisible = false;
+      this.reloadFill.clear();
+      this.lastReloading = false;
+      this.updateVehicle(local, frame.vehicle);
+      return;
     }
     const tankDriver =
       local.vehicleKind === "tank" && local.vehicleSeat === "driver";

@@ -90,6 +90,18 @@ impl World {
             .vehicles
             .iter()
             .map(|vehicle| VehicleSnapshot {
+                equipment: (vehicle.equipment.rig != Rig::Stock).then(|| {
+                    crate::sim::types::EquipmentSnapshot {
+                        id: vehicle.equipment.rig,
+                        speed_limit: vehicle.equipment.speed_limit(self.server_time),
+                        origin: vehicle.equipment.origin,
+                        direction: vehicle.equipment.direction,
+                        ready: vehicle.equipment.ready,
+                        active: vehicle.equipment.active,
+                        target: vehicle.equipment.target,
+                        cargo: vehicle.equipment.cargo,
+                    }
+                }),
                 id: vehicle.id.clone(),
                 kind: vehicle.kind,
                 x: vehicle.x,

@@ -397,3 +397,36 @@ test("katana increases walking speed and still respects blocking", () => {
     12.075,
   );
 });
+
+test("specialist speed limits apply during forward and reverse prediction", () => {
+  for (const sign of [-1, 1]) {
+    const drive = input({ moveX: sign });
+    const loaded = stepVehicleMotion(
+      0,
+      0,
+      0,
+      180 * sign,
+      0,
+      drive,
+      0.05,
+      "buggy",
+      [],
+      140,
+    );
+    expect(loaded.speed).toBe(sign * 140);
+    expect(loaded.x).toBeCloseTo(sign * 7);
+    const parked = stepVehicleMotion(
+      0,
+      0,
+      0,
+      loaded.speed,
+      0,
+      drive,
+      0.05,
+      "buggy",
+      [],
+      0,
+    );
+    expect(parked.x).toBe(0);
+  }
+});

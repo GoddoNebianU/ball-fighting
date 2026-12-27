@@ -16,6 +16,16 @@ export type VehicleKind = "buggy" | "tank" | "horse" | "heli";
 export type VehicleSeat = "driver" | "passenger";
 
 export interface VehicleSnapshot extends Vec2 {
+  equipment?: {
+    id: import("./fleet").RigId;
+    ready: number;
+    active: number;
+    target: Vec2;
+    cargo: number;
+    speedLimit: number;
+    origin: Vec2;
+    direction: number;
+  };
   id: string;
   kind: VehicleKind;
   /** Vehicle chassis heading in radians; separate from crew weapon aim. */

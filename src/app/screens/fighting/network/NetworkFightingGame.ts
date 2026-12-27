@@ -289,8 +289,16 @@ export class NetworkFightingGame extends Container {
       localSnapshot?.skin === FIRE_MAGE,
       localSnapshot?.weaponIndex,
     );
-    this.input.setTankDriver(tank);
-    if (!tank && localSnapshot?.weaponIndex === 6 && !this.shownThrowHint) {
+    const rigDriver =
+      localSnapshot?.vehicleSeat === "driver" &&
+      !!this.index.vehicleFor(localSnapshot.id)?.equipment;
+    this.input.setTankDriver(tank || rigDriver);
+    if (
+      !tank &&
+      !rigDriver &&
+      localSnapshot?.weaponIndex === 6 &&
+      !this.shownThrowHint
+    ) {
       this.shownThrowHint = true;
       this.hud.pushNotice(
         t(this.touchControls ? "touch.throwHint" : "hud.throwHint"),
@@ -1017,6 +1025,7 @@ export class NetworkFightingGame extends Container {
     now: number,
   ): void {
     const driver = localSnapshot.vehicleSeat === "driver";
+    if (driver && this.index.vehicleFor(localSnapshot.id)?.equipment) return;
     const kind = localSnapshot.vehicleKind;
     const tankDriver = driver && kind === "tank";
     const weapon = getWeapon(
@@ -1462,6 +1471,11 @@ export class NetworkFightingGame extends Container {
       return null;
     }
 
+    if (
+      localSnapshot.vehicleSeat === "driver" &&
+      this.index.vehicleFor(localSnapshot.id)?.equipment
+    )
+      return null;
     const weapon = getWeapon(
       localSnapshot.vehicleKind === "tank" &&
         localSnapshot.vehicleSeat === "driver"

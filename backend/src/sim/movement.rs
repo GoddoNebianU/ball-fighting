@@ -131,6 +131,7 @@ pub fn step_vehicle_motion(
     input: &MoveInput,
     delta_seconds: f64,
     kind: VehicleKind,
+    speed_limit: f64,
     obstacles: &[Obstacle],
 ) -> VehicleMotionState {
     let spec = kind;
@@ -190,6 +191,7 @@ pub fn step_vehicle_motion(
     }
     current_speed = current_speed.clamp(-spec.max_reverse_speed(), spec.max_forward_speed());
 
+    current_speed = current_speed.clamp(-speed_limit, speed_limit);
     let speed_ratio = if spec.min_turn_speed() > 0.0 {
         (current_speed.abs() / spec.min_turn_speed()).min(1.0)
     } else {
@@ -263,6 +265,7 @@ mod tests {
                 &drive_input(1.0, 0.0),
                 1.0 / 60.0,
                 VehicleKind::Buggy,
+                f64::INFINITY,
                 &[],
             );
         }
@@ -291,6 +294,7 @@ mod tests {
                 &drive_input(0.0, 1.0),
                 1.0 / 60.0,
                 VehicleKind::Horse,
+                f64::INFINITY,
                 &[],
             );
         }
@@ -309,6 +313,7 @@ mod tests {
             &drive_input(1.0, -1.0),
             0.1,
             VehicleKind::Horse,
+            f64::INFINITY,
             &[],
         );
         assert!(state.speed > 0.0);
@@ -327,6 +332,7 @@ mod tests {
             &drive_input(0.0, 1.0),
             1.0 / 60.0,
             VehicleKind::Heli,
+            f64::INFINITY,
             &[],
         );
         assert!(
@@ -345,6 +351,7 @@ mod tests {
                 &tangent_right(&state),
                 1.0 / 60.0,
                 VehicleKind::Heli,
+                f64::INFINITY,
                 &[],
             );
         }
@@ -372,6 +379,7 @@ mod tests {
             &drive_input(0.0, 1.0),
             0.1,
             VehicleKind::Buggy,
+            f64::INFINITY,
             &[],
         );
         assert!(state.turn_rate < 0.0, "reverse steer: {}", state.turn_rate);
@@ -400,6 +408,7 @@ mod tests {
                 &drive_input(1.0, 0.0),
                 1.0 / 60.0,
                 VehicleKind::Buggy,
+                f64::INFINITY,
                 std::slice::from_ref(&wall),
             );
         }
@@ -419,6 +428,7 @@ mod tests {
             &drive_input(1.0, 0.0),
             0.1,
             VehicleKind::Heli,
+            f64::INFINITY,
             &[wall],
         );
         assert!(heli.x > 30.0, "heli should fly over wall: {}", heli.x);

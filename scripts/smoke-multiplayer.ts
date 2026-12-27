@@ -133,6 +133,7 @@ interface RoomCreated {
 interface Snapshot {
   mode: string;
   vehicles: Array<{
+    equipment?: { id: string };
     kind: string;
     driverId: string | null;
     health: number;
@@ -351,6 +352,7 @@ try {
     started.snapshot.vehicles.every(
       (vehicle) =>
         vehicle.driverId === null &&
+        vehicle.equipment === undefined &&
         vehicle.health > 0 &&
         vehicle.speed === 0 &&
         vehicle.turnRate === 0,

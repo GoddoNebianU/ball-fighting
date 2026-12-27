@@ -25,7 +25,8 @@ import type {
   VehicleSnapshot,
 } from "../sim/types";
 
-export const SNAPSHOT_CODEC_VERSION = 7;
+import { FLEET } from "../sim/fleet";
+export const SNAPSHOT_CODEC_VERSION = 8;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "zombie"];
 const VEHICLE_KINDS: readonly VehicleKind[] = [
@@ -166,6 +167,20 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
   const maxHealth = reader.f32();
   const driverId = reader.optionalString() ?? null;
   const passengerId = reader.optionalString() ?? null;
+  const rig = reader.u8();
+  if (rig > FLEET.length) throw new Error("invalid vehicle equipment");
+  const equipment = rig
+    ? {
+        id: FLEET[rig - 1].id,
+        ready: reader.f32(),
+        active: reader.f32(),
+        target: { x: reader.f32(), y: reader.f32() },
+        cargo: reader.u16(),
+        speedLimit: reader.u16(),
+        origin: { x: reader.f32(), y: reader.f32() },
+        direction: reader.f32(),
+      }
+    : undefined;
   return {
     id,
     kind,
@@ -179,6 +194,7 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
     maxHealth,
     driverId,
     passengerId,
+    ...(equipment ? { equipment } : {}),
   };
 }
 

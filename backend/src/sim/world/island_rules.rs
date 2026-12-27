@@ -384,6 +384,9 @@ impl World {
                 self.monsters[i].health = 0.;
                 continue;
             }
+            if self.monsters[i].disabled_until > now {
+                continue;
+            }
             let role = if kind == MonsterKind::Zombie {
                 id.rsplit('-').next().unwrap_or_default()
             } else {
@@ -424,6 +427,22 @@ impl World {
             let phase = now / 2600. + i as f64;
             let (_, gx, gy) = prey.unwrap_or_else(|| {
                 if kind == MonsterKind::Zombie {
+                    if role != "brute" {
+                        if let Some(v) = self.vehicles.iter().find(|v| {
+                            v.equipment.rig == Rig::Lure
+                                && v.equipment.active > now
+                                && distance(x, y, v.equipment.target.x, v.equipment.target.y) < 200.
+                                && self.path_clear(
+                                    x,
+                                    y,
+                                    v.equipment.target.x,
+                                    v.equipment.target.y,
+                                    kind.radius(),
+                                )
+                        }) {
+                            return (0, v.equipment.target.x, v.equipment.target.y);
+                        }
+                    }
                     // A sideways blast can put the horde behind a house or the sea wall.
                     if y.abs() > 150. {
                         let lane = (x, home.y);
@@ -540,7 +559,6 @@ impl World {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn hurt_monster(&mut self, i: usize, owner: &str, weapon_index: i32, damage: f64) {
         self.hurt_monster_with_push(i, owner, weapon_index, damage, 0.0, 0.0, 0.0);
     }

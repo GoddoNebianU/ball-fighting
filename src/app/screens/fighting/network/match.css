@@ -226,6 +226,7 @@ body:has(.match-panel) .bf-fullscreen {
   max-height: 92dvh;
 }
 .shop-menu > div {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -488,4 +489,16 @@ body:has(.match-panel) .bf-fullscreen {
   .match-slots:not([hidden]) ~ .match-actions {
     bottom: 170px;
   }
+}
+.shop-filter {
+  flex: none;
+  border: 1px solid var(--bf-line);
+  background: var(--bf-paper-dim);
+  color: var(--bf-ink);
+  border-radius: var(--bf-control);
+  padding: 8px;
+  font: inherit;
+}
+.shop-filter[hidden] {
+  display: none;
 }

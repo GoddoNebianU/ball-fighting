@@ -72,12 +72,15 @@ impl World {
                 p.gold -= price;
                 true
             }
-            "buggy" | "horse" | "tank" | "heli" => {
+            _ => {
+                let (rig, cost) = Rig::offer(item).unwrap_or((Rig::Stock, 0));
                 let (kind, price) = match item {
                     "buggy" => (VehicleKind::Buggy, 20),
                     "horse" => (VehicleKind::Horse, 15),
                     "tank" => (VehicleKind::Tank, 40),
-                    _ => (VehicleKind::Heli, 30),
+                    "heli" => (VehicleKind::Heli, 30),
+                    _ if rig != Rig::Stock => (VehicleKind::Buggy, cost),
+                    _ => return false,
                 };
                 let (x, y, aim) = {
                     let player = &self.players[index];
@@ -87,6 +90,15 @@ impl World {
                     (player.x, player.y, player.aim)
                 };
                 let vehicle = self.spawn_vehicle(kind, x, y, aim, 1.0);
+                let v = &mut self.vehicles[vehicle];
+                v.equipment.rig = rig;
+                if rig == Rig::Water {
+                    v.equipment.cargo = 3;
+                }
+                if matches!(rig, Rig::Shield | Rig::Roller | Rig::Plow | Rig::Hammer) {
+                    v.health = 230.;
+                    v.max_health = 230.;
+                }
                 self.assign_seat(index, vehicle, VehicleSeat::Driver);
                 let player = &mut self.players[index];
                 player.gold -= price;
@@ -94,7 +106,6 @@ impl World {
                 player.push_vy = 0.0;
                 true
             }
-            _ => false,
         }
     }
 }

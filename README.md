@@ -17,7 +17,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, room joins/leaves and disconnects
-- Trading-post shop with abilities, shields, damage, health and four distinct durable vehicles
+- Trading-post shop with abilities, shields, damage, health and four standard vehicles and 30 specialist vehicles
 - Eldritch monsters, choppable trees, enterable houses and searchable chests
 - Twin-stick touch controls for phones and tablets, including throttle-and-steer driving, with in-match chat
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
@@ -33,13 +33,13 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 ## Gameplay
 
-Use a WebGL 2 browser. Snapshot version 7 carries base health, wave progress and the next wave time. Deploy the client and server together.
+Use a WebGL 2 browser. Snapshot version 8 carries vehicle equipment, targets, cooldowns, cargo and speed limits. Deploy the client and server together.
 
 Hosts select the game mode when creating a room. The base time limit is three minutes.
 
 - **Free-for-all** rewards the first player to 15 kills or the leader at timeout.
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
-- **Zombie Survival** puts all players and bots on one team. Defend the east bridgehead against 15 waves in eight minutes advancing from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
+- **Zombie Survival** puts all players and bots on one team. Hold the east bridgehead for 15 waves within eight minutes. Zombies advance from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
 
 All characters start with 100 HP. Pick the **Fire Mage** in the lobby to use a staff with three spells. Press 1–3 or tap Swap to select. They share 100 mana and recover 10 per second. The mage respawns with full mana.
 
@@ -68,6 +68,8 @@ The machine gun spreads from ±3.2° to ±6° during a burst. The pistol spreads
 Rotate with Q/C, right-drag or swipe horizontally outside the sticks. The minimap stays visible until disabled in Settings. Each building has four damage zones. Destroying one opens the walls and drops anyone standing above it.
 
 Ember Strait measures 2700 × 1600 units, the area of three standard views. A single bridge links the banks. Each bank has trenches, an apartment building and a market. Press E at the yellow ladder to climb to the roof or descend. The two roof heights are 240 and 120 units. Press E inside each building to loot its chest once per match for 10–18 gold. Health packs rotate through eight stations, skipping occupied spots. The minimap shows allies, vehicles and three shops (yellow diamonds). In Zombie Survival it also marks the base and approaching zombies.
+
+At a trading post, press F and select Vehicles. Filter the [30 specialist vehicles](VEHICLES.zh-CN.md) by role. The driver uses Fire to operate the equipment. Passengers keep their own weapons. Cargo and cooldowns stay with the vehicle.
 
 Free-for-all and team deathmatch start with eight vehicles and three monsters (Star Spawn, Deep One and Shoggoth). Four eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Earn 10 gold at kickoff and 5 every 20 seconds while alive and connected. A kill pays 10 plus half the victim’s wallet, rounded down and capped at 15 stolen gold.
 

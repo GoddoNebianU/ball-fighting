@@ -55,6 +55,8 @@ impl World {
         let id = format!("v{}", self.vehicle_serial);
         let max_health = kind.max_health();
         self.vehicles.push(Vehicle {
+            equipment: Default::default(),
+            kits: Vec::new(),
             id,
             kind,
             x,
@@ -118,7 +120,22 @@ impl World {
                 player_name = occupant.to_string();
             }
         }
-        self.vehicles.remove(vi);
+        let destroyed = self.vehicles.remove(vi);
+        if destroyed.equipment.rig == Rig::Salvage {
+            for _ in 0..destroyed.equipment.cargo {
+                self.coins.push(Point { x, y });
+            }
+        }
+        for mut pack in destroyed.kits {
+            pack.x = x;
+            pack.y = y;
+            self.packs.push(pack);
+        }
+        if let Some(mut grenade) = destroyed.equipment.grenade {
+            grenade.x = x;
+            grenade.y = y;
+            self.bullets.push(grenade);
+        }
         self.events.push(SimEvent::VehicleDestroyed {
             vehicle_id: vehicle_id.to_string(),
             kind,
@@ -167,6 +184,25 @@ impl World {
             self.players[player_index].clear_vehicle();
             return;
         };
+        // A disconnect mid-crossing must not strand either occupant in the sea.
+        if let Some((from, to, _)) = self.vehicles[vi].equipment.transit.take() {
+            let v = &mut self.vehicles[vi];
+            let safe = if distance(v.x, v.y, from.x, from.y) < distance(v.x, v.y, to.x, to.y) {
+                from
+            } else {
+                to
+            };
+            v.x = safe.x;
+            v.y = safe.y;
+            v.equipment.active = 0.;
+            for p in &mut self.players {
+                if p.vehicle_id.as_ref() == Some(&v.id) {
+                    p.x = safe.x;
+                    p.y = safe.y;
+                    p.z = 0.;
+                }
+            }
+        }
         let kind = self.vehicles[vi].kind;
         let seat = self.players[player_index].vehicle_seat;
         let mut x = self.vehicles[vi].x;
@@ -263,10 +299,14 @@ impl World {
             .vehicles
             .iter()
             .enumerate()
-            .filter(|(_, vehicle)| distance(px, py, vehicle.x, vehicle.y) <= 80.0)
+            .filter(|(_, vehicle)| {
+                vehicle.equipment.transit.is_none()
+                    && distance(px, py, vehicle.x, vehicle.y) <= 80.0
+            })
             .filter(|(_, vehicle)| {
                 vehicle.driver_id.is_none()
                     || (vehicle.kind.seats() > 1
+                        && vehicle.equipment.rig.dual()
                         && vehicle.passenger_id.is_none()
                         && vehicle.driver_id.as_deref() != Some(player_id.as_str()))
             })
@@ -401,6 +441,9 @@ impl World {
             .vehicles
             .iter()
             .filter_map(|vehicle| {
+                if matches!(vehicle.equipment.rig, Rig::Plow | Rig::Drifter) {
+                    return None;
+                }
                 let driver_id = vehicle.driver_id.clone()?;
                 Some(RamVehicle {
                     id: vehicle.id.clone(),

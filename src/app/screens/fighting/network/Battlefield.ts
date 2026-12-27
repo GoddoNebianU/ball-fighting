@@ -1008,6 +1008,355 @@ export class Battlefield {
       }
     }
   }
+  private rig(v: VehicleSnapshot, aim: number, now: number) {
+    const e = v.equipment!;
+    const b = this.part.bind(this);
+    const active = e.active > now;
+    const gold = 0xe09926,
+      fire = 0xd54326,
+      blue = 0x328ca6,
+      ice = 0x99efff,
+      white = 0xf6f1df;
+    const paint =
+      e.id === "rigMedic" || e.id === "rigRescue"
+        ? white
+        : ["rigFlame", "rigWater", "rigJet", "rigDrifter"].includes(e.id)
+          ? fire
+          : [
+                "rigHive",
+                "rigArc",
+                "rigRail",
+                "rigShield",
+                "rigRadar",
+                "rigHover",
+              ].includes(e.id)
+            ? blue
+            : gold;
+    const tracks = [
+      "rigHammer",
+      "rigPlow",
+      "rigRescue",
+      "rigShield",
+      "rigMortar",
+    ].includes(e.id);
+    const spin = now * 0.012;
+    const turret = aim - this.yaw;
+    b(rubber, 0, 0, 18, 91, 55, 19, "panel");
+    b(paint, 0, 0, 32, 94, 57, 19, "panel");
+    b(0x243742, 2, 0, 44, 31, 47, 17, "glass");
+    for (const s of [-1, 1]) {
+      if (tracks || e.id === "rigHover")
+        b(rubber, 0, s * 30, 15, 102, 18, 28, "panel");
+      if (e.id !== "rigHover")
+        for (const j of tracks ? [-2, -1, 0, 1, 2] : [-1, 1]) {
+          const x = j * (tracks ? 17 : 29);
+          b(
+            rubber,
+            x,
+            s * 31,
+            14,
+            tracks ? 19 : 28,
+            14,
+            tracks ? 19 : 28,
+            "tire",
+          );
+          b(steel, x, s * 39, 14, 12, 2, 12, "tire");
+        }
+      b(white, 46, s * 19, 32, 6, 12, 7);
+      b(active ? ice : paint, 0, s * 26, 48, 38, 4, 8, "panel");
+    }
+    const gun = (y: number, len: number, width: number, color = steel) => {
+      b(
+        color,
+        Math.cos(turret) * len * 0.62 - Math.sin(turret) * y,
+        Math.sin(turret) * len * 0.62 + Math.cos(turret) * y,
+        52,
+        len,
+        width,
+        width,
+        "panel",
+        turret,
+      );
+    };
+    const cross = (x: number, z: number) => {
+      b(fire, x, 0, z, 9, 29, 4);
+      b(fire, x, 0, z, 24, 9, 4);
+    };
+    switch (e.id) {
+      case "rigPlow":
+        for (const s of [-1, 1])
+          b(gold, 58, s * 24, active ? 17 : 30, 10, 55, 35, "panel", s * 0.45);
+        break;
+      case "rigRoller":
+        b(steel, 55, 0, 21, 45, 95, 45, "tire");
+        for (const s of [-1, 1]) b(gold, 55, 47 * s, 21, 24, 5, 24, "tire");
+        break;
+      case "rigFork":
+        for (const s of [-1, 1]) {
+          b(steel, 42, s * 18, 38, 7, 7, 70);
+          b(rubber, 68, s * 18, e.cargo ? 42 : 10, 60, 6, 5);
+        }
+        break;
+      case "rigTow":
+        b(gold, -41, 0, 62, 60, 12, 13, "panel", 0, -0.8);
+        b(rubber, -62, 0, 70, 4, 4, 35);
+        b(steel, -62, 0, 54, 15, 15, 10, "ring");
+        break;
+      case "rigBrush":
+        for (const s of [-1, 1]) {
+          b(steel, 25, s * 44, 15, 43, 43, 19, "round");
+          b(gold, 25, s * 44, 27, 37, 6, 5, "box", spin * s);
+        }
+        break;
+      case "rigHammer":
+        b(steel, 35, 0, 65, 16, 17, 100);
+        b(
+          gold,
+          35,
+          0,
+          active ? 48 + Math.min(60, (e.active - now) * 0.08) : 65,
+          38,
+          43,
+          27,
+          "panel",
+        );
+        break;
+      case "rigHopper":
+        for (const s of [-1, 1])
+          for (let i = 0; i < 5; i++)
+            b(gold, -4, s * 37, 18 + i * 6, 21, 21, 4, "ring");
+        break;
+      case "rigDrifter":
+        b(rubber, -45, 0, 55, 18, 95, 7, "panel");
+        b(fire, -43, 0, 45, 5, 12, 19);
+        break;
+      case "rigJet":
+        for (const s of [-1, 1])
+          b(steel, -29, s * 19, 51, 28, 28, 47, "cone", 0, Math.PI / 2);
+        break;
+      case "rigRescue":
+        b(white, -33, 0, 47, 35, 60, 22, "panel");
+        cross(-33, 60);
+        b(steel, -57, 0, 31, 27, 50, 5, "box", 0, 0.48);
+        break;
+      case "rigCable":
+        for (const s of [-1, 1]) b(steel, 0, 29 * s, 61, 7, 7, 70);
+        b(gold, 0, 0, 97, 30, 74, 7);
+        b(rubber, 0, 0, 106, 22, 13, 22, "tire");
+        break;
+      case "rigHover":
+        b(steel, -36, 0, 53, 59, 59, 12, "ring");
+        b(white, -36, 0, 60, 49, 6, 5, "box", spin);
+        break;
+      case "rigMortar":
+        b(rubber, -27, 0, 61, 26, 26, 63, "round", turret, 0.44);
+        b(olive, -25, 0, 45, 37, 37, 18, "round");
+        break;
+      case "rigBroadside":
+        for (const s of [-1, 1])
+          for (const j of [-1, 0, 1])
+            b(steel, 32 * j, s * 39, 45, 12, 48, 12, "panel");
+        break;
+      case "rigRail":
+        gun(-9, 92, 9);
+        gun(9, 92, 9);
+        gun(0, 85, 4, ice);
+        break;
+      case "rigFlame":
+      case "rigWater":
+        b(e.id === "rigWater" ? blue : fire, -31, 0, 52, 32, 58, 32, "tire");
+        gun(0, 57, 13);
+        break;
+      case "rigArc":
+        for (const s of [-1, 1]) {
+          b(steel, -31, 23 * s, 62, 6, 6, 49);
+          b(ice, -31, 23 * s, 89, 17, 17, 17, "ball");
+        }
+        break;
+      case "rigSaw":
+        b(steel, 41, 0, 44, 48, 48, 7, "round");
+        for (let i = 0; i < 4; i++)
+          b(white, 41, 0, 44, 54, 6, 6, "box", spin + i * 0.785);
+        break;
+      case "rigShield":
+        b(blue, 51, 0, 36, 9, 88, 63, "panel");
+        b(ice, 57, 0, 50, 3, 68, 7);
+        break;
+      case "rigNet":
+        b(olive, -35, 0, 49, 28, 77, 28, "tire");
+        for (let i = -3; i <= 3; i++)
+          b(white, -35, i * 10, 49, 30, 2, 30, "tire");
+        break;
+      case "rigMagnet":
+        for (const s of [-1, 1]) {
+          b(fire, 48, s * 18, 49, 47, 14, 14, "panel");
+          b(white, 70, s * 18, 49, 12, 14, 14);
+        }
+        break;
+      case "rigBarrier":
+        for (let j = 0; j < 3; j++)
+          b(j === 1 ? white : gold, -26 - j * 9, 0, 53, 7, 77, 34, "panel");
+        break;
+      case "rigHive":
+        for (let j = 0; j < 3; j++) {
+          const a = spin * 0.2 + j * 2.094;
+          const r = active && j < e.cargo ? 83 : 19;
+          b(
+            ice,
+            Math.cos(a) * r - 15,
+            Math.sin(a) * r,
+            r + 43,
+            23,
+            23,
+            9,
+            "round",
+          );
+        }
+        break;
+      case "rigMedic":
+        b(white, -31, 0, 48, 36, 61, 38, "panel");
+        cross(-31, 69);
+        for (const s of [-1, 1])
+          b(s > 0 ? blue : fire, 17, s * 19, 59, 11, 15, 9);
+        break;
+      case "rigWeld":
+        gun(0, 63, 7, gold);
+        b(blue, -32, 0, 56, 25, 25, 40, "round");
+        break;
+      case "rigSupply":
+        for (const s of [-1, 1]) {
+          b(olive, -30, s * 16, 51, 30, 29, 24, "panel");
+          b(white, -30, s * 16, 65, 15, 6, 3);
+          b(white, -30, s * 16, 65, 6, 17, 3);
+        }
+        break;
+      case "rigLure":
+        b(steel, -29, 0, 60, 7, 7, 54);
+        b(fire, -29, 0, 87, 42, 42, 32, "cone", turret, 1.57);
+        break;
+      case "rigRadar":
+        b(steel, -31, 0, 65, 6, 6, 48);
+        b(white, -31, 0, 90, 15, 62, 30, "panel", spin * 0.18, 0.3);
+        break;
+      case "rigSalvage":
+        b(gold, -40, 0, 47, 50, 66, 21, "panel", 0, 0.24);
+        b(rubber, -40, 0, 59, 42, 52, 5);
+        if (e.cargo) b(0xffca32, -40, 0, 66, 32, 37, 18, "ball");
+        break;
+    }
+    if (!active && !(e.id === "rigCable" && e.cargo === 2)) return;
+    const fixed = [
+      "rigArc",
+      "rigRail",
+      "rigCable",
+      "rigNet",
+      "rigHammer",
+    ].includes(e.id);
+    const from = fixed ? e.origin : v;
+    const dx = e.target.x - from.x,
+      dy = e.target.y - from.y;
+    const ox =
+      (from.x - v.x) * Math.cos(this.yaw) + (from.y - v.y) * Math.sin(this.yaw);
+    const oy =
+      (from.y - v.y) * Math.cos(this.yaw) - (from.x - v.x) * Math.sin(this.yaw);
+    const direction = e.direction - this.yaw;
+    const x = dx * Math.cos(this.yaw) + dy * Math.sin(this.yaw),
+      y = dy * Math.cos(this.yaw) - dx * Math.sin(this.yaw);
+    const a = Math.atan2(y, x),
+      length = Math.hypot(x, y);
+    switch (e.id) {
+      case "rigShield":
+        b(
+          ice,
+          56 * Math.cos(direction),
+          56 * Math.sin(direction),
+          34,
+          6,
+          154,
+          54,
+          "panel",
+          direction,
+        );
+        break;
+      case "rigBarrier":
+        b(ice, x, y, 34, 6, 154, 54, "panel", direction);
+        break;
+      case "rigSaw":
+        b(white, x, y, 28, 52, 52, 12, "round");
+        b(fire, x, y, 37, 47, 6, 4, "box", spin);
+        break;
+      case "rigLure":
+        b(fire, x, y, 24, 35, 35, 45, "cone");
+        b(white, x, y, 4, 90, 90, 4, "ring");
+        break;
+      case "rigHammer":
+      case "rigRadar":
+      case "rigMedic":
+        b(e.id === "rigHammer" ? fire : ice, ox, oy, 4, 245, 245, 5, "ring");
+        break;
+      case "rigNet":
+        for (let i = -3; i <= 3; i++)
+          b(
+            white,
+            ox + x / 2 + i * 11 * Math.cos(a),
+            oy + y / 2 + i * 11 * Math.sin(a),
+            6,
+            3,
+            80,
+            4,
+            "box",
+            a,
+          );
+        break;
+      case "rigFlame":
+      case "rigWater":
+        if (e.id === "rigFlame" && e.active - now <= 2000) {
+          for (let i = 0; i < 7; i++)
+            b(
+              i % 2 ? fire : gold,
+              x + Math.cos(i) * 34,
+              y + Math.sin(i) * 34,
+              15,
+              29,
+              28,
+              41 + 12 * Math.sin(spin + i),
+              "cone",
+            );
+          break;
+        }
+        for (let j = 1; j <= 6; j++)
+          b(
+            e.id === "rigFlame" ? 0xff8120 : ice,
+            (x * j) / 6,
+            (y * j) / 6,
+            38 + 6 * Math.sin(spin + j),
+            40,
+            10 + j * 7,
+            22,
+            "ball",
+            a,
+          );
+        break;
+      case "rigWeld":
+      case "rigRail":
+      case "rigArc":
+      case "rigBroadside":
+      case "rigTow":
+      case "rigCable":
+        b(
+          e.id === "rigTow" ? steel : ice,
+          ox + x / 2,
+          oy + y / 2,
+          36,
+          length,
+          5,
+          5,
+          "box",
+          a,
+        );
+        break;
+    }
+  }
   private vehicle(v: VehicleSnapshot, aim: number, time: number) {
     const b = this.part.bind(this);
     if (v.kind === "horse") {
@@ -1412,9 +1761,18 @@ export class Battlefield {
         x,
         y,
         local ? heading : (driver?.heading ?? v.aim),
-        v.kind === "heli" && v.driverId ? 65 : 3,
+        v.kind === "heli" && v.driverId
+          ? 65
+          : v.equipment?.id === "rigHopper" && v.equipment.active > s.serverTime
+            ? 3 +
+              320 *
+                ((v.equipment.active - s.serverTime) / 350) *
+                (1 - (v.equipment.active - s.serverTime) / 350)
+            : 3,
       );
-      this.vehicle(v, local ? aim : (driver?.aim ?? v.aim), time);
+      const gunAim = local ? aim : (driver?.aim ?? v.aim);
+      if (v.equipment) this.rig(v, gunAim, s.serverTime);
+      else this.vehicle(v, gunAim, time);
       if (v.health < v.maxHealth)
         condition(
           { x, y, health: v.health, maxHealth: v.maxHealth },
