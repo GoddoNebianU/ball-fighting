@@ -82,8 +82,8 @@ impl World {
                 weapon_index: bullet.weapon_index,
                 x: bullet.x,
                 y: bullet.y,
-                vx: bullet.vx,
-                vy: bullet.vy,
+                vx: if bullet.frozen { 0. } else { bullet.vx },
+                vy: if bullet.frozen { 0. } else { bullet.vy },
             })
             .collect();
 

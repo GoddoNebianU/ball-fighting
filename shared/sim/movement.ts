@@ -3,6 +3,7 @@
  * 障碍物使用轴对齐矩形 + 分轴回退，保证贴墙滑动手感一致。
  */
 
+import { ICE, VINES } from "./fields";
 import { stride } from "./terrain";
 import { ARENA } from "./config";
 import { circleRectOverlap, normalizeAngle } from "./geometry";
@@ -11,6 +12,8 @@ import { VEHICLE_SPECS } from "./vehicles";
 
 export interface MovementOptions {
   speed?: number;
+  surface?: number;
+  velocity?: Vec2;
   blocking?: boolean;
   radius?: number;
   obstacles?: readonly Obstacle[];
@@ -104,11 +107,19 @@ export function stepMovement(
     speed *= stride(x, y, direction.x, direction.y);
 
   const dt = Math.max(0, Math.min(0.1, deltaSeconds));
+  if (options.surface === VINES) speed *= 0.35;
+  const keep = options.surface === ICE ? Math.exp(-2.4 * dt) : 0;
+  function velocity(axis: "x" | "y") {
+    return (
+      Math.max(-350, Math.min(350, options.velocity?.[axis] ?? 0)) * keep +
+      direction[axis] * speed * (1 - keep)
+    );
+  }
   return resolveObstacles(
     x,
     y,
-    direction.x * speed * dt,
-    direction.y * speed * dt,
+    velocity("x") * dt,
+    velocity("y") * dt,
     radius,
     options.obstacles,
   );

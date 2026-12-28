@@ -3,7 +3,6 @@
   inset: 0;
   z-index: 800;
   overflow: auto;
-  background: var(--bf-paper);
   color: var(--bf-ink);
   font-size: 16px;
   touch-action: pan-y;
@@ -21,8 +20,7 @@
 .bf-lobby .links,
 .bf-lobby form,
 .bf-lobby .person,
-.bf-lobby .room,
-.bf-lobby .skins {
+.bf-lobby .room {
   display: flex;
   align-items: center;
   gap: var(--bf-gap);
@@ -115,7 +113,70 @@
   align-items: center;
   gap: 4%;
 }
+.bf-lobby .role-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--bf-muted);
+  font-size: 14px;
+  line-height: 1.4;
+  margin: 4px 0 12px;
+  text-align: center;
+}
+.bf-lobby .role-caption strong {
+  color: var(--bf-accent-deep);
+  font-size: 18px;
+  padding-right: 12px;
+  border-right: 1px solid var(--bf-line);
+  white-space: nowrap;
+}
+.bf-lobby .skins {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(44px, 1fr));
+  gap: 4px;
+  width: min(100%, 510px);
+  padding: 6px;
+  background: #ffffffad;
+  border-radius: 16px;
+  box-shadow: var(--bf-shadow-small);
+}
+.bf-lobby .skins button {
+  padding: 2px;
+  min-width: 44px;
+  border: 2px solid transparent;
+  background: transparent;
+  border-radius: var(--bf-radius);
+}
+.bf-lobby .skins button[aria-pressed="true"] {
+  border-color: var(--bf-accent);
+  background: var(--bf-paper-dim);
+}
+.bf-lobby .skins .avatar {
+  width: min(100%, 50px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bf-lobby .skins button {
+    transition: transform 0.16s ease-out;
+  }
+  .bf-lobby .skins button[aria-pressed="true"] {
+    transform: translateY(-3px);
+  }
+  .bf-lobby .skins button:active {
+    transform: scale(0.94);
+  }
+  .bf-lobby .scene .avatar {
+    animation: role-enter 0.26s ease-out;
+  }
+}
+@keyframes role-enter {
+  from {
+    opacity: 0.3;
+    transform: translateY(6px) scale(0.94);
+  }
+}
 .bf-lobby .hero {
+  min-width: 0;
   display: grid;
   justify-items: center;
 }
@@ -138,20 +199,6 @@
 }
 .bf-lobby .avatar svg {
   display: block;
-}
-.bf-lobby .skins {
-  margin-right: 4%;
-}
-.bf-lobby .skins button {
-  padding: 4px 8px 8px;
-  border-width: 2px;
-  border-color: transparent;
-  background: #e6ece7;
-  border-radius: var(--bf-radius);
-}
-.bf-lobby .skins button[aria-pressed="true"] {
-  border-color: var(--bf-accent);
-  background: #fff;
 }
 .bf-lobby .play {
   display: flex;
@@ -334,12 +381,6 @@
   .bf-lobby .scene {
     max-width: min(100%, 52vh);
   }
-  .bf-lobby .skins {
-    gap: 8px;
-  }
-  .bf-lobby .skins .avatar {
-    width: 32px;
-  }
   .bf-lobby .play {
     gap: 10px;
   }
@@ -376,10 +417,7 @@
     padding: 0;
   }
   .bf-lobby .scene {
-    max-width: 96vh;
-  }
-  .bf-lobby .skins .avatar {
-    width: 30px;
+    max-width: min(100%, 58vh);
   }
   .bf-lobby .play {
     gap: 8px;
@@ -430,19 +468,6 @@
 .bf-lobby .roster {
   box-shadow: var(--bf-shadow-small);
 }
-.bf-lobby .skins {
-  padding: 6px;
-  background: #ffffffad;
-  border-radius: 16px;
-  gap: 6px;
-  box-shadow: var(--bf-shadow);
-}
-.bf-lobby .skins button {
-  background: transparent;
-}
-.bf-lobby .skins button[aria-pressed="true"] {
-  background: #d8f3ea;
-}
 .bf-lobby .person small {
   max-width: 50%;
 }
@@ -473,9 +498,6 @@
   .bf-lobby h1 {
     font-size: clamp(60px, 6.4vw, 88px);
   }
-  .bf-lobby .skins .avatar {
-    width: 50px;
-  }
 }
 @media (max-height: 720px) and (orientation: portrait) {
   .bf-lobby .scene {
@@ -493,63 +515,45 @@
   .bf-lobby header {
     padding-bottom: 0;
   }
-  .bf-lobby .scene {
-    max-width: min(100%, 76vh);
-  }
-}
-.bf-lobby .mage-hint {
-  position: absolute;
-  bottom: 3%;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--bf-ink);
-  color: var(--bf-paper);
-  padding: 6px 12px;
-  border-radius: 16px;
-  font-size: clamp(11px, 1.5vw, 14px);
-  white-space: nowrap;
-}
-@media (max-width: 420px), (max-height: 480px) {
-  .bf-lobby .skins button {
-    padding-inline: 4px;
-  }
 }
 
-.bf-lobby .hero {
-  min-width: 0;
-}
-.bf-lobby .skins {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 3px;
-  margin: 0;
-  width: min(100%, 490px);
-  box-sizing: border-box;
-}
-.bf-lobby .skins button {
-  padding: 3px;
-  min-width: 0;
-  display: flex;
-  justify-content: center;
-  place-items: center;
-}
-.bf-lobby .skins .avatar {
-  width: 44px;
-  max-width: 100%;
-}
-.bf-lobby .mage-hint {
-  width: max-content;
-  box-sizing: border-box;
-  max-width: 98%;
-  white-space: normal;
-  text-align: center;
-}
-@media (max-width: 760px) and (min-height: 450px) {
+@media (max-width: 800px) {
   .bf-lobby .skins {
     grid-template-columns: repeat(4, 1fr);
-    max-width: 238px;
+    max-width: 240px;
   }
   .bf-lobby .skins .avatar {
     width: 36px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .bf-lobby .scene {
+    max-width: min(100%, calc((100dvh - 226px) * 1.6));
+  }
+  .bf-lobby .role-caption {
+    margin: 2px 0 6px;
+    gap: 6px;
+  }
+  .bf-lobby .role-caption strong {
+    font-size: 15px;
+    padding-right: 6px;
+  }
+  .bf-lobby .skins {
+    gap: 2px;
+    padding: 4px;
+  }
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  .bf-lobby .scene {
+    max-width: min(100%, 27dvh);
+  }
+  .bf-lobby .role-caption {
+    margin: 0 0 6px;
+  }
+  .bf-lobby .menu {
+    gap: 12px;
+  }
+  .bf-lobby .play {
+    gap: 6px;
   }
 }

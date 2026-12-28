@@ -565,6 +565,8 @@ fn ai_dodges_a_collision_course_bullet() {
     world.players[bot].x = 0.0;
     world.players[bot].y = 0.0;
     world.bullets.push(SimBullet {
+        transformed: false,
+        frozen: false,
         route: Vec::new(),
         acceleration: Default::default(),
         next_route_at: 0.,
@@ -2726,7 +2728,15 @@ fn ranger_distance_volley_and_escape() {
     assert_eq!(player_hit_damage(LONG_BOW, 35., 349.), 35.);
     assert_eq!(player_hit_damage(LONG_BOW, 35., 350.), 56.);
     let mut w = class_duel(RANGER, FAN_BOW);
+    w.players[1].x = 480.;
     w.try_attack(0, get_weapon(FAN_BOW));
+    assert_eq!(w.bullets.len(), 1);
+    for _ in 0..60 {
+        w.update_bullets(0.016);
+        if w.bullets.len() > 1 {
+            break;
+        }
+    }
     assert_eq!(w.bullets.len(), 5);
     let mut w = class_duel(RANGER, VAULT_BOW);
     w.try_attack(0, get_weapon(VAULT_BOW));
@@ -2806,14 +2816,19 @@ fn support_checks_teams_cover_and_resource() {
 }
 #[test]
 fn stormcaller_marks_then_strikes() {
-    for (id, count) in [(STORM_LINE, 3), (STORM_RING, 6)] {
+    for (id, count) in [(STORM_LINE, 3), (STORM_RING, 1)] {
         let mut w = class_duel(TEMPEST, id);
         w.try_attack(0, get_weapon(id));
         assert_eq!(w.strikes.len(), count);
         assert_eq!(w.players[1].health, 100.);
-        w.server_time = 700.;
+        w.server_time = 2300.;
         w.resolve_strikes();
         assert!(w.players[1].health < 100.);
+        if id == STORM_RING {
+            assert_eq!(w.strikes[0].kind, ICE);
+            w.server_time += 4001.;
+            w.resolve_strikes();
+        }
         assert!(w.strikes.is_empty());
     }
 }
@@ -3160,5 +3175,114 @@ fn missed_lightning_ends_at_nearest_cover() {
             .events
             .iter()
             .any(|e| matches!(e,SimEvent::CastPath{to,..} if (to[0]-100.).abs()<0.01)));
+    }
+}
+
+#[test]
+fn field_holds_only_hostile_projectiles_then_releases_them() {
+    let mut w = class_duel(TEMPEST, STORM_RING);
+    w.players[0].input.throw_range = 130.;
+    w.try_attack(0, get_weapon(STORM_RING));
+    assert_eq!(w.strikes[0].target.x, 130.);
+    w.spawn_bullet(1, get_weapon(2));
+    w.spawn_bullet(0, get_weapon(SPARK));
+    let start = w.bullets[0].x;
+    w.update_bullets(STEP);
+    assert_eq!(w.bullets[0].x, start);
+    assert_eq!(w.get_snapshot().bullets[0].vx, 0.);
+    assert!(!w.bullets[1].frozen);
+    w.strikes.clear();
+    w.update_bullets(STEP);
+    assert!(w.bullets[0].x > start);
+}
+
+#[test]
+fn vines_affect_both_sides_on_foot_and_fire_clears_them() {
+    use crate::sim::movement::Surface;
+    let mut w = class_duel(DRUID, COMMAND);
+    w.summon_grove(0);
+    w.try_attack(0, get_weapon(COMMAND));
+    for p in &w.players {
+        assert!(matches!(surface_at(&w.strikes, p, 0.), Surface::Vines));
+    }
+    w.players[1].z = 120.;
+    assert!(matches!(
+        surface_at(&w.strikes, &w.players[1], 0.),
+        Surface::Normal
+    ));
+    assert!(matches!(
+        surface_at(&w.strikes, &w.players[0], 4000.),
+        Surface::Normal
+    ));
+    w.players[0].input.throw_range = 60.;
+    w.throw_lob(0, get_weapon(FIREBALL));
+    w.server_time = 900.;
+    w.resolve_strikes();
+    assert!(w.strikes.is_empty());
+}
+
+#[test]
+fn touch_pierce_waits_after_full_charge_and_cancel_discards_power() {
+    let mut w = class_duel(RANGER, DRAW);
+    w.players[0].input.attack = false;
+    w.players[0].input.touch_draw = Some(true);
+    w.try_attack(0, get_weapon(DRAW));
+    w.server_time = 1600.;
+    w.try_attack(0, get_weapon(DRAW));
+    assert_eq!(w.players[1].health, 100.);
+    w.players[0].input.touch_draw = Some(false);
+    w.try_attack(0, get_weapon(DRAW));
+    assert!(w.players[0].draw_start.is_none());
+    assert_eq!(w.players[1].health, 100.);
+    w.players[0].input.attack = true;
+    w.try_attack(0, get_weapon(DRAW));
+    assert!(w.players[1].health > 50. && w.players[1].health < 100.);
+}
+
+#[test]
+fn grove_scatters_once_and_an_enemy_can_claim_an_ember() {
+    let mut w = class_duel(DRUID, THORN);
+    w.summon_grove(0);
+    w.spawn_bullet(0, get_weapon(THORN));
+    w.bullets[0].x = w.monsters[0].x;
+    w.update_bullets(STEP);
+    assert_eq!(w.bullets.len(), 8);
+    w.update_bullets(STEP);
+    assert_eq!(w.bullets.len(), 8);
+
+    let mut w = class_duel(FIRE_MAGE, FIRE_BOLT);
+    w.players[1].set_skin(FIRE_MAGE);
+    w.players[1].mana = 50.;
+    w.spawn_bullet(0, get_weapon(FIRE_BOLT));
+    for _ in 0..25 {
+        w.update_bullets(STEP);
+    }
+    assert_eq!(w.players[1].mana, 68.);
+    assert!(w.bullets.is_empty());
+}
+
+#[test]
+fn spark_banks_once_while_axe_pulls_the_attacker() {
+    for id in [SPARK, HURL_AXE] {
+        let mut w = class_duel(if id == SPARK { TEMPEST } else { BERSERKER }, id);
+        w.obstacles.push(Obstacle {
+            kind: "wall",
+            x: 130.,
+            y: 0.,
+            width: 16.,
+            height: 150.,
+        });
+        w.spawn_bullet(0, get_weapon(id));
+        for _ in 0..18 {
+            w.update_bullets(STEP);
+            if id == SPARK && w.bullets[0].vx < 0. {
+                break;
+            }
+        }
+        if id == SPARK {
+            assert!(w.bullets[0].transformed && w.bullets[0].vx < 0.);
+        } else {
+            assert!(w.players[0].push_vx > 0.);
+        }
     }
 }

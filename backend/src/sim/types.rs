@@ -403,6 +403,7 @@ pub struct MoveInput {
     pub interact: bool,
     pub upgrade: bool,
     pub throw_range: f64,
+    pub touch_draw: Option<bool>,
 }
 
 impl Default for MoveInput {
@@ -419,6 +420,7 @@ impl Default for MoveInput {
             interact: false,
             upgrade: false,
             throw_range: 0.,
+            touch_draw: None,
             slope: 0.,
         }
     }
@@ -629,6 +631,8 @@ pub struct SimPlayer {
 
 #[derive(Clone, Debug)]
 pub struct SimBullet {
+    pub transformed: bool,
+    pub frozen: bool,
     pub route: Vec<glam::DVec3>,
     pub acceleration: glam::DVec3,
     pub next_route_at: f64,

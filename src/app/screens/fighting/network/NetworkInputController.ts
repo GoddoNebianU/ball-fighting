@@ -11,7 +11,9 @@ import {
   type MoveInput,
 } from "@shared/sim/types";
 import {
-  FIREBALL,
+  DRAW,
+  releaseWeapon,
+  placesField,
   getWeapon,
   DEFAULT_WEAPON_INDEX,
   loadout,
@@ -83,8 +85,11 @@ export class NetworkInputController {
   private get aimedBlast(): boolean {
     return !this.tankDriver && isLob(this.weaponIndex);
   }
+  public get activeWeapon() {
+    return this.tankDriver ? 7 : this.weaponIndex;
+  }
   private get throwLimit() {
-    return getWeapon(this.weaponIndex === FIREBALL ? FIREBALL : 6).range;
+    return getWeapon(this.activeWeapon).range;
   }
   public throwPreview = 0;
   private stickRange = 0;
@@ -114,15 +119,11 @@ export class NetworkInputController {
     this.touchAttack = false;
   }
   public setThrow(strength: number, release: boolean): void {
-    if (
-      this.suspended ||
-      this.tankDriver ||
-      !(this.aimedBlast || this.weaponIndex === 4)
-    )
-      return;
+    if (this.suspended || !releaseWeapon(this.activeWeapon)) return;
     this.throwPreview =
       strength > 0 ? Math.max(50, strength * this.throwLimit) : 0;
     this.stickRange = this.throwPreview;
+    this.markChanged();
     if (release && this.throwPreview) this.releaseThrow(this.touchAim);
   }
   private releaseThrow(angle: number | null): void {
@@ -330,10 +331,7 @@ export class NetworkInputController {
     if (next === this.weaponIndex) return;
     this.pendingAttack = false;
     this.attackLatchUntil = 0;
-    if (
-      [4, 6, FIREBALL].includes(next) ||
-      [4, 6, FIREBALL].includes(this.weaponIndex)
-    )
+    if (releaseWeapon(next) || releaseWeapon(this.weaponIndex))
       this.cancelThrow();
     this.weaponIndex = next;
     this.markChanged();
@@ -471,7 +469,7 @@ export class NetworkInputController {
     // Preserve a tap through a slow render frame, but expire stalled inputs.
     const now = performance.now();
     const released =
-      (this.aimedBlast || this.weaponIndex === 4) &&
+      releaseWeapon(this.activeWeapon) &&
       this.releaseUntil > 0 &&
       (now < this.releaseUntil ||
         (!this.releasedShot && now < this.releaseUntil + 380));
@@ -485,8 +483,10 @@ export class NetworkInputController {
       touch,
       (this.pointerX - worldOffset.x) / worldOffset.scale,
       (this.pointerY - worldOffset.y) / worldOffset.scale,
-      this.tankDriver ? 7 : this.weaponIndex,
-      this.aimedBlast && touch ? this.stickRange : 0,
+      this.activeWeapon,
+      (this.aimedBlast || placesField(this.activeWeapon)) && touch
+        ? this.stickRange
+        : 0,
     );
     this.lockDistance = touch && result?.locked ? result.distance : 0;
     if (result) {
@@ -517,9 +517,14 @@ export class NetworkInputController {
       moveY: Math.sin(this.yaw) * moveX + Math.cos(this.yaw) * moveY,
       aim,
       slope: this.slope,
-      throwRange: released && this.aimedBlast ? this.releaseRange : 0,
+      throwRange:
+        released && (this.aimedBlast || placesField(this.activeWeapon))
+          ? this.releaseRange
+          : 0,
+      touchDraw:
+        touch && this.activeWeapon === DRAW ? this.throwPreview > 0 : undefined,
       attack:
-        this.aimedBlast || (touch && this.weaponIndex === 4 && !this.tankDriver)
+        this.aimedBlast || (touch && releaseWeapon(this.activeWeapon))
           ? released
           : this.attackKey ||
             this.attackMouse ||
@@ -540,6 +545,7 @@ export class NetworkInputController {
       a.moveX !== b.moveX ||
       a.moveY !== b.moveY ||
       a.attack !== b.attack ||
+      a.touchDraw !== b.touchDraw ||
       a.block !== b.block ||
       a.respawnSkin !== b.respawnSkin ||
       a.weaponIndex !== b.weaponIndex ||

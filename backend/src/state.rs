@@ -327,41 +327,8 @@ impl AppState {
             st.emit_error(socket_id, "room_full");
             return;
         }
-        let token = rng::uuid();
-        st.sessions.insert(
-            token.clone(),
-            SessionRecord {
-                player_id: player_id.clone(),
-                room_id: room_id.clone(),
-            },
-        );
-        st.bindings.insert(
-            socket_id.to_string(),
-            SocketBinding {
-                player_id: player_id.clone(),
-                room_id: room_id.clone(),
-                token: token.clone(),
-            },
-        );
-        st.room_members
-            .entry(room_id.clone())
-            .or_default()
-            .insert(socket_id.to_string());
-
-        let payload = RoomCreatedPayload {
-            mode: room.mode(),
-            map_id: room.map_id(),
-            room_id: room_id.clone(),
-            room_name: room_name.clone(),
-            has_password: room.has_password(),
-            max_players,
-            players: room.players_info(),
-            your_player_id: player_id,
-            is_host: true,
-            session_token: token,
-            status: room.status(),
-            allow_ai_takeover,
-        };
+        let token = st.bind_member(socket_id, &room_id, &player_id);
+        let payload = membership(&room, player_id, token);
         st.rooms.insert(room_id.clone(), room);
         st.send_event(socket_id, SERVER_ROOM_CREATED, &payload);
         st.broadcast_room_state(&room_id);
@@ -383,7 +350,7 @@ impl AppState {
             return;
         };
 
-        let (status, allow_ai_takeover, mid_game) = {
+        let (status, mid_game) = {
             let Some(room) = st.rooms.get(room_id) else {
                 st.emit_error(socket_id, "room_not_found");
                 return;
@@ -408,7 +375,7 @@ impl AppState {
                 st.emit_error(socket_id, "room_full");
                 return;
             }
-            (status, room.allow_ai_takeover(), mid_game)
+            (status, mid_game)
         };
 
         let color = sanitize_color(data.get("color"));
@@ -436,53 +403,10 @@ impl AppState {
             st.emit_error(socket_id, "room_full");
             return;
         }
-        let token = rng::uuid();
-        st.sessions.insert(
-            token.clone(),
-            SessionRecord {
-                player_id: player_id.clone(),
-                room_id: room_id.to_string(),
-            },
-        );
-        st.bindings.insert(
-            socket_id.to_string(),
-            SocketBinding {
-                player_id: player_id.clone(),
-                room_id: room_id.to_string(),
-                token: token.clone(),
-            },
-        );
-        st.room_members
-            .entry(room_id.to_string())
-            .or_default()
-            .insert(socket_id.to_string());
-
-        let (player, payload) = {
-            let Some(room) = st.rooms.get(room_id) else {
-                return;
-            };
-            let snapshot = matches!(status, GameStatus::Playing).then(|| room.get_snapshot());
-            let map = mid_game.then(|| room.map());
-            (
-                room.player_info(&player_id),
-                RoomJoinedPayload {
-                    mode: room.mode(),
-                    map_id: room.map_id(),
-                    room_id: room_id.to_string(),
-                    room_name: room.name().to_string(),
-                    has_password: room.has_password(),
-                    max_players: room.max_players(),
-                    players: room.players_info(),
-                    your_player_id: player_id.clone(),
-                    is_host: false,
-                    session_token: token,
-                    status,
-                    allow_ai_takeover,
-                    snapshot,
-                    map,
-                },
-            )
-        };
+        let token = st.bind_member(socket_id, room_id, &player_id);
+        let room = &st.rooms[room_id];
+        let player = room.player_info(&player_id);
+        let payload = membership(room, player_id.clone(), token);
         st.send_event(socket_id, SERVER_ROOM_JOINED, &payload);
         if status == GameStatus::Playing {
             st.offer(socket_id);
@@ -616,18 +540,10 @@ impl AppState {
 
     fn start_game(self: &Arc<Self>, socket_id: &str, restart: bool) {
         let mut st = self.inner.lock().unwrap();
-        let Some(binding) = st.bindings.get(socket_id).cloned() else {
-            st.emit_error(socket_id, "not_in_room");
-            return;
+        let (room_id, room) = match st.host_room(socket_id) {
+            Ok(pair) => pair,
+            Err(code) => return st.emit_error(socket_id, code),
         };
-        let Some(room) = st.rooms.get_mut(&binding.room_id) else {
-            st.emit_error(socket_id, "not_in_room");
-            return;
-        };
-        if !room.is_host(&binding.player_id) {
-            st.emit_error(socket_id, "not_host");
-            return;
-        }
         let Some(generation) = room.start_game() else {
             // Duplicate starts are ignored, rejected restarts require a reply.
             if restart {
@@ -635,7 +551,6 @@ impl AppState {
             }
             return;
         };
-        let room_id = binding.room_id.clone();
         let map = room.map();
         st.broadcast_room_list();
         st.broadcast_room(
@@ -715,25 +630,16 @@ impl AppState {
 
     fn update_room_settings(&self, socket_id: &str, data: &Value) {
         let mut st = self.inner.lock().unwrap();
-        let Some(binding) = st.bindings.get(socket_id).cloned() else {
-            st.emit_error(socket_id, "not_in_room");
-            return;
+        let (room_id, room) = match st.host_room(socket_id) {
+            Ok(pair) => pair,
+            Err(code) => return st.emit_error(socket_id, code),
         };
-        let Some(room) = st.rooms.get_mut(&binding.room_id) else {
-            st.emit_error(socket_id, "not_in_room");
-            return;
-        };
-        if !room.is_host(&binding.player_id) {
-            st.emit_error(socket_id, "not_host");
-            return;
-        }
         if !serde_json::from_value::<RoomSettings>(data.clone())
             .is_ok_and(|settings| room.update_settings(settings))
         {
             st.emit_error(socket_id, "invalid_request");
             return;
         }
-        let room_id = binding.room_id.clone();
         st.broadcast_room_state(&room_id);
         st.broadcast_room_list();
     }
@@ -841,7 +747,59 @@ struct WireMessage {
     data: Value,
 }
 
+fn membership(room: &GameRoom, player_id: String, session_token: String) -> RoomJoinedPayload {
+    let status = room.status();
+    RoomJoinedPayload {
+        mode: room.mode(),
+        map_id: room.map_id(),
+        room_id: room.id().to_owned(),
+        room_name: room.name().to_owned(),
+        has_password: room.has_password(),
+        max_players: room.max_players(),
+        players: room.players_info(),
+        is_host: room.is_host(&player_id),
+        your_player_id: player_id,
+        session_token,
+        status,
+        allow_ai_takeover: room.allow_ai_takeover(),
+        snapshot: (status == GameStatus::Playing).then(|| room.get_snapshot()),
+        map: matches!(status, GameStatus::Playing | GameStatus::Countdown).then(|| room.map()),
+    }
+}
+
 impl ServerState {
+    fn bind_member(&mut self, socket_id: &str, room_id: &str, player_id: &str) -> String {
+        let token = rng::uuid();
+        self.sessions.insert(
+            token.clone(),
+            SessionRecord {
+                player_id: player_id.into(),
+                room_id: room_id.into(),
+            },
+        );
+        self.bindings.insert(
+            socket_id.into(),
+            SocketBinding {
+                player_id: player_id.into(),
+                room_id: room_id.into(),
+                token: token.clone(),
+            },
+        );
+        self.room_members
+            .entry(room_id.into())
+            .or_default()
+            .insert(socket_id.into());
+        token
+    }
+    fn host_room(&mut self, socket_id: &str) -> Result<(String, &mut GameRoom), &'static str> {
+        let binding = self.bindings.get(socket_id).ok_or("not_in_room")?;
+        let room = self.rooms.get_mut(&binding.room_id).ok_or("not_in_room")?;
+        if !room.is_host(&binding.player_id) {
+            return Err("not_host");
+        }
+        Ok((binding.room_id.clone(), room))
+    }
+
     pub fn input(&mut self, socket_id: &str, seq: i64, input: &MoveInput) {
         let Some(binding) = self.bindings.get(socket_id).cloned() else {
             return;

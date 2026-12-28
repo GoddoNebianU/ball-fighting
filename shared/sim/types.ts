@@ -102,6 +102,7 @@ export type MonsterKind =
 export interface MoveInput {
   respawnSkin?: number;
   throwRange?: number;
+  touchDraw?: boolean;
   slope?: number;
   /** Walking strafe axis; for vehicle drivers this is steering (right = +). */
   moveX: number;

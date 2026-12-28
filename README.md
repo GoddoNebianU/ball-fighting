@@ -42,11 +42,13 @@ All characters start with 100 HP. During the respawn countdown, click or tap a c
 | Class       | Attacks 1–5                                                | Tactics                                                                                                               |
 | ----------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Ninja       | Shuriken / Shadow Thrust / Whirlwind / Shadow Cut / Recall | Guard with a blade and parry in the first 240 ms. Step behind a foe before recalling stars.                           |
-| Ranger      | Longbow / Volley / Backstep / Pierce / Trip Mine           | Charge up to a second to pierce lines. Mine a retreat route and jump away.                                            |
-| Berserker   | Cleave / Axe Toss / Blood Rite / Reap / Breach             | Missing health raises damage. Break cover into shards and chain kills with Reap.                                      |
+| Ranger      | Longbow / Splitshot / Backstep / Pierce / Trip Mine        | Charge up to a second to pierce lines. Mine a retreat route and jump away.                                            |
+| Berserker   | Cleave / Grapnel Axe / Blood Rite / Reap / Breach          | Missing health raises damage. Break cover into shards and chain kills with Reap.                                      |
 | Paladin     | Maul / Atonement / Oath / Rebuke / Intercept               | Mark an enemy for 5s. Hammer that target for 32 extra damage and heal nearby allies by 24.                            |
-| Druid       | Thorn / Vine Lash / Bloom / Trample / Leech                | Bloom heals for 32 and summons one 72 HP guardian for 12s. Order a stomp at its feet or drain health for both of you. |
-| Stormcaller | Spark / Storm Line / Storm Ring / Chain / Discharge        | Chain jumps to four foes. Trigger your pending strikes during cast recovery.                                          |
+| Druid       | Seedthorn / Vine Lash / Bloom / Trample / Leech            | Bloom heals for 32 and summons one 72 HP guardian for 12s. Order a stomp at its feet or drain health for both of you. |
+| Stormcaller | Bank Shot / Storm Line / Frost Lock / Chain / Discharge    | Chain jumps to four foes. Trigger your pending strikes during cast recovery.                                          |
+
+Frost Lock suspends hostile projectiles for 2.2 seconds, then leaves slippery ice for four seconds. Trample grows vines for four seconds, reducing walking speed to 35%. Both sides are affected. The newest patch takes priority. Fireball and Meteor can clear the patches.
 
 The server samples physical swings through time and sends their pose and reach. Each target can be struck once per swing. Blast falloff uses 3D distance including elevation. Explosions can launch targets. Falls exceeding 100 units incur landing damage. Magic missiles use 3D A* and jerk-limited guidance to climb over or steer around cover.
 
@@ -58,7 +60,7 @@ Pick the **Fire Mage** in the lobby to use a staff with six spells. Press 1–6 
 | --- | ------------- | ---: | ------------------------------------------------------------------------------------------------------------------------ |
 | 1   | Fireball      |   35 | Aim and release. Arcs over cover and explodes at the selected point, dealing up to 85 damage within 155 units.           |
 | 2   | Magic Missile |   24 | Fires three homing missiles 120 ms apart, each dealing 15 damage. They route around cover but cannot pass through walls. |
-| 3   | Fire Bolt     |    6 | Fires one small fireball for 21 damage.                                                                                  |
+| 3   | Cinder        |    6 | Deals 21 damage and drops 18 mana for either side for 3s.                                                                |
 | 4   | Gravity Well  |   40 | Pull foes toward the initial target.                                                                                     |
 | 5   | Burnout       |  15+ | Spend remaining mana on a beam.                                                                                          |
 | 6   | Meteor        |   55 | Mark the ground for an impact 1.45s later.                                                                               |
@@ -131,13 +133,13 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 
 ### Touch
 
-| Input              | Action                                                                                                                    |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering      |
-| Right stick        | Aim toward the nearest enemy in a weapon-specific cone. Sniper and grenade launcher fire on release. Drag to × to cancel. |
-| "Block" / "Reload" | Hold to activate                                                                                                          |
-| Swap               | Open the available choices for your character. Tap a slot to select it                                                    |
-| Top-right menu     | Standings, chat, settings, fullscreen and host controls                                                                   |
+| Input              | Action                                                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering                                                               |
+| Right stick        | Aim toward the nearest enemy in a weapon-specific cone. Costly and precision skills fire on release. Drag farther to adjust placement. Hold Pierce to charge. Drag to × to cancel. |
+| "Block" / "Reload" | Hold to activate                                                                                                                                                                   |
+| Swap               | Open the available choices for your character. Tap a slot to select it                                                                                                             |
+| Top-right menu     | Standings, chat, settings, fullscreen and host controls                                                                                                                            |
 
 On a rooftop, point the right stick toward an enemy on screen. A gold ring marks the lock. Without a target, guns aim down toward the ground. Occupants directly below the roof remain protected.
 

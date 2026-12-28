@@ -31,6 +31,8 @@ impl World {
             }
             let aim = (p.y + 410. * p.aim.sin() - y).atan2(p.x + 410. * p.aim.cos() - x);
             self.bullets.push(SimBullet {
+                transformed: false,
+                frozen: false,
                 route: vec![],
                 acceleration: Default::default(),
                 next_route_at: 0.,
@@ -120,20 +122,18 @@ impl World {
 
     pub(super) fn technique(&mut self, actor: usize, mut w: WeaponDef) {
         let p = &self.players[actor];
+        let throw_range = p.input.throw_range;
         let (id, name, aim, z) = (p.id.clone(), p.name.clone(), p.aim, p.z);
         let mut origin = Point { x: p.x, y: p.y };
         let (dx, dy) = (aim.cos(), aim.sin());
         let now = self.server_time;
         let k = w.index;
         if k == COMMAND {
-            let Some(m) = self
-                .monsters
-                .iter()
-                .find(|m| m.owner_id.as_ref() == Some(&id) && m.health > 0.)
-            else {
+            let Some(m) = self.guardian(&id) else {
                 return;
             };
             origin = Point { x: m.x, y: m.y };
+            self.lay_ground(id.clone(), origin, VINES);
         }
         self.events.push(SimEvent::Melee {
             player_id: id.clone(),
@@ -144,21 +144,28 @@ impl World {
         });
         let Point { x, y } = origin;
         if k == METEOR {
-            let target = self
-                .targets(actor, z)
-                .into_iter()
-                .filter(|t| {
-                    distance(x, y, t.pos.x, t.pos.y) <= w.range
-                        && angle_difference(aim, (t.pos.y - y).atan2(t.pos.x - x)) < 0.32
-                })
-                .min_by_key(|t| distance(x, y, t.pos.x, t.pos.y) as u32)
-                .map_or(
-                    Point {
-                        x: (x + 380. * dx).clamp(-ARENA.width / 2., ARENA.width / 2.),
-                        y: (y + 380. * dy).clamp(-ARENA.height / 2., ARENA.height / 2.),
-                    },
-                    |t| t.pos,
-                );
+            let target = if throw_range > 0. {
+                let r = throw_range.clamp(50., w.range);
+                Point {
+                    x: (x + dx * r).clamp(-ARENA.width / 2., ARENA.width / 2.),
+                    y: (y + dy * r).clamp(-ARENA.height / 2., ARENA.height / 2.),
+                }
+            } else {
+                self.targets(actor, z)
+                    .into_iter()
+                    .filter(|t| {
+                        distance(x, y, t.pos.x, t.pos.y) <= w.range
+                            && angle_difference(aim, (t.pos.y - y).atan2(t.pos.x - x)) < 0.32
+                    })
+                    .min_by_key(|t| distance(x, y, t.pos.x, t.pos.y) as u32)
+                    .map_or(
+                        Point {
+                            x: (x + 380. * dx).clamp(-ARENA.width / 2., ARENA.width / 2.),
+                            y: (y + 380. * dy).clamp(-ARENA.height / 2., ARENA.height / 2.),
+                        },
+                        |t| t.pos,
+                    )
+            };
             self.strikes.push(Strike {
                 origin,
                 target,
@@ -176,14 +183,6 @@ impl World {
                     x: x + dx * w.range,
                     y: y + dy * w.range,
                 };
-                if z != 0.
-                    || target.x.abs() > ARENA.width / 2.
-                    || target.y.abs() > ARENA.height / 2.
-                    || !self.path_clear(x, y, target.x, target.y, 4.)
-                    || self.houses.iter().any(|h| h.contains(target.x, target.y))
-                {
-                    return;
-                }
                 self.strikes.retain(|s| s.kind != 7 || s.owner != id);
                 self.strikes.push(Strike {
                     origin,

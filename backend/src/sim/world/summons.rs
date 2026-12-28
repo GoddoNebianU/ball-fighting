@@ -1,6 +1,11 @@
 use super::*;
 
 impl World {
+    pub(super) fn guardian(&self, owner: &str) -> Option<&Monster> {
+        self.monsters.iter().find(|m| {
+            m.kind == MonsterKind::Grove && m.owner_id.as_deref() == Some(owner) && m.health > 0.
+        })
+    }
     pub(crate) fn allied_summon(&self, id: &str, m: &Monster) -> bool {
         m.owner_id.as_deref().is_some_and(|owner| {
             owner == id || self.get_player(owner).is_some_and(|p| self.friendly(id, p))

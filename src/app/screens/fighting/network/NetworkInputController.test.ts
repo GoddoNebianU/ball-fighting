@@ -31,7 +31,9 @@ test("cancel and switching to the tank do not fire a pending throw", () => {
   input.setThrow(0.9, true);
   input.setTankDriver(true);
   expect(frame(input).attack).toBe(false);
-  input.setTouchAttack(true);
+  input.setThrow(0.7, false);
+  expect(frame(input).attack).toBe(false);
+  input.setThrow(0.7, true);
   expect(frame(input).attack).toBe(true);
 });
 test("touch sniper holds fire until release and preserves the resolved pitch", () => {
@@ -71,7 +73,7 @@ test("staff slots select spells, release fireball and ignore gun keys", () => {
   });
   input.setWeaponIndex(2);
   expect(frame(input)).toMatchObject({ weaponIndex: 10, attack: false });
-  input.setTouchAttack(true);
+  input.setThrow(0.8, true);
   expect(frame(input)).toMatchObject({ weaponIndex: 10, attack: true });
   input.setWeaponIndex(3);
   input.setWeaponIndex(5);
@@ -133,4 +135,29 @@ test("respawn selection is sent before the next frame, without firing", () => {
   input.setRespawning(false);
   expect(frame(input)).toMatchObject({ weaponIndex: 21, attack: false });
   expect(choices.at(-1)).toBeUndefined();
+});
+
+test("touch placements carry the intended distance and charging is cancellable", () => {
+  const input = new NetworkInputController(() => {});
+  input.setTouchAim(0.6);
+  for (const [skin, weapon, range] of [
+    [4, 45, 540],
+    [6, 35, 235],
+    [10, 29, 182],
+  ]) {
+    input.setCharacter(skin, weapon);
+    input.setThrow(0.5, false);
+    expect(frame(input).attack).toBe(false);
+    input.setThrow(0.5, true);
+    expect(frame(input)).toMatchObject({
+      attack: true,
+      throwRange: range / 2,
+      weaponIndex: weapon,
+    });
+  }
+  input.setCharacter(6, 34);
+  input.setThrow(0.7, false);
+  expect(frame(input)).toMatchObject({ attack: false, touchDraw: true });
+  input.setThrow(0, false);
+  expect(frame(input)).toMatchObject({ attack: false, touchDraw: false });
 });

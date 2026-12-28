@@ -3,8 +3,17 @@ use super::geometry::{circle_rect_overlap, normalize_angle};
 use super::types::{MoveInput, Obstacle, VehicleKind};
 
 #[derive(Clone, Copy, Debug, Default)]
+pub enum Surface {
+    #[default]
+    Normal,
+    Ice,
+    Vines,
+}
+#[derive(Clone, Copy, Debug, Default)]
 pub struct MovementOptions {
     pub speed: Option<f64>,
+    pub surface: Surface,
+    pub velocity: (f64, f64),
     pub blocking: bool,
     pub radius: Option<f64>,
 }
@@ -91,11 +100,19 @@ pub fn step_movement(
         speed * super::terrain::stride(x, y, dir_x, dir_y)
     };
     let dt = delta_seconds.clamp(0.0, 0.1);
+    let velocity = |prev: f64, dir: f64| match options.surface {
+        Surface::Normal => dir * speed,
+        Surface::Vines => dir * speed * 0.35,
+        Surface::Ice => {
+            let keep = (-2.4 * dt).exp();
+            prev.clamp(-350., 350.) * keep + dir * speed * (1. - keep)
+        }
+    };
     resolve_obstacles(
         x,
         y,
-        dir_x * speed * dt,
-        dir_y * speed * dt,
+        velocity(options.velocity.0, dir_x) * dt,
+        velocity(options.velocity.1, dir_y) * dt,
         radius,
         obstacles,
     )

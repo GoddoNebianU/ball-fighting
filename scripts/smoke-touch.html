@@ -9,7 +9,12 @@
   import { installTheme } from "/src/app/ui/theme.ts";
   installTheme();
   import { MatchPanel } from "/src/app/screens/fighting/network/MatchPanel.ts";
-  import { loadout } from "/shared/sim/weapons.ts";
+  import {
+    loadout,
+    weaponOwner,
+    releaseWeapon,
+    WEAPONS,
+  } from "/shared/sim/weapons.ts";
   import { TouchControls } from "/src/app/screens/fighting/network/TouchControls.ts";
   import { NetworkInputController } from "/src/app/screens/fighting/network/NetworkInputController.ts";
   import { resolveAim } from "/src/app/screens/fighting/network/aim3d.ts";
@@ -73,6 +78,7 @@
         input.setTouchAim(v);
       },
       onThrow: (range, release) => {
+        input.setThrow(range, release);
         if (release) throws.push(range);
       },
     });
@@ -142,9 +148,11 @@
       spells[2].click();
       check(selected === 3 && !spells[2].offsetWidth, "spell slot");
       controls.setWeaponIndex(7, 4, 40);
+      shots.length = throws.length = 0;
       press(aim, "down", 20);
-      check(shots.at(-1), "tank cannon");
+      check(!shots.length && !throws.length, "cannon waits");
       press(aim, "up", 20);
+      check(throws.length === 1, "cannon release");
       shots.length = aims.length = 0;
       controls.setWeaponIndex(12, 5);
       toggle.click();
@@ -185,13 +193,27 @@
       );
       controls.setSuspended(true);
       check(shots.at(-1) === false, "suspend");
-      for (const index of [4, 6, 9]) {
+      for (const { index } of WEAPONS.filter(
+        (w) => !w.vehicleOnly && releaseWeapon(w.index),
+      )) {
+        const skin = weaponOwner(index);
+        input.setCharacter(skin);
+        input.setWeaponIndex(loadout(skin).indexOf(index) + 1);
         controls.setSuspended(false);
         controls.setWeaponIndex(index);
         shots.length = throws.length = 0;
         press(aim, "down", 11);
-        check(!shots.length && !throws.length, "grenade fired on press");
+        frame();
+        check(
+          !packet.attack && !shots.length && !throws.length,
+          "fired on press " + index,
+        );
         press(aim, "up", 11);
+        frame();
+        check(
+          packet.attack && packet.weaponIndex === index,
+          "missing release packet " + index,
+        );
         check(
           throws.length === 1 && throws[0] > 0 && !shots.length,
           "throw on release",

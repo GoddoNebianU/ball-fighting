@@ -530,6 +530,8 @@ impl World {
                             aim,
                         });
                         self.bullets.push(SimBullet {
+                            transformed: false,
+                            frozen: false,
                             route: Vec::new(),
                             acceleration: Default::default(),
                             next_route_at: 0.,

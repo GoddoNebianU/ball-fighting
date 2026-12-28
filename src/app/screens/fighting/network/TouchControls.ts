@@ -9,7 +9,12 @@ import { element } from "../../../ui/dom";
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
 
-import { weaponOwner, FIREBALL, loadout, getWeapon } from "@shared/sim/weapons";
+import {
+  weaponOwner,
+  releaseWeapon,
+  loadout,
+  getWeapon,
+} from "@shared/sim/weapons";
 
 import { i18n, t, weaponShortName } from "../../../i18n";
 
@@ -35,8 +40,6 @@ interface StickHandle {
   setLabel(text: string): void;
 }
 
-const releaseWeapon = (index: number) =>
-  index === 4 || index === 6 || index === FIREBALL;
 const MOVE_DEADZONE = 0.18;
 const AIM_DEADZONE = 0.12;
 const FIRE_THRESHOLD = 0.35;

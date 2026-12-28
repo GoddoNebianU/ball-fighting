@@ -110,23 +110,6 @@ pub struct RoomListPayload {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RoomCreatedPayload {
-    pub mode: crate::sim::types::GameMode,
-    pub map_id: String,
-    pub room_id: String,
-    pub room_name: String,
-    pub has_password: bool,
-    pub max_players: usize,
-    pub players: Vec<RoomPlayerInfo>,
-    pub your_player_id: String,
-    pub is_host: bool,
-    pub session_token: String,
-    pub status: GameStatus,
-    pub allow_ai_takeover: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct RoomJoinedPayload {
     pub mode: crate::sim::types::GameMode,
     pub map_id: String,

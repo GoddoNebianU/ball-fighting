@@ -1,7 +1,7 @@
 import type { RoomListEntry, RoomPlayerInfo } from "@shared/net/protocol";
 import { button, element } from "../../ui/dom";
 import { localizedPlayerName, t } from "../../i18n";
-import { avatar } from "./LobbyUI";
+import { avatar } from "../../ui/Characters";
 import { isJoinable } from "./matchmaking";
 
 export function renderRoomList(

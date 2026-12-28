@@ -49,7 +49,9 @@ import {
   roomSettingsDialog,
 } from "../../ui/DomModal";
 
-import { avatar, icon, skins, character } from "./LobbyUI";
+import { icon } from "./LobbyUI";
+import { character } from "../../ui/Characters";
+import { characterPicker } from "./CharacterPicker";
 import "./lobby.css";
 
 const STORAGE_NAME_KEY = "bf_player_name";
@@ -592,29 +594,10 @@ export class LobbyScreen extends Container {
   }
 
   private renderMenu(content: HTMLElement): void {
-    const hero = element("div", "hero");
-    const scene = element("div", "scene");
-    scene.append(avatar(this.skin));
-    const hint = character(this.skin).hint;
-    if (hint) scene.append(element("span", "mage-hint", t(hint)));
-    const choices = element("div", "skins");
-    choices.setAttribute("role", "group");
-    choices.setAttribute("aria-label", t("lobby.skin"));
-    skins.forEach(({ name, id: i }) => {
-      const choice = button("", () => {
-        this.skin = i;
-        userSettings.setSkin(i);
-        this.renderView();
-        this.root
-          .querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-          ?.focus({ preventScroll: true });
-      });
-      choice.title = t(name);
-      choice.setAttribute("aria-pressed", String(this.skin === i));
-      choice.append(avatar(i));
-      choices.append(choice);
+    const hero = characterPicker(this.skin, (id) => {
+      this.skin = id;
+      userSettings.setSkin(id);
     });
-    hero.append(scene, choices);
     const actions = element("div", "play");
     const title = element("h1", "", t("lobby.titleTop"));
     title.append(element("span", "", t("lobby.titleBottom")));

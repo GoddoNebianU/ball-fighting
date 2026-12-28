@@ -1,3 +1,6 @@
+import { drawProjectile, projectileYaw } from "./ProjectileModels";
+import { drawStrikes } from "./StrikeModels";
+import type { Shape } from "./BattleParts";
 import { zombieRole } from "@shared/sim/zombies";
 import { BattleModels } from "./BattleModels";
 import { MatchTiming, BulletPlayback } from "./MatchTiming";
@@ -24,13 +27,7 @@ import type {
   HouseDef,
   VehicleSnapshot,
 } from "@shared/sim/types";
-import {
-  cutaway,
-  screenPoint,
-  groundPoint,
-  arcHeight,
-  landingHeight,
-} from "./aim3d";
+import { cutaway, screenPoint, groundPoint } from "./aim3d";
 import { RemoteInterpolator, type RemotePose } from "./RemoteInterpolator";
 import { Container, Text, Graphics } from "pixi.js";
 import { localizedPlayerName } from "../../../i18n";
@@ -42,11 +39,7 @@ import {
   WARDEN,
   DRUID,
   TEMPEST,
-  LONG_BOW,
-  VAULT_BOW,
-  HURL_AXE,
   WINGMEN,
-  RECALL,
   HEW,
   BLOOD_RITE,
   BREACH,
@@ -55,13 +48,9 @@ import {
   PIN,
   AEGIS,
   VINE,
-  THORN,
-  SPARK,
   SHURIKEN,
   SHADOW_THRUST,
   WHIRLWIND,
-  FIREBALL,
-  MAGIC_MISSILE,
   getWeapon,
 } from "@shared/sim/weapons";
 
@@ -69,21 +58,6 @@ const steel = 0x495259,
   rubber = 0x363b40,
   olive = 0x899579,
   brass = 0xffb932;
-type Shape =
-  | "glass"
-  | "box"
-  | "round"
-  | "ball"
-  | "rock"
-  | "cone"
-  | "crater"
-  | "ring"
-  | "jelly"
-  | "asphalt"
-  | "water"
-  | "panel"
-  | "tire"
-  | "dust";
 const TERRAIN_MARGIN = 64;
 
 export class Battlefield {
@@ -2261,61 +2235,8 @@ export class Battlefield {
     for (const v of s.bullets) {
       const point = this.bullets.pose(v);
       if (!this.visible(point, 140, point.z + 32)) continue;
-      this.at(point.x, point.y, Math.atan2(v.vy, v.vx), point.z + 32, 0);
-      const weapon = getWeapon(v.weaponIndex);
-      if (v.weaponIndex >= LONG_BOW && v.weaponIndex <= VAULT_BOW) {
-        b(0xffde98, 0, 0, 0, 42, 3, 3, "panel");
-        b(weapon.projectileColor, 20, 0, 0, 13, 9, 7, "rock");
-        for (const s of [-1, 1])
-          b(0x54bf71, -17, s * 3, 0, 12, 4, 3, "panel", s * 0.4);
-      } else if (v.weaponIndex === HURL_AXE) {
-        this.yaw += time * 0.026;
-        b(0x794931, 0, 0, 0, 35, 6, 7, "panel");
-        b(0xffaf85, 14, 0, 0, 14, 26, 9, "rock");
-      } else if (v.weaponIndex === THORN || v.weaponIndex === SPARK) {
-        b(weapon.projectileColor, 0, 0, 0, 26, 14, 13, "rock", time * 0.012);
-        b(0xfff9de, 0, 0, 5, 12, 8, 6, "ball");
-      } else if (v.weaponIndex === SHURIKEN || v.weaponIndex === RECALL) {
-        this.yaw += time * 0.028;
-        for (let i = 0; i < 4; i++) {
-          const a = (i * Math.PI) / 2;
-          b(
-            weapon.projectileColor,
-            7 * Math.cos(a),
-            7 * Math.sin(a),
-            0,
-            16,
-            6,
-            4,
-            "panel",
-            a + 0.45,
-          );
-        }
-        b(0x302843, 0, 0, 2, 8, 8, 4, "round");
-      } else if (weapon.manaCost) {
-        const size = v.weaponIndex === FIREBALL ? 28 : 14;
-        b(
-          weapon.projectileColor,
-          -size * 0.72,
-          0,
-          0,
-          size * 2,
-          size * 0.62,
-          size * 0.62,
-          "ball",
-        );
-        b(weapon.projectileColor, 0, 0, 0, size, size, size, "ball");
-        b(
-          v.weaponIndex === MAGIC_MISSILE ? 0xc9faff : 0xffe980,
-          size * 0.18,
-          0,
-          size * 0.26,
-          size * 0.8,
-          size * 0.8,
-          size * 0.8,
-          "ball",
-        );
-      } else b(weapon.projectileColor, 0, 0, 0, 26, 6, 6, "ball");
+      this.at(point.x, point.y, projectileYaw(v, time), point.z + 32, 0);
+      drawProjectile(v, time, b);
     }
     for (const v of s.monsters)
       if (this.visible(v) && v.health > 0) {
@@ -2481,51 +2402,7 @@ export class Battlefield {
       b(0xffef95, 0, 0, 0, 21, 6, 5);
       b(0xffef95, 0, 0, 0, 6, 21, 5);
     }
-    for (const v of s.strikes) {
-      const t = Math.min(1, Math.max(0, (time - v.start) / (v.due - v.start)));
-      const end = landingHeight(map, v.target);
-      this.at(v.target.x, v.target.y, 0, end, 0);
-      if (v.kind === 8) {
-        const drop = 620 * (1 - t * t);
-        b(0xff5a16, 0, 0, drop + 48, 94, 94, 94, "ball");
-        b(0xffda66, 0, 0, drop + 83, 75, 75, 92, "ball");
-        for (let i = 0; i < 8; i++) {
-          const a = (i * Math.PI) / 4 + time * 0.004;
-          b(
-            0xff973c,
-            37 * Math.cos(a),
-            37 * Math.sin(a),
-            drop + 90 + i * 6,
-            19,
-            19,
-            120,
-            "cone",
-          );
-        }
-        b(0xff4731, 0, 0, 4, 310, 310, 12, "ring");
-        b(0xffd340, 0, 0, 6, 310 * (1 - t), 310 * (1 - t), 12, "ring");
-        continue;
-      }
-      if (v.kind === 7) {
-        b(0x454445, 0, 0, 6, 31, 31, 11, "round");
-        b(t < 0.05 ? brass : 0xf3493b, 0, 0, 14, 12, 12, 7, "ball");
-        b(0xeaa354, 0, 0, 3, 170, 170, 7, "ring");
-        continue;
-      }
-      b(0xff5437, 0, 0, 8, 310, 310, 95, "ring");
-      if (v.kind === 2 || v.kind === 3 || v.kind === 5 || v.kind === 6)
-        continue;
-      const start = landingHeight(map, v.origin) + 32;
-      const x = (v.origin.x - v.target.x) * (1 - t),
-        y = (v.origin.y - v.target.y) * (1 - t);
-      const z =
-        (start - end) * (1 - t) +
-        4 * arcHeight(map, v.origin, v.target) * t * (1 - t);
-      if (v.kind === 4) {
-        b(0xf79751, x, y, z, 32, 32, 32, "ball");
-        b(0xffe5a8, x, y, z + 7, 23, 23, 23, "ball");
-      } else b(steel, x, y, z, 18, 18, 18, "ball");
-    }
+    drawStrikes(map, s.strikes, time, this.at.bind(this), b);
     for (const mesh of this.batches.values()) {
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;

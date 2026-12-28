@@ -430,3 +430,26 @@ test("specialist speed limits apply during forward and reverse prediction", () =
     expect(parked.x).toBe(0);
   }
 });
+
+import { ICE, VINES, surfaceAt } from "./fields";
+
+test("ground fields expire and the most recent surface wins", () => {
+  const point = { x: 0, y: 0 };
+  const ice = { origin: point, target: point, kind: ICE, start: 0, due: 4000 };
+  const fields = [ice, { ...ice, kind: VINES, due: 2500 }];
+  expect(surfaceAt(fields, 155, 0, 1800)).toBe(VINES);
+  expect(surfaceAt(fields, 156, 0, 1800)).toBe(0);
+  expect(surfaceAt(fields, 0, 0, 2500)).toBe(ICE);
+  expect(surfaceAt(fields, 0, 0, 4000)).toBe(0);
+  expect(
+    stepMovement(0, 0, input({ moveX: 1 }), 0.1, { surface: VINES, speed: 100 })
+      .x,
+  ).toBeCloseTo(3.5);
+  expect(
+    stepMovement(0, 0, input({ moveX: -1 }), 0.1, {
+      surface: ICE,
+      velocity: { x: 100, y: 0 },
+      speed: 100,
+    }).x,
+  ).toBeCloseTo(5.73);
+});

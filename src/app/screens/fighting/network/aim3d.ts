@@ -6,7 +6,7 @@ import type {
   PlayerSnapshot,
   Vec2,
 } from "@shared/sim/types";
-import { getWeapon, isLob } from "@shared/sim/weapons";
+import { getWeapon, isLob, placesField } from "@shared/sim/weapons";
 import { rayRectDistance } from "@shared/sim/geometry";
 
 // Camera looks down along (0, .8, .6). Screen Y is the orthogonal axis.
@@ -131,6 +131,8 @@ export function resolveAim(
     aim = Math.atan2(Math.sin(angle) / 0.8, Math.cos(angle)) + yaw,
     distance = range;
   let locked = false;
+  if (touch && placesField(index) && stickRange > 0)
+    return { aim, distance: stickRange, slope: 0, locked: false };
   if (!touch) {
     // Follow the orthographic ray down to the nearest visible level.
     let dest = groundPoint(x, screenY, height, yaw);

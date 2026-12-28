@@ -306,7 +306,7 @@ pub const WEAPONS: [WeaponDef; 46] = [
     },
     WeaponDef {
         index: 11,
-        name: "火焰箭",
+        name: "余烬箭",
         kind: WeaponKind::Projectile,
         damage: 21.,
         range: 780.,
@@ -386,7 +386,7 @@ pub const WEAPONS: [WeaponDef; 46] = [
     },
     WeaponDef {
         index: FAN_BOW,
-        name: "散射箭",
+        name: "裂羽箭",
         kind: WeaponKind::Projectile,
         damage: 14.,
         range: 465.,
@@ -434,7 +434,7 @@ pub const WEAPONS: [WeaponDef; 46] = [
     },
     WeaponDef {
         index: HURL_AXE,
-        name: "飞斧",
+        name: "钩索斧",
         kind: WeaponKind::Projectile,
         damage: 31.,
         range: 565.,
@@ -514,7 +514,7 @@ pub const WEAPONS: [WeaponDef; 46] = [
     },
     WeaponDef {
         index: THORN,
-        name: "荆刺",
+        name: "簇生刺",
         kind: WeaponKind::Projectile,
         damage: 18.,
         range: 670.,
@@ -562,7 +562,7 @@ pub const WEAPONS: [WeaponDef; 46] = [
     },
     WeaponDef {
         index: SPARK,
-        name: "电弧弹",
+        name: "折电",
         kind: WeaponKind::Projectile,
         damage: 22.,
         range: 665.,
@@ -594,7 +594,7 @@ pub const WEAPONS: [WeaponDef; 46] = [
     },
     WeaponDef {
         index: STORM_RING,
-        name: "雷环",
+        name: "凝霜雷场",
         kind: WeaponKind::Melee,
         damage: 82.,
         range: 182.,

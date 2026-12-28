@@ -23,17 +23,17 @@ export const PALETTE = {
 } as const;
 
 /** Named tokens for new code. */
-export const INK = 0x192f40;
-export const INK_SOFT = 0x263f50;
-export const INK_DEEP = 0x102734;
-export const PAPER = 0xf6f6ef;
-export const PAPER_DIM = 0xe0ebe7;
-export const PAPER_MUTED = 0xc4d9d6;
+export const INK = PALETTE.panel;
+export const INK_SOFT = PALETTE.panelRaised;
+export const INK_DEEP = PALETTE.panelDeep;
+export const PAPER = PALETTE.bg0;
+export const PAPER_DIM = PALETTE.bg1;
+export const PAPER_MUTED = PALETTE.textDim;
 export const RED = 0xd75042;
 export const RED_DEEP = 0xa83930;
-export const RED_BRIGHT = 0xff7867;
-export const YELLOW = 0xf0b429;
-export const OLIVE = 0x58b696;
+export const RED_BRIGHT = PALETTE.danger;
+export const YELLOW = PALETTE.gold;
+export const OLIVE = PALETTE.success;
 
 export const FONT_FAMILY =
   '"Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif';

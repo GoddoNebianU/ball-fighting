@@ -52,7 +52,8 @@ import {
   BLOOD_RITE,
   OATH,
   BLOOM,
-  STORM_RING,
+  placesField,
+  SNARE,
   isLob,
   FIREBALL,
   VEHICLE_RAM_WEAPON_INDEX,
@@ -394,7 +395,7 @@ export class NetworkFightingGame extends Container {
         this.input.yaw,
       );
     this.touchControls?.setWeaponIndex(
-      tank ? 7 : (localSnapshot?.weaponIndex ?? -1),
+      this.input.activeWeapon,
       localSnapshot?.skin ?? 0,
       localSnapshot?.ammo,
     );
@@ -1067,7 +1068,11 @@ export class NetworkFightingGame extends Container {
       return;
     }
     this.input.syncSeq(local.lastProcessedSeq);
-    this.predictor.sync(local, this.index.vehicleFor(local.id));
+    this.predictor.sync(
+      local,
+      this.index.vehicleFor(local.id),
+      this.latestSnapshot ?? undefined,
+    );
   }
 
   private previewLocalFire(
@@ -1538,13 +1543,8 @@ export class NetworkFightingGame extends Container {
       this.index.vehicleFor(localSnapshot.id)?.equipment
     )
       return null;
-    const weapon = getWeapon(
-      localSnapshot.vehicleKind === "tank" &&
-        localSnapshot.vehicleSeat === "driver"
-        ? 7
-        : localSnapshot.weaponIndex,
-    );
-    if ([WHIRLWIND, BLOOD_RITE, OATH, BLOOM, STORM_RING].includes(weapon.index))
+    const weapon = getWeapon(this.input.activeWeapon);
+    if ([WHIRLWIND, BLOOD_RITE, OATH, BLOOM].includes(weapon.index))
       return null;
     const dirX = Math.cos(aim);
     const dirY = Math.sin(aim);
@@ -1552,12 +1552,14 @@ export class NetworkFightingGame extends Container {
     const halfH = ARENA.height / 2;
     let distance = this.input.lockDistance || weapon.range;
     const lob = isLob(weapon.index);
-    if (lob) {
+    const placement = placesField(weapon.index) && this.input.throwPreview > 0;
+    const groundTarget = lob || placement;
+    if (groundTarget) {
       distance = this.input.throwPreview;
       if (!distance) return null;
     }
 
-    if (!lob) {
+    if (!groundTarget) {
       if (dirX > 1e-4) distance = Math.min(distance, (halfW - focus.x) / dirX);
       else if (dirX < -1e-4)
         distance = Math.min(distance, (-halfW - focus.x) / dirX);
@@ -1589,13 +1591,13 @@ export class NetworkFightingGame extends Container {
     const end = screenPoint(
       target.x,
       target.y,
-      lob
+      groundTarget
         ? landingHeight(this.map, target)
         : base + 32 + distance * this.input.slope,
       this.input.yaw,
     );
     const blasts = [];
-    if (lob) {
+    if (groundTarget) {
       const offsets =
         weapon.index === 6 && localSnapshot.barrage > 0
           ? [
@@ -1632,7 +1634,7 @@ export class NetworkFightingGame extends Container {
         this.input.lockDistance > 0 &&
         Math.abs(distance - this.input.lockDistance) < 1,
       spread: weapon.spreadDeg,
-      blast: lob ? 155 * scale : 0,
+      blast: groundTarget ? (weapon.index === SNARE ? 85 : 155) * scale : 0,
       blasts,
       arc: lob ? arcHeight(this.map, focus, target) * 0.6 * scale : 0,
       color: weapon.projectileColor,

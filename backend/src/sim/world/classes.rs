@@ -44,29 +44,21 @@ impl World {
                     self.aid_nearby(index, weapon);
                     self.summon_grove(index);
                 } else {
-                    let ring = weapon.index == STORM_RING;
-                    for i in 0..if ring { 6 } else { 3 } {
-                        let angle = if ring {
-                            aim + f64::from(i) * std::f64::consts::TAU / 6.
-                        } else {
-                            aim
-                        };
-                        let reach = if ring {
-                            weapon.range
-                        } else {
-                            weapon.range * f64::from(i + 1) / 3.
-                        };
+                    let stasis = weapon.index == STORM_RING;
+                    for i in 1..=if stasis { 1 } else { 3 } {
+                        let reach = weapon.range * if stasis { 1. } else { f64::from(i) / 3. };
                         let target = Point {
-                            x: origin.x + reach * angle.cos(),
-                            y: origin.y + reach * angle.sin(),
+                            x: origin.x + reach * aim.cos(),
+                            y: origin.y + reach * aim.sin(),
                         };
                         if target.x.abs() > ARENA.width / 2. || target.y.abs() > ARENA.height / 2. {
                             continue;
                         }
-                        let delay = if ring {
-                            610.
+
+                        let delay = if stasis {
+                            2200.
                         } else {
-                            340. + f64::from(i) * 140.
+                            340. + f64::from(i - 1) * 140.
                         };
                         self.strikes.push(Strike {
                             origin,
@@ -75,7 +67,7 @@ impl World {
                             start: self.server_time,
                             due: self.server_time + delay,
                             damage: weapon.damage,
-                            kind: if ring { 6 } else { 5 },
+                            kind: if stasis { 6 } else { 5 },
                         });
                     }
                 }

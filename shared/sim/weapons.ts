@@ -314,8 +314,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: 11,
-    name: "Fire Bolt",
-    shortName: "Fire Bolt",
+    name: "Cinder",
+    shortName: "Cinder",
     kind: "projectile",
     damage: 21,
     range: 780,
@@ -400,8 +400,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: FAN_BOW,
-    name: "Volley",
-    shortName: "Volley",
+    name: "Splitshot",
+    shortName: "Splitshot",
     kind: "projectile",
     damage: 14,
     range: 465,
@@ -451,8 +451,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: HURL_AXE,
-    name: "Axe Toss",
-    shortName: "Axe Toss",
+    name: "Grapnel Axe",
+    shortName: "Grapnel Axe",
     kind: "projectile",
     damage: 31,
     range: 565,
@@ -537,8 +537,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: THORN,
-    name: "Thorn",
-    shortName: "Thorn",
+    name: "Seedthorn",
+    shortName: "Seedthorn",
     kind: "projectile",
     damage: 18,
     range: 670,
@@ -589,8 +589,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: SPARK,
-    name: "Spark",
-    shortName: "Spark",
+    name: "Bank Shot",
+    shortName: "Bank Shot",
     kind: "projectile",
     damage: 22,
     range: 665,
@@ -624,8 +624,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     index: STORM_RING,
-    name: "Storm Ring",
-    shortName: "Storm Ring",
+    name: "Frost Lock",
+    shortName: "Frost Lock",
     kind: "melee",
     damage: 82,
     range: 182,
@@ -683,6 +683,25 @@ export function weaponOwner(index: number) {
   for (const [key, ids] of Object.entries(kits))
     if (ids.includes(index)) return Number(key);
   return 0;
+}
+// Only sustained attacks and immediate follow-ups fire as soon as the stick moves.
+const continuous = new Set([
+  2,
+  3,
+  5,
+  FIRE_BOLT,
+  SHURIKEN,
+  HEW,
+  MAUL,
+  RECALL,
+  DISCHARGE,
+  WINGMEN,
+]);
+export function releaseWeapon(index: number) {
+  return index > 0 && !continuous.has(index);
+}
+export function placesField(index: number) {
+  return index === METEOR || index === STORM_RING || index === SNARE;
 }
 export function isLob(index: number) {
   return index === 6 || index === FIREBALL;

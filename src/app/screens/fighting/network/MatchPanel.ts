@@ -1,4 +1,4 @@
-import { avatar, skins } from "../../lobby/LobbyUI";
+import { avatar, skins, character } from "../../../ui/Characters";
 import { isTouchDevice } from "../../../utils/device";
 import { NINJA, FIRE_MAGE, loadout, getWeapon } from "@shared/sim/weapons";
 import { nearShop as inShopRange } from "@shared/sim/shop";
@@ -158,9 +158,7 @@ export class MatchPanel {
       const pending = selected !== p.skin;
       this.picker.dataset.prompt = pending
         ? label("正在切换…", "Switching…")
-        : t("respawn.pick") +
-          " · " +
-          t(skins.find((s) => s.id === p.skin)?.name ?? "skin.classic");
+        : t("respawn.pick") + " · " + t(character(p.skin).name);
 
       for (const { button, id, label, name } of this.characters) {
         set(label, t(name));
