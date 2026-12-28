@@ -23,11 +23,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
 
-![A fire mage aiming across the bridge](screenshots/mage-aim.jpg)
-
-![Defending the bridge against a zombie wave](screenshots/zombie.jpg)
-
-![Mobile controls and weapon slots](screenshots/mobile-slots.jpg)
+![A fire mage and teammates firing at zombies on the bridge](screenshots/zombie-combat-en.jpg)
 
 [Lobby](screenshots/lobby.png) · [Fifth-floor rooftop](screenshots/rooftop.jpg) · [Partial collapse](screenshots/destruction.jpg) · [Reverse view](screenshots/rotated.jpg)
 

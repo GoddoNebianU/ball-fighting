@@ -24,11 +24,7 @@
 - 邀请链接一键分享；房主可开关「AI 顶替」，允许玩家中途加入对局
 - 快速匹配会加入公开的等待中房间和允许顶替 AI 的对局；没有可加入房间时打开创建房间面板，可选择模式等设置
 
-![火法师在桥头瞄准](screenshots/mage-aim.jpg)
-
-![在桥头抵挡丧尸潮](screenshots/zombie.jpg)
-
-![手机上的触控摇杆与武器栏](screenshots/mobile-slots.jpg)
+![火法师和队友在桥上集火攻击丧尸](screenshots/zombie-combat-en.jpg)
 
 [游戏大厅](screenshots/lobby.png) · [登上五层屋顶](screenshots/rooftop.jpg) · [楼角局部坍塌](screenshots/destruction.jpg) · [旋转到楼背面](screenshots/rotated.jpg)
 
