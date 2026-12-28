@@ -1,5 +1,12 @@
 use super::*;
 
+fn complete_swing(w: &mut World) {
+    let Some(s) = &w.players[0].swing else {
+        panic!("expected physical swing")
+    };
+    w.server_time = s.start + s.weapon.duration_ms;
+    w.advance_swing(0);
+}
 const STEP: f64 = 1.0 / 60.0;
 
 fn make_fixture() -> World {
@@ -95,7 +102,8 @@ fn vehicles_drop_on_exit_and_monsters_reward_once() {
     w.update_monsters(STEP);
     assert!(w.players[0].health < ARENA.max_health);
     for _ in 0..3 {
-        w.perform_melee(0, get_weapon(5));
+        w.begin_swing(0, get_weapon(5), w.players[0].aim);
+        complete_swing(&mut w);
     }
     let drops = mkind.coin_drops();
     assert_eq!(w.get_snapshot().coins.len(), drops);
@@ -199,7 +207,8 @@ fn chopping_trees_drops_coins_and_respawns() {
     w.players[0].aim = 0.0;
     let before = w.coins.len();
     for _ in 0..6 {
-        w.perform_melee(0, get_weapon(5));
+        w.begin_swing(0, get_weapon(5), w.players[0].aim);
+        complete_swing(&mut w);
     }
     assert_eq!(w.coins.len(), before + 2);
     assert!(w.events.iter().any(|event| matches!(
@@ -556,6 +565,9 @@ fn ai_dodges_a_collision_course_bullet() {
     world.players[bot].x = 0.0;
     world.players[bot].y = 0.0;
     world.bullets.push(SimBullet {
+        route: Vec::new(),
+        acceleration: Default::default(),
+        next_route_at: 0.,
         fired_at: 0.,
         travel: 0.,
         launch_roof: None,
@@ -912,7 +924,7 @@ fn obstacles_stop_player_movement() {
         },
     );
     step_for(&mut world, 1.0);
-    assert!(world.players[0].x <= 55.0 + 0.01);
+    assert!(world.players[0].x <= 80.0 - ARENA.player_radius + 0.01);
     assert!(world.players[0].x > 50.0);
 }
 
@@ -1786,6 +1798,8 @@ fn damaged_bay_releases_rooftop_and_removes_only_its_walls() {
     w.structural_hit(x, y, 82., true);
     let map = w.map();
     assert_eq!(map.houses[2].integrity[3], 0);
+    assert!(w.players[0].flight.is_some());
+    step_for(&mut w, 0.85);
     assert!(map.houses[2].integrity[..3].iter().all(|hp| *hp > 0));
     assert_eq!(w.players[0].z, 0.);
     assert!(!map.obstacles.iter().any(|o| o.kind == "wall"
@@ -1915,7 +1929,7 @@ fn rooftop_fire_clears_launch_building_and_hits_ground() {
     w.players[0].input.slope = (elevation(x, h.y) - elevation(h.x, h.y) - h.roof_height) / 360.;
     assert!(w.shot_clear(&w.players[0], &w.players[1]));
     w.spawn_bullet(0, get_weapon(4));
-    for _ in 0..14 {
+    for _ in 0..17 {
         w.update_bullets(STEP);
     }
     assert!(w.players[1].health < ARENA.max_health);
@@ -2029,7 +2043,7 @@ fn staff_spells_use_one_pool_and_cannot_be_swapped_for_guns() {
 }
 
 #[test]
-fn missiles_launch_in_three_steps_track_an_off_axis_enemy_and_stop_at_cover() {
+fn missiles_launch_in_three_steps_and_route_around_cover() {
     for wall in [false, true] {
         let mut w = make_fixture();
         place_duel(&mut w);
@@ -2082,7 +2096,7 @@ fn missiles_launch_in_three_steps_track_an_off_axis_enemy_and_stop_at_cover() {
         }
         assert!((w.players[0].mana - 78.5).abs() < 0.01);
         step_for(&mut w, 0.8);
-        assert_eq!(w.players[1].health < ARENA.max_health, !wall);
+        assert!(w.players[1].health < ARENA.max_health);
         assert!(w.bullets.is_empty());
     }
 }
@@ -2334,6 +2348,15 @@ fn fleet_shop_checks_every_wire_code_price_and_seat() {
             p.x = 0.;
             p.y = 0.;
         }
+        if !matches!(
+            item,
+            "rigHammer" | "rigMortar" | "rigRail" | "rigFlame" | "rigSaw" | "rigShield"
+        ) {
+            w.players[0].gold = 100;
+            assert!(!w.buy_shop_item("attacker", item));
+            assert_eq!(w.players[0].gold, 100);
+            continue;
+        }
         w.players[0].gold = price - 1;
         assert!(!w.buy_shop_item("attacker", item));
         w.players[0].gold = price;
@@ -2347,10 +2370,6 @@ fn fleet_shop_checks_every_wire_code_price_and_seat() {
         w.players[0].input.attack = true;
         w.vehicles[0].speed = 205.;
         w.vehicles[0].equipment.distance = 200.;
-        if item == "rigHover" {
-            w.vehicles[0].x = 330.;
-            w.vehicles[0].y = 250.;
-        }
         assert!(w.operate_rig(0, STEP));
         let ready = w.vehicles[0].equipment.ready;
         assert!(ready > 0., "{item}");
@@ -2372,7 +2391,16 @@ fn fleet_fixture(item: &str) -> World {
     w.players[0].gold = 100;
     w.players[1].x = 950.;
     w.players[1].y = 0.;
-    assert!(w.buy_shop_item("attacker", item));
+    // Exercise retired equipment directly without reopening its shop offer.
+    assert!(w.buy_shop_item("attacker", "buggy"));
+    w.vehicles[0].equipment.rig = match item {
+        "rigFork" => Rig::Fork,
+        "rigPlow" => Rig::Plow,
+        "rigSalvage" => Rig::Salvage,
+        "rigHover" => Rig::Hover,
+        "rigHopper" => Rig::Hopper,
+        _ => Rig::offer(item).unwrap().0,
+    };
     w.players[0].input.attack = true;
     w.monsters = (0..3)
         .map(|i| Monster {
@@ -2433,7 +2461,7 @@ fn fleet_shield_requires_a_frontal_crossing_and_spends_capacity() {
     w.bullets[0].damage = 33.;
     assert!(!w.intercept(0, 61., 0.));
     assert!(w.intercept(0, 51., 0.));
-    assert_eq!(w.vehicles[0].equipment.cargo, 87);
+    assert_eq!(w.vehicles[0].equipment.cargo, 187);
     w.bullets[0].x = 50.;
     assert!(!w.intercept(0, 70., 0.));
 }
@@ -2498,5 +2526,639 @@ fn hopper_can_clear_a_rock_but_not_a_wall() {
         w.tick_equipment();
         assert_eq!(w.players[0].x, expected);
         assert_eq!(w.players[0].z, 0.);
+    }
+}
+
+#[test]
+fn ninja_arsenal_is_exclusive_and_resets_on_respawn() {
+    let mut w = make_fixture();
+    let p = &mut w.players[0];
+    p.set_skin(NINJA);
+    assert_eq!(p.weapon_index, SHURIKEN);
+    for id in 1..=14 {
+        assert_eq!(p.can_equip(id), (12..=14).contains(&id));
+    }
+    p.input.attack = true;
+    w.try_attack(0, get_weapon(2));
+    assert!(w.bullets.is_empty());
+    w.try_attack(0, get_weapon(SHURIKEN));
+    assert_eq!(w.bullets.len(), 3);
+    assert!(w.bullets[0].vy < w.bullets[1].vy && w.bullets[1].vy < w.bullets[2].vy);
+    w.players[0].weapon_index = WHIRLWIND;
+    w.start_match();
+    assert_eq!(w.players[0].weapon_index, SHURIKEN);
+    for skin in [1, 2, 3, 255] {
+        w.players[0].set_skin(skin);
+        assert_eq!(w.players[0].skin, 0);
+        assert!(!w.players[0].can_equip(SHURIKEN));
+    }
+}
+#[test]
+fn ninja_thrust_advances_and_spin_hits_behind() {
+    let mut w = make_fixture();
+    let p = &mut w.players[0];
+    p.set_skin(NINJA);
+    p.x = 0.;
+    p.y = 0.;
+    p.aim = 0.;
+    p.input.attack = true;
+    p.weapon_index = SHADOW_THRUST;
+    w.players[1].x = -65.;
+    w.players[1].y = 0.;
+    w.players[1].protected_until = 0.;
+    w.try_attack(0, get_weapon(SHADOW_THRUST));
+    complete_swing(&mut w);
+    assert!(w.players[0].push_vx > 0.);
+    assert_eq!(w.players[1].health, 100.);
+    w.players[0].next_attack_at = 0.;
+    w.players[0].weapon_index = WHIRLWIND;
+    w.try_attack(0, get_weapon(WHIRLWIND));
+    complete_swing(&mut w);
+    assert_eq!(w.players[1].health, 56.);
+    assert!(w.players[1].push_vx < 0.);
+}
+
+#[test]
+fn ninja_thrust_respects_cover_for_hits_and_movement() {
+    for blocked in [false, true] {
+        let mut w = make_fixture();
+        w.players[0].set_skin(NINJA);
+        w.players[0].x = 0.;
+        w.players[0].y = 0.;
+        w.players[1].x = 135.;
+        w.players[1].y = 0.;
+        w.players[1].protected_until = 0.;
+        if blocked {
+            w.obstacles.push(Obstacle {
+                kind: "wall",
+                x: 80.,
+                y: 0.,
+                width: 16.,
+                height: 160.,
+            });
+        }
+        w.set_input(
+            "attacker",
+            1,
+            &MoveInput {
+                weapon_index: SHADOW_THRUST,
+                aim: 0.,
+                attack: true,
+                ..Default::default()
+            },
+        );
+        step_for(&mut w, 0.55);
+        assert_eq!(w.players[1].health, if blocked { 100. } else { 42. });
+        assert!(w.players[0].x > 0.);
+        if blocked {
+            assert!(w.players[0].x <= 72. - ARENA.player_radius + 0.01);
+        }
+    }
+}
+
+#[test]
+fn respawn_choices_are_dead_only_and_never_queue_fire() {
+    for skin in [
+        0, FIRE_MAGE, NINJA, RANGER, BERSERKER, WARDEN, DRUID, TEMPEST,
+    ] {
+        let mut w = make_fixture();
+        let old = if skin == 0 { NINJA } else { 0 };
+        w.players[0].set_skin(old);
+        let chosen = starting_weapon(skin);
+        let request = MoveInput {
+            respawn_skin: Some(skin),
+            attack: true,
+            weapon_index: 6,
+            ..Default::default()
+        };
+        w.set_input("attacker", 1, &request);
+        assert_eq!(w.players[0].skin, old);
+        w.players[0].is_dead = true;
+        w.players[0].respawn_at = 30.;
+        w.set_input("attacker", 2, &request);
+        w.set_input(
+            "attacker",
+            3,
+            &MoveInput {
+                respawn_skin: Some(3),
+                ..request
+            },
+        );
+        assert_eq!(w.get_snapshot().players[0].skin, skin);
+        step_for(&mut w, 0.09);
+        assert!(!w.players[0].is_dead);
+        assert_eq!(w.players[0].weapon_index, chosen);
+        assert!(!w.players[0].input.attack);
+        assert!(w.players[0].protected_until > w.server_time);
+    }
+}
+
+fn class_duel(skin: u8, weapon: i32) -> World {
+    let mut w = make_fixture();
+    place_duel(&mut w);
+    let p = &mut w.players[0];
+    p.set_skin(skin);
+    p.aim = 0.;
+    p.weapon_index = weapon;
+    p.input.weapon_index = weapon;
+    p.input.attack = true;
+    w
+}
+
+#[test]
+fn blade_guard_reflects_then_absorbs_but_back_and_magic_still_hurt() {
+    for (id, front, late, expected) in [
+        (2, true, false, 100.),
+        (2, true, true, 100.),
+        (2, false, false, 91.),
+        (FIRE_BOLT, true, false, 89.),
+    ] {
+        let mut w = make_fixture();
+        place_duel(&mut w);
+        w.players[1].x = 105.;
+        w.players[1].set_skin(NINJA);
+        w.set_input(
+            "target",
+            1,
+            &MoveInput {
+                block: true,
+                aim: if front { std::f64::consts::PI } else { 0. },
+                weapon_index: SHADOW_THRUST,
+                ..Default::default()
+            },
+        );
+        w.step(STEP);
+        if late {
+            w.server_time += 250.;
+        }
+        w.spawn_bullet(0, get_weapon(id));
+        for _ in 0..24 {
+            w.update_bullets(STEP);
+        }
+        assert_eq!(w.players[1].health, expected);
+        assert_eq!(
+            w.players[0].health,
+            if front && !late && id == 2 { 82. } else { 100. }
+        );
+    }
+}
+#[test]
+fn spin_guards_rear_only_during_animation() {
+    let mut w = make_fixture();
+    place_duel(&mut w);
+    let p = &mut w.players[1];
+    p.set_skin(NINJA);
+    p.input.attack = true;
+    p.weapon_index = WHIRLWIND;
+    p.aim = 0.;
+    w.try_attack(1, get_weapon(WHIRLWIND));
+    for (time, hp) in [(0., 100.), (400., 82.)] {
+        w.server_time = time;
+        w.spawn_bullet(0, get_weapon(2));
+        for _ in 0..30 {
+            w.update_bullets(STEP);
+        }
+        assert_eq!(w.players[1].health, hp);
+    }
+}
+#[test]
+fn ranger_distance_volley_and_escape() {
+    assert_eq!(player_hit_damage(LONG_BOW, 35., 349.), 35.);
+    assert_eq!(player_hit_damage(LONG_BOW, 35., 350.), 56.);
+    let mut w = class_duel(RANGER, FAN_BOW);
+    w.try_attack(0, get_weapon(FAN_BOW));
+    assert_eq!(w.bullets.len(), 5);
+    let mut w = class_duel(RANGER, VAULT_BOW);
+    w.try_attack(0, get_weapon(VAULT_BOW));
+    assert!(w.players[0].push_vx < 0.);
+}
+#[test]
+fn berserker_trades_life_for_area_damage() {
+    let mut w = class_duel(BERSERKER, BLOOD_RITE);
+    w.players[1].x = -110.;
+    w.players[0].health = 50.;
+    w.try_attack(0, get_weapon(BLOOD_RITE));
+    complete_swing(&mut w);
+    assert_eq!(w.players[0].health, 40.);
+    assert_eq!(w.players[1].health, 26.);
+}
+#[test]
+fn paladin_seal_needs_the_marked_target_and_a_hammer_hit() {
+    let mut w = class_duel(WARDEN, SEAL);
+    w.players[0].health = 40.;
+    w.try_attack(0, get_weapon(SEAL));
+    assert!(w.bullets.is_empty());
+    assert_eq!(w.players[0].seal.as_ref().unwrap().0, "target");
+    w.players[0].next_attack_at = 0.;
+    w.players[0].weapon_index = MAUL;
+    w.players[1].x = 90.;
+    w.try_attack(0, get_weapon(MAUL));
+    assert_eq!(w.players[0].health, 40.);
+    complete_swing(&mut w);
+    assert_eq!(w.players[0].health, 64.);
+    assert_eq!(w.players[0].shield, 8);
+    assert!(w.players[0].seal.is_none());
+}
+#[test]
+fn support_checks_teams_cover_and_resource() {
+    for (skin, id) in [(DRUID, BLOOM), (WARDEN, OATH)] {
+        for (team, wall) in [(1, false), (1, true), (2, false)] {
+            let mut w = class_duel(skin, id);
+            w.players[0].team = 1;
+            w.players[1].team = team;
+            for p in &mut w.players {
+                p.health = 45.;
+            }
+            if wall {
+                w.obstacles.push(Obstacle {
+                    kind: "wall",
+                    x: 100.,
+                    y: 0.,
+                    width: 10.,
+                    height: 150.,
+                });
+            }
+            w.try_attack(0, get_weapon(id));
+            let helped = team == 1 && !wall;
+            assert_eq!(
+                w.players[1].shield,
+                if helped && id == OATH { 25 } else { 0 }
+            );
+            assert_eq!(
+                w.players[1].health,
+                if helped && id == BLOOM {
+                    77.
+                } else if team == 2 && id == OATH && !wall {
+                    21.
+                } else {
+                    45.
+                }
+            );
+            w.players[0].next_attack_at = 0.;
+            w.try_attack(0, get_weapon(id));
+            assert_eq!(w.players[0].mana, 100. - mana_cost(id).unwrap());
+        }
+    }
+    let mut w = class_duel(DRUID, VINE);
+    w.try_attack(0, get_weapon(VINE));
+    complete_swing(&mut w);
+    assert!(w.players[1].push_vx < 0.);
+}
+#[test]
+fn stormcaller_marks_then_strikes() {
+    for (id, count) in [(STORM_LINE, 3), (STORM_RING, 6)] {
+        let mut w = class_duel(TEMPEST, id);
+        w.try_attack(0, get_weapon(id));
+        assert_eq!(w.strikes.len(), count);
+        assert_eq!(w.players[1].health, 100.);
+        w.server_time = 700.;
+        w.resolve_strikes();
+        assert!(w.players[1].health < 100.);
+        assert!(w.strikes.is_empty());
+    }
+}
+
+#[test]
+fn grove_is_mortal_follows_and_respects_teams() {
+    let mut w = class_duel(DRUID, BLOOM);
+    w.try_attack(0, get_weapon(BLOOM));
+    w.players[0].input.attack = false;
+    let snap = w.get_snapshot();
+    assert_eq!(snap.monsters[0].owner_id.as_deref(), Some("attacker"));
+    let start = snap.monsters[0].x;
+    step_for(&mut w, 0.65);
+    assert!(w.monsters[0].x > start);
+    assert!(w.players[1].health < 100.);
+    w.summon_grove(0);
+    assert_eq!(w.monsters.len(), 1);
+    w.players[1].team = 1;
+    w.players[0].team = 1;
+    w.hurt_monster(0, "target", 2, 100.);
+    assert_eq!(w.monsters[0].health, 72.);
+    w.players[1].team = 2;
+    w.hurt_monster(0, "target", 2, 100.);
+    w.update_monsters(STEP);
+    assert!(w.monsters.is_empty());
+    assert!(w.coins.is_empty());
+    w.summon_grove(0);
+    w.server_time += 12001.;
+    w.update_monsters(STEP);
+    assert!(w.monsters.is_empty());
+}
+
+#[test]
+fn grove_does_not_hold_a_zombie_wave_open() {
+    let mut w = make_fixture();
+    w.mode = GameMode::Zombie;
+    w.start_match();
+    w.players[0].set_skin(DRUID);
+    w.monsters.clear();
+    w.summon_grove(0);
+    w.defense.pending = 0;
+    w.defense.next_wave_at = 0.;
+    w.tick_defense(false);
+    assert!(w.defense.next_wave_at > 0.);
+}
+
+#[test]
+fn missiles_cannot_pass_a_sealed_wall() {
+    let mut w = class_duel(FIRE_MAGE, MAGIC_MISSILE);
+    w.obstacles.push(Obstacle {
+        kind: "wall",
+        x: 105.,
+        y: 0.,
+        width: 20.,
+        height: ARENA.height,
+    });
+    w.try_attack(0, get_weapon(MAGIC_MISSILE));
+    w.players[0].input.attack = false;
+    step_for(&mut w, 1.5);
+    assert_eq!(w.players[1].health, 100.);
+    assert!(w.bullets.is_empty());
+}
+
+#[test]
+fn concentration_replaces_expires_and_breaks_on_health_loss() {
+    let mut w = class_duel(0, 2);
+    w.players[0].gold = 40;
+    assert!(w.buy_shop_item("attacker", "bless"));
+    assert!(!w.buy_shop_item("attacker", "bless"));
+    w.try_attack(0, get_weapon(2));
+    assert!((w.bullets[0].damage - 21.6).abs() < 0.001);
+    assert!(w.buy_shop_item("attacker", "haste"));
+    w.players[0].next_attack_at = 0.;
+    w.try_attack(0, get_weapon(2));
+    assert_eq!(w.bullets[1].damage, 18.);
+    assert_eq!(
+        w.players[0].next_attack_at,
+        get_weapon(2).cooldown_ms * 0.75
+    );
+    assert!(w.buy_shop_item("attacker", "stoneskin"));
+    w.apply_damage("target", "Target", 0, get_weapon(2), 40., 1., 0.);
+    assert_eq!(w.players[0].health, 72.);
+    assert_eq!(w.players[0].buff, Buff::Stoneskin);
+    w.apply_damage("target", "Target", 0, get_weapon(2), 50., 1., 0.);
+    assert_eq!(w.players[0].buff, Buff::None);
+    assert!(w.buy_shop_item("attacker", "bless"));
+    assert_eq!(w.players[0].gold, 0);
+    w.server_time += 12000.;
+    w.step(STEP);
+    assert_eq!(w.players[0].buff, Buff::None);
+}
+
+#[test]
+fn swing_checks_visible_edge_at_contact_only_and_stops_at_cover() {
+    for (x, wall, expected) in [(154., false, 66.), (156., false, 100.), (100., true, 100.)] {
+        let mut w = class_duel(0, 5);
+        w.players[1].x = x;
+        if wall {
+            w.obstacles.push(Obstacle {
+                kind: "wall",
+                x: 65.,
+                y: 0.,
+                width: 12.,
+                height: 220.,
+            });
+        }
+        w.try_attack(0, get_weapon(5));
+        assert_eq!(w.players[1].health, 100.);
+        w.server_time = 150.;
+        w.advance_swing(0);
+        let pose = w.get_snapshot().players[0].swing.unwrap();
+        assert!(pose.angle.abs() < 0.001);
+        if wall {
+            assert!(pose.reach < 60.);
+        } else {
+            assert_eq!(pose.reach, 130.);
+        }
+        assert_eq!(w.players[1].health, expected);
+        complete_swing(&mut w);
+        assert_eq!(w.players[1].health, expected);
+        assert!(w.players[0].swing.is_none());
+    }
+}
+
+#[test]
+fn sphere_uses_terrain_and_vertical_distance_for_falloff() {
+    let mut w = make_fixture();
+    let p = &mut w.players[1];
+    p.x = 1100.;
+    p.y = 0.;
+    p.z = 80.;
+    // 100 horizontal and 120 vertical puts the target outside a 155 sphere.
+    w.blast_at("attacker", 6, 80., 1200., 0., 0.);
+    assert_eq!(w.players[1].health, 100.);
+    w.blast_at("attacker", 6, 80., 1200., 0., 120.);
+    assert_eq!(w.players[1].health, 72.);
+}
+
+#[test]
+fn orbiting_wingmen_have_separate_muzzles_and_cover() {
+    let mut w = class_duel(0, WINGMEN);
+    w.try_attack(0, get_weapon(WINGMEN));
+    assert_eq!(w.bullets.len(), 2);
+    assert_eq!(w.bullets[0].x, -w.bullets[1].x);
+    w.bullets.clear();
+    w.players[0].next_attack_at = 0.;
+    w.obstacles.push(Obstacle {
+        kind: "wall",
+        x: 40.,
+        y: 0.,
+        width: 10.,
+        height: 90.,
+    });
+    w.try_attack(0, get_weapon(WINGMEN));
+    assert_eq!(w.bullets.len(), 1);
+    assert!(w.bullets[0].x < 0.);
+}
+
+#[test]
+fn meteor_stays_on_warned_ground_and_can_be_dodged() {
+    let mut w = class_duel(FIRE_MAGE, METEOR);
+    w.try_attack(0, get_weapon(METEOR));
+    assert_eq!(w.players[0].mana, 45.);
+    assert_eq!(w.strikes[0].target.x, 200.);
+    w.players[1].x = 500.;
+    w.server_time = 1451.;
+    w.resolve_strikes();
+    assert_eq!(w.players[1].health, 100.);
+    assert!(w.strikes.is_empty());
+}
+
+#[test]
+fn bow_charge_releases_once_and_mines_wait_for_an_enemy() {
+    let mut w = class_duel(RANGER, DRAW);
+    w.try_attack(0, get_weapon(DRAW));
+    assert_eq!(w.players[1].health, 100.);
+    w.server_time = 800.;
+    w.players[0].input.attack = false;
+    w.try_attack(0, get_weapon(DRAW));
+    assert!(w.players[1].health < 40.);
+    let mut w = class_duel(RANGER, SNARE);
+    w.try_attack(0, get_weapon(SNARE));
+    w.server_time = 350.;
+    w.resolve_strikes();
+    assert_eq!(w.strikes.len(), 1);
+    w.players[1].x = 560.;
+    w.server_time = 1200.;
+    w.resolve_strikes();
+    assert_eq!(w.strikes.len(), 1);
+    w.players[1].x = 235.;
+    w.resolve_strikes();
+    assert_eq!(w.players[1].health, 29.);
+}
+
+#[test]
+fn shuriken_can_be_recalled_from_a_different_position() {
+    let mut w = class_duel(NINJA, SHURIKEN);
+    w.players[1].y = 500.;
+    w.try_attack(0, get_weapon(SHURIKEN));
+    for _ in 0..50 {
+        w.server_time += STEP * 1000.;
+        w.update_bullets(STEP);
+    }
+    assert_eq!(w.bullets.len(), 3);
+    assert!(w.bullets.iter().all(|b| b.vx == 0.));
+    w.players[0].y = 200.;
+    w.try_attack(0, get_weapon(RECALL));
+    assert!(w
+        .bullets
+        .iter()
+        .all(|b| b.vx < 0. && b.vy > 0. && b.weapon_index == RECALL));
+}
+
+#[test]
+fn discharge_detonates_own_field_during_cast_recovery() {
+    let mut w = class_duel(TEMPEST, STORM_LINE);
+    w.try_attack(0, get_weapon(STORM_LINE));
+    w.server_time = 150.;
+    assert!(w.players[0].next_attack_at > w.server_time);
+    w.try_attack(0, get_weapon(DISCHARGE));
+    w.resolve_strikes();
+    assert!(w.strikes.is_empty());
+    assert!(w.players[1].health < 100.);
+}
+
+#[test]
+fn guardian_orders_use_the_companions_position_and_leech_repairs_it() {
+    let mut w = class_duel(DRUID, BLOOM);
+    w.try_attack(0, get_weapon(BLOOM));
+    let m = w
+        .monsters
+        .iter()
+        .position(|m| m.owner_id.is_some())
+        .unwrap();
+    w.monsters[m].x = 310.;
+    w.monsters[m].health = 30.;
+    w.players[0].next_attack_at = 0.;
+    w.try_attack(0, get_weapon(COMMAND));
+    assert_eq!(w.players[1].health, 50.);
+    w.players[0].next_attack_at = 0.;
+    w.try_attack(0, get_weapon(DRAIN));
+    assert!(w.monsters[m].health > 30.);
+}
+
+#[test]
+fn explosion_launches_then_lands_once_with_kill_credit() {
+    let mut w = class_duel(0, 6);
+    w.players[0].input.attack = false;
+    w.players[1].health = 70.;
+    w.blast_at("attacker", 6, 55., 200., 0., 0.);
+    assert_eq!(w.players[1].health, 15.);
+    step_for(&mut w, 0.48);
+    assert!(w.players[1].z > 140. && !w.players[1].is_dead);
+    step_for(&mut w, 0.85);
+    assert!(w.players[1].is_dead);
+    assert_eq!(w.players[0].kills, 1);
+    assert!(w.players[1].flight.is_none());
+}
+
+#[test]
+fn short_drops_and_approved_landings_do_not_damage() {
+    let mut w = make_fixture();
+    place_duel(&mut w);
+    w.players[1].lift(75., "attacker");
+    step_for(&mut w, 1.);
+    assert_eq!(w.players[1].z, 0.);
+    assert_eq!(w.players[1].health, 100.);
+    w.players[1].z = 200.;
+    w.players[1].lift(0., "");
+    step_for(&mut w, 1.);
+    assert_eq!(w.players[1].health, 74.);
+    step_for(&mut w, 0.5);
+    assert_eq!(w.players[1].health, 74.);
+}
+
+#[test]
+fn homing_climbs_above_low_cover_and_obeys_jerk_limit() {
+    let mut w = class_duel(FIRE_MAGE, MAGIC_MISSILE);
+    w.players[1].x = 460.;
+    w.obstacles.push(Obstacle {
+        kind: "pine",
+        x: 210.,
+        y: 0.,
+        width: 44.,
+        height: 680.,
+    });
+    w.spawn_bullet(0, get_weapon(MAGIC_MISSILE));
+    let mut top: f64 = 0.;
+    for _ in 0..80 {
+        let Some(b) = w.bullets.first() else {
+            break;
+        };
+        let last = b.acceleration;
+        w.server_time += STEP * 1000.;
+        w.update_bullets(STEP);
+        if let Some(b) = w.bullets.first() {
+            top = top.max(b.z);
+            assert!(b.acceleration.distance(last) <= super::magic::MAX_JERK * STEP + 0.01);
+        }
+    }
+    assert!(top > 100., "peak {top}");
+    assert_eq!(w.players[1].health, 85.);
+}
+
+#[test]
+fn chain_emits_real_contact_segments_and_stops_at_walls() {
+    let mut w = class_duel(TEMPEST, CHAIN);
+    add_human(&mut w, "next");
+    w.players[2].x = 200.;
+    w.players[2].y = 140.;
+    w.players[2].protected_until = 0.;
+    w.try_attack(0, get_weapon(CHAIN));
+    assert!(w.events.iter().any(|e|matches!(e,SimEvent::CastPath{weapon_index:CHAIN,from,to,hop:1} if from[0]==200.&&to[1]==140.)));
+    w.players[0].next_attack_at = 0.;
+    w.obstacles.push(Obstacle {
+        kind: "wall",
+        x: 200.,
+        y: 70.,
+        width: 100.,
+        height: 10.,
+    });
+    w.events.clear();
+    w.try_attack(0, get_weapon(CHAIN));
+    assert!(!w
+        .events
+        .iter()
+        .any(|e| matches!(e, SimEvent::CastPath { hop: 1, .. })));
+}
+
+#[test]
+fn missed_lightning_ends_at_nearest_cover() {
+    for k in [CHAIN, DISCHARGE] {
+        let mut w = class_duel(TEMPEST, k);
+        w.obstacles.push(Obstacle {
+            kind: "wall",
+            x: 110.,
+            y: 0.,
+            width: 20.,
+            height: 200.,
+        });
+        w.try_attack(0, get_weapon(k));
+        assert_eq!(w.players[1].health, 100.);
+        assert!(w
+            .events
+            .iter()
+            .any(|e| matches!(e,SimEvent::CastPath{to,..} if (to[0]-100.).abs()<0.01)));
     }
 }

@@ -12,7 +12,7 @@ impl World {
                     .get(player.weapon_index as usize)
                     .unwrap_or(&0.0);
                 // A staff reports its single shared resource through the active ammo field.
-                let ammo = if player.skin == FIRE_MAGE {
+                let ammo = if player.uses_mana() {
                     player.mana
                 } else if weapon.max_ammo.is_finite() && raw_ammo.is_finite() {
                     raw_ammo
@@ -20,12 +20,24 @@ impl World {
                     -1.0
                 };
                 PlayerSnapshot {
+                    swing: player
+                        .swing
+                        .as_ref()
+                        .filter(|_| !player.is_dead)
+                        .map(|s| s.pose),
+                    seal: player
+                        .seal
+                        .as_ref()
+                        .filter(|(_, end)| !player.is_dead && *end > self.server_time)
+                        .map(|(id, _)| id.clone()),
                     z: player.z,
                     team: player.team,
                     shield: player.shield,
                     frenzy: player.frenzy,
                     barrage: player.barrage,
                     storm: player.storm,
+                    buff: player.buff,
+                    buff_until: player.buff_until,
                     gold: player.gold,
                     level: player.level,
                     driving: player.driving,
@@ -43,6 +55,7 @@ impl World {
                     max_health: player.max_health,
                     weapon_index: player.weapon_index,
                     ammo,
+                    reload_end_at: player.reload_end_at,
                     reloading: player.reload_end_at > self.server_time,
                     protected_until: player.protected_until,
                     is_dead: player.is_dead,

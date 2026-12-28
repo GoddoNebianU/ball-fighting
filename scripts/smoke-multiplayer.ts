@@ -270,7 +270,7 @@ try {
   await clientB.send("room:join", {
     roomId: created.roomId,
     playerName: "SmokeB",
-    skin: 3,
+    skin: 5,
     color: 0xff8844,
   });
   const joined = await clientB.waitFor<{
@@ -330,10 +330,10 @@ try {
     ),
   );
   assert.equal(started.map.season, "strait");
-  assert.equal(started.map.width, 2700);
+  assert.equal(started.map.width, 3200);
   assert.ok(started.map.obstacles.length);
-  assert.equal(started.map.height, 1600);
-  assert.equal(started.map.roads.length, 1);
+  assert.equal(started.map.height, 2100);
+  assert.equal(started.map.roads.length, 5);
   assert.equal(started.map.houses.length, 4);
   assert.deepEqual(
     new Set(started.map.houses.map((h) => h.roofHeight)),
@@ -395,7 +395,8 @@ try {
     (p) => p.id === joined.yourPlayerId,
   );
   assert.ok(before, "joined player missing from snapshot");
-  assert.equal(before.skin, 3);
+  assert.equal(before.skin, 5);
+  assert.equal(before.weaponIndex, 12);
   assert.equal(before.team, 2);
   const startX = before.x;
 
@@ -408,7 +409,7 @@ try {
         aim: 0,
         attack: true,
         block: false,
-        weaponIndex: 3,
+        weaponIndex: seq === 1 ? 3 : 12,
         reload: false,
       },
     });
@@ -427,6 +428,7 @@ try {
   );
   const after = moved.players.find((p) => p.id === joined.yourPlayerId);
   assert.ok(after, "player missing after input");
+  assert.equal(after.weaponIndex, 12);
   assert.ok(
     Math.abs(after.x - startX) > 5,
     `player did not move (before=${startX}, after=${after.x})`,
@@ -593,7 +595,7 @@ try {
   assert.equal(resumed.snapshot.mode, "team");
   assert.equal(
     resumed.snapshot.players.find((p) => p.id === joined.yourPlayerId)?.skin,
-    3,
+    5,
   );
   assert.equal(resumed.yourPlayerId, joined.yourPlayerId);
   clientB2.close();

@@ -73,7 +73,7 @@ impl World {
             .chain(
                 self.monsters
                     .iter()
-                    .filter(|m| m.health > 0.)
+                    .filter(|m| m.health > 0. && !self.allied_summon(&p.id, m))
                     .map(|m| Point { x: m.x, y: m.y }),
             )
             .filter(|q| distance(q.x, q.y, p.x, p.y) <= 530.)
@@ -99,6 +99,7 @@ impl World {
     }
 
     pub(super) fn resolve_strikes(&mut self) {
+        self.check_mines();
         while let Some(i) = self.strikes.iter().position(|s| s.due <= self.server_time) {
             let s = self.strikes.remove(i);
             let Point { x, y } = s.target;
@@ -131,10 +132,14 @@ impl World {
             let weapon_index = match s.kind {
                 3 => 0,
                 4 => FIREBALL,
+                5 => STORM_LINE,
+                6 => STORM_RING,
+                7 => SNARE,
+                8 => METEOR,
                 _ => 6,
             };
             self.blast_at(&s.owner, weapon_index, s.damage, x, y, z);
-            if matches!(s.kind, 0 | 1 | 4) {
+            if matches!(s.kind, 0 | 1 | 4 | 8) {
                 self.structural_hit(x, y, s.damage, true);
             }
             if self.is_finished() {

@@ -174,10 +174,25 @@ impl World {
         let p = &self.players[index];
         let (was_interacting, upgrade, interact) =
             (p.interacting, p.input.upgrade, p.input.interact);
-        if p.input.block && !p.was_blocking && p.storm > 0 {
+        let block_start = p.input.block && !p.was_blocking;
+        if block_start && p.storm > 0 {
             self.cast_storm(index);
         }
-        self.players[index].was_blocking = self.players[index].input.block;
+        let p = &mut self.players[index];
+        if !p.input.block {
+            p.parry_until = 0.;
+        }
+        if block_start
+            && p.skin == NINJA
+            && p.vehicle_id.is_none()
+            && p.climb == 0
+            && matches!(p.input.weapon_index, SHADOW_THRUST | WHIRLWIND)
+            && self.server_time >= p.parry_ready
+        {
+            p.parry_until = self.server_time + 240.;
+            p.parry_ready = self.server_time + 1200.;
+        }
+        p.was_blocking = p.input.block;
         if upgrade && !self.players[index].upgrading {
             let id = self.players[index].id.clone();
             self.buy_shop_item(&id, "damage");
@@ -220,17 +235,16 @@ impl World {
         };
         // Every chest arms a skill. Overflow converts to currency.
         let p = &mut self.players[index];
-        let reward =
-            if p.skin != FIRE_MAGE && (self.rng.random() < 0.5 || p.storm >= 3) && p.barrage < 3 {
-                p.barrage += 1;
-                "barrage"
-            } else if p.storm < 3 {
-                p.storm += 1;
-                "storm"
-            } else {
-                p.gold += 20;
-                "bonus"
-            };
+        let reward = if p.skin == 0 && (self.rng.random() < 0.5 || p.storm >= 3) && p.barrage < 3 {
+            p.barrage += 1;
+            "barrage"
+        } else if p.storm < 3 {
+            p.storm += 1;
+            "storm"
+        } else {
+            p.gold += 20;
+            "bonus"
+        };
         self.events.push(SimEvent::HouseSearched {
             reward,
             player_id,
@@ -333,16 +347,31 @@ impl World {
     }
     pub(super) fn update_monsters(&mut self, dt: f64) {
         let now = self.server_time;
+        self.monsters.retain(|m| {
+            m.kind != MonsterKind::Grove
+                || (m.health > 0.
+                    && m.expires_at > now
+                    && self.players.iter().any(|p| {
+                        Some(&p.id) == m.owner_id.as_ref()
+                            && p.connected
+                            && !p.is_dead
+                            && p.skin == DRUID
+                    }))
+        });
         for i in 0..self.monsters.len() {
             let kind = self.monsters[i].kind;
             if self.monsters[i].health <= 0. {
-                if kind == MonsterKind::Zombie || now < self.monsters[i].respawn_at {
+                if matches!(kind, MonsterKind::Zombie | MonsterKind::Grove)
+                    || now < self.monsters[i].respawn_at
+                {
                     continue;
                 }
                 let m = &mut self.monsters[i];
                 m.x = m.home.x;
                 m.y = m.home.y;
                 m.health = m.max_health;
+                m.flight = None;
+                m.z = 0.;
                 m.next_attack = now + 1000.;
                 m.push_vx = 0.0;
                 m.push_vy = 0.0;
@@ -373,6 +402,9 @@ impl World {
                     m.push_vy = 0.0;
                 }
             }
+            if self.monster_flight(i, dt) {
+                continue;
+            }
             let (x, y, home, id) = {
                 let m = &self.monsters[i];
                 (m.x, m.y, m.home, m.id.clone())
@@ -385,6 +417,10 @@ impl World {
                 continue;
             }
             if self.monsters[i].disabled_until > now {
+                continue;
+            }
+            if kind == MonsterKind::Grove {
+                self.step_grove(i, dt);
                 continue;
             }
             let role = if kind == MonsterKind::Zombie {
@@ -494,6 +530,9 @@ impl World {
                             aim,
                         });
                         self.bullets.push(SimBullet {
+                            route: Vec::new(),
+                            acceleration: Default::default(),
+                            next_route_at: 0.,
                             #[cfg(test)]
                             fired_at: self.server_time,
                             travel: 0.,
@@ -574,7 +613,7 @@ impl World {
         dir_y: f64,
         push: f64,
     ) {
-        if self.monsters[i].health <= 0. {
+        if self.monsters[i].health <= 0. || self.allied_summon(owner, &self.monsters[i]) {
             return;
         }
         let (kind, id, x, y) = {
@@ -621,14 +660,17 @@ impl World {
                 if let Some(k) = self.get_player_index(owner) {
                     let p = &mut self.players[k];
                     p.shield = 50;
-                    let mage = p.skin == FIRE_MAGE;
+                    let mage = p.uses_mana();
                     if mage {
                         p.mana = MAX_MANA;
+                    } else if p.skin != 0 {
+                        p.storm = (p.storm + 1).min(3);
                     } else {
                         p.barrage = (p.barrage + 1).min(3);
                     }
                     self.events.push(SimEvent::EliteSlain {
                         mage,
+                        lightning: !mage && p.skin != 0,
                         player_name: p.name.clone(),
                         x,
                         y,
@@ -704,13 +746,14 @@ impl World {
             .enumerate()
             .filter(|(_, m)| {
                 m.health > 0.
+                    && !self.allied_summon(&b.owner_id, m)
                     && segment_circle_hit(b.x, b.y, x, y, m.x, m.y, m.kind.radius() + b.radius)
             })
             .filter_map(|(i, m)| {
                 let t =
                     ((m.x - b.x) * dx + (m.y - b.y) * dy) / (dx * dx + dy * dy).max(f64::EPSILON);
                 let t = t.clamp(0., 1.);
-                ((b.height_at(t * dx.hypot(dy)) - elevation(m.x, m.y)).abs() <= 36.)
+                ((b.height_at(t * dx.hypot(dy)) - elevation(m.x, m.y) - m.z).abs() <= 36.)
                     .then_some((i, t))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -756,17 +799,22 @@ impl World {
             155.0
         };
         let weapon = get_weapon(weapon_index);
+        let center_height = z + elevation(x, y);
         let blast = |px, py, pz: f64| {
-            (power * (1. - distance(x, y, px, py).hypot(z - pz) / radius))
+            (power
+                * (1.
+                    - distance(x, y, px, py).hypot(center_height - (pz + elevation(px, py)))
+                        / radius))
                 .round()
                 .max(0.)
         };
         for i in 0..self.monsters.len() {
             let m = &self.monsters[i];
-            let damage = blast(m.x, m.y, 0.);
+            let damage = blast(m.x, m.y, m.z);
             if weapon_index != 0
                 && m.health > 0.
                 && damage > 0.
+                && !self.allied_summon(owner_id, m)
                 && self.path_clear(x, y, m.x, m.y, 0.)
             {
                 let range = distance(m.x, m.y, x, y).max(1.);
@@ -780,6 +828,16 @@ impl World {
                     (m.y - y) / range,
                     push,
                 );
+                let rise = super::flight::launch_height(weapon_index, damage / power);
+                let m = &mut self.monsters[i];
+                if rise > 0. && m.health > 0. {
+                    m.flight = Some(crate::sim::types::Flight::launch(
+                        m.flight.take(),
+                        m.z + elevation(m.x, m.y),
+                        rise,
+                        owner_id,
+                    ));
+                }
             }
         }
         for i in 0..self.trees.len() {
@@ -794,7 +852,7 @@ impl World {
         let mut hit_vehicles = Vec::new();
         for (i, seat) in seats.iter().enumerate() {
             let p = &self.players[i];
-            if (p.z - z).abs() >= radius {
+            if (p.z + elevation(p.x, p.y) - center_height).abs() >= radius {
                 continue;
             }
             if let Some(id) = seat {
@@ -811,7 +869,18 @@ impl World {
             }
             let damage = blast(p.x, p.y, p.z);
             if damage > 0. && self.path_clear(x, y, p.x, p.y, 0.) {
+                let rise = super::flight::launch_height(weapon_index, damage / power)
+                    * if p.input.block { 0.4 } else { 1. };
+                let eligible = seat.is_none()
+                    && p.connected
+                    && !p.is_dead
+                    && p.id != owner_id
+                    && p.protected_until <= self.server_time
+                    && !self.friendly(owner_id, p);
                 self.apply_damage(owner_id, &name, i, weapon, damage, p.x - x, p.y - y);
+                if eligible && rise > 0. && !self.players[i].is_dead {
+                    self.players[i].lift(rise, owner_id);
+                }
                 if self.is_finished() {
                     return;
                 }

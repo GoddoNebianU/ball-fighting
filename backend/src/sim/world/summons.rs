@@ -1,0 +1,128 @@
+use super::*;
+
+impl World {
+    pub(crate) fn allied_summon(&self, id: &str, m: &Monster) -> bool {
+        m.owner_id.as_deref().is_some_and(|owner| {
+            owner == id || self.get_player(owner).is_some_and(|p| self.friendly(id, p))
+        })
+    }
+
+    pub(super) fn summon_grove(&mut self, index: usize) {
+        let p = &self.players[index];
+        let kind = MonsterKind::Grove;
+        let (x, y) = self.nearest_free_position(
+            p.x + 60. * p.aim.cos(),
+            p.y + 60. * p.aim.sin(),
+            kind.radius(),
+        );
+        self.monsters.retain(|m| m.owner_id.as_ref() != Some(&p.id));
+        self.monsters.push(Monster {
+            id: format!("grove-{}", p.id),
+            owner_id: Some(p.id.clone()),
+            x,
+            y,
+            aim: p.aim,
+            kind,
+            health: kind.max_health(),
+            max_health: kind.max_health(),
+            expires_at: self.server_time + 12000.,
+            next_attack: self.server_time + 350.,
+            ..Default::default()
+        });
+    }
+
+    pub(super) fn step_grove(&mut self, i: usize, dt: f64) {
+        let m = &self.monsters[i];
+        let Some(owner) = m.owner_id.as_deref().and_then(|id| self.get_player(id)) else {
+            return;
+        };
+        let (x, y, kind) = (m.x, m.y, m.kind);
+        let now = self.server_time;
+        // Stay tethered to the summoner instead of chasing enemies across the map.
+        let target = self
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                p.connected
+                    && !p.is_dead
+                    && p.id != owner.id
+                    && !self.friendly(&owner.id, p)
+                    && p.protected_until <= now
+                    && p.z <= 0.
+            })
+            .map(|(j, p)| (j, false, p.x, p.y))
+            .chain(
+                self.monsters
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, other)| other.health > 0. && !self.allied_summon(&owner.id, other))
+                    .map(|(j, q)| (j, true, q.x, q.y)),
+            )
+            .filter(|&(_, _, tx, ty)| distance(owner.x, owner.y, tx, ty) <= 510.)
+            .min_by_key(|&(_, _, tx, ty)| distance(x, y, tx, ty) as u32);
+        let (_, _, tx, ty) = target.unwrap_or((0, false, owner.x, owner.y));
+        let d = distance(x, y, tx, ty);
+        let angle = (ty - y).atan2(tx - x);
+        if d <= kind.attack_range() && self.path_clear(x, y, tx, ty, 0.) {
+            let Some((j, monster, _, _)) = target else {
+                return;
+            };
+            if now < m.next_attack {
+                return;
+            }
+            let (id, name) = (owner.id.clone(), owner.name.clone());
+            let m = &mut self.monsters[i];
+            m.aim = angle;
+            m.next_attack = now + kind.attack_cooldown();
+            self.events.push(SimEvent::Melee {
+                player_id: m.id.clone(),
+                weapon_index: VINE,
+                x,
+                y,
+                aim: angle,
+            });
+            if monster {
+                self.hurt_monster(j, &id, VINE, kind.damage());
+            } else {
+                let mut strike = get_weapon(VINE);
+                strike.knockback = 100.;
+                self.apply_damage(
+                    &id,
+                    &name,
+                    j,
+                    strike,
+                    kind.damage(),
+                    angle.cos(),
+                    angle.sin(),
+                );
+            }
+            return;
+        }
+        let direct = self.path_clear(x, y, tx, ty, kind.radius());
+        let waypoint = if direct {
+            Point { x: tx, y: ty }
+        } else if now >= m.next_path_at || distance(x, y, m.waypoint.x, m.waypoint.y) < 12. {
+            self.monsters[i].next_path_at = now + 250.;
+            self.nav
+                .path((x, y), (tx, ty), &self.obstacles)
+                .into_iter()
+                .next()
+                .map_or(Point { x, y }, |(x, y)| Point { x, y })
+        } else {
+            m.waypoint
+        };
+        let m = &mut self.monsters[i];
+        m.waypoint = waypoint;
+        m.aim = (waypoint.y - y).atan2(waypoint.x - x);
+        let step = (kind.speed() * dt).min(distance(x, y, waypoint.x, waypoint.y));
+        (m.x, m.y) = resolve_obstacles(
+            x,
+            y,
+            step * m.aim.cos(),
+            step * m.aim.sin(),
+            kind.radius(),
+            &self.obstacles,
+        );
+    }
+}

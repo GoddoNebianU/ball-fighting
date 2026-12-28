@@ -1,5 +1,6 @@
+import { avatar, skins } from "../../lobby/LobbyUI";
 import { isTouchDevice } from "../../../utils/device";
-import { FIRE_MAGE, loadout, getWeapon } from "@shared/sim/weapons";
+import { NINJA, FIRE_MAGE, loadout, getWeapon } from "@shared/sim/weapons";
 import { nearShop as inShopRange } from "@shared/sim/shop";
 import { element } from "../../../ui/dom";
 import type {
@@ -9,7 +10,13 @@ import type {
   Vec2,
 } from "@shared/sim/types";
 import { VEHICLE_SPECS } from "@shared/sim/vehicles";
-import { i18n, localizedPlayerName, t, weaponShortName } from "../../../i18n";
+import {
+  techniqueTip,
+  i18n,
+  localizedPlayerName,
+  t,
+  weaponShortName,
+} from "../../../i18n";
 import type { NetworkInputController } from "./NetworkInputController";
 import "./match.css";
 
@@ -36,13 +43,22 @@ export class MatchPanel {
   private board = node("div", this.root, "match-board");
   private readonly touch = isTouchDevice();
   private slots = node("div", this.root, "match-slots");
-  private slotButtons = loadout(false).map((_, i) => {
+  private slotButtons = loadout(0).map((_, i) => {
     const button = node("button", this.slots, "");
     set(node("b", button, ""), String(i + 1));
     const name = node("span", button, "");
     const price = node("small", button, "");
     button.onclick = () => this.input.setWeaponIndex(i + 1);
     return { button, name, price };
+  });
+  private picker = node("div", this.root, "match-slots respawning");
+  private characters = skins.map(({ id, name }, i) => {
+    const button = node("button", this.picker, "");
+    set(node("b", button, ""), String(i + 1));
+    button.append(avatar(id));
+    const label = node("span", button, "");
+    button.onclick = () => this.input.chooseRespawnCharacter(id);
+    return { button, id, label, name };
   });
   private slotState = "";
   private actions = node("div", this.root, "match-actions");
@@ -127,11 +143,30 @@ export class MatchPanel {
     if (this.toggle.getAttribute("aria-label") !== labelText)
       this.toggle.setAttribute("aria-label", labelText);
     if (!s || !p || this.root.hidden || s.status !== "playing") {
-      this.slots.hidden = this.actions.hidden = this.board.hidden = true;
+      this.picker.hidden =
+        this.slots.hidden =
+        this.actions.hidden =
+        this.board.hidden =
+          true;
       this.open = false;
       return;
     }
     this.board.hidden = !this.open;
+    this.picker.hidden = !p.isDead || this.open;
+    if (!this.picker.hidden) {
+      const selected = this.input.requestedCharacter ?? p.skin;
+      const pending = selected !== p.skin;
+      this.picker.dataset.prompt = pending
+        ? label("正在切换…", "Switching…")
+        : t("respawn.pick") +
+          " · " +
+          t(skins.find((s) => s.id === p.skin)?.name ?? "skin.classic");
+
+      for (const { button, id, label, name } of this.characters) {
+        set(label, t(name));
+        button.setAttribute("aria-pressed", String(selected === id));
+      }
+    }
     this.slots.hidden =
       this.touch ||
       p.isDead ||
@@ -139,12 +174,13 @@ export class MatchPanel {
       (p.vehicleKind === "tank" && p.vehicleSeat === "driver");
     if (!this.slots.hidden) {
       const mage = p.skin === FIRE_MAGE;
-      const ids = loadout(mage);
+      const ids = loadout(p.skin);
       const state = [
         i18n.language,
-        mage,
+        p.skin,
         p.weaponIndex,
-        mage ? Math.floor(p.ammo) : 0,
+        Math.floor(p.ammo),
+        p.isDead,
       ].join("/");
       if (state !== this.slotState) {
         this.slotState = state;
@@ -159,9 +195,19 @@ export class MatchPanel {
           set(name, weaponShortName(id));
           price.hidden = !cost;
           if (cost) set(price, t("mage.mana", { n: cost }));
-          button.title = mage ? t(tips[i]) : weaponShortName(id);
+          button.title =
+            id >= 30
+              ? techniqueTip(id)
+              : p.skin === NINJA
+                ? t((["ninja.star", "ninja.thrust", "ninja.spin"] as const)[i])
+                : mage
+                  ? t(tips[i])
+                  : weaponShortName(id);
           button.setAttribute("aria-pressed", String(id === p.weaponIndex));
-          button.classList.toggle("depleted", !!cost && p.ammo < cost);
+          button.classList.toggle(
+            "depleted",
+            !p.isDead && !!cost && p.ammo < cost,
+          );
         });
       }
     }

@@ -20,3 +20,11 @@ pistol.wav https://freesound.org/people/LeMudCrab/sounds/163456/
 automatic.wav https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855841/
 sniper.wav https://freesound.org/people/qubodup/sounds/855607/
 blast.wav https://freesound.org/people/qubodup/sounds/162363/
+
+Fernando Sor — Divertissements pour la guitare, Op. 1
+Mutopia Project editions maintained by Mark Van den Borre.
+Unmodified MP3 files from https://www.mutopiaproject.org/ftp/SorF/O1/
+Nos. 1, 2, 3 (sor_op1_1, sor_op1_2, sor_op1_3)
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Nos. 4, 6 (sor_op_1_4, sor_op_1_6)
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/

@@ -9,7 +9,7 @@ import { element } from "../../../ui/dom";
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
 
-import { FIREBALL, loadout, getWeapon } from "@shared/sim/weapons";
+import { weaponOwner, FIREBALL, loadout, getWeapon } from "@shared/sim/weapons";
 
 import { i18n, t, weaponShortName } from "../../../i18n";
 
@@ -228,7 +228,7 @@ export class TouchControls {
 
   private mounted = false;
   private activeWeapon = -1;
-  private mage = false;
+  private skin = 0;
   private mana = 100;
   private overlaySuspended = false;
   private playable = true;
@@ -392,7 +392,7 @@ export class TouchControls {
   private buildPicker(): void {
     this.weapons.replaceChildren();
     this.weaponButtons.length = 0;
-    loadout(this.mage).forEach((id, i) => {
+    loadout(this.skin).forEach((id, i) => {
       const button = element("button", "bf-touch-weapon", weaponShortName(id));
       button.type = "button";
       button.dataset.weapon = String(id);
@@ -412,7 +412,7 @@ export class TouchControls {
   }
 
   private updatePicker() {
-    const ids = loadout(this.mage);
+    const ids = loadout(this.skin);
     this.weaponButtons.forEach((button, i) => {
       const id = ids[i];
       button.setAttribute("aria-pressed", String(this.activeWeapon === id));
@@ -458,12 +458,12 @@ export class TouchControls {
   /** 根据服务器快照高亮当前武器。 */
   public setWeaponIndex(
     index: number,
-    mage = !!getWeapon(index).manaCost,
+    skin = weaponOwner(index),
     mana = 100,
   ): void {
-    const changed = this.mage !== mage;
+    const changed = this.skin !== skin;
     if (!changed && index === this.activeWeapon) {
-      if (mage && mana !== this.mana) {
+      if (mana !== this.mana) {
         this.mana = mana;
         this.updatePicker();
       }
@@ -479,9 +479,9 @@ export class TouchControls {
     this.activeWeapon = index;
     this.mana = mana;
     if (changed) {
-      this.mage = mage;
+      this.skin = skin;
       this.reloadButton.release();
-      this.root.classList.toggle("is-mage", mage);
+      this.root.classList.toggle("no-reload", skin !== 0);
       this.setPickerOpen(false);
       this.buildPicker();
     } else this.updatePicker();

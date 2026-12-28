@@ -514,3 +514,42 @@
     padding-inline: 4px;
   }
 }
+
+.bf-lobby .hero {
+  min-width: 0;
+}
+.bf-lobby .skins {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0;
+  width: min(100%, 490px);
+  box-sizing: border-box;
+}
+.bf-lobby .skins button {
+  padding: 3px;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  place-items: center;
+}
+.bf-lobby .skins .avatar {
+  width: 44px;
+  max-width: 100%;
+}
+.bf-lobby .mage-hint {
+  width: max-content;
+  box-sizing: border-box;
+  max-width: 98%;
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 760px) and (min-height: 450px) {
+  .bf-lobby .skins {
+    grid-template-columns: repeat(4, 1fr);
+    max-width: 238px;
+  }
+  .bf-lobby .skins .avatar {
+    width: 36px;
+  }
+}

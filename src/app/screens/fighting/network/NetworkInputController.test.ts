@@ -59,7 +59,7 @@ test("touch sniper holds fire until release and preserves the resolved pitch", (
 
 test("staff slots select spells, release fireball and ignore gun keys", () => {
   const input = new NetworkInputController(() => {});
-  input.setMage(true);
+  input.setCharacter(4);
   input.setTouchAim(0.4);
   input.setThrow(0.5, false);
   expect(frame(input)).toMatchObject({ weaponIndex: 9, attack: false });
@@ -75,8 +75,8 @@ test("staff slots select spells, release fireball and ignore gun keys", () => {
   expect(frame(input)).toMatchObject({ weaponIndex: 10, attack: true });
   input.setWeaponIndex(3);
   input.setWeaponIndex(5);
-  expect(frame(input).weaponIndex).toBe(11);
-  input.setMage(false);
+  expect(frame(input).weaponIndex).toBe(31);
+  input.setCharacter(0);
   expect(frame(input).weaponIndex).toBe(2);
 });
 
@@ -84,7 +84,7 @@ test("a slow render frame delivers a staff release once and respects cancellatio
   const clock = spyOn(performance, "now").mockReturnValue(1000);
   try {
     const input = new NetworkInputController(() => {});
-    input.setMage(true);
+    input.setCharacter(4);
     input.setTouchAim(0);
     input.setThrow(0.5, true);
     clock.mockReturnValue(1200);
@@ -101,4 +101,36 @@ test("a slow render frame delivers a staff release once and respects cancellatio
   } finally {
     clock.mockRestore();
   }
+});
+
+test("ninja uses five unique slots and restores the selected weapon", () => {
+  const input = new NetworkInputController(() => {});
+  input.setCharacter(5, 14);
+  expect(frame(input).weaponIndex).toBe(14);
+  for (const slot of [1, 2, 3, 6]) {
+    input.setWeaponIndex(slot);
+    expect(frame(input).weaponIndex).toBe(slot === 6 ? 14 : slot + 11);
+  }
+  input.setCharacter(4);
+  expect(frame(input).weaponIndex).toBe(9);
+  input.setCharacter(0);
+  expect(frame(input).weaponIndex).toBe(2);
+});
+
+test("respawn selection is sent before the next frame, without firing", () => {
+  const choices: (number | undefined)[] = [];
+  const input = new NetworkInputController((_, packet) => {
+    expect(packet.attack).toBe(false);
+    choices.push(packet.respawnSkin);
+  });
+  input.chooseRespawnCharacter(5);
+  expect(choices).toEqual([]);
+  input.setRespawning(true);
+  input.chooseRespawnCharacter(0);
+  input.chooseRespawnCharacter(8);
+  expect(choices).toEqual([0, 8]);
+  input.setCharacter(8, 21);
+  input.setRespawning(false);
+  expect(frame(input)).toMatchObject({ weaponIndex: 21, attack: false });
+  expect(choices.at(-1)).toBeUndefined();
 });

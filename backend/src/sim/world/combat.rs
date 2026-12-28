@@ -1,5 +1,15 @@
 use super::*;
 
+impl SimPlayer {
+    pub(super) fn blade_guard(&self) -> bool {
+        self.skin == NINJA
+            && self.vehicle_id.is_none()
+            && self.climb == 0
+            && self.input.block
+            && matches!(self.weapon_index, SHADOW_THRUST | WHIRLWIND)
+    }
+}
+
 impl SimBullet {
     pub(super) fn height_at(&self, travel: f64) -> f64 {
         self.z + self.vz * travel / self.vx.hypot(self.vy).max(1.)
@@ -7,9 +17,9 @@ impl SimBullet {
 }
 
 impl World {
-    fn blocks_shot(&self, obstacle: &Obstacle, z: f64) -> bool {
+    pub(super) fn obstacle_top(&self, obstacle: &Obstacle) -> f64 {
         let limit = match obstacle.kind {
-            "sea" | "lake" => return false,
+            "sea" | "lake" => return f64::NEG_INFINITY,
             "rock" | "sandbag" => 18.,
             "pine" => 100.,
             "wall" => {
@@ -21,10 +31,13 @@ impl World {
             }
             _ => 450.,
         };
-        z < limit + elevation(obstacle.x, obstacle.y)
+        limit + elevation(obstacle.x, obstacle.y)
+    }
+    fn blocks_shot(&self, obstacle: &Obstacle, z: f64) -> bool {
+        z < self.obstacle_top(obstacle)
     }
     // Only the ground floor is open. Upper floors form one solid slab.
-    fn crosses_floor(&self, launch_roof: Option<usize>, x: f64, y: f64, z: f64) -> bool {
+    pub(super) fn crosses_floor(&self, launch_roof: Option<usize>, x: f64, y: f64, z: f64) -> bool {
         let z = z - elevation(x, y);
         z > 23.
             && self.houses.iter().enumerate().any(|(i, h)| {
@@ -76,22 +89,72 @@ impl World {
             .is_some_and(|t| self.blocks_shot(o, base + rise * t))
         })
     }
-    pub(super) fn try_attack(&mut self, index: usize, weapon: WeaponDef) {
+    pub(super) fn try_attack(&mut self, index: usize, mut weapon: WeaponDef) {
         let now = self.server_time;
         let vehicle_only = weapon.vehicle_only;
+        if self.players[index].swing.is_some() {
+            return;
+        }
+        // Triggering a field is part of the original cast, not a second attack.
+        if weapon.index == DISCHARGE
+            && self.players[index].skin == TEMPEST
+            && self.players[index].input.attack
+            && !self.players[index].input.block
+        {
+            let mut triggered = false;
+            for s in &mut self.strikes {
+                if s.owner == self.players[index].id
+                    && matches!(s.kind, 5 | 6)
+                    && now >= s.start + 120.
+                {
+                    self.events.push(SimEvent::CastPath {
+                        weapon_index: DISCHARGE,
+                        from: [
+                            self.players[index].x,
+                            self.players[index].y,
+                            self.players[index].z + 32.,
+                        ],
+                        to: [s.target.x, s.target.y, 12.],
+                        hop: 0,
+                    });
+                    s.due = now;
+                    triggered = true;
+                }
+            }
+            if triggered {
+                return;
+            }
+        }
+        let p = &mut self.players[index];
+        let charged =
+            weapon.index == DRAW && p.can_equip(DRAW) && !p.input.block && now >= p.next_attack_at;
+        if charged {
+            if p.input.attack && now - *p.draw_start.get_or_insert(now) < 1000. {
+                return;
+            }
+            let Some(start) = p.draw_start.take() else {
+                return;
+            };
+            weapon.damage *= 1. + 2.35 * ((now - start) / 1000.).clamp(0., 1.);
+        } else {
+            p.draw_start = None;
+        }
         {
             let player = &self.players[index];
-            if !player.input.attack || player.input.block || now < player.next_attack_at {
+            if (!player.input.attack && !charged)
+                || player.input.block
+                || now < player.next_attack_at
+            {
+                return;
+            }
+            if !vehicle_only && !player.can_equip(weapon.index) {
                 return;
             }
             if let Some(cost) = mana_cost(weapon.index) {
-                if player.skin != FIRE_MAGE || player.mana < cost {
+                if player.mana < cost {
                     return;
                 }
             } else if !vehicle_only {
-                if player.skin == FIRE_MAGE {
-                    return;
-                }
                 if player.reload_end_at > 0.0 {
                     return;
                 }
@@ -116,7 +179,15 @@ impl World {
             if boost {
                 player.frenzy -= 1;
             }
-            player.next_attack_at = now + weapon.cooldown_ms * if boost { 0.6 } else { 1. };
+            if !vehicle_only && player.buff == Buff::Bless {
+                weapon.damage *= 1.2;
+            }
+            let haste = if !vehicle_only && player.buff == Buff::Haste {
+                0.75
+            } else {
+                1.
+            };
+            player.next_attack_at = now + weapon.cooldown_ms * haste * if boost { 0.6 } else { 1. };
             player.attack_until = now + weapon.duration_ms;
             player.state = PlayerAnimState::Attack;
             *player
@@ -126,8 +197,13 @@ impl World {
         };
 
         if let Some(cost) = mana_cost(weapon.index) {
+            self.players[index].mana -= cost;
+        }
+        if !vehicle_only && self.class_attack(index, &mut weapon) {
+            return;
+        }
+        if (FIREBALL..=FIRE_BOLT).contains(&weapon.index) {
             let p = &mut self.players[index];
-            p.mana -= cost;
             if weapon.index == MAGIC_MISSILE {
                 p.missiles_left = 2;
                 p.next_missile_at = now + 120.;
@@ -141,7 +217,17 @@ impl World {
         }
 
         if weapon.kind == WeaponKind::Melee {
-            self.perform_melee(index, weapon);
+            if weapon.index == WHIRLWIND && self.players[index].vehicle_id.is_none() {
+                self.players[index].spin_until = now + weapon.duration_ms;
+            }
+            if weapon.index == SHADOW_THRUST {
+                let p = &mut self.players[index];
+                if p.vehicle_id.is_none() {
+                    p.push_vx += p.aim.cos() * 1150.;
+                    p.push_vy += p.aim.sin() * 1150.;
+                }
+            }
+            self.begin_swing(index, weapon, self.players[index].aim);
             return;
         }
 
@@ -165,93 +251,6 @@ impl World {
         }
     }
 
-    pub(super) fn perform_melee(&mut self, shooter_index: usize, weapon: WeaponDef) {
-        let (shooter_id, shooter_name, shooter_x, shooter_y, shooter_aim) = {
-            let shooter = &self.players[shooter_index];
-            (
-                shooter.id.clone(),
-                shooter.name.clone(),
-                shooter.x,
-                shooter.y,
-                shooter.aim,
-            )
-        };
-
-        self.events.push(SimEvent::Melee {
-            player_id: shooter_id.clone(),
-            weapon_index: weapon.index,
-            x: shooter_x,
-            y: shooter_y,
-            aim: shooter_aim,
-        });
-
-        for i in 0..self.monsters.len() {
-            let m = &self.monsters[i];
-            if self.players[shooter_index].z <= 0.
-                && m.health > 0.
-                && distance(shooter_x, shooter_y, m.x, m.y) <= weapon.range + m.kind.radius()
-                && angle_difference(shooter_aim, (m.y - shooter_y).atan2(m.x - shooter_x)) <= 0.9
-                && self.path_clear(shooter_x, shooter_y, m.x, m.y, 0.)
-            {
-                self.hurt_monster_with_push(
-                    i,
-                    &shooter_id,
-                    weapon.index,
-                    weapon.damage,
-                    shooter_aim.cos(),
-                    shooter_aim.sin(),
-                    weapon.knockback * m.kind.ram_knockback_multiplier(),
-                );
-            }
-        }
-        for i in 0..self.trees.len() {
-            let tree = &self.trees[i];
-            if self.players[shooter_index].z <= 0.
-                && tree.health > 0.
-                && distance(shooter_x, shooter_y, tree.x, tree.y) <= weapon.range + 26.0
-                && angle_difference(shooter_aim, (tree.y - shooter_y).atan2(tree.x - shooter_x))
-                    <= 0.9
-                && self.path_clear(shooter_x, shooter_y, tree.x, tree.y, 0.)
-            {
-                self.hurt_tree(i, &shooter_id, &shooter_name, weapon.index, weapon.damage);
-            }
-        }
-        for target_index in 0..self.players.len() {
-            if target_index == shooter_index {
-                continue;
-            }
-            let target = &self.players[target_index];
-            if target.is_dead || !target.connected {
-                continue;
-            }
-            let dist = distance(shooter_x, shooter_y, target.x, target.y);
-            if (target.z - self.players[shooter_index].z).abs() > 40.
-                || dist > weapon.range + ARENA.player_radius
-            {
-                continue;
-            }
-            let angle_to_target = (target.y - shooter_y).atan2(target.x - shooter_x);
-            if angle_difference(shooter_aim, angle_to_target) > 0.9 {
-                continue;
-            }
-            if !self.path_clear(shooter_x, shooter_y, target.x, target.y, 0.0) {
-                continue;
-            }
-            self.apply_damage(
-                &shooter_id,
-                &shooter_name,
-                target_index,
-                weapon,
-                weapon.damage,
-                angle_to_target.cos(),
-                angle_to_target.sin(),
-            );
-            if self.status != GameStatus::Playing {
-                return;
-            }
-        }
-    }
-
     pub(super) fn spawn_bullet(&mut self, shooter_index: usize, weapon: WeaponDef) {
         let source = &self.players[shooter_index];
         let launch_roof = self.launch_roof(source, source.input.slope);
@@ -262,7 +261,15 @@ impl World {
         let travel = weapon.range;
         let fan = weapon.index == 1;
         // Keep one pellet in each sector so the fan cannot collapse to a single ray.
-        let count = if fan { 7 } else { 1 };
+        let count = if fan {
+            7
+        } else if matches!(weapon.index, FAN_BOW | BREACH) {
+            5
+        } else if weapon.index == SHURIKEN {
+            3
+        } else {
+            1
+        };
         let spread_deg = if weapon.index == 3 {
             shooter.burst_count = if self.server_time - shooter.last_burst_at > 240. {
                 0
@@ -279,14 +286,23 @@ impl World {
         };
         let spread = spread_deg.to_radians();
         for pellet in 0..count {
-            let unit = (f64::from(pellet) + self.rng.random()) / f64::from(count);
+            let unit = if matches!(weapon.index, SHURIKEN | FAN_BOW) {
+                f64::from(pellet) / f64::from(count - 1)
+            } else {
+                (f64::from(pellet) + self.rng.random()) / f64::from(count)
+            };
             let aim = shooter.aim + (unit * 2. - 1.) * spread;
             let bullet = SimBullet {
+                route: Vec::new(),
+                acceleration: Default::default(),
+                next_route_at: 0.,
                 #[cfg(test)]
                 fired_at: self.server_time,
                 travel: 0.,
                 launch_roof,
-                z: elevation(shooter.x, shooter.y) + shooter.z + 33. * shooter.input.slope,
+                z: elevation(shooter.x, shooter.y)
+                    + shooter.z
+                    + (ARENA.player_radius + 8.) * shooter.input.slope,
                 vz: speed * shooter.input.slope,
                 id: format!("b{}", self.bullet_serial),
                 owner_id: shooter.id.clone(),
@@ -311,12 +327,69 @@ impl World {
         });
     }
 
+    // Resolve only after the nearest collision is known. A returned round keeps
+    // its original expiry, so two guards cannot keep a shot alive indefinitely.
+    fn deflect(&mut self, index: usize, target: usize, t: f64, dt: f64) -> Option<bool> {
+        let p = &self.players[target];
+        let b = &mut self.bullets[index];
+        if p.skin != NINJA
+            || p.vehicle_id.is_some()
+            || p.climb != 0
+            || !matches!(
+                b.weapon_index,
+                1..=4 | SHURIKEN | LONG_BOW | FAN_BOW | VAULT_BOW | HURL_AXE
+            )
+        {
+            return None;
+        }
+        let front = -(p.aim.cos() * b.vx + p.aim.sin() * b.vy) >= 0.5 * b.vx.hypot(b.vy);
+        let guarded = front && p.blade_guard();
+        if !guarded && p.spin_until <= self.server_time {
+            return None;
+        }
+        let reflected =
+            guarded && self.server_time < p.parry_until && self.server_time >= p.protected_until;
+        let x = b.x + b.vx * t * dt;
+        let y = b.y + b.vy * t * dt;
+        self.events.push(SimEvent::Deflect {
+            player_id: p.id.clone(),
+            reflected,
+            x,
+            y,
+        });
+        if reflected {
+            b.id = format!("b{}", self.bullet_serial);
+            self.bullet_serial += 1;
+            b.owner_id = p.id.clone();
+            b.x = x;
+            b.y = y;
+            b.z += b.vz * t * dt;
+            b.vx = -b.vx;
+            b.vy = -b.vy;
+            b.vz = -b.vz;
+            b.launch_roof = None;
+            b.travel = 0.;
+        }
+        Some(reflected)
+    }
+
     pub(super) fn update_bullets(&mut self, dt: f64) {
         let half_width = ARENA.width / 2.0;
         let half_height = ARENA.height / 2.0;
         let mut index = 0;
 
         while index < self.bullets.len() && self.is_playing() {
+            if self.server_time >= self.bullets[index].dies_at
+                && self.bullets[index].weapon_index == SHURIKEN
+                && self.bullets[index].vx.hypot(self.bullets[index].vy) > 0.
+            {
+                let b = &mut self.bullets[index];
+                b.vx = 0.;
+                b.vy = 0.;
+                b.vz = 0.;
+                b.damage = 0.;
+                b.dies_at = self.server_time + 2100.;
+            }
             if self.server_time >= self.bullets[index].dies_at {
                 let b = self.bullets.remove(index);
                 if matches!(b.weapon_index, 6 | 7) {
@@ -325,6 +398,10 @@ impl World {
                 continue;
             }
 
+            if self.bullets[index].weapon_index == SHURIKEN && self.bullets[index].damage == 0. {
+                index += 1;
+                continue;
+            }
             if self.bullets[index].weapon_index == MAGIC_MISSILE {
                 self.steer_missile(index, dt);
             }
@@ -384,7 +461,8 @@ impl World {
             let tree_t = tree_hit.map_or(f64::INFINITY, |(_, t)| t);
             let nearest = obstacle_t.min(player_t).min(monster_t).min(tree_t);
             if nearest.is_finite() && matches!(self.bullets[index].weapon_index, 6 | 7) {
-                let b = self.bullets.remove(index);
+                let mut b = self.bullets.remove(index);
+                b.z += b.vz * dt * nearest;
                 self.explode(
                     &b,
                     old_x + (new_x - old_x) * nearest,
@@ -415,7 +493,7 @@ impl World {
                         m,
                         &owner_id,
                         b.weapon_index,
-                        b.damage,
+                        ranged_damage(b.weapon_index, b.damage, b.travel + t * dt * speed),
                         b.vx / speed,
                         b.vy / speed,
                         impulse,
@@ -460,6 +538,14 @@ impl World {
             }
 
             if let Some((target_index, t)) = hit {
+                if let Some(reflected) = self.deflect(index, target_index, t, dt) {
+                    if reflected {
+                        index += 1;
+                    } else {
+                        self.bullets.remove(index);
+                    }
+                    continue;
+                }
                 #[cfg(test)]
                 if let Some(m) = &mut self.metrics {
                     m.fired_at = Some(self.bullets[index].fired_at);
@@ -508,6 +594,8 @@ impl World {
             {
                 let b = self.bullets.remove(index);
                 if matches!(b.weapon_index, VEHICLE_WEAPON_INDEX) {
+                    let mut b = b;
+                    b.z += b.vz * dt;
                     self.explode(&b, new_x, new_y);
                 } else {
                     self.events.push(SimEvent::Impact {
@@ -621,11 +709,17 @@ impl World {
             target_y = target.y;
         }
 
-        let blocked = self.players[target_index].input.block;
+        let blocked = self.players[target_index].input.block && weapon.name != "摔落";
         let target_vehicle = self.players[target_index].vehicle_kind;
         let target_vehicle_id = self.players[target_index].vehicle_id.clone();
         let vehicle_damage = target_vehicle.map_or(1.0, VehicleKind::damage_taken_multiplier);
-        let amount = (damage * if blocked { 0.5 } else { 1.0 } * vehicle_damage)
+        let armor =
+            if target_vehicle_id.is_none() && self.players[target_index].buff == Buff::Stoneskin {
+                0.7
+            } else {
+                1.
+            };
+        let amount = (damage * armor * if blocked { 0.5 } else { 1.0 } * vehicle_damage)
             .round()
             .max(1.0);
         let push = weapon.knockback
@@ -638,7 +732,12 @@ impl World {
             if target_vehicle_id.is_none() {
                 let absorb = target.shield.min(amount as u8);
                 target.shield -= absorb;
-                target.health = (target.health - (amount - f64::from(absorb))).max(0.0);
+                let lost = amount - f64::from(absorb);
+                target.health = (target.health - lost).max(0.0);
+                if lost >= 30. || target.health <= 0. {
+                    target.buff = Buff::None;
+                    target.buff_until = 0.;
+                }
             }
             target.hit_until = self.server_time + HIT_FLASH_MS;
             target.push_vx += (dir_x / length) * push;
@@ -696,6 +795,9 @@ impl World {
             let target = &mut self.players[target_index];
             target.is_dead = true;
             target.deaths += 1;
+            target.flight = None;
+            target.swing = None;
+            target.seal = None;
             target.respawn_at = self.server_time + ARENA.respawn_ms;
             target.input = MoveInput {
                 weapon_index: target.weapon_index,

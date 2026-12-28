@@ -1,4 +1,3 @@
-import { FIRE_MAGE } from "@shared/sim/weapons";
 import type { NetworkClient } from "../../../multiplayer/NetworkClient";
 import {
   SHOP_ITEMS,
@@ -70,11 +69,11 @@ export class ShopPanel {
       list.scrollTop = 0;
     };
     this.root.append(tabs, this.filter);
-    const mage =
+    const hasGrenade =
       client.snapshot?.players.find((p) => p.id === client.playerId)?.skin ===
-      FIRE_MAGE;
+      0;
     for (const item of SHOP_ITEMS) {
-      if (mage && item.id === "barrage") continue;
+      if (!hasGrenade && item.id === "barrage") continue;
       const root = document.createElement("div");
       root.className = "shop-item";
       root.dataset.group = String(
@@ -93,6 +92,9 @@ export class ShopPanel {
             {
               barrage: "✹",
               storm: "ϟ",
+              bless: "✧",
+              stoneskin: "◆",
+              haste: "➠",
               shield: "⬡",
               frenzy: "»",
               damage: "◎",
@@ -195,12 +197,10 @@ export class ShopPanel {
     this.filter.hidden = index !== 2;
     const category = this.filter.selectedIndex;
     this.rows.forEach(({ root, item }) => {
-      const number = SHOP_ITEMS.indexOf(item) - 10;
+      const group = item.id.startsWith("rig") ? 2 : 1;
       root.hidden =
         root.dataset.group !== String(index) ||
-        (index === 2 &&
-          category > 0 &&
-          (number < 0 || Math.floor(number / 6) !== category - 1));
+        (index === 2 && category > 0 && group !== category);
     });
   }
 
@@ -252,7 +252,11 @@ export class ShopPanel {
       status.textContent = buyable.blockedReason ?? buyable.status;
       row.root.classList.toggle("affordable", buyable.enabled);
       button.textContent = buyable.maxed
-        ? t(item.id === "frenzy" ? "shop.active" : "shop.maxed")
+        ? t(
+            item.id === local.buff || item.id === "frenzy"
+              ? "shop.active"
+              : "shop.maxed",
+          )
         : t("shop.buy");
       button.disabled = !buyable.enabled;
       if (buyable.blockedReason) {
@@ -286,6 +290,16 @@ export class ShopPanel {
         maxed = level >= 2;
         break;
       }
+      case "bless":
+      case "stoneskin":
+      case "haste":
+        maxed = local.buff === item.id;
+        status = maxed
+          ? t("shop.active")
+          : local.buff !== "none"
+            ? t("buff.replace")
+            : t("buff.focus");
+        break;
       case "shield":
       case "frenzy":
       case "storm":

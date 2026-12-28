@@ -23,14 +23,14 @@ test("camera keeps visible world area constant across screen sizes and aspect ra
   }
 });
 
-test("standard 16:9 viewports show the same 1600x900 world rectangle", () => {
+test("standard 16:9 viewports show the same 1424x801 world rectangle", () => {
   for (const [width, height] of [
     [1280, 720],
     [1920, 1080],
     [2560, 1440],
   ]) {
     const scale = cameraScaleForViewport(width, height);
-    expect(width / scale).toBeCloseTo(1600, 6);
-    expect(height / scale).toBeCloseTo(900, 6);
+    expect(width / scale).toBeCloseTo(1424, 6);
+    expect(height / scale).toBeCloseTo(801, 6);
   }
 });

@@ -317,8 +317,8 @@ impl AppState {
                 skin: data
                     .get("skin")
                     .and_then(Value::as_u64)
-                    .filter(|s| *s <= crate::sim::weapons::FIRE_MAGE as u64)
-                    .unwrap_or_default() as u8,
+                    .and_then(|s| u8::try_from(s).ok())
+                    .unwrap_or_default(),
                 name: player_name,
                 color,
             },
@@ -417,8 +417,8 @@ impl AppState {
             skin: data
                 .get("skin")
                 .and_then(Value::as_u64)
-                .filter(|s| *s <= crate::sim::weapons::FIRE_MAGE as u64)
-                .unwrap_or_default() as u8,
+                .and_then(|s| u8::try_from(s).ok())
+                .unwrap_or_default(),
             name: player_name,
             color,
         };

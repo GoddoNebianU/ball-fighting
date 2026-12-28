@@ -17,7 +17,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, room joins/leaves and disconnects
-- Trading-post shop with abilities, shields, damage, health and four standard vehicles and 30 specialist vehicles
+- Trading-post shop with abilities, shields, damage, health and four standard vehicles and six specialist vehicles
 - Eldritch monsters, choppable trees, enterable houses and searchable chests
 - Twin-stick touch controls for phones and tablets, including throttle-and-steer driving, with in-match chat
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
@@ -29,7 +29,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 ## Gameplay
 
-Use a WebGL 2 browser. Snapshot version 8 carries vehicle equipment, targets, cooldowns, cargo and speed limits. Deploy the client and server together.
+Use a WebGL 2 browser. Snapshot version 11 carries reload deadlines, monster altitude, summon ownership, concentration, seals and weapon poses. Deploy the client and server together.
 
 Hosts select the game mode when creating a room. The base time limit is three minutes.
 
@@ -37,17 +37,35 @@ Hosts select the game mode when creating a room. The base time limit is three mi
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
 - **Zombie Survival** puts all players and bots on one team. Hold the east bridgehead for 15 waves within eight minutes. Zombies advance from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
 
-All characters start with 100 HP. Pick the **Fire Mage** in the lobby to use a staff with three spells. Press 1–3 or tap Swap to select. They share 100 mana and recover 10 per second. The mage respawns with full mana.
+All characters start with 100 HP. During the respawn countdown, click or tap a character card or use 1–8 to change class. Classic has seven slots, Fire Mage has six and the others have five.
 
-| Key | Spell         | Mana | Effect                                                                                                         |
-| --- | ------------- | ---: | -------------------------------------------------------------------------------------------------------------- |
-| 1   | Fireball      |   35 | Aim and release. Arcs over cover and explodes at the selected point, dealing up to 85 damage within 155 units. |
-| 2   | Magic Missile |   24 | Fires three homing missiles 120 ms apart, each dealing 15 damage. Cover blocks them.                           |
-| 3   | Fire Bolt     |    6 | Fires one small fireball for 21 damage.                                                                        |
+| Class       | Attacks 1–5                                                | Tactics                                                                                                               |
+| ----------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Ninja       | Shuriken / Shadow Thrust / Whirlwind / Shadow Cut / Recall | Guard with a blade and parry in the first 240 ms. Step behind a foe before recalling stars.                           |
+| Ranger      | Longbow / Volley / Backstep / Pierce / Trip Mine           | Charge up to a second to pierce lines. Mine a retreat route and jump away.                                            |
+| Berserker   | Cleave / Axe Toss / Blood Rite / Reap / Breach             | Missing health raises damage. Break cover into shards and chain kills with Reap.                                      |
+| Paladin     | Maul / Atonement / Oath / Rebuke / Intercept               | Mark an enemy for 5s. Hammer that target for 32 extra damage and heal nearby allies by 24.                            |
+| Druid       | Thorn / Vine Lash / Bloom / Trample / Leech                | Bloom heals for 32 and summons one 72 HP guardian for 12s. Order a stomp at its feet or drain health for both of you. |
+| Stormcaller | Spark / Storm Line / Storm Ring / Chain / Discharge        | Chain jumps to four foes. Trigger your pending strikes during cast recovery.                                          |
+
+The server samples physical swings through time and sends their pose and reach. Each target can be struck once per swing. Blast falloff uses 3D distance including elevation. Explosions can launch targets. Falls exceeding 100 units incur landing damage. Magic missiles use 3D A* and jerk-limited guidance to climb over or steer around cover.
+
+Concentration costs 10 gold at a shop and lasts 12 seconds. Bless raises personal weapon damage by 20%, Stoneskin reduces incoming damage by 30% on foot and Haste shortens personal cooldowns by 25%. Choosing another replaces the current effect. Losing at least 30 HP in one hit or dying ends concentration.
+
+Pick the **Fire Mage** in the lobby to use a staff with six spells. Press 1–6 or tap Swap to select. They share 100 mana and recover 10 per second. The mage respawns with full mana.
+
+| Key | Spell         | Mana | Effect                                                                                                                   |
+| --- | ------------- | ---: | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Fireball      |   35 | Aim and release. Arcs over cover and explodes at the selected point, dealing up to 85 damage within 155 units.           |
+| 2   | Magic Missile |   24 | Fires three homing missiles 120 ms apart, each dealing 15 damage. They route around cover but cannot pass through walls. |
+| 3   | Fire Bolt     |    6 | Fires one small fireball for 21 damage.                                                                                  |
+| 4   | Gravity Well  |   40 | Pull foes toward the initial target.                                                                                     |
+| 5   | Burnout       |  15+ | Spend remaining mana on a beam.                                                                                          |
+| 6   | Meteor        |   55 | Mark the ground for an impact 1.45s later.                                                                               |
 
 Mages cannot buy grenade barrages. Chests give lightning or overflow gold, and the titan grants a shield and full mana. Tank drivers still operate the mounted cannon.
 
-Other characters start with a pistol. Keys 1–6 follow the order below.
+Classic starts with a pistol. Keys 1–6 select standard weapons. Key 7 deploys two orbiting drones whose shots converge 410 units ahead. Walls can obstruct either drone.
 
 | Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                              |
 | ---------------- | -----: | --------------: | ---: | ------------------------------------------------------------------ |
@@ -63,9 +81,9 @@ The machine gun spreads from ±3.2° to ±6° during a burst. The pistol spreads
 
 Rotate with Q/C, right-drag or swipe horizontally outside the sticks. The minimap stays visible until disabled in Settings. Each building has four damage zones. Destroying one opens the walls and drops anyone standing above it.
 
-Ember Strait measures 2700 × 1600 units, the area of three standard views. A single bridge links the banks. Each bank has trenches, an apartment building and a market. Press E at the yellow ladder to climb to the roof or descend. The two roof heights are 240 and 120 units. Press E inside each building to loot its chest once per match for 10–18 gold. Health packs rotate through eight stations, skipping occupied spots. The minimap shows allies, vehicles and three shops (yellow diamonds). In Zombie Survival it also marks the base and approaching zombies.
+Ember Strait measures 3200 × 2100 units. A wide central bridge connects the shops. Narrow crossings flank it in the northern woods and southern rocks. Outer roads connect all three lanes. Each bank has trenches, an apartment building and a market. Press E at the yellow ladder to climb to the roof or descend. The two roof heights are 240 and 120 units. Press E inside each building to loot its chest once per match for 10–18 gold. Health packs rotate through eight stations, skipping occupied spots. The minimap shows allies, vehicles and three shops (yellow diamonds). In Zombie Survival it also marks the base and approaching zombies.
 
-At a trading post, press F and select Vehicles. Filter the [30 specialist vehicles](VEHICLES.zh-CN.md) by role. The driver uses Fire to operate the equipment. Passengers keep their own weapons. Cargo and cooldowns stay with the vehicle.
+At a trading post, press F and select Vehicles. Filter the [ten vehicles](VEHICLES.zh-CN.md) by type. The driver uses Fire to operate the equipment. Passengers keep their own weapons. Cargo and cooldowns stay with the vehicle.
 
 Free-for-all and team deathmatch start with eight vehicles and three monsters (Star Spawn, Deep One and Shoggoth). Four eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Earn 10 gold at kickoff and 5 every 20 seconds while alive and connected. A kill pays 10 plus half the victim’s wallet, rounded down and capped at 15 stolen gold.
 
@@ -125,7 +143,7 @@ On a rooftop, point the right stick toward an enemy on screen. A gold ring marks
 
 ## Visuals
 
-The lobby groups identity, skins and matchmaking. Room listings show map and mode. Settings contain sound and language. The live leaderboard opens on demand and interaction prompts appear near their targets. See [design notes](DESIGN.md).
+The lobby groups identity, characters and matchmaking. Choose from eight classes. Ninja slots select a three-star fan, a forward thrust a spinning knockback attack, Shadow Cut or Recall. All five use cooldowns without ammo or mana. Room listings show map and mode. Settings contain sound and language. The live leaderboard opens on demand and interaction prompts appear near their targets. See [design notes](DESIGN.md).
 
 ## Quick start
 

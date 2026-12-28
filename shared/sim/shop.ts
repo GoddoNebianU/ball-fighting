@@ -5,6 +5,9 @@ export type ShopItemId =
   | RigId
   | "damage"
   | "vitality"
+  | "bless"
+  | "stoneskin"
+  | "haste"
   | "shield"
   | "frenzy"
   | "barrage"
@@ -33,6 +36,9 @@ export const SHOP_ITEMS: readonly ShopItemDef[] = [
   { id: "tank", price: 40, vehicle: "tank" },
   { id: "heli", price: 30, vehicle: "heli" },
   ...FLEET,
+  { id: "bless", price: 10 },
+  { id: "stoneskin", price: 10 },
+  { id: "haste", price: 10 },
 ];
 
 const SHOP_ITEM_MAP = new Map<string, ShopItemDef>(

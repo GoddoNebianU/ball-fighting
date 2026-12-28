@@ -1,8 +1,20 @@
 /** WebAudio effects and match music. See public/audio/CREDITS.txt. */
+import {
+  LONG_BOW,
+  VAULT_BOW,
+  SEAL,
+  THORN,
+  BLOOM,
+  STORM_LINE,
+  SHURIKEN,
+  SHADOW_THRUST,
+  WHIRLWIND,
+} from "@shared/sim/weapons";
 export type SfxName =
   | "hover"
   | "click"
   | "shot"
+  | "parry"
   | "melee"
   | "wood"
   | "thunder"
@@ -52,6 +64,11 @@ const TRACK_LUFS: Record<string, number> = {
   exhilarate: -8.9,
   "Kick-Shock": -16.7,
   Electrodoodle: -16.3,
+  sor_op1_1: -22.7,
+  sor_op1_2: -21.4,
+  sor_op1_3: -21.3,
+  sor_op_1_4: -24.6,
+  sor_op_1_6: -26.5,
   "Five-Armies": -14.8,
 };
 const SAMPLES = ["shotgun", "pistol", "automatic", "sniper", "blast"] as const;
@@ -322,6 +339,37 @@ class GameAudio {
         break;
       }
       case "shot": {
+        if (weapon >= LONG_BOW) {
+          const bow = weapon <= VAULT_BOW;
+          this.noise(ctx, bow ? 0.12 : 0.21, {
+            frequency: bow ? 3200 : 1300,
+            slideTo: 440,
+            gain: 0.09 * gain,
+            pan,
+          });
+          this.tone(
+            ctx,
+            weapon >= THORN ? 780 : weapon === SEAL ? 460 : 260,
+            0.14,
+            { type: "sine", slideTo: bow ? 130 : 650, gain: 0.06 * gain, pan },
+          );
+          break;
+        }
+        if (weapon === SHURIKEN) {
+          this.noise(ctx, 0.11, {
+            frequency: 5400,
+            slideTo: 1200,
+            gain: 0.085 * gain,
+            pan,
+          });
+          this.tone(ctx, 1950, 0.09, {
+            type: "sine",
+            slideTo: 850,
+            gain: 0.035 * gain,
+            pan,
+          });
+          break;
+        }
         if (weapon >= 9 && weapon <= 11) {
           this.tone(ctx, weapon === 10 ? 980 : 510, 0.16, {
             type: "sine",
@@ -351,6 +399,20 @@ class GameAudio {
           this.weaponShot(ctx, weapon, gain, pan);
         break;
       }
+      case "parry":
+        this.tone(ctx, 1770, 0.14, {
+          type: "sine",
+          slideTo: 1260,
+          gain: 0.08 * gain,
+          pan,
+        });
+        this.noise(ctx, 0.055, {
+          frequency: 4200,
+          slideTo: 1800,
+          gain: 0.12 * gain,
+          pan,
+        });
+        break;
       case "melee":
         this.melee(ctx, weapon, gain, pan);
         break;
@@ -617,6 +679,38 @@ class GameAudio {
     gain: number,
     pan: number,
   ): void {
+    if (weapon >= LONG_BOW) {
+      this.noise(ctx, 0.25, {
+        frequency: weapon >= STORM_LINE ? 3000 : 730,
+        slideTo: 175,
+        gain: 0.12 * gain,
+        pan,
+      });
+      this.tone(ctx, weapon === BLOOM ? 530 : 210, 0.26, {
+        type: "sine",
+        slideTo: weapon === BLOOM ? 1050 : 69,
+        gain: 0.08 * gain,
+        pan,
+      });
+      return;
+    }
+    if (weapon === SHADOW_THRUST || weapon === WHIRLWIND) {
+      const spin = weapon === WHIRLWIND;
+      this.noise(ctx, spin ? 0.38 : 0.18, {
+        frequency: spin ? 850 : 4100,
+        slideTo: spin ? 3400 : 390,
+        gain: 0.16 * gain,
+        pan,
+        q: 1.8,
+      });
+      this.tone(ctx, spin ? 610 : 1300, 0.18, {
+        type: "sine",
+        slideTo: spin ? 210 : 820,
+        gain: 0.04 * gain,
+        pan,
+      });
+      return;
+    }
     if (weapon === 5) {
       this.noise(ctx, 0.21, {
         gain: 0.1 * gain,

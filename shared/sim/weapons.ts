@@ -31,12 +31,95 @@ export interface WeaponDef {
   readonly manaCost?: number;
 }
 
+export const RANGER = 6;
+export const BERSERKER = 7;
+export const WARDEN = 8;
+export const DRUID = 9;
+export const TEMPEST = 10;
+export const LONG_BOW = 15;
+export const FAN_BOW = 16;
+export const VAULT_BOW = 17;
+export const HEW = 18;
+export const HURL_AXE = 19;
+export const BLOOD_RITE = 20;
+export const MAUL = 21;
+export const SEAL = 22;
+export const OATH = 23;
+export const THORN = 24;
+export const VINE = 25;
+export const BLOOM = 26;
+export const SPARK = 27;
+export const STORM_LINE = 28;
+export const WELL = 30;
+export const BURNOUT = 31;
+export const BLINK = 32;
+export const RECALL = 33;
+export const DRAW = 34;
+export const SNARE = 35;
+export const EXECUTE = 36;
+export const BREACH = 37;
+export const PIN = 38;
+export const AEGIS = 39;
+export const COMMAND = 40;
+export const DRAIN = 41;
+export const CHAIN = 42;
+export const WINGMEN = 44,
+  METEOR = 45;
+export const DISCHARGE = 43;
+export const STORM_RING = 29;
+export const SHURIKEN = 12,
+  SHADOW_THRUST = 13,
+  WHIRLWIND = 14;
+export const NINJA_WEAPONS = [
+  SHURIKEN,
+  SHADOW_THRUST,
+  WHIRLWIND,
+  BLINK,
+  RECALL,
+] as const;
+export const NINJA = 5;
 export const FIRE_MAGE = 4;
 export const FIREBALL = 9;
 export const MAGIC_MISSILE = 10;
 export const FIRE_BOLT = 11;
-export const SPELLS = [FIREBALL, MAGIC_MISSILE, FIRE_BOLT] as const;
+export const SPELLS = [
+  FIREBALL,
+  MAGIC_MISSILE,
+  FIRE_BOLT,
+  WELL,
+  BURNOUT,
+  METEOR,
+] as const;
 export const MAX_MANA = 100;
+function technique(
+  index: number,
+  name: string,
+  damage: number,
+  range: number,
+  cooldownMs: number,
+  knockback: number,
+  projectileColor: number,
+  manaCost: number,
+): WeaponDef {
+  return {
+    index,
+    name,
+    shortName: name,
+    kind: "melee",
+    damage,
+    range,
+    cooldownMs,
+    durationMs: 230,
+    knockback,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor,
+    maxAmmo: manaCost ? MAX_MANA : Infinity,
+    manaCost: manaCost || undefined,
+    reloadMs: 0,
+    preferredRange: range * 0.6,
+  };
+}
 export const WEAPONS: readonly WeaponDef[] = [
   {
     index: 0,
@@ -247,15 +330,359 @@ export const WEAPONS: readonly WeaponDef[] = [
     preferredRange: 400,
     manaCost: 6,
   },
+  {
+    index: SHURIKEN,
+    name: "手里剑",
+    shortName: "手里剑",
+    kind: "projectile",
+    damage: 16,
+    range: 560,
+    cooldownMs: 470,
+    durationMs: 165,
+    knockback: 105,
+    projectileSpeed: 870,
+    spreadDeg: 12,
+    projectileColor: 0x85e8ff,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 310,
+  },
+  {
+    index: SHADOW_THRUST,
+    name: "影刺",
+    shortName: "影刺",
+    kind: "melee",
+    damage: 58,
+    range: 175,
+    cooldownMs: 700,
+    durationMs: 235,
+    knockback: 325,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xb69aff,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 88,
+  },
+  {
+    index: WHIRLWIND,
+    name: "回旋刃",
+    shortName: "回旋刃",
+    kind: "melee",
+    damage: 44,
+    range: 122,
+    cooldownMs: 1050,
+    durationMs: 380,
+    knockback: 1340,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0x59ffe2,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 88,
+  },
+  {
+    index: LONG_BOW,
+    name: "Longbow",
+    shortName: "Longbow",
+    kind: "projectile",
+    damage: 35,
+    range: 1080,
+    cooldownMs: 630,
+    durationMs: 185,
+    knockback: 351,
+    projectileSpeed: 1020,
+    spreadDeg: 0,
+    projectileColor: 0xa6ef94,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 540,
+  },
+  {
+    index: FAN_BOW,
+    name: "Volley",
+    shortName: "Volley",
+    kind: "projectile",
+    damage: 14,
+    range: 465,
+    cooldownMs: 860,
+    durationMs: 200,
+    knockback: 109,
+    projectileSpeed: 820,
+    spreadDeg: 21,
+    projectileColor: 0xa6ef94,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 232,
+  },
+  {
+    index: VAULT_BOW,
+    name: "Backstep",
+    shortName: "Backstep",
+    kind: "projectile",
+    damage: 28,
+    range: 680,
+    cooldownMs: 1120,
+    durationMs: 240,
+    knockback: 422,
+    projectileSpeed: 900,
+    spreadDeg: 0,
+    projectileColor: 0xa6ef94,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 340,
+  },
+  {
+    index: HEW,
+    name: "Cleave",
+    shortName: "Cleave",
+    kind: "melee",
+    damage: 41,
+    range: 141,
+    cooldownMs: 550,
+    durationMs: 265,
+    knockback: 364,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xff895e,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 70,
+  },
+  {
+    index: HURL_AXE,
+    name: "Axe Toss",
+    shortName: "Axe Toss",
+    kind: "projectile",
+    damage: 31,
+    range: 565,
+    cooldownMs: 650,
+    durationMs: 195,
+    knockback: 434,
+    projectileSpeed: 740,
+    spreadDeg: 0,
+    projectileColor: 0xff895e,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 282,
+  },
+  {
+    index: BLOOD_RITE,
+    name: "Blood Rite",
+    shortName: "Blood Rite",
+    kind: "melee",
+    damage: 57,
+    range: 168,
+    cooldownMs: 1100,
+    durationMs: 385,
+    knockback: 756,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xff895e,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 84,
+  },
+  {
+    index: MAUL,
+    name: "Maul",
+    shortName: "Maul",
+    kind: "melee",
+    damage: 34,
+    range: 135,
+    cooldownMs: 595,
+    durationMs: 240,
+    knockback: 618,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xffda78,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 67,
+  },
+  {
+    index: SEAL,
+    name: "Atonement",
+    shortName: "Atonement",
+    kind: "melee",
+    damage: 12,
+    range: 640,
+    cooldownMs: 390,
+    durationMs: 220,
+    knockback: 703,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xffda78,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 320,
+  },
+  {
+    index: OATH,
+    name: "Oath",
+    shortName: "Oath",
+    kind: "melee",
+    damage: 24,
+    range: 270,
+    cooldownMs: 580,
+    durationMs: 350,
+    knockback: 111,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xffda78,
+    maxAmmo: MAX_MANA,
+    reloadMs: 0,
+    preferredRange: 135,
+    manaCost: 65,
+  },
+  {
+    index: THORN,
+    name: "Thorn",
+    shortName: "Thorn",
+    kind: "projectile",
+    damage: 18,
+    range: 670,
+    cooldownMs: 310,
+    durationMs: 150,
+    knockback: 126,
+    projectileSpeed: 835,
+    spreadDeg: 0,
+    projectileColor: 0x78ffae,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 335,
+  },
+  {
+    index: VINE,
+    name: "Vine Lash",
+    shortName: "Vine Lash",
+    kind: "melee",
+    damage: 32,
+    range: 248,
+    cooldownMs: 740,
+    durationMs: 230,
+    knockback: 940,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0x78ffae,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 124,
+  },
+  {
+    index: BLOOM,
+    name: "Bloom",
+    shortName: "Bloom",
+    kind: "melee",
+    damage: 0,
+    range: 300,
+    cooldownMs: 600,
+    durationMs: 400,
+    knockback: 112,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0x78ffae,
+    maxAmmo: MAX_MANA,
+    reloadMs: 0,
+    preferredRange: 150,
+    manaCost: 70,
+  },
+  {
+    index: SPARK,
+    name: "Spark",
+    shortName: "Spark",
+    kind: "projectile",
+    damage: 22,
+    range: 665,
+    cooldownMs: 410,
+    durationMs: 170,
+    knockback: 252,
+    projectileSpeed: 920,
+    spreadDeg: 0,
+    projectileColor: 0xada3ff,
+    maxAmmo: Infinity,
+    reloadMs: 0,
+    preferredRange: 332,
+  },
+  {
+    index: STORM_LINE,
+    name: "Storm Line",
+    shortName: "Storm Line",
+    kind: "melee",
+    damage: 66,
+    range: 540,
+    cooldownMs: 900,
+    durationMs: 250,
+    knockback: 541,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xada3ff,
+    maxAmmo: MAX_MANA,
+    reloadMs: 0,
+    preferredRange: 270,
+    manaCost: 32,
+  },
+  {
+    index: STORM_RING,
+    name: "Storm Ring",
+    shortName: "Storm Ring",
+    kind: "melee",
+    damage: 82,
+    range: 182,
+    cooldownMs: 920,
+    durationMs: 390,
+    knockback: 826,
+    projectileSpeed: 0,
+    spreadDeg: 0,
+    projectileColor: 0xada3ff,
+    maxAmmo: MAX_MANA,
+    reloadMs: 0,
+    preferredRange: 91,
+    manaCost: 60,
+  },
+  technique(WELL, "Gravity Well", 24, 420, 1050, 1051, 0xff8944, 40),
+  technique(BURNOUT, "Burnout", 18, 580, 1350, 383.5, 0xff8944, 15),
+  technique(BLINK, "Shadow Cut", 48, 240, 1150, 386.5, 0x8aeaff, 0),
+  technique(RECALL, "Recall", 29, 700, 520, 389.5, 0x8aeaff, 0),
+  technique(DRAW, "Pierce", 22, 950, 720, 392.5, 0xbbee62, 0),
+  technique(SNARE, "Trip Mine", 71, 235, 1400, 395.5, 0xbbee62, 0),
+  technique(EXECUTE, "Reap", 26, 128, 1250, 398.5, 0xff6153, 0),
+  technique(BREACH, "Breach", 32, 160, 1070, 401.5, 0xff6153, 0),
+  technique(PIN, "Rebuke", 26, 148, 920, 1425, 0xffdf74, 0),
+  technique(AEGIS, "Intercept", 20, 195, 1120, 793, 0xffdf74, 20),
+  technique(COMMAND, "Trample", 50, 176, 860, 842, 0x86e253, 0),
+  technique(DRAIN, "Leech", 23, 340, 750, 413.5, 0x86e253, 0),
+  technique(CHAIN, "Chain", 38, 390, 970, 416.5, 0xa987ff, 30),
+  technique(DISCHARGE, "Discharge", 19, 325, 320, 419.5, 0xa987ff, 0),
+  {
+    ...technique(WINGMEN, "Wingmen", 14, 725, 515, 205.5, 0x6ff4ff, 0),
+    kind: "projectile",
+    projectileSpeed: 860,
+  },
+  technique(METEOR, "Meteor", 112, 540, 480, 1201.5, 0xff6718, 55),
 ];
 
 /** Standard weapons selectable by players (excludes the vehicle-mounted cannon). */
-const STANDARD = [1, 2, 3, 4, 5, 6] as const;
-export const PLAYER_WEAPON_COUNT = STANDARD.length;
+const STANDARD = [1, 2, 3, 4, 5, 6, WINGMEN] as const;
+// Contiguous base weapon IDs 1–6. Wingmen have a separate ID after the class kits.
+export const PLAYER_WEAPON_COUNT = 6;
 
-/** UI slots are one-based. Network inputs always carry the resolved catalog ID. */
-export function loadout(mage: boolean): readonly number[] {
-  return mage ? SPELLS : STANDARD;
+const kits: Readonly<Record<number, readonly number[]>> = {
+  [FIRE_MAGE]: SPELLS,
+  [NINJA]: NINJA_WEAPONS,
+  [RANGER]: [LONG_BOW, FAN_BOW, VAULT_BOW, DRAW, SNARE],
+  [BERSERKER]: [HEW, HURL_AXE, BLOOD_RITE, EXECUTE, BREACH],
+  [WARDEN]: [MAUL, SEAL, OATH, PIN, AEGIS],
+  [DRUID]: [THORN, VINE, BLOOM, COMMAND, DRAIN],
+  [TEMPEST]: [SPARK, STORM_LINE, STORM_RING, CHAIN, DISCHARGE],
+};
+export function loadout(skin: number): readonly number[] {
+  return kits[skin] ?? STANDARD;
+}
+export function weaponOwner(index: number) {
+  for (const [key, ids] of Object.entries(kits))
+    if (ids.includes(index)) return Number(key);
+  return 0;
 }
 export function isLob(index: number) {
   return index === 6 || index === FIREBALL;
@@ -276,6 +703,7 @@ export function getWeapon(index: number): WeaponDef {
 
 /** Horizontal distance from muzzle to impact, in world units. */
 export function playerHitDamage(index: number, travel: number): number {
+  if (index === LONG_BOW && travel >= 350) return getWeapon(index).damage * 1.6;
   return index === 4 && travel < 200 ? 46 : getWeapon(index).damage;
 }
 

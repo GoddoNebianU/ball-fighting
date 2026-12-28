@@ -5,10 +5,13 @@
  * - 60Hz 心跳 + 输入变化立即发送，seq 从 1 单调递增
  */
 
-import type { GameStatus, MoveInput } from "@shared/sim/types";
+import {
+  createEmptyInput,
+  type GameStatus,
+  type MoveInput,
+} from "@shared/sim/types";
 import {
   FIREBALL,
-  SPELLS,
   getWeapon,
   DEFAULT_WEAPON_INDEX,
   loadout,
@@ -24,6 +27,7 @@ const WEAPON_KEYS: Readonly<Record<string, number>> = {
   Digit4: 4,
   Digit5: 5,
   Digit6: 6,
+  Digit7: 7,
   KeyU: 1,
   KeyK: 2,
   KeyL: 3,
@@ -56,7 +60,7 @@ export class NetworkInputController {
   private reloadKey = false;
   // Preserve short taps even if both pointer events arrive between frames.
   private interactUntil = 0;
-  private mage = false;
+  private skin = 0;
   private weaponIndex = DEFAULT_WEAPON_INDEX;
 
   public yaw = 0;
@@ -285,18 +289,43 @@ export class NetworkInputController {
     } else this.keysDown.delete(key);
     this.markChanged();
   }
-  public setMage(active: boolean, selected = FIREBALL) {
-    if (active === this.mage) return;
+  private respawning = false;
+  private respawnSkin?: number;
+  public setRespawning(active: boolean) {
+    if (this.respawning === active) return;
+    this.respawning = active;
+    this.respawnSkin = undefined;
+    this.clearKeys();
     this.cancelThrow();
-    this.mage = active;
-    this.weaponIndex = active
-      ? (SPELLS.find((i) => i === selected) ?? FIREBALL)
-      : DEFAULT_WEAPON_INDEX;
+    this.pendingAttack = false;
+  }
+  public get requestedCharacter() {
+    return this.respawnSkin;
+  }
+  public chooseRespawnCharacter(id: number) {
+    if (!this.respawning || this.suspended || this.destroyed) return;
+    this.respawnSkin = id;
+    // Avoid waiting for another (possibly slow) render frame at the end of the countdown.
+    this.sendInput(this.seq, {
+      ...createEmptyInput(),
+      weaponIndex: this.weaponIndex,
+      respawnSkin: id,
+    });
+    this.lastSentSeq = this.seq++;
+    this.markChanged();
+  }
+  public setCharacter(skin: number, selected = DEFAULT_WEAPON_INDEX) {
+    if (skin === this.skin) return;
+    this.cancelThrow();
+    this.pendingAttack = false;
+    this.skin = skin;
+    const ids = loadout(skin);
+    this.weaponIndex = ids.includes(selected) ? selected : ids[0];
     this.markChanged();
   }
 
   public setWeaponIndex(index: number): void {
-    const next = loadout(this.mage)[index - 1];
+    const next = loadout(this.skin)[index - 1];
     if (next === undefined) return;
     if (next === this.weaponIndex) return;
     this.pendingAttack = false;
@@ -339,6 +368,17 @@ export class NetworkInputController {
     status: GameStatus,
   ): MoveInput {
     const input = this.buildInput(origin, worldOffset);
+    if (this.respawning)
+      Object.assign(input, {
+        respawnSkin: this.respawnSkin,
+        moveX: 0,
+        moveY: 0,
+        attack: false,
+        block: false,
+        interact: false,
+        reload: false,
+        throwRange: 0,
+      });
 
     if (this.destroyed) return input;
 
@@ -501,6 +541,7 @@ export class NetworkInputController {
       a.moveY !== b.moveY ||
       a.attack !== b.attack ||
       a.block !== b.block ||
+      a.respawnSkin !== b.respawnSkin ||
       a.weaponIndex !== b.weaponIndex ||
       a.interact !== b.interact ||
       a.upgrade !== b.upgrade ||
@@ -520,6 +561,14 @@ export class NetworkInputController {
       event.preventDefault();
     }
 
+    if (this.respawning) {
+      const digit = /^(?:Digit|Numpad)([1-8])$/.exec(event.code);
+      if (digit && !event.repeat)
+        this.chooseRespawnCharacter(
+          [0, 4, 5, 6, 7, 8, 9, 10][Number(digit[1]) - 1],
+        );
+      return;
+    }
     const weapon = WEAPON_KEYS[event.code];
     if (weapon !== undefined) {
       this.setWeaponIndex(weapon);
@@ -586,6 +635,7 @@ export class NetworkInputController {
   };
 
   private handlePointerDown = (event: PointerEvent): void => {
+    if (this.respawning) return;
     if (this.destroyed || this.suspended) return;
     if (event.pointerType === "touch" || event.button === 2) {
       if (event.target === this.canvas && !this.orbit) {

@@ -27,7 +27,7 @@ impl World {
         {
             let player = &self.players[index];
             if player.z > 0.
-                || (item == "barrage" && player.skin == FIRE_MAGE)
+                || (item == "barrage" && player.skin != 0)
                 || player.is_dead
                 || !player.connected
                 || !self.near_shop(player.x, player.y)
@@ -36,6 +36,21 @@ impl World {
             }
         }
         match item {
+            "bless" | "stoneskin" | "haste" => {
+                let p = &mut self.players[index];
+                let buff = match item {
+                    "bless" => Buff::Bless,
+                    "stoneskin" => Buff::Stoneskin,
+                    _ => Buff::Haste,
+                };
+                if p.gold < 10 || (p.buff == buff && p.buff_until > self.server_time) {
+                    return false;
+                }
+                p.gold -= 10;
+                p.buff = buff;
+                p.buff_until = self.server_time + 12000.;
+                true
+            }
             "damage" => {
                 let player = &mut self.players[index];
                 let price = 10 + 10 * u32::from(player.level);
@@ -92,12 +107,9 @@ impl World {
                 let vehicle = self.spawn_vehicle(kind, x, y, aim, 1.0);
                 let v = &mut self.vehicles[vehicle];
                 v.equipment.rig = rig;
-                if rig == Rig::Water {
-                    v.equipment.cargo = 3;
-                }
-                if matches!(rig, Rig::Shield | Rig::Roller | Rig::Plow | Rig::Hammer) {
-                    v.health = 230.;
-                    v.max_health = 230.;
+                if matches!(rig, Rig::Shield | Rig::Hammer) {
+                    v.health = 360.;
+                    v.max_health = 360.;
                 }
                 self.assign_seat(index, vehicle, VehicleSeat::Driver);
                 let player = &mut self.players[index];

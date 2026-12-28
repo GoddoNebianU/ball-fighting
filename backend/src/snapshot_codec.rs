@@ -10,7 +10,7 @@ use crate::sim::types::{
     VehicleKind, VehicleSeat, VehicleSnapshot,
 };
 
-const VERSION: u8 = 8;
+const VERSION: u8 = 11;
 
 struct Writer {
     buf: Vec<u8>,
@@ -131,6 +131,7 @@ fn monster_kind_code(kind: MonsterKind) -> u8 {
         MonsterKind::Nightgaunt => 4,
         MonsterKind::ElderThing => 5,
         MonsterKind::Zombie => 6,
+        MonsterKind::Grove => 7,
     }
 }
 
@@ -183,10 +184,14 @@ fn write_monster(writer: &mut Writer, monster: &Monster) {
     writer.string(&monster.id);
     writer.f32(monster.x);
     writer.f32(monster.y);
+    writer.f32(monster.z);
     writer.f32(monster.aim);
     writer.f32(monster.health);
     writer.f32(monster.max_health);
     writer.u8(monster_kind_code(monster.kind));
+    if monster.kind == MonsterKind::Grove {
+        writer.string(monster.owner_id.as_deref().unwrap_or_default());
+    }
 }
 
 fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
@@ -212,6 +217,12 @@ fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
     if player.driving {
         flags |= 32;
     }
+    if player.swing.is_some() {
+        flags |= 64;
+    }
+    if player.seal.is_some() {
+        flags |= 128;
+    }
     writer.u8(flags);
     writer.u8(state_code(player.state));
     writer.u8(player.team);
@@ -227,6 +238,19 @@ fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
     writer.f32(player.protected_until);
     writer.f32(player.respawn_at);
     writer.i32(player.weapon_index);
+    if player.reloading {
+        writer.f32(player.reload_end_at);
+    }
+    if let Some(s) = player.swing {
+        writer.u8(s.weapon as u8);
+        writer.f32(s.angle);
+        writer.f32(s.reach);
+        writer.f32(s.back);
+        writer.f32(s.width);
+    }
+    if let Some(id) = &player.seal {
+        writer.string(id);
+    }
     writer.u32(player.kills);
     writer.u32(player.deaths);
     writer.u32(player.gold);
@@ -236,6 +260,8 @@ fn write_player(writer: &mut Writer, player: &PlayerSnapshot) {
     writer.u8(player.frenzy);
     writer.u8(player.barrage);
     writer.u8(player.storm);
+    writer.u8(player.buff as u8);
+    writer.f32(player.buff_until);
     writer.u8(vehicle_kind_code(player.vehicle_kind));
     writer.u8(vehicle_seat_code(player.vehicle_seat));
     writer.f32(player.vehicle_fuel);
@@ -360,17 +386,28 @@ mod tests {
         GameSnapshot {
             mode: GameMode::Team,
             team_scores: [3, 7],
-            monsters: vec![Monster {
-                id: "wild-0".to_string(),
-                x: 1.5,
-                y: -2.25,
-                aim: 0.5,
-                kind: MonsterKind::StarSpawn,
-                ranged: true,
-                health: 40.0,
-                max_health: 60.0,
-                ..Default::default()
-            }],
+            monsters: vec![
+                Monster {
+                    id: "wild-0".to_string(),
+                    z: 42.,
+                    x: 1.5,
+                    y: -2.25,
+                    aim: 0.5,
+                    kind: MonsterKind::StarSpawn,
+                    ranged: true,
+                    health: 40.0,
+                    max_health: 60.0,
+                    ..Default::default()
+                },
+                Monster {
+                    id: "grove-p1".into(),
+                    kind: MonsterKind::Grove,
+                    owner_id: Some("p1".into()),
+                    health: 72.,
+                    max_health: 72.,
+                    ..Default::default()
+                },
+            ],
             vehicles: vec![VehicleSnapshot {
                 equipment: Some(crate::sim::types::EquipmentSnapshot {
                     id: crate::sim::types::Rig::Shield,
@@ -430,6 +467,14 @@ mod tests {
             time_left_ms: 178765.5,
             score_limit: 15,
             players: vec![PlayerSnapshot {
+                swing: Some(crate::sim::types::BladePose {
+                    weapon: 21,
+                    angle: 0.5,
+                    reach: 114.,
+                    back: 0.,
+                    width: 12.,
+                }),
+                seal: Some("target".into()),
                 z: 240.,
                 id: "p1".to_string(),
                 name: "球 Player".to_string(),
@@ -444,6 +489,7 @@ mod tests {
                 max_health: 200.0,
                 weapon_index: 2,
                 ammo: 7.0,
+                reload_end_at: 2400.,
                 reloading: true,
                 protected_until: 1500.0,
                 is_dead: false,
@@ -461,6 +507,8 @@ mod tests {
                 frenzy: 8,
                 barrage: 1,
                 storm: 2,
+                buff: crate::sim::types::Buff::Haste,
+                buff_until: 12500.,
                 vitality_level: 2,
                 vehicle_kind: Some(VehicleKind::Buggy),
                 vehicle_seat: Some(VehicleSeat::Driver),
@@ -503,7 +551,7 @@ mod tests {
             .collect::<String>();
         assert_eq!(
             hex,
-            "08010203000000070000000200000000000000000000a041000020420100000000000000000000004842000020c20000c84200002a44020000c8c3000052c46402050300e640462a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803e0000f742000000bfcdcc4c3f000052430000b4430000130000fa440080bb440000803f000000c07800910000000000000000000000003f01000600747265652d30010000a0410000f04100008c4200008c4201000700686f7573652d300100060077696c642d300000c03f000010c00000003f0000204200007042010100020070310a00e7908320506c61796572ff8844002e02010302000028410000a2c10000a03f0000704300802f43000048430000e0400080bb44000000000200000003000000020000002a0000003930000000000000023208010201010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20000f0420100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
+            "0b010203000000070000000200000000000000000000a041000020420100000000000000000000004842000020c20000c84200002a44020000c8c3000052c46402050300e640462a00000000000000004a934000509a4460932e480f0000000100000048410000f0c0010002007631020080a2c4000000000000803e0000f742000000bfcdcc4c3f000052430000b4430000130000fa440080bb440000803f000000c07800910000000000000000000000003f01000600747265652d30010000a0410000f04100008c4200008c4201000700686f7573652d300200060077696c642d300000c03f000010c0000028420000003f000020420000704201080067726f76652d703100000000000000000000000000000000000090420000904207020070310100020070310a00e7908320506c61796572ff884400ee02010302000028410000a2c10000a03f0000704300802f43000048430000e0400080bb44000000000200000000001645150000003f0000e4420000000000004041060074617267657403000000020000002a00000039300000000000000232080102030050434601010000403f0100020062370200703102000000000078410000a2c1000061440000f1c20000f0420100020070330000b0400000d0400000484200606a46010a00e7908320506c617965720400414920310600506973746f6c00c099440102007031010a00e7908320506c61796572"
         );
     }
 }

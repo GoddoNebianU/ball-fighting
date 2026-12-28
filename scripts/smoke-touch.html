@@ -8,6 +8,8 @@
   import { t, weaponShortName } from "/src/app/i18n.ts";
   import { installTheme } from "/src/app/ui/theme.ts";
   installTheme();
+  import { MatchPanel } from "/src/app/screens/fighting/network/MatchPanel.ts";
+  import { loadout } from "/shared/sim/weapons.ts";
   import { TouchControls } from "/src/app/screens/fighting/network/TouchControls.ts";
   import { NetworkInputController } from "/src/app/screens/fighting/network/NetworkInputController.ts";
   import { resolveAim } from "/src/app/screens/fighting/network/aim3d.ts";
@@ -106,7 +108,7 @@
       const reload = document.querySelector(".bf-touch-button--reload");
       const choices = () =>
         Array.from(document.querySelectorAll(".bf-touch-weapon"));
-      controls.setWeaponIndex(10, true, 20);
+      controls.setWeaponIndex(10, 4, 20);
       toggle.click();
       check(
         ["切换", "Swap"].includes(toggle.textContent),
@@ -114,14 +116,15 @@
       );
       const spells = choices();
       check(
-        spells.length === 3 &&
+        spells.length === 6 &&
           spells.every(
             (button, i) =>
-              button.dataset.weapon === String(9 + i) &&
+              button.dataset.weapon === String(loadout(4)[i]) &&
               button.offsetWidth >= 44 &&
-              button.firstChild.textContent === weaponShortName(i + 9) &&
+              button.firstChild.textContent ===
+                weaponShortName(loadout(4)[i]) &&
               button.querySelector(".bf-touch-cost").textContent ===
-                t("mage.mana", { n: [35, 24, 6][i] }),
+                t("mage.mana", { n: [35, 24, 6, 40, 15, 55][i] }),
           ),
         "spell picker",
       );
@@ -131,22 +134,36 @@
           !spells[2].matches(".low-mana"),
         "mana cost and selection",
       );
-      controls.setWeaponIndex(10, true, 40);
+      controls.setWeaponIndex(10, 4, 40);
       check(
         !spells[1].matches(".low-mana") && spells[1].offsetWidth > 0,
         "mana recovery should keep picker open",
       );
       spells[2].click();
       check(selected === 3 && !spells[2].offsetWidth, "spell slot");
-      controls.setWeaponIndex(7, true, 40);
+      controls.setWeaponIndex(7, 4, 40);
       press(aim, "down", 20);
       check(shots.at(-1), "tank cannon");
       press(aim, "up", 20);
       shots.length = aims.length = 0;
-      controls.setWeaponIndex(2, false);
+      controls.setWeaponIndex(12, 5);
       toggle.click();
       check(
-        choices().length === 6 && reload.offsetWidth >= 44,
+        !reload.offsetWidth &&
+          choices().length === 5 &&
+          choices().every(
+            (button, i) =>
+              button.dataset.weapon === String(loadout(5)[i]) &&
+              !button.querySelector(".bf-touch-cost"),
+          ),
+        "ninja arsenal",
+      );
+      choices()[1].click();
+      check(selected === 2, "ninja thrust");
+      controls.setWeaponIndex(2, 0);
+      toggle.click();
+      check(
+        choices().length === 7 && reload.offsetWidth >= 44,
         "standard loadout",
       );
       choices()[5].click();
@@ -200,6 +217,51 @@
         controls.setSuspended(true);
         press(aim, "up", 14);
         check(throws.length === 1, "cancelled grenade fired");
+      }
+      const panel = new MatchPanel(
+        input,
+        () => {},
+        () => {},
+      );
+      try {
+        for (const skin of [0, 4, 5, 6, 7, 8, 9, 10]) {
+          const ids = loadout(skin);
+          input.setRespawning(true);
+          input.setCharacter(skin);
+          panel.update(
+            { ...snapshot, vehicles: [], shops: [], status: "playing" },
+            {
+              ...roof,
+              skin,
+              ammo: 100,
+              isDead: true,
+              vehicleKind: null,
+              weaponIndex: ids[0],
+            },
+            false,
+            "",
+          );
+          const buttons = Array.from(
+            document.querySelectorAll(".match-slots.respawning button"),
+          );
+          check(
+            buttons.length === 8 &&
+              buttons.every(
+                (b) =>
+                  b.getBoundingClientRect().right <= innerWidth + 1 &&
+                  b.offsetHeight >= 44,
+              ),
+            "respawn character layout " + skin,
+          );
+          buttons[skin === 0 ? 0 : skin - 3].click();
+          frame();
+          check(
+            packet.respawnSkin === skin,
+            "respawn character choice " + skin,
+          );
+        }
+      } finally {
+        panel.destroy();
       }
     } finally {
       controls.destroy();

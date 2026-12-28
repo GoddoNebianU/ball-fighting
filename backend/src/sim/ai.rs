@@ -615,6 +615,7 @@ impl World {
                     .iter()
                     .filter(|m| {
                         m.health > 0.
+                            && !self.allied_summon(&self.players[index].id, m)
                             && distance(ai_x, ai_y, m.x, m.y) < 460.
                             && self.path_clear(ai_x, ai_y, m.x, m.y, ARENA.bullet_radius)
                     })

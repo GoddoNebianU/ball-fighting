@@ -1,5 +1,5 @@
 // Wire order matches Rig in sim/types.rs. Append only within a protocol version.
-export const FLEET = [
+export const WIRE_RIGS = [
   { id: "rigPlow", price: 25, vehicle: "buggy" },
   { id: "rigRoller", price: 30, vehicle: "buggy" },
   { id: "rigFork", price: 20, vehicle: "buggy" },
@@ -31,4 +31,13 @@ export const FLEET = [
   { id: "rigRadar", price: 20, vehicle: "buggy" },
   { id: "rigSalvage", price: 15, vehicle: "buggy" },
 ] as const;
-export type RigId = (typeof FLEET)[number]["id"];
+export type RigId = (typeof WIRE_RIGS)[number]["id"];
+const active = new Set<RigId>([
+  "rigHammer",
+  "rigMortar",
+  "rigRail",
+  "rigFlame",
+  "rigSaw",
+  "rigShield",
+]);
+export const FLEET = WIRE_RIGS.filter((rig) => active.has(rig.id));

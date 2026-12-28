@@ -119,10 +119,8 @@ export class NetworkHud extends Container {
   private lastVehicleText = "";
   private lastVehicleHealth = -1;
   private lastVehicleFuel = -1;
-  private lastReloading = false;
   private reloadVisible = false;
   private lastMana = -1;
-  private reloadStartedAt = 0;
 
   private readonly crosshair = new Container();
   private readonly aimLine = new Graphics();
@@ -400,9 +398,7 @@ export class NetworkHud extends Container {
     this.lastHpText = "";
     this.lastAmmoText = "";
     this.lastWeaponLabel = "";
-    this.lastReloading = false;
     this.reloadVisible = false;
-    this.reloadStartedAt = 0;
     this.damageAlpha = 0;
     this.lowHealthAlpha = 0;
     this.damageFlash.alpha = 0;
@@ -421,7 +417,7 @@ export class NetworkHud extends Container {
       snapshot: null,
       local: null,
       vehicle: null,
-      now: performance.now(),
+      estimatedServerTime: 0,
     });
     this.hideCountdown();
     this.respawnLayer.visible = false;
@@ -955,7 +951,10 @@ export class NetworkHud extends Container {
   }
 
   private updateVitals(
-    frame: Pick<HudFrame, "local" | "vehicle" | "snapshot" | "now">,
+    frame: Pick<
+      HudFrame,
+      "local" | "vehicle" | "snapshot" | "estimatedServerTime"
+    >,
   ): void {
     const { local } = frame;
     if (!local) {
@@ -970,7 +969,6 @@ export class NetworkHud extends Container {
       this.setAmmoText("--");
       this.lastMana = -1;
       this.reloadFill.clear();
-      this.lastReloading = false;
       this.updateVehicle(null, null);
       return;
     }
@@ -991,7 +989,13 @@ export class NetworkHud extends Container {
         local.level,
     );
 
+    const seconds = Math.ceil(
+      (local.buffUntil - (frame.snapshot?.serverTime ?? 0)) / 1000,
+    );
     const perkText = [
+      seconds > 0 && local.buff !== "none"
+        ? t(`shop.${local.buff}.name`) + " " + seconds + "s"
+        : "",
       local.shield ? t("hud.shield", { n: local.shield }) : "",
       local.frenzy ? t("hud.frenzy", { n: local.frenzy }) : "",
       local.barrage ? t("hud.barrage", { n: local.barrage }) : "",
@@ -1032,7 +1036,6 @@ export class NetworkHud extends Container {
       );
       this.reloadVisible = false;
       this.reloadFill.clear();
-      this.lastReloading = false;
       this.updateVehicle(local, frame.vehicle);
       return;
     }
@@ -1042,23 +1045,28 @@ export class NetworkHud extends Container {
       ? VEHICLE_WEAPON_INDEX
       : local.weaponIndex;
     const def = getWeapon(shownWeaponIndex);
-    this.setWeaponLabel(weaponName(shownWeaponIndex));
+    const reloading = local.reloading && !tankDriver && !local.isDead;
+    const left = Math.max(
+      0,
+      (local.reloadEndAt ?? frame.estimatedServerTime) -
+        frame.estimatedServerTime,
+    );
+    this.setWeaponLabel(
+      reloading ? t("hud.loading") : weaponName(shownWeaponIndex),
+    );
     this.setAmmoText(
-      def.manaCost
-        ? t("mage.mana", { n: Math.floor(local.ammo) })
-        : tankDriver ||
-            local.ammo === -1 ||
-            def.maxAmmo === Number.POSITIVE_INFINITY
-          ? "∞"
-          : String(local.ammo),
+      reloading
+        ? (Math.ceil(left / 100) / 10).toFixed(1) + "s"
+        : def.manaCost
+          ? t("mage.mana", { n: Math.floor(local.ammo) })
+          : tankDriver ||
+              local.ammo === -1 ||
+              def.maxAmmo === Number.POSITIVE_INFINITY
+            ? "∞"
+            : local.ammo + "/" + def.maxAmmo,
     );
 
     if (!def.manaCost) this.lastMana = -1;
-    const reloading = local.reloading && !tankDriver;
-    if (reloading && !this.lastReloading) {
-      this.reloadStartedAt = frame.now;
-    }
-    this.lastReloading = reloading;
 
     if (def.manaCost) {
       this.reloadVisible = true;
@@ -1073,16 +1081,16 @@ export class NetworkHud extends Container {
       }
       this.ammoText.style.fill = mana >= def.manaCost ? 0x88ddff : RED_BRIGHT;
     } else if (reloading) {
-      const elapsed = frame.now - this.reloadStartedAt;
-      const progress =
-        def.reloadMs > 0
-          ? Math.max(0, Math.min(1, elapsed / def.reloadMs))
-          : 0.4;
+      const progress = 1 - Math.min(1, left / Math.max(1, def.reloadMs));
       this.reloadVisible = true;
-      this.reloadFill.clear();
       this.reloadFill
-        .rect(0, 0, VITALS_BAR_W * progress, 4)
-        .fill({ color: YELLOW });
+        .clear()
+        .roundRect(0, 0, VITALS_BAR_W, 7, 3)
+        .fill(0x465663);
+      if (progress > 0)
+        this.reloadFill
+          .roundRect(0, 0, VITALS_BAR_W * progress, 7, 3)
+          .fill(YELLOW);
     } else if (this.reloadVisible) {
       this.reloadVisible = false;
       this.reloadFill.clear();
@@ -1242,7 +1250,7 @@ export class NetworkHud extends Container {
     if (value === this.lastAmmoText) return;
     this.lastAmmoText = value;
     this.ammoText.text = value;
-    this.ammoText.style.fill = value === "0" ? RED_BRIGHT : YELLOW;
+    this.ammoText.style.fill = value.startsWith("0/") ? RED_BRIGHT : YELLOW;
   }
 
   private setWeaponLabel(value: string): void {

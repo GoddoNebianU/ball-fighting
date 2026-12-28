@@ -1,15 +1,22 @@
 ---
 name: ball-fighting-dev
-description: 球球乱斗跨端开发与联机验收。用于快照编解码、模拟事件、房间匹配、前后端不同步、多人 smoke 和浏览器联调。
+description: 球球乱斗职业、武器、战斗反馈和跨端开发。用于玩法设计、快照、房间、输入、渲染与实机验收。
 ---
 
 # 跨端开发与联机验收
 
 按改动查阅[载具](references/vehicles.md)、[武器与触控](references/weapons.md)、[渲染](references/rendering.md)或[地图与碰撞](../authoritative-sim-content/SKILL.md)。
 
+## 设计顺序
+
+1. 先想清玩家要做的决定、失误代价、对手如何反制。主动提出能与现有地形、资源或其他招式互动的方案。用户给的例子表达方向，可从经典作品研究机制，转化为本项目的原创玩法。
+2. 逐职业比较操作、时机、目标、状态变化和效果。每个职业至少五种不同攻击，避免统一套用近战、远程、增益模板。改名、换色、只调伤害和冷却、纯治疗或加盾都不能单独算新攻击。一个职业保留一个外观，用轮廓和装备表达身份。
+3. 连招要算清切换锁、公共冷却和触发窗口。写出至少一个可以成功的操作和一个会失败的边界场景。例如雷阵落下前能够引雷，隔墙不能传导，圣印只能由命中同一目标的锤击消耗。
+4. 先用现有引擎和成熟库解决向量、路径和渲染问题。服务器决定命中和状态，客户端显示过程。沿用用户指定的素材来源，背景音乐使用已授权的现成录音，记录作者、来源、许可和改动。
+
 ## 快照
 
-1. 快照 v7 的 defense 同步丧尸模式基地位置、耐久、当前及总波数、待生成数量与下一波时间。新增动态状态时同步 Rust 和 TS 快照类型。检查 `NetworkFightingGame`、`NetworkHud` 和 `Battlefield` 中相关消费者，补充 `scripts/smoke-multiplayer.ts` 断言。
+1. 新增动态状态时同步 Rust 和 TS 快照类型。检查 `NetworkFightingGame`、`NetworkHud` 和 `Battlefield` 中相关消费者，补充 `scripts/smoke-multiplayer.ts` 断言。
 2. 布局变化时更新 `backend/src/snapshot_codec.rs` 的编码和 `VERSION`，以及 `shared/net/snapshotCodec.ts` 的解码和 `SNAPSHOT_CODEC_VERSION`。
 3. 对齐 Rust 的 `fixture_snapshot`、`snapshot_binary_fixture_matches_client_decoder` 中的十六进制字节、`shared/net/snapshotFixture.ts` 的 `FIXTURE_HEX` 和 `shared/net/snapshotCodec.test.ts` 的解码期望。运行 `bun run server:test` 和 `bun test`。
 
@@ -31,9 +38,8 @@ PORT=3010 UDP_PORT=3011 bun run server:dev
 WS_URL=ws://localhost:3010/ws bun run smoke
 ```
 
-浏览器视觉验收：
+## 实机验收
 
-1. 启动后端并设置允许的 origin，例如 `PORT=3002 UDP_PORT=3003 ALLOWED_ORIGINS=http://127.0.0.1:8091 cargo run --manifest-path backend/Cargo.toml`。
-2. 启动 Vite 时把客户端直连后端：`VITE_SERVER_URL=http://127.0.0.1:3002 bun run dev -- --port 8091 --strictPort --host 127.0.0.1`。
-3. 浏览器检查大厅快速匹配空房 → 建房弹窗、对局 HUD（生命、车辆耐久/燃料、提示流）、房屋宝箱、野怪外形与死亡提示。开发代理指向 `localhost:3000` 在本环境可能因 IPv6 解析失败，优先用显式 `VITE_SERVER_URL`；`ALLOWED_ORIGINS` 不含页面 origin 会 403。
-4. 触控改动按[触控验收](references/weapons.md#触控验收)检查。结束后按记录的 PID 或服务名清理本次启动的进程，避免使用宽泛的 `pkill -f`。
+- 检查当前服务的端口和构建。Rust 改动需要重启，先确认房间空闲。有活动比赛时使用独立端口并通过 `VITE_SERVER_URL` 直连，确保页面地址在允许的 origin 内。结束后只清理本次的临时进程。
+- 在浏览器分别用键盘、鼠标和真实触屏事件验证。沿着输入、服务器接受、快照回传、画面和下一次操作检查。调用按钮的 `.click()` 或只看发包不能证明玩法可用。
+- 对局内检查相关模式、重开、断线恢复和两种语言。涉及视觉改动保留相同机位的前后截图。武器操作见[触控验收](references/weapons.md#触控验收)。

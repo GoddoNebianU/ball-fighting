@@ -1,3 +1,4 @@
+import { FIRE_MAGE, TEMPEST } from "@shared/sim/weapons";
 import { storage } from "../../engine/utils/storage";
 import { gameAudio } from "../audio/gameAudio";
 
@@ -18,7 +19,9 @@ class UserSettings {
 
   public getSkin(): number {
     const skin = storage.getNumber("bf_skin") ?? 0;
-    return Number.isInteger(skin) && skin >= 0 && skin <= 4 ? skin : 0;
+    return Number.isInteger(skin) && skin >= FIRE_MAGE && skin <= TEMPEST
+      ? skin
+      : 0;
   }
   public setSkin(value: number): void {
     storage.setNumber("bf_skin", value);

@@ -1,7 +1,11 @@
 # 战场与界面渲染
 
-- 在 `src/app/screens/fighting/network/` 中，Three.js 的 `Battlefield.ts` 绘制战场和动态实体，`Surfaces.ts` 管理材质与地形。PixiJS 绘制 HUD 和反馈。战场使用明亮、低饱和度的写实材质，保留角色轮廓与交互标记的辨识度。资产来源记录在 public/models/CREDITS.txt 和 public/audio/CREDITS.txt。
-- `installTheme` 将主题变量同步到 DOM。大厅、等待室和对局共用 `openSettingsDialog`。
-- `getResolution()` 通过 `resolutionForDevicePixelRatio(dpr)` 将分辨率限制在 1–2 倍。强制 1× 屏使用 2× 画布会让像素量增加到四倍。
-- 用 `camera.test.ts` 和 `src/engine/utils/getResolution.test.ts` 验证不同宽高比下的可见面积为 1600 × 900，且 DPR 只影响清晰度。
-- 检查 `Battlefield.ts` 根据 `searchedHouses` 绘制房屋。覆盖首帧空列表、搜索后和重开后的宝箱显示。若增加缓存，区分未初始化和空列表。
+- `Battlefield.ts` 负责 Three.js 实体，`Surfaces.ts` 负责地形和材质，PixiJS 负责 HUD 和反馈。资源授权记录在 `public/models/CREDITS.txt`、`public/audio/CREDITS.txt`。
+- 在实际对局视距下检查比例。人物相对载具保持小巧，让坦克有重量感。细化枪管、弹匣、刃口、履带、炮塔等有功能的结构，保留清晰轮廓。使用实例化并检查帧率。
+- 镜头用逻辑尺寸和 `cameraScaleForViewport`。改视距同步 `WORLD_VIEW_AREA` 与测试，验证不同宽高比下世界可见面积一致。DPR 只影响清晰度。
+
+## 攻击表现
+
+- 每种武器有可辨认的起手、运动轨迹和命中反馈。未命中也要看到出招，缺资源或缺前置条件给出原因。检验本地与远端，避免预测重复播放或吞掉确认事件。
+- 刀斧锤按服务端角度、长度和宽度挥动。轨迹光效只能辅助辨识。分帧检查刀尖、身后、遮挡和同一目标多次接触。
+- 即时攻击同步真实起终点和高度。连锁闪电逐跳显示，提前引雷显示施法者到各落点的路径，延迟攻击先预警再结算。投射物从各自发射点出发，禁止用固定长度的光束穿墙。

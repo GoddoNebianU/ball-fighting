@@ -105,9 +105,10 @@ export class IslandMinimap extends Container {
         .fill(health <= 30 ? 0xff795e : 0xfbe9a1)
         .stroke(line);
       for (const m of snapshot.monsters)
-        g.circle(x(m.x), y(m.y), 2.5)
-          .fill(0xff806f)
-          .stroke({ color: ink, width: 1 });
+        if (m.kind === "zombie")
+          g.circle(x(m.x), y(m.y), 2.5)
+            .fill(0xff806f)
+            .stroke({ color: ink, width: 1 });
     }
     for (const shop of snapshot.shops) {
       const sx = x(shop.x),
@@ -117,7 +118,17 @@ export class IslandMinimap extends Container {
         .stroke(line);
     }
     for (const m of snapshot.monsters)
-      if (m.kind === "shoggoth")
+      if (
+        m.kind === "grove" &&
+        me &&
+        (m.ownerId === me.id ||
+          (me.team !== 0 &&
+            snapshot.players.some(
+              (p) => p.id === m.ownerId && p.team === me.team,
+            )))
+      )
+        g.circle(x(m.x), y(m.y), 2.5).fill(0x80ff89).stroke(line);
+      else if (m.kind === "shoggoth")
         g.circle(x(m.x), y(m.y), 5).fill(0xd44bfd).stroke(line);
     if (!me) return;
     for (const p of snapshot.players) {

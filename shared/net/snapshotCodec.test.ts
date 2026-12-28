@@ -76,6 +76,7 @@ test("decodes the encoder fixture shared with the Rust server", () => {
     monsters: [
       {
         id: "wild-0",
+        z: 42,
         x: 1.5,
         y: -2.25,
         aim: 0.5,
@@ -83,6 +84,18 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         ranged: true,
         health: 40,
         maxHealth: 60,
+      },
+      {
+        id: "grove-p1",
+        z: 0,
+        ownerId: "p1",
+        kind: "grove",
+        ranged: false,
+        health: 72,
+        maxHealth: 72,
+        x: 0,
+        y: 0,
+        aim: 0,
       },
     ],
     players: [
@@ -94,11 +107,14 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         connected: true,
         isHost: true,
         reloading: true,
+        reloadEndAt: 2400,
         isDead: false,
         driving: true,
         state: "attack",
         team: 1,
         skin: 3,
+        swing: { weapon: 21, angle: 0.5, reach: 114, back: 0, width: 12 },
+        seal: "target",
         level: 2,
         x: 10.5,
         y: -20.25,
@@ -119,6 +135,8 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         frenzy: 8,
         barrage: 1,
         storm: 2,
+        buff: "haste",
+        buffUntil: 12500,
         vehicleKind: "buggy",
         vehicleSeat: "driver",
         vehicleFuel: 0.75,
@@ -160,11 +178,11 @@ test("decodes the encoder fixture shared with the Rust server", () => {
 
 test("rejects unknown versions, truncation, and trailing bytes", () => {
   const bytes = fixtureBytes();
-  expect(bytes[0]).toBe(8);
+  expect(bytes[0]).toBe(11);
   expect(() => decodeSnapshot(bytes.subarray(0, bytes.length - 1))).toThrow();
   expect(() =>
-    decodeSnapshot(new Uint8Array([9, ...bytes.subarray(1)])),
-  ).toThrow("unsupported snapshot version 9");
+    decodeSnapshot(new Uint8Array([12, ...bytes.subarray(1)])),
+  ).toThrow("unsupported snapshot version 12");
   expect(() => decodeSnapshot(new Uint8Array([...bytes, 0]))).toThrow(
     "trailing bytes",
   );

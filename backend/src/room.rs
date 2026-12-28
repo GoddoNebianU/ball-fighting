@@ -433,7 +433,6 @@ impl GameRoom {
                 spawn_index: None,
             });
             if let Some(index) = added {
-                self.world.players[index].skin = (i % 4) as u8;
                 self.world.players[index].ai.difficulty = self.ai_difficulty;
             }
         }

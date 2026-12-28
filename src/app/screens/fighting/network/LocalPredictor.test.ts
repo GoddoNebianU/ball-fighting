@@ -42,6 +42,8 @@ function snapshot(overrides: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
     frenzy: 0,
     barrage: 0,
     storm: 0,
+    buff: "none",
+    buffUntil: 0,
     vehicleKind: null,
     vehicleSeat: null,
     vehicleFuel: 0,

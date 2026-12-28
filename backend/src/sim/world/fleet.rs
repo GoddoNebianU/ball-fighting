@@ -112,7 +112,7 @@ impl World {
             }
             match e.rig {
                 Roller => e.distance = 0.,
-                Shield => e.cargo = 120,
+                Shield => e.cargo = 220,
                 Hive => e.cargo = 3,
                 Water => e.cargo -= 1,
                 Jet => e.cargo = 1 - e.cargo,
@@ -124,7 +124,7 @@ impl World {
                         target: e.target,
                         start: now,
                         due: e.active,
-                        damage: 92.,
+                        damage: 120.,
                         kind: 1,
                     });
                 }
@@ -276,7 +276,7 @@ impl World {
             Hammer => {
                 start = e.origin;
                 end = start;
-                (125., 48., 950.)
+                (125., 75., 1100.)
             }
             Drifter => {
                 self.vehicles[vi].turn_rate = 2.9;
@@ -295,7 +295,7 @@ impl World {
                 pierce = true;
                 self.players[driver].push_vx -= angle.cos() * 500.;
                 self.players[driver].push_vy -= angle.sin() * 500.;
-                (20., 95., 370.)
+                (20., 125., 370.)
             }
             Broadside => {
                 let lane = if e.active - now > 380. {
@@ -329,7 +329,7 @@ impl World {
                     }
                     (38., 0., 450.)
                 } else {
-                    (36., 7., 25.)
+                    (36., 11., 25.)
                 }
             }
             Arc => {
@@ -368,7 +368,7 @@ impl World {
                     e.active = 0.;
                     return;
                 }
-                (26., 18., 90.)
+                (26., 29., 90.)
             }
             Net => {
                 start = e.origin;
@@ -382,7 +382,7 @@ impl World {
         let name = self.players[driver].name.clone();
         let mut hits = Vec::new();
         for (i, m) in self.monsters.iter().enumerate() {
-            if m.health > 0. {
+            if m.health > 0. && !self.allied_summon(&owner, m) {
                 hits.push((true, i, Point { x: m.x, y: m.y }, m.kind.radius()));
             }
         }

@@ -51,11 +51,11 @@ impl World {
                         let climbing = p.climb != 0
                             && (p.x - h.x - 85.).abs() < 2.
                             && (p.y - h.y - 135.).abs() < 2.;
-                        if (i == 3 && climbing)
-                            || (p.z > 0. && h.contains(p.x, p.y) && !h.supports(p.x, p.y))
+                        if p.flight.is_none()
+                            && ((i == 3 && climbing)
+                                || (p.z > 0. && h.contains(p.x, p.y) && !h.supports(p.x, p.y)))
                         {
-                            p.z = 0.;
-                            p.climb = 0;
+                            p.lift(0., "");
                         }
                     }
                 }

@@ -96,9 +96,11 @@ export type MonsterKind =
   | "deep_one"
   | "shoggoth"
   | "nightgaunt"
-  | "elder_thing";
+  | "elder_thing"
+  | "grove";
 
 export interface MoveInput {
+  respawnSkin?: number;
   throwRange?: number;
   slope?: number;
   /** Walking strafe axis; for vehicle drivers this is steering (right = +). */
@@ -128,6 +130,14 @@ export function createEmptyInput(): MoveInput {
 }
 
 export interface PlayerSnapshot {
+  swing?: {
+    weapon: number;
+    angle: number;
+    reach: number;
+    back: number;
+    width: number;
+  };
+  seal?: string;
   z: number;
   id: string;
   name: string;
@@ -145,6 +155,7 @@ export interface PlayerSnapshot {
   /** Remaining ammunition, or the shared mana pool for staff spells. */
   ammo: number;
   reloading: boolean;
+  reloadEndAt?: number;
   protectedUntil: number;
   isDead: boolean;
   respawnAt: number;
@@ -162,6 +173,8 @@ export interface PlayerSnapshot {
   frenzy: number;
   barrage: number;
   storm: number;
+  buff: "none" | "bless" | "stoneskin" | "haste";
+  buffUntil: number;
   vehicleKind: VehicleKind | null;
   vehicleSeat: VehicleSeat | null;
   /** 0..1 remaining fuel when mounted in a helicopter. */
@@ -196,6 +209,8 @@ export interface KillFeedEntry {
 
 export type GameMode = "ffa" | "team" | "zombie";
 export interface MonsterSnapshot extends Vec2 {
+  z?: number;
+  ownerId?: string;
   id: string;
   aim: number;
   kind: MonsterKind;
@@ -243,6 +258,13 @@ export interface GameSnapshot {
 }
 
 export type SimEvent =
+  | {
+      type: "cast_path";
+      weaponIndex: number;
+      from: [number, number, number];
+      to: [number, number, number];
+      hop: number;
+    }
   | { type: "building_damaged"; house: HouseDef; section: number }
   | {
       type: "damage";
@@ -286,6 +308,13 @@ export type SimEvent =
       aim: number;
     }
   | {
+      type: "deflect";
+      playerId: string;
+      reflected: boolean;
+      x: number;
+      y: number;
+    }
+  | {
       type: "impact";
       weaponIndex: number;
       x: number;
@@ -327,6 +356,7 @@ export type SimEvent =
   | {
       type: "elite_slain";
       mage?: boolean;
+      lightning?: boolean;
       playerName: string;
       x: number;
       y: number;

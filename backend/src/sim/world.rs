@@ -1,10 +1,14 @@
 use super::terrain::elevation;
 #[cfg(test)]
 mod arena;
+mod classes;
 mod combat;
 mod defense;
 mod fleet;
-use super::types::{Equipment, Rig};
+mod flight;
+mod melee;
+mod techniques;
+use super::types::{Buff, Equipment, Rig};
 mod island_rules;
 mod magic;
 #[cfg(test)]
@@ -13,6 +17,7 @@ mod shop;
 mod snapshot;
 mod strikes;
 mod structures;
+mod summons;
 #[cfg(test)]
 pub(crate) mod training;
 mod vehicles;
@@ -31,11 +36,7 @@ use super::types::{
     PlayerSnapshot, Point, SimBullet, SimEvent, SimPack, SimPlayer, Strike, Tree, TreeKind,
     TreeSnapshot, Vehicle, VehicleKind, VehicleSeat, VehicleSnapshot,
 };
-use super::weapons::{
-    get_weapon, mana_cost, WeaponDef, WeaponKind, DEFAULT_WEAPON_INDEX, FIREBALL, FIRE_MAGE,
-    MAGIC_MISSILE, MANA_PER_SECOND, MAX_MANA, PLAYER_WEAPON_COUNT, VEHICLE_RAM_WEAPON_INDEX,
-    VEHICLE_WEAPON_INDEX, WEAPONS,
-};
+use super::weapons::*;
 use crate::rng::Rng;
 
 const SWITCH_LOCK_MS: f64 = 120.0;
@@ -71,6 +72,7 @@ fn sanitize_axis(value: f64) -> f64 {
 pub fn sanitize_input(input: &MoveInput) -> MoveInput {
     let weapon_index = input.weapon_index;
     MoveInput {
+        respawn_skin: None,
         slope: if input.slope.is_finite() {
             input.slope.clamp(-6., 6.)
         } else {
@@ -85,7 +87,7 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
         },
         attack: input.attack,
         block: input.block,
-        weapon_index: if mana_cost(weapon_index).is_some() {
+        weapon_index: if (FIREBALL..=METEOR).contains(&weapon_index) {
             weapon_index
         } else {
             weapon_index.clamp(1, PLAYER_WEAPON_COUNT as i32)
@@ -229,6 +231,7 @@ impl World {
             }
         };
         let player = SimPlayer {
+            flight: None,
             z: 0.,
             climb: 0,
             team,
@@ -243,6 +246,8 @@ impl World {
             frenzy: 0,
             barrage: 0,
             storm: 0,
+            buff: Buff::None,
+            buff_until: 0.,
             vitality_level: 0,
             vehicle_id: None,
             vehicle_kind: None,
@@ -251,6 +256,12 @@ impl World {
             interacting: false,
             upgrading: false,
             was_blocking: false,
+            parry_until: 0.,
+            parry_ready: 0.,
+            spin_until: 0.,
+            draw_start: None,
+            swing: None,
+            seal: None,
             id: options.id,
             name: options.name,
             color: options.color,
@@ -330,7 +341,7 @@ impl World {
         player.name = name;
         player.color = color;
         player.is_ai = bot.is_some();
-        if player.skin == FIRE_MAGE {
+        if player.skin != 0 {
             player.set_skin(0);
         }
         player.connected = true;
@@ -471,6 +482,19 @@ impl World {
         if !player.can_equip(player.input.weapon_index) {
             player.input.weapon_index = player.weapon_index;
         }
+        if player.is_dead {
+            if let Some(skin @ (0 | FIRE_MAGE..=TEMPEST)) = input.respawn_skin {
+                player.set_skin(skin);
+                player.color = [
+                    0xffa65e, 0, 0, 0, 0xff784e, 0x454875, 0x449770, 0xc55b46, 0x6489bc, 0x89b64b,
+                    0x8867ce,
+                ][skin as usize];
+            }
+            player.input = MoveInput {
+                weapon_index: player.weapon_index,
+                ..Default::default()
+            };
+        }
         player.last_processed_seq = seq;
         player.last_input_at = self.server_time;
         true
@@ -546,6 +570,10 @@ impl World {
 
         let mut index = 0;
         while index < self.players.len() {
+            if self.players[index].buff_until <= self.server_time {
+                self.players[index].buff = Buff::None;
+                self.players[index].buff_until = 0.;
+            }
             if self.players[index].is_dead {
                 let player = &mut self.players[index];
                 player.vx = 0.0;
@@ -581,12 +609,20 @@ impl World {
                 };
             }
 
-            if self.players[index].skin == FIRE_MAGE {
+            if self.players[index].uses_mana() {
                 self.update_magic(index, dt);
+            }
+            if self.step_flight(index, dt) {
+                if self.is_finished() {
+                    return;
+                }
+                index += 1;
+                continue;
             }
             self.interactions(index);
             if !self.step_ladder(index, dt) {
                 self.update_player(index, dt);
+                self.advance_swing(index);
             }
             if self.status != GameStatus::Playing {
                 return;
@@ -675,7 +711,8 @@ impl World {
             let player = &mut self.players[index];
             player.aim = normalize_angle(player.input.aim);
 
-            if player.input.weapon_index != player.weapon_index
+            if player.swing.is_none()
+                && player.input.weapon_index != player.weapon_index
                 && player.can_equip(player.input.weapon_index)
             {
                 player.weapon_index = player.input.weapon_index;
@@ -730,7 +767,7 @@ impl World {
                         player.x = resolved.0.clamp(h.x - 99., h.x + 99.);
                         player.y = resolved.1.clamp(h.y - 59., h.y + 59.);
                         if !h.supports(player.x, player.y) {
-                            player.z = 0.;
+                            player.lift(0., "");
                         }
                     }
                 } else {
@@ -1003,6 +1040,7 @@ impl World {
         let player = &mut self.players[index];
         player.z = 0.;
         player.climb = 0;
+        player.flight = None;
         player.x = pad.0;
         player.y = pad.1;
         player.protected_until = self.server_time + ARENA.spawn_protection_ms;
@@ -1011,6 +1049,13 @@ impl World {
         player.push_vx = 0.0;
         player.push_vy = 0.0;
         player.health = player.max_health;
+        player.was_blocking = false;
+        player.parry_until = 0.;
+        player.parry_ready = 0.;
+        player.spin_until = 0.;
+        player.draw_start = None;
+        player.swing = None;
+        player.seal = None;
         player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
         player.mana = MAX_MANA;
         player.missiles_left = 0;
@@ -1044,6 +1089,10 @@ impl World {
         }
         if player.hit_until > now {
             player.state = PlayerAnimState::Hit;
+            return;
+        }
+        if player.blade_guard() && player.spin_until <= now {
+            player.state = PlayerAnimState::Block;
             return;
         }
         if player.attack_until > now {
@@ -1125,7 +1174,15 @@ fn reset_player(player: &mut SimPlayer) {
     player.frenzy = 0;
     player.barrage = 0;
     player.storm = 0;
+    player.buff = Buff::None;
+    player.buff_until = 0.;
     player.was_blocking = false;
+    player.parry_until = 0.;
+    player.parry_ready = 0.;
+    player.spin_until = 0.;
+    player.draw_start = None;
+    player.swing = None;
+    player.seal = None;
     player.level = 0;
     player.gold = 0;
     player.interacting = false;
@@ -1133,6 +1190,7 @@ fn reset_player(player: &mut SimPlayer) {
     let spawn = get_spawn_point(player.spawn_index);
     player.z = 0.;
     player.climb = 0;
+    player.flight = None;
     player.x = spawn.x;
     player.y = spawn.y;
     player.vx = 0.0;
@@ -1140,11 +1198,7 @@ fn reset_player(player: &mut SimPlayer) {
     player.push_vx = 0.0;
     player.push_vy = 0.0;
     player.aim = 0.0;
-    player.weapon_index = if player.skin == FIRE_MAGE {
-        FIREBALL
-    } else {
-        DEFAULT_WEAPON_INDEX
-    };
+    player.weapon_index = starting_weapon(player.skin);
     player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();
     player.mana = MAX_MANA;
     player.missiles_left = 0;

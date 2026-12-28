@@ -4,7 +4,40 @@
  */
 
 import { Container, Graphics } from "pixi.js";
-import { WEAPONS } from "@shared/sim/weapons";
+import {
+  WEAPONS,
+  LONG_BOW,
+  VAULT_BOW,
+  FAN_BOW,
+  BLOOD_RITE,
+  OATH,
+  BLOOM,
+  VINE,
+  STORM_LINE,
+  STORM_RING,
+  SHURIKEN,
+  SHADOW_THRUST,
+  WINGMEN,
+  METEOR,
+  WHIRLWIND,
+  HEW,
+  MAUL,
+  EXECUTE,
+  PIN,
+  BREACH,
+  BLINK,
+  AEGIS,
+  COMMAND,
+  DRAW,
+  BURNOUT,
+  SEAL,
+  WELL,
+  CHAIN,
+  DISCHARGE,
+  DRAIN,
+  RECALL,
+  SNARE,
+} from "@shared/sim/weapons";
 
 import { INK, PAPER, RED, RED_DEEP, YELLOW } from "../../../ui/theme";
 
@@ -25,6 +58,61 @@ const MAX_PARTICLES = 160;
 export class NetworkEffects extends Container {
   private readonly particles: Particle[] = [];
 
+  public castPath(
+    start: [number, number],
+    end: [number, number],
+    weapon: number,
+    hop: number,
+  ) {
+    const electric = weapon === CHAIN || weapon === DISCHARGE;
+    const tint =
+      weapon === DISCHARGE
+        ? 0xffc561
+        : electric
+          ? 0x75eaff
+          : WEAPONS[weapon].projectileColor;
+    const g = new Graphics();
+    const dx = end[0] - start[0],
+      dy = end[1] - start[1],
+      len = Math.max(1, Math.hypot(dx, dy));
+    const count = Math.max(4, Math.ceil(len / 22));
+    const points: number[] = [];
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const offset =
+        i === 0 || i === count
+          ? 0
+          : electric
+            ? (i % 2 ? 1 : -1) * (6 + Math.random() * 12)
+            : weapon === DRAIN
+              ? 12 * Math.sin(t * 10)
+              : 0;
+      const px = dx * t - (offset * dy) / len,
+        py = dy * t + (offset * dx) / len;
+      points.push(px, py);
+      if (electric && i % 3 === 1 && i < count)
+        g.moveTo(px, py)
+          .lineTo(px + offset, py + 16)
+          .lineTo(px + offset * 2, py + 20)
+          .stroke({ color: tint, width: 2 });
+    }
+    for (const [width, color, alpha] of [
+      [18, tint, 0.23],
+      [8, tint, 0.95],
+      [3, 0xffffff, 1],
+    ])
+      g.poly(points, false).stroke({ width, color, alpha, join: "round" });
+    g.circle(dx, dy, 10)
+      .fill(0xffffff)
+      .circle(dx, dy, 17)
+      .stroke({ width: 3, color: tint });
+    g.position.set(...start);
+    this.addChild(g);
+    const life = electric ? 0.41 : 0.26;
+    const delay = hop * 0.055;
+    g.visible = !delay;
+    this.pushParticle(g, 0, 0, life + delay, life, 0, 0);
+  }
   public lightning(x: number, y: number): void {
     const bolt = new Graphics();
     const path = [0, 0, -46, -102, -6, -87, -30, -195, 20, -178, 0, -380];
@@ -125,6 +213,96 @@ export class NetworkEffects extends Container {
     const color = def.manaCost ? def.projectileColor : bulletColor(weaponIndex);
     const g = new Graphics();
 
+    if (weaponIndex === METEOR) return;
+    if (weaponIndex === WINGMEN) {
+      this.spawnHitSpark(x, y, def.projectileColor);
+      return;
+    }
+    if (
+      [
+        5,
+        SHADOW_THRUST,
+        WHIRLWIND,
+        HEW,
+        BLOOD_RITE,
+        MAUL,
+        EXECUTE,
+        BREACH,
+        PIN,
+        BLINK,
+        AEGIS,
+        VINE,
+        RECALL,
+        SNARE,
+      ].includes(weaponIndex)
+    )
+      return;
+    if (weaponIndex === SHURIKEN) {
+      for (const dir of [-1, 0, 1]) {
+        const a = (dir * def.spreadDeg * Math.PI) / 180;
+        g.moveTo(4, 0)
+          .lineTo(45 * Math.cos(a), 45 * Math.sin(a))
+          .stroke({ width: 3, color: def.projectileColor });
+      }
+      g.rotation = aim;
+      g.position.set(x, y);
+      this.addChild(g);
+      const duration = def.durationMs / 1000;
+      this.pushParticle(g, 0, 0, duration, duration, 0, 0);
+      return;
+    }
+    if (weaponIndex >= LONG_BOW) {
+      const tint = def.projectileColor;
+      if (
+        [DRAW, BURNOUT, SEAL, WELL, CHAIN, DISCHARGE, DRAIN].includes(
+          weaponIndex,
+        )
+      ) {
+        for (let i = 0; i < 6; i++)
+          g.circle(
+            26 * Math.cos((i * Math.PI) / 3),
+            26 * Math.sin((i * Math.PI) / 3),
+            5,
+          ).fill(tint);
+      } else if ([COMMAND, OATH, BLOOM, STORM_RING].includes(weaponIndex)) {
+        g.circle(0, 0, def.range).stroke({ color: tint, width: 5, alpha: 0.8 });
+        g.circle(0, 0, def.range - 9).fill({ color: tint, alpha: 0.13 });
+        for (let i = 0; i < 10; i++) {
+          const a = (i * Math.PI) / 5,
+            x = Math.cos(a) * def.range * 0.76,
+            y = Math.sin(a) * def.range * 0.76;
+          if (weaponIndex === BLOOM)
+            g.rect(x - 3, y - 12, 6, 24)
+              .rect(x - 12, y - 3, 24, 6)
+              .fill(tint);
+          else g.circle(x, y, 6).fill(tint);
+        }
+      } else if (weaponIndex === VINE || weaponIndex === STORM_LINE) {
+        for (let i = 0; i < 12; i++)
+          g.lineTo((i * def.range) / 12, i % 2 ? 7 : -7);
+        g.stroke({ color: tint, width: 6 });
+        g.rotation = aim;
+      } else if (def.kind === "melee") {
+        g.arc(0, 0, def.range, -0.9, 0.9).stroke({
+          color: tint,
+          width: 12,
+          alpha: 0.85,
+        });
+        g.rotation = aim;
+      } else {
+        const count = weaponIndex === FAN_BOW ? 2 : 0;
+        for (let i = -count; i <= count; i++)
+          g.moveTo(0, 0)
+            .lineTo(weaponIndex <= VAULT_BOW ? 51 : 24, i * 10)
+            .stroke({ color: tint, width: 4 });
+        g.rotation = aim;
+      }
+      g.position.set(x, y);
+      this.addChild(g);
+      const duration = def.durationMs / 1000;
+      this.pushParticle(g, 0, 0, duration, duration, 0, 0);
+      return;
+    }
     if (def.kind === "melee") {
       const radius = Math.min(def.range, 96);
       g.arc(0, 0, radius, -0.78, 0.78).stroke({
@@ -186,6 +364,8 @@ export class NetworkEffects extends Container {
         continue;
       }
 
+      if (particle.life > particle.maxLife) continue;
+      particle.gfx.visible = true;
       const damping = Math.exp(-particle.drag * dt);
       particle.vx *= damping;
       particle.vy *= damping;

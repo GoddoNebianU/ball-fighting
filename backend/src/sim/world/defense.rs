@@ -59,7 +59,8 @@ impl World {
     pub(super) fn tick_defense(&mut self, timed_out: bool) {
         self.monsters.retain(|m| m.health > 0.);
         let d = &mut self.defense;
-        let cleared = d.pending == 0 && self.monsters.is_empty();
+        let cleared =
+            d.pending == 0 && !self.monsters.iter().any(|m| m.kind == MonsterKind::Zombie);
         let victory = cleared && d.wave == d.waves && d.health > 0;
         if victory || timed_out || d.health == 0 {
             self.status = GameStatus::Finished;

@@ -8,7 +8,12 @@ const DOOR_HALF_WIDTH: f64 = 54.;
 pub const MAP_ID: &str = "strait";
 /// Road footprints as [center x, center y, width, depth], shared with both views.
 pub fn roads() -> Vec<[f64; 4]> {
-    vec![[0., 0., ARENA.width, 178.]]
+    let mut roads = vec![[0., 0., ARENA.width, 178.]];
+    for side in [-1., 1.] {
+        roads.push([0., side * 850., 2898., 178.]);
+        roads.push([side * 1360., 0., 178., 1700.]);
+    }
+    roads
 }
 pub(super) struct Layout {
     houses: &'static [(i32, i32)],
@@ -175,7 +180,9 @@ pub fn island() -> GameMap {
 
     // Gaps in the channel are the only ground crossings.
     for sign in [-1, 1] {
-        place("sea", 0, sign * 490, 560, 620);
+        // Central span ±180, side spans centred at ±850 with 224 clearance.
+        place("sea", 0, sign * 459, 560, 558);
+        place("sea", 0, sign * 1006, 560, 88);
         for &(x, y) in plan.houses {
             house_specs.push(((sign * x).into(), (sign * y).into(), 280., 200.));
         }
@@ -341,7 +348,7 @@ mod tests {
         let map = island();
         let nav = NavGrid::build(&map.obstacles);
         let mut markers = vec![(0., 0., 110.), (540., 0., 110.)];
-        for y in [0.] {
+        for y in [-850., 0., 850.] {
             for x in [-320., 0., 320.] {
                 markers.push((x, y, 70.));
             }

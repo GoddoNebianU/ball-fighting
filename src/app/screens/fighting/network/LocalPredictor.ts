@@ -88,6 +88,7 @@ export class LocalPredictor {
       snapshot.z > 0 && !snapshot.vehicleKind
         ? this.houses.find(
             (h) =>
+              Math.abs(snapshot.z - h.roofHeight) < 0.1 &&
               Math.abs(h.x - snapshot.x) < h.width / 2 &&
               Math.abs(h.y - snapshot.y) < h.height / 2,
           )

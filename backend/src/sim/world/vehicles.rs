@@ -519,7 +519,7 @@ impl World {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, monster)| {
-                    if monster.health <= 0.0 {
+                    if monster.health <= 0.0 || self.allied_summon(&driver_id, monster) {
                         return None;
                     }
                     let reach = kind.ram_radius() + monster.kind.radius() + 1.0;

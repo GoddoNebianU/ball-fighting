@@ -49,7 +49,7 @@ import {
   roomSettingsDialog,
 } from "../../ui/DomModal";
 
-import { avatar, icon, skins } from "./LobbyUI";
+import { avatar, icon, skins, character } from "./LobbyUI";
 import "./lobby.css";
 
 const STORAGE_NAME_KEY = "bf_player_name";
@@ -595,12 +595,12 @@ export class LobbyScreen extends Container {
     const hero = element("div", "hero");
     const scene = element("div", "scene");
     scene.append(avatar(this.skin));
-    if (this.skin === 4)
-      scene.append(element("span", "mage-hint", t("mage.hint")));
+    const hint = character(this.skin).hint;
+    if (hint) scene.append(element("span", "mage-hint", t(hint)));
     const choices = element("div", "skins");
     choices.setAttribute("role", "group");
     choices.setAttribute("aria-label", t("lobby.skin"));
-    skins.forEach(({ name }, i) => {
+    skins.forEach(({ name, id: i }) => {
       const choice = button("", () => {
         this.skin = i;
         userSettings.setSkin(i);
@@ -1070,7 +1070,7 @@ export class LobbyScreen extends Container {
       mapId,
       playerName: this.playerName,
       skin: this.skin,
-      color: skins[this.skin].color,
+      color: character(this.skin).color,
     };
     if (password && password.length > 0) {
       payload.password = password;
@@ -1086,7 +1086,7 @@ export class LobbyScreen extends Container {
       roomId: room.id,
       playerName: this.playerName,
       skin: this.skin,
-      color: skins[this.skin].color,
+      color: character(this.skin).color,
     };
     if (password && password.length > 0) {
       payload.password = password;

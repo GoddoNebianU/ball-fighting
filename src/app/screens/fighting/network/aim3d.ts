@@ -122,7 +122,8 @@ export function resolveAim(
   yaw = 0,
   stickRange = 0,
 ) {
-  const range = getWeapon(index).range,
+  const weapon = getWeapon(index),
+    range = weapon.range,
     z = me.z + elevation(p.x, p.y),
     lob = isLob(index),
     height = lob ? 0 : 32;
@@ -168,7 +169,13 @@ export function resolveAim(
   }
   const direction = aim;
   const cone =
-    index === 4 ? 0.105 : index === 5 ? 0.65 : index === 1 ? 0.38 : 0.24;
+    index === 4
+      ? 0.105
+      : weapon.kind === "melee"
+        ? 0.65
+        : index === 1
+          ? 0.38
+          : 0.24;
   const rooftop = touch && me.z > 0 && !me.vehicleKind;
   const home = rooftop
     ? map?.houses.find((h) => h.roofHeight === me.z && onRoof(h, p))
@@ -181,7 +188,12 @@ export function resolveAim(
       d = Math.hypot(dx, dy);
     // A short drag and a long throw along the same bearing must stay distinct.
     if (lob && stickRange > 0 && Math.abs(d - stickRange) > 75) return;
-    if (d > distance || d < 1 || (index === 5 && Math.abs(ez - z) > 40)) return;
+    if (
+      d > distance ||
+      d < 1 ||
+      (weapon.kind === "melee" && Math.abs(ez - z) > 40)
+    )
+      return;
     if (
       !lob &&
       home &&
@@ -214,10 +226,16 @@ export function resolveAim(
           enemy.isDead ||
           (me.team !== 0 && enemy.team === me.team) ||
           enemy.protectedUntil > s.serverTime
-        : enemy.health <= 0
+        : enemy.health <= 0 ||
+          (enemy.kind === "grove" &&
+            (enemy.ownerId === me.id ||
+              (me.team !== 0 &&
+                s.players.some(
+                  (p) => p.id === enemy.ownerId && p.team === me.team,
+                ))))
     )
       continue;
-    const ez = elevation(enemy.x, enemy.y) + ("z" in enemy ? enemy.z : 0);
+    const ez = elevation(enemy.x, enemy.y) + (enemy.z ?? 0);
     if (!touch) {
       // Intersect the projected body at chest height without horizontal snapping.
       const point = screenPoint(enemy.x, enemy.y, ez + 28, yaw);
@@ -232,7 +250,7 @@ export function resolveAim(
     }
     consider(enemy, ez, cone);
   }
-  const aimDown = rooftop && index !== 5 && !lob;
+  const aimDown = rooftop && weapon.kind !== "melee" && !lob;
   if (aimDown && !locked) {
     for (const tree of s.trees ?? []) {
       if (tree.health > 0) consider(tree, elevation(tree.x, tree.y), 0.12);

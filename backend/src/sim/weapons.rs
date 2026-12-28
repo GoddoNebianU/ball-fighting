@@ -23,6 +23,43 @@ pub struct WeaponDef {
     pub vehicle_only: bool,
 }
 
+pub const RANGER: u8 = 6;
+pub const BERSERKER: u8 = 7;
+pub const WARDEN: u8 = 8;
+pub const DRUID: u8 = 9;
+pub const TEMPEST: u8 = 10;
+pub const LONG_BOW: i32 = 15;
+pub const FAN_BOW: i32 = 16;
+pub const VAULT_BOW: i32 = 17;
+pub const HEW: i32 = 18;
+pub const HURL_AXE: i32 = 19;
+pub const BLOOD_RITE: i32 = 20;
+pub const MAUL: i32 = 21;
+pub const SEAL: i32 = 22;
+pub const OATH: i32 = 23;
+pub const THORN: i32 = 24;
+pub const VINE: i32 = 25;
+pub const BLOOM: i32 = 26;
+pub const SPARK: i32 = 27;
+pub const STORM_LINE: i32 = 28;
+pub const WELL: i32 = 30;
+pub const BURNOUT: i32 = 31;
+pub const BLINK: i32 = 32;
+pub const RECALL: i32 = 33;
+pub const DRAW: i32 = 34;
+pub const SNARE: i32 = 35;
+pub const EXECUTE: i32 = 36;
+pub const BREACH: i32 = 37;
+pub const PIN: i32 = 38;
+pub const AEGIS: i32 = 39;
+pub const COMMAND: i32 = 40;
+pub const DRAIN: i32 = 41;
+pub const CHAIN: i32 = 42;
+pub const WINGMEN: i32 = 44;
+pub const METEOR: i32 = 45;
+pub const DISCHARGE: i32 = 43;
+pub const STORM_RING: i32 = 29;
+pub const NINJA: u8 = 5;
 pub const FIRE_MAGE: u8 = 4;
 pub const FIREBALL: i32 = 9;
 pub const MAGIC_MISSILE: i32 = 10;
@@ -32,14 +69,65 @@ pub const MANA_PER_SECOND: f64 = 10.;
 
 pub fn mana_cost(index: i32) -> Option<f64> {
     match index {
+        METEOR => Some(55.),
         FIREBALL => Some(35.),
         MAGIC_MISSILE => Some(24.),
         FIRE_BOLT => Some(6.),
+        OATH => Some(65.),
+        BLOOM => Some(70.),
+        STORM_LINE => Some(32.),
+        STORM_RING => Some(60.),
+        WELL => Some(40.),
+        BURNOUT => Some(15.),
+        AEGIS => Some(20.),
+        CHAIN => Some(30.),
         _ => None,
     }
 }
 
-pub const WEAPONS: [WeaponDef; 12] = [
+pub const SHURIKEN: i32 = 12;
+pub const SHADOW_THRUST: i32 = 13;
+pub const WHIRLWIND: i32 = 14;
+
+pub fn starting_weapon(skin: u8) -> i32 {
+    match skin {
+        RANGER => LONG_BOW,
+        BERSERKER => HEW,
+        WARDEN => MAUL,
+        DRUID => THORN,
+        TEMPEST => SPARK,
+        NINJA => SHURIKEN,
+        FIRE_MAGE => FIREBALL,
+        _ => DEFAULT_WEAPON_INDEX,
+    }
+}
+
+const fn technique(
+    index: i32,
+    name: &'static str,
+    damage: f64,
+    range: f64,
+    cooldown_ms: f64,
+    knockback: f64,
+) -> WeaponDef {
+    WeaponDef {
+        index,
+        name,
+        kind: WeaponKind::Melee,
+        damage,
+        range,
+        cooldown_ms,
+        duration_ms: 230.,
+        knockback,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: range * 0.6,
+        vehicle_only: false,
+    }
+}
+pub const WEAPONS: [WeaponDef; 46] = [
     WeaponDef {
         index: 0,
         name: "野怪",
@@ -232,6 +320,314 @@ pub const WEAPONS: [WeaponDef; 12] = [
         preferred_range: 400.,
         vehicle_only: false,
     },
+    WeaponDef {
+        index: SHURIKEN,
+        name: "手里剑",
+        kind: WeaponKind::Projectile,
+        damage: 16.,
+        range: 560.,
+        cooldown_ms: 470.,
+        duration_ms: 165.,
+        knockback: 105.,
+        projectile_speed: 870.,
+        spread_deg: 12.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 310.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: SHADOW_THRUST,
+        name: "影刺",
+        kind: WeaponKind::Melee,
+        damage: 58.,
+        range: 175.,
+        cooldown_ms: 700.,
+        duration_ms: 235.,
+        knockback: 325.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 88.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: WHIRLWIND,
+        name: "回旋刃",
+        kind: WeaponKind::Melee,
+        damage: 44.,
+        range: 122.,
+        cooldown_ms: 1050.,
+        duration_ms: 380.,
+        knockback: 1340.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 88.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: LONG_BOW,
+        name: "长弓",
+        kind: WeaponKind::Projectile,
+        damage: 35.,
+        range: 1080.,
+        cooldown_ms: 630.,
+        duration_ms: 185.,
+        knockback: 351.,
+        projectile_speed: 1020.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 540.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: FAN_BOW,
+        name: "散射箭",
+        kind: WeaponKind::Projectile,
+        damage: 14.,
+        range: 465.,
+        cooldown_ms: 860.,
+        duration_ms: 200.,
+        knockback: 109.,
+        projectile_speed: 820.,
+        spread_deg: 21.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 232.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: VAULT_BOW,
+        name: "退步箭",
+        kind: WeaponKind::Projectile,
+        damage: 28.,
+        range: 680.,
+        cooldown_ms: 1120.,
+        duration_ms: 240.,
+        knockback: 422.,
+        projectile_speed: 900.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 340.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: HEW,
+        name: "重斧",
+        kind: WeaponKind::Melee,
+        damage: 41.,
+        range: 141.,
+        cooldown_ms: 550.,
+        duration_ms: 265.,
+        knockback: 364.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 70.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: HURL_AXE,
+        name: "飞斧",
+        kind: WeaponKind::Projectile,
+        damage: 31.,
+        range: 565.,
+        cooldown_ms: 650.,
+        duration_ms: 195.,
+        knockback: 434.,
+        projectile_speed: 740.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 282.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: BLOOD_RITE,
+        name: "血祭",
+        kind: WeaponKind::Melee,
+        damage: 57.,
+        range: 168.,
+        cooldown_ms: 1100.,
+        duration_ms: 385.,
+        knockback: 756.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 84.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: MAUL,
+        name: "战锤",
+        kind: WeaponKind::Melee,
+        damage: 34.,
+        range: 135.,
+        cooldown_ms: 595.,
+        duration_ms: 240.,
+        knockback: 618.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 67.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: SEAL,
+        name: "赎罪圣印",
+        kind: WeaponKind::Melee,
+        damage: 12.,
+        range: 640.,
+        cooldown_ms: 390.,
+        duration_ms: 220.,
+        knockback: 703.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 320.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: OATH,
+        name: "守护誓言",
+        kind: WeaponKind::Melee,
+        damage: 24.,
+        range: 270.,
+        cooldown_ms: 580.,
+        duration_ms: 350.,
+        knockback: 111.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 135.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: THORN,
+        name: "荆刺",
+        kind: WeaponKind::Projectile,
+        damage: 18.,
+        range: 670.,
+        cooldown_ms: 310.,
+        duration_ms: 150.,
+        knockback: 126.,
+        projectile_speed: 835.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 335.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: VINE,
+        name: "藤鞭",
+        kind: WeaponKind::Melee,
+        damage: 32.,
+        range: 248.,
+        cooldown_ms: 740.,
+        duration_ms: 230.,
+        knockback: 940.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 124.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: BLOOM,
+        name: "花开",
+        kind: WeaponKind::Melee,
+        damage: 0.,
+        range: 300.,
+        cooldown_ms: 600.,
+        duration_ms: 400.,
+        knockback: 112.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 150.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: SPARK,
+        name: "电弧弹",
+        kind: WeaponKind::Projectile,
+        damage: 22.,
+        range: 665.,
+        cooldown_ms: 410.,
+        duration_ms: 170.,
+        knockback: 252.,
+        projectile_speed: 920.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 332.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: STORM_LINE,
+        name: "雷径",
+        kind: WeaponKind::Melee,
+        damage: 66.,
+        range: 540.,
+        cooldown_ms: 900.,
+        duration_ms: 250.,
+        knockback: 541.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 270.,
+        vehicle_only: false,
+    },
+    WeaponDef {
+        index: STORM_RING,
+        name: "雷环",
+        kind: WeaponKind::Melee,
+        damage: 82.,
+        range: 182.,
+        cooldown_ms: 920.,
+        duration_ms: 390.,
+        knockback: 826.,
+        projectile_speed: 0.,
+        spread_deg: 0.,
+        max_ammo: f64::INFINITY,
+        reload_ms: 0.,
+        preferred_range: 91.,
+        vehicle_only: false,
+    },
+    technique(WELL, "重力井", 24.0, 420.0, 1050.0, 1051.0),
+    technique(BURNOUT, "焚心", 18.0, 580.0, 1350.0, 383.5),
+    technique(BLINK, "越影斩", 48.0, 240.0, 1150.0, 386.5),
+    technique(RECALL, "回镖", 29.0, 700.0, 520.0, 389.5),
+    technique(DRAW, "贯日", 22.0, 950.0, 720.0, 392.5),
+    technique(SNARE, "绊索雷", 71.0, 235.0, 1400.0, 395.5),
+    technique(EXECUTE, "斩决", 26.0, 128.0, 1250.0, 398.5),
+    technique(BREACH, "破阵", 32.0, 160.0, 1070.0, 401.5),
+    technique(PIN, "戒律重击", 26.0, 148.0, 920.0, 1425.0),
+    technique(AEGIS, "截击", 20.0, 195.0, 1120.0, 793.0),
+    technique(COMMAND, "树灵践踏", 50.0, 176.0, 860.0, 842.0),
+    technique(DRAIN, "寄生", 23.0, 340.0, 750.0, 413.5),
+    technique(CHAIN, "连锁闪电", 38.0, 390.0, 970.0, 416.5),
+    technique(DISCHARGE, "引雷", 19.0, 325.0, 320.0, 419.5),
+    WeaponDef {
+        kind: WeaponKind::Projectile,
+        projectile_speed: 860.,
+        ..technique(WINGMEN, "双僚机", 14., 725., 515., 205.5)
+    },
+    technique(METEOR, "天坠陨火", 112., 540., 480., 1201.5),
 ];
 
 pub const PLAYER_WEAPON_COUNT: usize = 6;
@@ -241,11 +637,19 @@ pub const WEAPON_COUNT: usize = WEAPONS.len();
 pub const DEFAULT_WEAPON_INDEX: i32 = 2;
 
 /// Horizontal travel from the muzzle to the impact point.
-pub fn player_hit_damage(index: i32, damage: f64, travel: f64) -> f64 {
-    if index == 4 && travel < 200. {
-        46.
+pub fn ranged_damage(index: i32, damage: f64, travel: f64) -> f64 {
+    if index == LONG_BOW && travel >= 350. {
+        damage * 1.6
     } else {
         damage
+    }
+}
+
+pub fn player_hit_damage(index: i32, damage: f64, travel: f64) -> f64 {
+    if index == 4 && travel < 200. {
+        46. * (damage / get_weapon(4).damage)
+    } else {
+        ranged_damage(index, damage, travel)
     }
 }
 

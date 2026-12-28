@@ -44,7 +44,15 @@ import type {
 } from "@shared/sim/types";
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import {
-  FIRE_MAGE,
+  WELL,
+  SEAL,
+  CHAIN,
+  DISCHARGE,
+  WHIRLWIND,
+  BLOOD_RITE,
+  OATH,
+  BLOOM,
+  STORM_RING,
   isLob,
   FIREBALL,
   VEHICLE_RAM_WEAPON_INDEX,
@@ -285,8 +293,9 @@ export class NetworkFightingGame extends Container {
     const tank =
       localSnapshot?.vehicleKind === "tank" &&
       localSnapshot.vehicleSeat === "driver";
-    this.input.setMage(
-      localSnapshot?.skin === FIRE_MAGE,
+    this.input.setRespawning(!!localSnapshot?.isDead);
+    this.input.setCharacter(
+      localSnapshot?.skin ?? 0,
       localSnapshot?.weaponIndex,
     );
     const rigDriver =
@@ -386,7 +395,7 @@ export class NetworkFightingGame extends Container {
       );
     this.touchControls?.setWeaponIndex(
       tank ? 7 : (localSnapshot?.weaponIndex ?? -1),
-      localSnapshot?.skin === FIRE_MAGE,
+      localSnapshot?.skin ?? 0,
       localSnapshot?.ammo,
     );
     this.touchControls?.setPlayable(
@@ -657,6 +666,21 @@ export class NetworkFightingGame extends Container {
 
   private handleSimEvent(event: SimEvent): void {
     switch (event.type) {
+      case "cast_path": {
+        const start = this.effectPoint(...event.from),
+          end = this.effectPoint(...event.to);
+        this.effectLayer.castPath(start, end, event.weaponIndex, event.hop);
+        if (
+          event.hop === 0 &&
+          (event.weaponIndex === CHAIN || event.weaponIndex === DISCHARGE)
+        )
+          gameAudio.play("thunder", {
+            x: event.from[0],
+            y: event.from[1],
+            volume: 0.45,
+          });
+        break;
+      }
       case "damage": {
         this.field.impact(event.targetId, event.x, event.y);
         const ram = event.weaponIndex === VEHICLE_RAM_WEAPON_INDEX;
@@ -746,6 +770,8 @@ export class NetworkFightingGame extends Container {
         // Local fire is previewed on the input frame; server confirmation only
         // fills in remote players so a shot never flashes twice.
         const localPreviewed =
+          event.weaponIndex < WELL &&
+          event.weaponIndex !== SEAL &&
           event.playerId === this.localPlayerId &&
           performance.now() - this.lastLocalShotPreviewAt < 220;
         if (localPreviewed) break;
@@ -764,6 +790,18 @@ export class NetworkFightingGame extends Container {
           x: event.x,
           y: event.y,
           volume: 0.7,
+        });
+        break;
+      }
+      case "deflect": {
+        const z = this.index.player(event.playerId)?.z ?? 0;
+        this.effectLayer.spawnHitSpark(
+          ...this.effectPoint(event.x, event.y, z + 32),
+          event.reflected ? 0xffd467 : 0x76eaff,
+        );
+        gameAudio.play("parry", {
+          ...event,
+          volume: event.reflected ? 0.85 : 0.45,
         });
         break;
       }
@@ -822,9 +860,16 @@ export class NetworkFightingGame extends Container {
       }
       case "elite_slain": {
         this.hud.pushNotice(
-          t(event.mage ? "mage.elite" : "hud.elite", {
-            name: localizedPlayerName(event.playerName),
-          }),
+          t(
+            event.lightning
+              ? "ninja.elite"
+              : event.mage
+                ? "mage.elite"
+                : "hud.elite",
+            {
+              name: localizedPlayerName(event.playerName),
+            },
+          ),
           "warning",
         );
         this.effectLayer.explosion(...this.effectPoint(event.x, event.y), 210);
@@ -839,9 +884,15 @@ export class NetworkFightingGame extends Container {
             h.integrity[sectionAt(h, event.x, event.y)],
         );
         const impact = this.effectPoint(event.x, event.y, roof?.roofHeight);
-        if (event.kind === 2) this.effectLayer.lightning(...impact);
+        if (event.kind === 2 || event.kind === 5 || event.kind === 6)
+          this.effectLayer.lightning(...impact);
         this.effectLayer.explosion(...impact, 155);
-        gameAudio.play(event.kind === 2 ? "thunder" : "crash", event);
+        gameAudio.play(
+          event.kind === 2 || event.kind === 5 || event.kind === 6
+            ? "thunder"
+            : "crash",
+          event,
+        );
         const local = this.index.player(this.localPlayerId);
         if (local) {
           const d = Math.hypot(event.x - local.x, event.y - local.y);
@@ -1031,9 +1082,11 @@ export class NetworkFightingGame extends Container {
     const weapon = getWeapon(
       tankDriver ? VEHICLE_WEAPON_INDEX : localSnapshot.weaponIndex,
     );
+    if (weapon.index >= WELL || weapon.index === SEAL) return;
     const hasAmmo =
       weapon.vehicleOnly ||
       localSnapshot.ammo === -1 ||
+      (!weapon.manaCost && !Number.isFinite(weapon.maxAmmo)) ||
       localSnapshot.ammo >= (weapon.manaCost ?? 1);
     const canFire =
       input.attack &&
@@ -1041,14 +1094,23 @@ export class NetworkFightingGame extends Container {
       (tankDriver || !localSnapshot.reloading) &&
       hasAmmo;
     const rising = input.attack && !this.lastAttackInput;
-    const repeat = now - this.lastLocalShotPreviewAt >= weapon.cooldownMs;
-    const ready = now - this.lastLocalShotPreviewAt >= weapon.cooldownMs * 0.9;
+    const cooldown =
+      weapon.cooldownMs *
+      (tankDriver
+        ? 1
+        : (localSnapshot.buff === "haste" ? 0.75 : 1) *
+          (localSnapshot.frenzy ? 0.6 : 1));
+    const repeat = now - this.lastLocalShotPreviewAt >= cooldown;
+    const ready = now - this.lastLocalShotPreviewAt >= cooldown * 0.9;
 
     if (canFire && ready && (rising || repeat)) {
       const position = this.predictor.getPosition();
-      const offset = tankDriver
-        ? ARENA.playerRadius + 43
-        : ARENA.playerRadius + 8;
+      const offset =
+        weapon.kind === "melee"
+          ? 0
+          : tankDriver
+            ? ARENA.playerRadius + 43
+            : ARENA.playerRadius + 8;
       const muzzleX = position.x + Math.cos(input.aim) * offset;
       const muzzleY = position.y + Math.sin(input.aim) * offset;
       this.effectLayer.spawnMuzzleFlash(
@@ -1482,6 +1544,8 @@ export class NetworkFightingGame extends Container {
         ? 7
         : localSnapshot.weaponIndex,
     );
+    if ([WHIRLWIND, BLOOD_RITE, OATH, BLOOM, STORM_RING].includes(weapon.index))
+      return null;
     const dirX = Math.cos(aim);
     const dirY = Math.sin(aim);
     const halfW = ARENA.width / 2;

@@ -25,8 +25,8 @@ import type {
   VehicleSnapshot,
 } from "../sim/types";
 
-import { FLEET } from "../sim/fleet";
-export const SNAPSHOT_CODEC_VERSION = 8;
+import { WIRE_RIGS } from "../sim/fleet";
+export const SNAPSHOT_CODEC_VERSION = 11;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "zombie"];
 const VEHICLE_KINDS: readonly VehicleKind[] = [
@@ -42,6 +42,7 @@ const MONSTER_KINDS: readonly MonsterKind[] = [
   "nightgaunt",
   "elder_thing",
   "zombie",
+  "grove",
 ];
 const TREE_KINDS: readonly TreeKind[] = ["eye_tree", "tentacle_tree"];
 const VEHICLE_SEATS: readonly VehicleSeat[] = ["driver", "passenger"];
@@ -168,10 +169,10 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
   const driverId = reader.optionalString() ?? null;
   const passengerId = reader.optionalString() ?? null;
   const rig = reader.u8();
-  if (rig > FLEET.length) throw new Error("invalid vehicle equipment");
+  if (rig > WIRE_RIGS.length) throw new Error("invalid vehicle equipment");
   const equipment = rig
     ? {
-        id: FLEET[rig - 1].id,
+        id: WIRE_RIGS[rig - 1].id,
         ready: reader.f32(),
         active: reader.f32(),
         target: { x: reader.f32(), y: reader.f32() },
@@ -212,6 +213,7 @@ function readMonster(reader: SnapshotReader): MonsterSnapshot {
   const id = reader.string();
   const x = reader.f32();
   const y = reader.f32();
+  const z = reader.f32();
   const aim = reader.f32();
   const health = reader.f32();
   const maxHealth = reader.f32();
@@ -220,7 +222,18 @@ function readMonster(reader: SnapshotReader): MonsterSnapshot {
     (kind === "zombie" && zombieRole(id) === "bloater") ||
     kind === "star_spawn" ||
     kind === "elder_thing";
-  return { id, x, y, aim, kind, ranged, health, maxHealth };
+  return {
+    id,
+    x,
+    y,
+    aim,
+    z,
+    kind,
+    ranged,
+    health,
+    maxHealth,
+    ...(kind === "grove" ? { ownerId: reader.string() } : {}),
+  };
 }
 
 function readPlayer(reader: SnapshotReader): PlayerSnapshot {
@@ -242,6 +255,18 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
   const protectedUntil = reader.f32();
   const respawnAt = reader.f32();
   const weaponIndex = reader.i32();
+  const reloadEndAt = flags & 8 ? reader.f32() : undefined;
+  const swing =
+    flags & 64
+      ? {
+          weapon: reader.u8(),
+          angle: reader.f32(),
+          reach: reader.f32(),
+          back: reader.f32(),
+          width: reader.f32(),
+        }
+      : undefined;
+  const seal = flags & 128 ? reader.string() : undefined;
   const kills = reader.u32();
   const deaths = reader.u32();
   const gold = reader.u32();
@@ -251,6 +276,12 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     frenzy = reader.u8(),
     barrage = reader.u8(),
     storm = reader.u8();
+  const buff = readEnum(
+    ["none", "bless", "stoneskin", "haste"] as const,
+    reader.u8(),
+    "buff",
+  );
+  const buffUntil = reader.f32();
   const vehicleKindCode = reader.u8();
   const vehicleKind =
     vehicleKindCode === 0
@@ -269,6 +300,7 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     isAI: (flags & 1) !== 0,
     connected: (flags & 2) !== 0,
     isHost: (flags & 4) !== 0,
+    ...(reloadEndAt !== undefined ? { reloadEndAt } : {}),
     reloading: (flags & 8) !== 0,
     isDead: (flags & 16) !== 0,
     driving: (flags & 32) !== 0,
@@ -286,6 +318,8 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     protectedUntil,
     respawnAt,
     weaponIndex,
+    ...(swing ? { swing } : {}),
+    ...(seal ? { seal } : {}),
     kills,
     deaths,
     gold,
@@ -295,6 +329,8 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     frenzy,
     barrage,
     storm,
+    buff,
+    buffUntil,
     vehicleKind,
     vehicleSeat,
     vehicleFuel,

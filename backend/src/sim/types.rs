@@ -184,10 +184,10 @@ impl VehicleKind {
     /// Structural durability; reaching zero explodes and removes the vehicle.
     pub fn max_health(self) -> f64 {
         match self {
-            Self::Buggy => 160.0,
-            Self::Tank => 360.0,
-            Self::Horse => 90.0,
-            Self::Heli => 120.0,
+            Self::Buggy => 245.0,
+            Self::Tank => 520.0,
+            Self::Horse => 175.0,
+            Self::Heli => 215.0,
         }
     }
 
@@ -203,10 +203,10 @@ impl VehicleKind {
 
     pub fn ram_damage(self) -> f64 {
         match self {
-            Self::Buggy => 26.0,
-            Self::Tank => 40.0,
-            Self::Horse => 22.0,
-            Self::Heli => 20.0,
+            Self::Buggy => 40.0,
+            Self::Tank => 58.0,
+            Self::Horse => 36.0,
+            Self::Heli => 32.0,
         }
     }
 
@@ -239,6 +239,7 @@ pub enum MonsterKind {
     Shoggoth,
     Nightgaunt,
     ElderThing,
+    Grove,
 }
 
 impl MonsterKind {
@@ -254,6 +255,7 @@ impl MonsterKind {
             Self::Shoggoth => "修格斯",
             Self::Nightgaunt => "夜魇",
             Self::ElderThing => "古老者",
+            Self::Grove => "树灵",
         }
     }
 
@@ -272,6 +274,7 @@ impl MonsterKind {
             Self::Shoggoth => 540.0,
             Self::Nightgaunt => 36.0,
             Self::ElderThing => 95.0,
+            Self::Grove => 72.,
         }
     }
 
@@ -282,6 +285,7 @@ impl MonsterKind {
             Self::Shoggoth => 76.0,
             Self::Nightgaunt => 215.0,
             Self::ElderThing => 78.0,
+            Self::Grove => 235.,
         }
     }
 
@@ -292,6 +296,7 @@ impl MonsterKind {
             Self::Shoggoth => 64.0,
             Self::Nightgaunt => 11.0,
             Self::ElderThing => 16.0,
+            Self::Grove => 15.,
         }
     }
 
@@ -302,6 +307,7 @@ impl MonsterKind {
             Self::Shoggoth => 310.0,
             Self::Nightgaunt => 58.0,
             Self::ElderThing => 360.0,
+            Self::Grove => 76.,
         }
     }
 
@@ -312,6 +318,7 @@ impl MonsterKind {
             Self::Shoggoth => 2400.0,
             Self::Nightgaunt => 700.0,
             Self::ElderThing => 2300.0,
+            Self::Grove => 790.,
         }
     }
 
@@ -322,6 +329,7 @@ impl MonsterKind {
             Self::Shoggoth => 45000.0,
             Self::Nightgaunt => 15000.0,
             Self::ElderThing => 20000.0,
+            Self::Grove => 0.,
         }
     }
 
@@ -339,6 +347,7 @@ impl MonsterKind {
             Self::Shoggoth => 6,
             Self::Nightgaunt => 1,
             Self::ElderThing => 3,
+            Self::Grove => 0,
         }
     }
 
@@ -350,6 +359,7 @@ impl MonsterKind {
             Self::Shoggoth => 0.15,
             Self::Nightgaunt => 1.2,
             Self::ElderThing => 0.7,
+            Self::Grove => 0.85,
         }
     }
 }
@@ -381,6 +391,7 @@ pub enum VehicleSeat {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MoveInput {
+    pub respawn_skin: Option<u8>,
     pub slope: f64,
     pub move_x: f64,
     pub move_y: f64,
@@ -402,6 +413,7 @@ impl Default for MoveInput {
             aim: 0.0,
             attack: false,
             block: false,
+            respawn_skin: None,
             weapon_index: super::weapons::DEFAULT_WEAPON_INDEX,
             reload: false,
             interact: false,
@@ -507,8 +519,46 @@ pub struct AiState {
     pub unstuck_dir: i32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[repr(u8)]
+pub enum Buff {
+    #[default]
+    None,
+    Bless,
+    Stoneskin,
+    Haste,
+}
+
+#[derive(Clone, Debug)]
+pub struct Flight {
+    pub peak: f64,
+    pub vz: f64,
+    pub owner: String,
+}
+#[derive(Clone, Debug)]
+pub struct Swing {
+    pub weapon: super::weapons::WeaponDef,
+    pub start: f64,
+    pub last: f64,
+    pub aim: f64,
+    pub pose: BladePose,
+    pub hit: Vec<String>,
+    pub gained: bool,
+}
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct BladePose {
+    pub weapon: i32,
+    pub angle: f64,
+    pub reach: f64,
+    pub back: f64,
+    pub width: f64,
+}
 #[derive(Clone, Debug)]
 pub struct SimPlayer {
+    pub flight: Option<Flight>,
+    pub swing: Option<Swing>,
+    pub seal: Option<(String, f64)>,
     pub burst_count: u8,
     pub last_burst_at: f64,
     pub z: f64,
@@ -557,6 +607,8 @@ pub struct SimPlayer {
     pub frenzy: u8,
     pub barrage: u8,
     pub storm: u8,
+    pub buff: Buff,
+    pub buff_until: f64,
     pub vitality_level: u8,
     pub vehicle_id: Option<String>,
     pub vehicle_kind: Option<VehicleKind>,
@@ -567,12 +619,19 @@ pub struct SimPlayer {
     pub interacting: bool,
     pub upgrading: bool,
     pub was_blocking: bool,
+    pub parry_until: f64,
+    pub parry_ready: f64,
+    pub spin_until: f64,
+    pub draw_start: Option<f64>,
     pub last_processed_seq: i64,
     pub ai: AiState,
 }
 
 #[derive(Clone, Debug)]
 pub struct SimBullet {
+    pub route: Vec<glam::DVec3>,
+    pub acceleration: glam::DVec3,
+    pub next_route_at: f64,
     #[cfg(test)]
     pub fired_at: f64,
     pub travel: f64,
@@ -603,6 +662,11 @@ pub struct SimPack {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerSnapshot {
+    pub reload_end_at: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub swing: Option<BladePose>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seal: Option<String>,
     pub z: f64,
     pub id: String,
     pub name: String,
@@ -635,6 +699,8 @@ pub struct PlayerSnapshot {
     pub frenzy: u8,
     pub barrage: u8,
     pub storm: u8,
+    pub buff: Buff,
+    pub buff_until: f64,
     pub vitality_level: u8,
     pub vehicle_kind: Option<VehicleKind>,
     pub vehicle_seat: Option<VehicleSeat>,
@@ -644,6 +710,7 @@ pub struct PlayerSnapshot {
 /// Binary IDs match shared/sim/fleet.ts. JSON join snapshots use shop IDs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[repr(u8)]
+#[expect(dead_code, reason = "Retired rigs reserve their original snapshot IDs")]
 pub enum Rig {
     #[default]
     #[serde(rename = "rigStock")]
@@ -712,36 +779,12 @@ pub enum Rig {
 impl Rig {
     pub fn offer(item: &str) -> Option<(Self, u32)> {
         Some(match item {
-            "rigPlow" => (Self::Plow, 25),
-            "rigRoller" => (Self::Roller, 30),
-            "rigFork" => (Self::Fork, 20),
-            "rigTow" => (Self::Tow, 25),
-            "rigBrush" => (Self::Brush, 20),
             "rigHammer" => (Self::Hammer, 35),
-            "rigHopper" => (Self::Hopper, 20),
-            "rigDrifter" => (Self::Drifter, 15),
-            "rigJet" => (Self::Jet, 25),
-            "rigRescue" => (Self::Rescue, 25),
-            "rigCable" => (Self::Cable, 35),
-            "rigHover" => (Self::Hover, 30),
             "rigMortar" => (Self::Mortar, 35),
-            "rigBroadside" => (Self::Broadside, 30),
             "rigRail" => (Self::Rail, 40),
             "rigFlame" => (Self::Flame, 30),
-            "rigArc" => (Self::Arc, 35),
             "rigSaw" => (Self::Saw, 25),
             "rigShield" => (Self::Shield, 35),
-            "rigNet" => (Self::Net, 20),
-            "rigWater" => (Self::Water, 25),
-            "rigMagnet" => (Self::Magnet, 30),
-            "rigBarrier" => (Self::Barrier, 25),
-            "rigHive" => (Self::Hive, 40),
-            "rigMedic" => (Self::Medic, 30),
-            "rigWeld" => (Self::Weld, 25),
-            "rigSupply" => (Self::Supply, 20),
-            "rigLure" => (Self::Lure, 25),
-            "rigRadar" => (Self::Radar, 20),
-            "rigSalvage" => (Self::Salvage, 15),
             _ => return None,
         })
     }
@@ -945,6 +988,13 @@ pub struct GameSnapshot {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SimEvent {
     #[serde(rename_all = "camelCase")]
+    CastPath {
+        weapon_index: i32,
+        from: [f64; 3],
+        to: [f64; 3],
+        hop: u8,
+    },
+    #[serde(rename_all = "camelCase")]
     Damage {
         target_id: String,
         attacker_id: String,
@@ -984,6 +1034,13 @@ pub enum SimEvent {
         x: f64,
         y: f64,
         aim: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Deflect {
+        player_id: String,
+        reflected: bool,
+        x: f64,
+        y: f64,
     },
     #[serde(rename_all = "camelCase")]
     Impact {
@@ -1047,6 +1104,7 @@ pub enum SimEvent {
     #[serde(rename_all = "camelCase")]
     EliteSlain {
         mage: bool,
+        lightning: bool,
         player_name: String,
         x: f64,
         y: f64,
@@ -1083,6 +1141,17 @@ pub struct Point {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Monster {
+    pub z: f64,
+    #[serde(skip)]
+    pub flight: Option<Flight>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
+    #[serde(skip)]
+    pub expires_at: f64,
+    #[serde(skip)]
+    pub next_path_at: f64,
+    #[serde(skip)]
+    pub waypoint: Point,
     pub id: String,
     pub x: f64,
     pub y: f64,
@@ -1139,6 +1208,9 @@ mod tests {
     #[test]
     fn snapshots_use_the_client_isai_key() {
         let player = PlayerSnapshot {
+            reload_end_at: 0.,
+            swing: None,
+            seal: None,
             z: 0.,
             id: "p1".to_string(),
             name: "A".to_string(),
@@ -1170,6 +1242,8 @@ mod tests {
             frenzy: 0,
             barrage: 0,
             storm: 0,
+            buff: Buff::None,
+            buff_until: 0.,
             vitality_level: 0,
             vehicle_kind: None,
             vehicle_seat: None,

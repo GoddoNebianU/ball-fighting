@@ -103,6 +103,8 @@ fn one_attack_can_hit_twice_and_kill_twice() {
     w.players[0].weapon_index = 5;
     w.players[0].input.attack = true;
     w.try_attack(0, get_weapon(5));
+    w.server_time += 300.;
+    w.advance_swing(0);
     let t = w.metrics.unwrap().totals[5];
     assert_eq!((t.attacks, t.hits, t.kills, t.contacts), (1, 1, 2, 2));
     assert_eq!(t.distance, 200.);
