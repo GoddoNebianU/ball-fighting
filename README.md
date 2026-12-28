@@ -23,13 +23,13 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
 
-![Lobby with room actions](screenshots/lobby.png)
+![A fire mage aiming across the bridge](screenshots/mage-aim.jpg)
 
-![A match in progress, with arena and scoreboard HUD](screenshots/gameplay.png)
+![Defending the bridge against a zombie wave](screenshots/zombie.jpg)
 
-![Twin-stick touch controls on a phone](screenshots/mobile.png)
+![Mobile controls and weapon slots](screenshots/mobile-slots.jpg)
 
-[Fifth-floor rooftop](screenshots/rooftop.jpg) · [Partial collapse](screenshots/destruction.jpg) · [Reverse view](screenshots/rotated.jpg)
+[Lobby](screenshots/lobby.png) · [Fifth-floor rooftop](screenshots/rooftop.jpg) · [Partial collapse](screenshots/destruction.jpg) · [Reverse view](screenshots/rotated.jpg)
 
 ## Gameplay
 
