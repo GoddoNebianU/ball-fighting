@@ -1,0 +1,244 @@
+@media (prefers-reduced-motion: no-preference) {
+  .bf-lobby .skins button {
+    transition: transform 0.16s ease-out;
+  }
+  .bf-lobby .skins button[aria-pressed="true"] {
+    transform: translateY(-3px);
+  }
+  .bf-lobby .skins button:active {
+    transform: scale(0.94);
+  }
+  .bf-lobby .scene .avatar {
+    animation: role-enter 0.26s ease-out;
+  }
+}
+@keyframes role-enter {
+  from {
+    opacity: 0.3;
+    transform: translateY(6px) scale(0.94);
+  }
+}
+.bf-lobby .hero {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+}
+.bf-lobby .scene {
+  width: 100%;
+  aspect-ratio: 560/350;
+  background: url(/island.svg) center top/100% auto no-repeat;
+  position: relative;
+}
+.bf-lobby .scene .avatar {
+  width: 34%;
+  position: absolute;
+  left: 31%;
+  bottom: 22%;
+}
+.bf-lobby .avatar {
+  width: 42px;
+  display: block;
+  flex: none;
+}
+.bf-lobby .avatar svg {
+  display: block;
+}
+.bf-lobby .menu {
+  width: min(1130px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 76px);
+}
+.bf-lobby h1 {
+  font-size: clamp(44px, 6vw, 82px);
+  letter-spacing: -0.065em;
+  line-height: 1;
+  margin: 0;
+  font-weight: 950;
+}
+.bf-lobby h1 span {
+  color: var(--bf-accent);
+}
+.bf-lobby .role-caption {
+  display: grid;
+  text-align: center;
+  gap: 4px;
+  color: var(--bf-muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.bf-lobby .role-caption strong {
+  font-size: 20px;
+  color: var(--bf-accent-deep);
+}
+.bf-lobby .play {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(18px, 3vw, 36px);
+  background: #ffffffd9;
+  border-radius: 24px;
+  box-shadow: var(--bf-shadow);
+}
+.bf-lobby .play h2 {
+  text-align: left;
+  font-size: 16px;
+}
+.bf-lobby .play .rename {
+  justify-content: flex-start;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+  padding: 0 0 14px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--bf-line);
+}
+.bf-lobby .rename span {
+  font-size: 14px;
+  color: var(--bf-muted);
+  flex: none;
+}
+.bf-lobby .rename svg {
+  margin-left: auto;
+}
+.bf-lobby .skins {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.bf-lobby .skins button {
+  padding: 6px 0;
+  border: 2px solid transparent;
+  background: var(--bf-paper);
+  border-radius: 14px;
+}
+.bf-lobby .skins button[aria-pressed="true"] {
+  background: var(--bf-paper-dim);
+  border-color: var(--bf-accent);
+}
+.bf-lobby .skins .avatar {
+  width: min(85%, 58px);
+}
+.bf-lobby .play .primary {
+  justify-content: space-between;
+  box-shadow: 0 4px var(--bf-accent-deep);
+  margin-bottom: 4px;
+  font-size: 20px;
+  min-height: 58px;
+}
+.bf-lobby .links button {
+  flex: 1;
+  min-height: 48px;
+  padding: 6px;
+  gap: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bf-lobby .play .primary:active {
+    transform: translateY(3px);
+    box-shadow: none;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait), (max-width: 539px) {
+  .bf-lobby .menu {
+    grid-template-columns: 100%;
+    max-width: 420px;
+    gap: 14px;
+    padding: 0;
+  }
+  .bf-lobby .scene {
+    width: min(100%, 39dvh);
+  }
+  .bf-lobby .play {
+    gap: 10px;
+    padding: 16px;
+  }
+  .bf-lobby .play .rename {
+    padding-bottom: 6px;
+  }
+  .bf-lobby .skins button {
+    padding: 2px;
+  }
+  .bf-lobby .skins .avatar {
+    width: 44px;
+  }
+  .bf-lobby .skins {
+    margin: 0;
+  }
+  .bf-lobby .play .primary {
+    min-height: 48px;
+  }
+  .bf-lobby .links {
+    gap: 6px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) and (min-width: 540px) {
+  .bf-lobby .menu {
+    padding: 0;
+    max-width: 880px;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 16px;
+  }
+  .bf-lobby .scene {
+    max-width: 48dvh;
+  }
+  .bf-lobby h1 {
+    font-size: 34px;
+  }
+  .bf-lobby .play {
+    gap: 5px;
+    padding: 8px 12px;
+  }
+  .bf-lobby .play h2 {
+    display: none;
+  }
+  .bf-lobby .skins {
+    gap: 4px;
+    margin: 0;
+  }
+  .bf-lobby .skins button {
+    padding: 0;
+  }
+  .bf-lobby .skins .avatar {
+    width: 36px;
+  }
+  .bf-lobby .play .rename {
+    padding: 0;
+  }
+  .bf-lobby .play .primary,
+  .bf-lobby .links button {
+    min-height: 44px;
+    padding-block: 2px;
+  }
+}
+
+@media (min-width: 780px) and (max-height: 550px) and (orientation: landscape) {
+  .bf-lobby .skins {
+    grid-template-columns: repeat(8, 1fr);
+  }
+}
+@media (max-height: 710px) and (orientation: portrait) {
+  .bf-lobby .scene {
+    width: clamp(135px, calc(100dvh - 435px), 270px);
+  }
+  .bf-lobby .menu {
+    gap: 8px;
+  }
+  .bf-lobby h1 {
+    font-size: 34px;
+  }
+  .bf-lobby .play {
+    padding: 10px;
+    gap: 6px;
+  }
+  .bf-lobby .play h2 {
+    display: none;
+  }
+  .bf-lobby .skins {
+    gap: 4px;
+  }
+  .bf-lobby .skins .avatar {
+    width: 36px;
+  }
+}

@@ -1,4 +1,11 @@
-import { elevation, sectionAt } from "@shared/sim/terrain";
+import { effectPoint, presentCombatEvents } from "./combatFeedback";
+import { projectAimGuide, type AimGuide } from "./aimGuide";
+import {
+  openHelpDialog,
+  openSettingsDialog,
+} from "../../../ui/SettingsDialogs";
+import { roomSettingsDialog } from "../../../ui/RoomDialogs";
+import { elevation } from "@shared/sim/terrain";
 import { userSettings } from "../../../utils/userSettings";
 import { SnapshotIndex } from "./SnapshotIndex";
 /**
@@ -26,13 +33,7 @@ import type {
   RoomStatePayload,
 } from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
-import {
-  resolveAim,
-  screenPoint,
-  coverRange,
-  landingHeight,
-  arcHeight,
-} from "./aim3d";
+import { resolveAim, screenPoint } from "./aim3d";
 import { Battlefield } from "./Battlefield";
 import { IslandMinimap } from "./IslandMinimap";
 import type {
@@ -40,44 +41,16 @@ import type {
   GameSnapshot,
   GameStatus,
   PlayerSnapshot,
-  SimEvent,
 } from "@shared/sim/types";
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
-import {
-  WELL,
-  SEAL,
-  CHAIN,
-  DISCHARGE,
-  WHIRLWIND,
-  BLOOD_RITE,
-  OATH,
-  BLOOM,
-  placesField,
-  SNARE,
-  isLob,
-  FIREBALL,
-  VEHICLE_RAM_WEAPON_INDEX,
-  getWeapon,
-} from "@shared/sim/weapons";
+import { WELL, SEAL, getWeapon } from "@shared/sim/weapons";
 
 import { roomPathFor, showPath } from "../../../routes";
 import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
-import {
-  closedReasonLabel,
-  i18n,
-  localizedPlayerName,
-  t,
-  type TranslationKey,
-} from "../../../i18n";
+import { closedReasonLabel, i18n, localizedPlayerName, t } from "../../../i18n";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
-import {
-  closeAllModals,
-  roomSettingsDialog,
-  confirmDialog,
-  openHelpDialog,
-  openSettingsDialog,
-} from "../../../ui/DomModal";
+import { closeAllModals, confirmDialog } from "../../../ui/DomModal";
 import { isTouchDevice } from "../../../utils/device";
 
 import { LocalPredictor } from "./LocalPredictor";
@@ -86,10 +59,9 @@ import { MatchMenu } from "./MatchMenu";
 import { MatchPanel } from "./MatchPanel";
 
 import { NetworkEffects } from "./NetworkEffects";
-import { NetworkHud, type AimGuide } from "./NetworkHud";
+import { NetworkHud } from "./NetworkHud";
 import { NetworkInputController } from "./NetworkInputController";
 import { GameOverOverlay, type GameOverScore } from "./NetworkOverlays";
-import { NETWORK_THEME } from "./NetworkTheme";
 
 import { nearShop } from "@shared/sim/shop";
 import { ShopPanel } from "./ShopPanel";
@@ -490,59 +462,21 @@ export class NetworkFightingGame extends Container {
 
   private subscribe(): void {
     this.unsubscribers.push(
-      this.client.on("game:snapshot", (data) => {
-        this.handleSnapshot(data as GameSnapshot);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("game:events", (data) => {
-        this.handleEvents(data as GameEventsPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("game:over", (data) => {
-        this.handleGameOver(data as GameOverPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("game:starting", (data) => {
-        this.handleStarting(data as GameStartingPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("game:started", (data) => {
-        this.handleStarted(data as GameStartedPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("room:closed", (data) => {
-        this.handleRoomClosed(data as RoomClosedPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("room:state", (data) => {
-        this.handleRoomState(data as RoomStatePayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("room:error", (data) => {
-        this.handleRoomError(data as RoomErrorPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("room:player_joined", (data) => {
-        this.handleRoomPlayerJoined(data as RoomPlayerJoinedPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("room:player_left", (data) => {
-        this.handleRoomPlayerLeft(data as RoomPlayerLeftPayload);
-      }),
-    );
-    this.unsubscribers.push(
-      this.client.on("chat:message", (data) => {
-        this.handleChatMessage(data as ChatMessagePayload);
-      }),
+      this.client.on("game:snapshot", (data) => this.handleSnapshot(data)),
+      this.client.on("game:events", (data) => this.handleEvents(data)),
+      this.client.on("game:over", (data) => this.handleGameOver(data)),
+      this.client.on("game:starting", (data) => this.handleStarting(data)),
+      this.client.on("game:started", (data) => this.handleStarted(data)),
+      this.client.on("room:closed", (data) => this.handleRoomClosed(data)),
+      this.client.on("room:state", (data) => this.handleRoomState(data)),
+      this.client.on("room:error", (data) => this.handleRoomError(data)),
+      this.client.on("room:player_joined", (data) =>
+        this.handleRoomPlayerJoined(data),
+      ),
+      this.client.on("room:player_left", (data) =>
+        this.handleRoomPlayerLeft(data),
+      ),
+      this.client.on("chat:message", (data) => this.handleChatMessage(data)),
     );
   }
 
@@ -650,324 +584,18 @@ export class NetworkFightingGame extends Container {
 
     if (this.client.map && this.map !== this.client.map)
       this.applyMap(this.client.map);
-    for (const event of payload.events) {
-      this.handleSimEvent(event);
-    }
-  }
-
-  // Pixi rotates this layer with the map. Apply the height offset in the
-  // inverse direction so that a raised muzzle always moves up on screen.
-  private effectPoint(x: number, y: number, z = 0): [number, number] {
-    const lift = 0.75 * (elevation(x, y) + z);
-    return [
-      x + Math.sin(this.input.yaw) * lift,
-      y - Math.cos(this.input.yaw) * lift,
-    ];
-  }
-
-  private handleSimEvent(event: SimEvent): void {
-    switch (event.type) {
-      case "cast_path": {
-        const start = this.effectPoint(...event.from),
-          end = this.effectPoint(...event.to);
-        this.effectLayer.castPath(start, end, event.weaponIndex, event.hop);
-        if (
-          event.hop === 0 &&
-          (event.weaponIndex === CHAIN || event.weaponIndex === DISCHARGE)
-        )
-          gameAudio.play("thunder", {
-            x: event.from[0],
-            y: event.from[1],
-            volume: 0.45,
-          });
-        break;
-      }
-      case "damage": {
-        this.field.impact(event.targetId, event.x, event.y);
-        const ram = event.weaponIndex === VEHICLE_RAM_WEAPON_INDEX;
-        const color = getWeapon(event.weaponIndex).projectileColor;
-        const hitLocal = event.targetId === this.localPlayerId;
-        const hitByLocal = event.attackerId === this.localPlayerId;
-        this.effectLayer.spawnHitSpark(
-          ...this.effectPoint(
-            event.x,
-            event.y,
-            (this.index.player(event.targetId)?.z ?? 0) + 32,
-          ),
-          color,
-        );
-
-        if (hitLocal) {
-          const local = this.index.player(this.localPlayerId);
-          const attacker = this.index.player(event.attackerId);
-          const angle =
-            local && attacker
-              ? Math.atan2(attacker.y - local.y, attacker.x - local.x) -
-                this.input.yaw
-              : null;
-          this.hud.flashDamage(angle);
-          this.applyShake(ram ? 12 : 7, ram ? 0.32 : 0.22);
-          gameAudio.play("hurt", { volume: 0.8 });
-        }
-        if (hitByLocal) {
-          this.hud.showHitmarker();
-          if (ram) this.applyShake(6, 0.2);
-          gameAudio.play("hit", {
-            x: event.x,
-            y: event.y,
-            volume: 0.75,
-          });
-        } else if (!hitLocal) {
-          gameAudio.play("hit", { x: event.x, y: event.y, volume: 0.35 });
-        }
-        break;
-      }
-      case "death": {
-        const victim = this.index.player(event.playerId);
-        this.effectLayer.spawnDeathBurst(
-          ...this.effectPoint(event.x, event.y, victim?.z),
-          victim?.color ?? NETWORK_THEME.colors.danger,
-        );
-        if (event.playerId === this.localPlayerId) {
-          gameAudio.play("death", { volume: 0.9 });
-        } else {
-          gameAudio.play("death", { x: event.x, y: event.y, volume: 0.6 });
-        }
-
-        if (event.killerId === this.localPlayerId) {
-          this.hud.showHitmarker(true);
-          this.hud.showKillConfirm(event.victimName);
-          gameAudio.play("kill", { volume: 0.9 });
-          this.applyShake(5, 0.18);
-        }
-        if (event.playerId === this.localPlayerId) {
-          this.applyShake(10, 0.34);
-        }
-        const victimName = localizedPlayerName(event.victimName);
-        const killerName =
-          event.killerId && event.killerName
-            ? localizedPlayerName(event.killerName)
-            : "";
-        this.hud.pushNotice(
-          killerName
-            ? t("hud.killFeedEntry", { killer: killerName, victim: victimName })
-            : t("hud.killFeedEnv", { victim: victimName }),
-          event.killerId === this.localPlayerId ||
-            event.playerId === this.localPlayerId
-            ? "danger"
-            : "info",
-        );
-        break;
-      }
-      case "respawn":
-        this.effectLayer.spawnPickup(...this.effectPoint(event.x, event.y));
-        gameAudio.play(
-          event.playerId === this.localPlayerId ? "respawn" : "pickup",
-          { x: event.x, y: event.y, volume: 0.6 },
-        );
-        break;
-      case "shot":
-      case "melee": {
-        // Local fire is previewed on the input frame; server confirmation only
-        // fills in remote players so a shot never flashes twice.
-        const localPreviewed =
-          event.weaponIndex < WELL &&
-          event.weaponIndex !== SEAL &&
-          event.playerId === this.localPlayerId &&
-          performance.now() - this.lastLocalShotPreviewAt < 220;
-        if (localPreviewed) break;
-
-        this.effectLayer.spawnMuzzleFlash(
-          ...this.effectPoint(
-            event.x,
-            event.y,
-            (this.index.player(event.playerId)?.z ?? 0) + 32,
-          ),
-          event.aim,
-          event.weaponIndex,
-        );
-        gameAudio.play(event.type === "shot" ? "shot" : "melee", {
-          weaponIndex: event.weaponIndex,
-          x: event.x,
-          y: event.y,
-          volume: 0.7,
-        });
-        break;
-      }
-      case "deflect": {
-        const z = this.index.player(event.playerId)?.z ?? 0;
-        this.effectLayer.spawnHitSpark(
-          ...this.effectPoint(event.x, event.y, z + 32),
-          event.reflected ? 0xffd467 : 0x76eaff,
-        );
-        gameAudio.play("parry", {
-          ...event,
-          volume: event.reflected ? 0.85 : 0.45,
-        });
-        break;
-      }
-      case "impact": {
-        if (
-          event.weaponIndex === 6 ||
-          event.weaponIndex === 7 ||
-          event.weaponIndex === FIREBALL
-        ) {
-          this.effectLayer.explosion(
-            ...this.effectPoint(event.x, event.y),
-            event.weaponIndex === 7 ? 175 : 155,
-          );
-          gameAudio.play("crash", event);
-        }
-        const color = getWeapon(event.weaponIndex).projectileColor;
-        this.effectLayer.spawnHitSpark(
-          ...this.effectPoint(event.x, event.y),
-          color,
-        );
-        break;
-      }
-      case "vehicle_out_of_fuel": {
-        const owner =
-          this.index.player(event.playerId) ??
-          this.client.players.find((p) => p.id === event.playerId);
-        this.hud.pushNotice(
-          t("hud.vehicleOutOfFuel", {
-            name: owner ? localizedPlayerName(owner.name) : event.playerId,
-          }),
-          "warning",
-        );
-        break;
-      }
-      case "vehicle_destroyed": {
-        this.effectLayer.explosion(...this.effectPoint(event.x, event.y), 190);
-        gameAudio.play("crash", {
-          x: event.x,
-          y: event.y,
-          volume: 0.9,
-        });
-        if (
-          this.localPlayerId !== null &&
-          event.occupantIds.includes(this.localPlayerId)
-        ) {
-          this.applyShake(12, 0.36);
-        }
-        this.hud.pushNotice(
-          t("hud.vehicleDestroyed", {
-            name: localizedPlayerName(event.playerName || "?"),
-            vehicle: t(`vehicle.${event.kind}` as TranslationKey),
-          }),
-          "danger",
-        );
-        break;
-      }
-      case "elite_slain": {
-        this.hud.pushNotice(
-          t(
-            event.lightning
-              ? "ninja.elite"
-              : event.mage
-                ? "mage.elite"
-                : "hud.elite",
-            {
-              name: localizedPlayerName(event.playerName),
-            },
-          ),
-          "warning",
-        );
-        this.effectLayer.explosion(...this.effectPoint(event.x, event.y), 210);
-        gameAudio.play("crash", event);
-        break;
-      }
-      case "strike_landed": {
-        const roof = this.map?.houses.find(
-          (h) =>
-            Math.abs(h.x - event.x) < h.width / 2 &&
-            Math.abs(h.y - event.y) < h.height / 2 &&
-            h.integrity[sectionAt(h, event.x, event.y)],
-        );
-        const impact = this.effectPoint(event.x, event.y, roof?.roofHeight);
-        if (event.kind === 2 || event.kind === 5 || event.kind === 6)
-          this.effectLayer.lightning(...impact);
-        this.effectLayer.explosion(...impact, 155);
-        gameAudio.play(
-          event.kind === 2 || event.kind === 5 || event.kind === 6
-            ? "thunder"
-            : "crash",
-          event,
-        );
-        const local = this.index.player(this.localPlayerId);
-        if (local) {
-          const d = Math.hypot(event.x - local.x, event.y - local.y);
-          if (d < 480) this.applyShake((1 - d / 480) * 10, 0.22);
-        }
-        break;
-      }
-      case "house_searched": {
-        this.hud.pushNotice(
-          t("hud.houseSearched", {
-            name: localizedPlayerName(event.playerName),
-            gold: event.gold,
-            reward: t(`shop.${event.reward}.name` as TranslationKey),
-          }),
-          "info",
-        );
-        this.effectLayer.spawnPickup(...this.effectPoint(event.x, event.y));
-        gameAudio.play("pickup", {
-          x: event.x,
-          y: event.y,
-          volume: event.playerId === this.localPlayerId ? 0.9 : 0.45,
-        });
-        break;
-      }
-      case "building_damaged": {
-        const { house, section } = event;
-        if (!house.integrity[section]) {
-          this.field.collapse(house.id, section);
-          gameAudio.play("crash", house);
-          const me = this.index.player(this.localPlayerId);
-          if (me && Math.hypot(me.x - house.x, me.y - house.y) < 600)
-            this.applyShake(7, 0.35);
-        }
-        break;
-      }
-      case "cover_destroyed": {
-        const wood = event.kind === "pine";
-
-        this.effectLayer.breakCover(
-          ...this.effectPoint(event.x, event.y),
-          wood,
-        );
-        gameAudio.play(wood ? "wood" : "crash", event);
-        break;
-      }
-      case "tree_chopped": {
-        this.hud.pushNotice(
-          t("hud.treeChopped", {
-            name: localizedPlayerName(event.playerName),
-          }),
-          "info",
-        );
-        this.effectLayer.breakCover(
-          ...this.effectPoint(event.x, event.y),
-          true,
-        );
-        gameAudio.play("wood", {
-          x: event.x,
-          y: event.y,
-          volume: event.playerId === this.localPlayerId ? 1 : 0.7,
-        });
-        break;
-      }
-      case "pack_pickup":
-        this.effectLayer.spawnPickup(...this.effectPoint(event.x, event.y));
-        gameAudio.play("pickup", {
-          x: event.x,
-          y: event.y,
-          volume: event.playerId === this.localPlayerId ? 0.9 : 0.5,
-        });
-        break;
-      default:
-        break;
-    }
+    presentCombatEvents(payload.events, {
+      field: this.field,
+      effectLayer: this.effectLayer,
+      hud: this.hud,
+      index: this.index,
+      players: this.client.players,
+      map: this.map,
+      yaw: this.input.yaw,
+      localPlayerId: this.localPlayerId,
+      lastLocalShotPreviewAt: this.lastLocalShotPreviewAt,
+      applyShake: this.applyShake,
+    });
   }
 
   private handleRoomClosed(payload: RoomClosedPayload): void {
@@ -1119,7 +747,7 @@ export class NetworkFightingGame extends Container {
       const muzzleX = position.x + Math.cos(input.aim) * offset;
       const muzzleY = position.y + Math.sin(input.aim) * offset;
       this.effectLayer.spawnMuzzleFlash(
-        ...this.effectPoint(muzzleX, muzzleY, localSnapshot.z + 32),
+        ...effectPoint(this.input.yaw, muzzleX, muzzleY, localSnapshot.z + 32),
         input.aim,
         weapon.index,
       );
@@ -1543,102 +1171,15 @@ export class NetworkFightingGame extends Container {
       this.index.vehicleFor(localSnapshot.id)?.equipment
     )
       return null;
-    const weapon = getWeapon(this.input.activeWeapon);
-    if ([WHIRLWIND, BLOOD_RITE, OATH, BLOOM].includes(weapon.index))
-      return null;
-    const dirX = Math.cos(aim);
-    const dirY = Math.sin(aim);
-    const halfW = ARENA.width / 2;
-    const halfH = ARENA.height / 2;
-    let distance = this.input.lockDistance || weapon.range;
-    const lob = isLob(weapon.index);
-    const placement = placesField(weapon.index) && this.input.throwPreview > 0;
-    const groundTarget = lob || placement;
-    if (groundTarget) {
-      distance = this.input.throwPreview;
-      if (!distance) return null;
-    }
-
-    if (!groundTarget) {
-      if (dirX > 1e-4) distance = Math.min(distance, (halfW - focus.x) / dirX);
-      else if (dirX < -1e-4)
-        distance = Math.min(distance, (-halfW - focus.x) / dirX);
-      if (dirY > 1e-4) distance = Math.min(distance, (halfH - focus.y) / dirY);
-      else if (dirY < -1e-4)
-        distance = Math.min(distance, (-halfH - focus.y) / dirY);
-
-      distance = coverRange(
-        this.map,
-        focus,
-        localSnapshot.z + elevation(focus.x, focus.y),
-        aim,
-        this.input.slope,
-        distance,
-      );
-    }
-    distance = Math.max(0, distance);
-
-    const scale = this.worldContainer.scale.x;
-    const offsetX = this.worldContainer.position.x;
-    const offsetY = this.worldContainer.position.y;
-
-    const base = elevation(focus.x, focus.y) + localSnapshot.z;
-    const start = screenPoint(focus.x, focus.y, base + 32, this.input.yaw);
-    const target = {
-      x: Math.max(-halfW, Math.min(halfW, focus.x + dirX * distance)),
-      y: Math.max(-halfH, Math.min(halfH, focus.y + dirY * distance)),
-    };
-    const end = screenPoint(
-      target.x,
-      target.y,
-      groundTarget
-        ? landingHeight(this.map, target)
-        : base + 32 + distance * this.input.slope,
-      this.input.yaw,
+    return projectAimGuide(
+      this.map,
+      focus,
+      aim,
+      localSnapshot,
+      this.input,
+      this.worldContainer.scale.x,
+      this.worldContainer.position,
     );
-    const blasts = [];
-    if (groundTarget) {
-      const offsets =
-        weapon.index === 6 && localSnapshot.barrage > 0
-          ? [
-              [0, 0],
-              [175, 0],
-              [-175, 0],
-              [0, 175],
-              [0, -175],
-            ]
-          : [[0, 0]];
-      for (const [dx, dy] of offsets) {
-        const point = {
-          x: Math.max(-halfW, Math.min(halfW, focus.x + dirX * distance + dx)),
-          y: Math.max(-halfH, Math.min(halfH, focus.y + dirY * distance + dy)),
-        };
-        const screen = screenPoint(
-          point.x,
-          point.y,
-          landingHeight(this.map, point),
-          this.input.yaw,
-        );
-        blasts.push({
-          x: screen.x * scale + offsetX,
-          y: screen.y * scale + offsetY,
-        });
-      }
-    }
-    return {
-      x0: start.x * scale + offsetX,
-      y0: start.y * scale + offsetY,
-      x1: end.x * scale + offsetX,
-      y1: end.y * scale + offsetY,
-      locked:
-        this.input.lockDistance > 0 &&
-        Math.abs(distance - this.input.lockDistance) < 1,
-      spread: weapon.spreadDeg,
-      blast: groundTarget ? (weapon.index === SNARE ? 85 : 155) * scale : 0,
-      blasts,
-      arc: lob ? arcHeight(this.map, focus, target) * 0.6 * scale : 0,
-      color: weapon.projectileColor,
-    };
   }
 
   private computeCameraOffset(focus: { x: number; y: number }): {
@@ -1670,11 +1211,11 @@ export class NetworkFightingGame extends Container {
     this.worldContainer.position.set(camera.x, camera.y);
   }
 
-  private applyShake(intensity: number, duration: number): void {
+  private readonly applyShake = (intensity: number, duration: number): void => {
     this.shakeIntensity = intensity;
     this.shakeDuration = duration;
     this.shakeRemaining = duration;
-  }
+  };
 
   private updateShake(dt: number): void {
     if (this.shakeRemaining > 0) {

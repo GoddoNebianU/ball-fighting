@@ -22,9 +22,10 @@ description: 球球乱斗职业、武器、战斗反馈和跨端开发。用于�
 
 ## 事件与房间
 
-- 模拟事件沿 `backend/src/sim/types.rs` 的 `SimEvent`、`shared/sim/types.ts`、`NetworkFightingGame.handleSimEvent` 传到 HUD。进出房、击杀、载具和交互提示使用 `localizedPlayerName` 和 `t`。
-- 房间事件检查 `backend/src/room.rs`、`protocol.rs`、`state.rs` 的广播及 `NetworkClient` 和 `NetworkFightingGame` 的处理。
-- `LobbyScreen.ts` 快速匹配先找公开等待房，再找可顶替 AI 的对局。均不可用时通过 `DomModal.ts` 打开建房弹窗，让玩家选择模式和地图，避免自动建房。
+- 模拟事件沿 `backend/src/sim/types.rs` 的 `SimEvent`、`shared/sim/types.ts`、`NetworkFightingGame.handleEvents、combatFeedback.presentCombatEvents` 传到 HUD。进出房、击杀、载具和交互提示使用 `localizedPlayerName` 和 `t`。
+- 房间规则放在 `backend/src/room.rs`。改成员绑定和续连查 `state/membership.rs`，改投递查 `state/delivery.rs`，改倒计时、宽限与帧循环查 `state/tasks.rs`。不要跨 await 持有状态锁。
+- 列表、房间状态、成员进出、关闭、错误与聊天先对齐 Rust protocol.rs 和 shared/net/roomMessages.ts。Valibot 推导消息类型，NetworkClient 校验后更新缓存，再通知订阅者。补充坏消息与兼容默认值测试。二进制快照走独立编解码器。
+- `LobbyScreen.ts` 快速匹配先找公开等待房，再找可顶替 AI 的对局。均不可用时通过 `RoomDialogs.ts` 打开建房弹窗，让玩家选择模式和容量，避免自动建房。
 - 新增事件或字段时检查 `README.md`、`README.zh-CN.md` 和 `DESIGN.md`，同步受影响的说明。
 
 ## 联机验收

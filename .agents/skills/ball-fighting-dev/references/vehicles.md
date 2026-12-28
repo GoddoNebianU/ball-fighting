@@ -2,6 +2,11 @@
 
 保留十种有独立操作与战术用途的强力载具，合并仅有数值差别的变种。
 
+## 模型与协议
+
+- `VehicleModels.ts` 的 drawVehicle 绘制基础车体，drawRig 绘制设备。检查车头朝向与独立瞄准。
+- `shared/sim/vehicles.ts` 的 VEHICLE_KINDS 也是快照线序。调整顺序会改变解码结果，需与 Rust 编码器和字节测试一起更新。
+
 ## 输入与预测
 
 - 左摇杆和 WASD 的 `MoveInput.moveX/moveY` 表示期望的世界移动方向。让 `shared/sim/movement.ts` 的 `stepVehicleMotion` 与 Rust 运动逻辑保持一致。

@@ -1,29 +1,30 @@
+import { openHelpDialog, openSettingsDialog } from "../../ui/SettingsDialogs";
+import {
+  roomSettingsDialog,
+  createRoomDialog,
+  type CreateRoomDialogResult,
+} from "../../ui/RoomDialogs";
 import { invitedRoom, roomPathFor, showPath } from "../../routes";
 import { renderRoomList, roomRoster } from "./RoomViews";
 import { isJoinable, quickMatchRoom } from "./matchmaking";
-import {
-  ROOM_ERROR_KEYS,
-  readStringField,
-  readPlayerPayload,
-  readRoomList,
-  readRoomState,
-  readRoomError,
-  readChatMessage,
-  readCountdown,
-} from "./lobbyMessages";
+import type {
+  RoomStatePayload,
+  RoomErrorPayload,
+  RoomClosedPayload,
+  RoomPlayerLeftPayload,
+  RoomPlayerJoinedPayload,
+  RoomListPayload,
+  GameStartingPayload,
+  ChatMessagePayload,
+  JoinRoomPayload,
+  RoomListEntry,
+  RoomPlayerInfo,
+} from "@shared/net/protocol";
 import { button, element } from "../../ui/dom";
 import { truncateText } from "../../ui/text";
 import type { Ticker } from "pixi.js";
 import { Container } from "pixi.js";
 
-import type {
-  AiDifficulty,
-  ChatMessagePayload,
-  CreateRoomPayload,
-  JoinRoomPayload,
-  RoomListEntry,
-  RoomPlayerInfo,
-} from "@shared/net/protocol";
 import { ARENA } from "@shared/sim/config";
 
 import { engine } from "../../getEngine";
@@ -40,19 +41,14 @@ import {
   closeAllModals,
   confirmDialog,
   copyText,
-  createRoomDialog,
-  type CreateRoomDialogResult,
   inviteDialog,
-  openHelpDialog,
-  openSettingsDialog,
   promptText,
-  roomSettingsDialog,
 } from "../../ui/DomModal";
 
-import { icon } from "./LobbyUI";
+import { iconButton, lobbyMenu } from "./LobbyUI";
 import { character } from "../../ui/Characters";
-import { characterPicker } from "./CharacterPicker";
 import "./lobby.css";
+import "./menu.css";
 
 const STORAGE_NAME_KEY = "bf_player_name";
 const STORAGE_SESSION_KEY = "bf_session_token";
@@ -379,10 +375,7 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private handleRoomList(data: unknown): void {
-    const rooms = readRoomList(data);
-    if (rooms === null) return;
-
+  private handleRoomList({ rooms }: RoomListPayload): void {
     const changed =
       !this.roomsLoaded || JSON.stringify(rooms) !== JSON.stringify(this.rooms);
     this.rooms = rooms;
@@ -400,10 +393,7 @@ export class LobbyScreen extends Container {
     this.resolvePendingInvite(rooms);
   }
 
-  private handleRoomState(data: unknown): void {
-    const state = readRoomState(data);
-    if (!state) return;
-
+  private handleRoomState(state: RoomStatePayload): void {
     this.waitingPlayers = state.players;
 
     if (this.view === "waiting") {
@@ -419,10 +409,7 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private handlePlayerJoined(data: unknown): void {
-    const player = readPlayerPayload(data);
-    if (!player) return;
-
+  private handlePlayerJoined({ player }: RoomPlayerJoinedPayload): void {
     if (!this.waitingPlayers.some((entry) => entry.id === player.id)) {
       this.waitingPlayers.push(player);
     }
@@ -440,10 +427,10 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private handlePlayerLeft(data: unknown): void {
-    const playerId = readStringField(data, "playerId");
-    if (!playerId) return;
-    const announcedName = readStringField(data, "playerName");
+  private handlePlayerLeft({
+    playerId,
+    playerName: announcedName,
+  }: RoomPlayerLeftPayload): void {
     const removed = this.waitingPlayers.find(
       (player) => player.id === playerId,
     );
@@ -465,9 +452,8 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private handleRoomClosed(data: unknown): void {
+  private handleRoomClosed({ reason }: RoomClosedPayload): void {
     this.cancelGameNavigation();
-    const reason = readStringField(data, "reason") ?? "empty";
     const message = t(CLOSED_REASON_KEYS[reason] ?? "closeReason.default");
 
     this.enteredRoomId = null;
@@ -487,16 +473,13 @@ export class LobbyScreen extends Container {
     this.toast(message, "error");
   }
 
-  private handleRoomError(data: unknown): void {
-    const payload = readRoomError(data);
-    if (!payload) return;
-
+  private handleRoomError(payload: RoomErrorPayload): void {
     const wasQuickJoin = this.pendingQuickJoin;
     this.pendingQuickJoin = false;
     this.actionPending = null;
     this.quickStart = null;
 
-    this.toast(t(ROOM_ERROR_KEYS[payload.error]), "error");
+    this.toast(t(`roomError.${payload.error}`), "error");
     if (this.invitedTarget) {
       if (payload.error === "wrong_password") {
         void this.joinInvitedRoom(this.invitedTarget);
@@ -525,10 +508,8 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private handleChatMessage(data: unknown): void {
-    const message = readChatMessage(data);
-    if (!message || this.view !== "waiting") return;
-
+  private handleChatMessage(message: ChatMessagePayload): void {
+    if (this.view !== "waiting") return;
     this.chatMessages.push(message);
     if (this.chatMessages.length > CHAT_HISTORY_LIMIT) {
       this.chatMessages.splice(
@@ -539,9 +520,9 @@ export class LobbyScreen extends Container {
     this.renderMessages();
   }
 
-  private handleGameStarting(data: unknown): void {
+  private handleGameStarting(data: GameStartingPayload): void {
     this.actionPending = null;
-    this.showCountdown(readCountdown(data));
+    this.showCountdown(data.countdown);
   }
 
   private handleGameStarted(): void {
@@ -572,11 +553,9 @@ export class LobbyScreen extends Container {
     const header = element("header");
     header.append(
       this.status,
-      button(t("lobby.help"), openHelpDialog),
-      button(t("lobby.settings"), openSettingsDialog),
+      iconButton("help", t("lobby.help"), openHelpDialog),
+      iconButton("settings", t("lobby.settings"), openSettingsDialog),
     );
-    header.children[1].prepend(icon("help"));
-    header.children[2].prepend(icon("settings"));
     const content = element("section", this.view);
     this.root.replaceChildren(header, content, this.notice, this.countdown);
     if (this.view === "menu") this.renderMenu(content);
@@ -594,35 +573,18 @@ export class LobbyScreen extends Container {
   }
 
   private renderMenu(content: HTMLElement): void {
-    const hero = characterPicker(this.skin, (id) => {
-      this.skin = id;
-      userSettings.setSkin(id);
-    });
-    const actions = element("div", "play");
-    const title = element("h1", "", t("lobby.titleTop"));
-    title.append(element("span", "", t("lobby.titleBottom")));
-    const player = button(
-      this.playerName,
-      () => this.editPlayerName(),
-      "rename",
+    content.append(
+      lobbyMenu(this.playerName, this.skin, {
+        select: (id) => {
+          this.skin = id;
+          userSettings.setSkin(id);
+        },
+        rename: () => this.editPlayerName(),
+        quick: () => this.startQuickMatch(),
+        rooms: () => this.openRoomList(),
+        create: () => this.openCreateRoom(),
+      }),
     );
-    player.title = t("lobby.rename");
-    player.append(icon("edit"));
-    const quick = button(
-      t("lobby.quickMatch"),
-      () => this.startQuickMatch(),
-      "primary",
-    );
-    quick.append(element("span", "", "→"));
-    const links = element("div", "links");
-    links.append(
-      button(t("lobby.findRoom"), () => this.openRoomList()),
-      button(t("lobby.createRoom"), () => this.openCreateRoom()),
-    );
-    links.children[0].prepend(icon("rooms"));
-    links.children[1].prepend(icon("create"));
-    actions.append(title, player, quick, links);
-    content.append(hero, actions);
   }
 
   private renderWaitingRoom(content: HTMLElement): void {
@@ -792,17 +754,7 @@ export class LobbyScreen extends Container {
     if (!result || this.actionPending) return;
 
     this.actionPending = "create";
-    this.net.createRoom(
-      this.buildCreatePayload(
-        result.roomName,
-        result.maxPlayers,
-        result.password,
-        result.aiDifficulty,
-        result.allowAiTakeover,
-        result.mode,
-        result.mapId,
-      ),
-    );
+    this.net.createRoom({ ...result, ...this.playerProfile() });
     this.toast(t("toast.creatingRoom"));
   }
 
@@ -1035,46 +987,19 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private buildCreatePayload(
-    roomName: string,
-    maxPlayers: number,
-    password?: string,
-    aiDifficulty: AiDifficulty = "normal",
-    allowAiTakeover = true,
-    mode: RoomListEntry["mode"] = "ffa",
-    mapId: RoomListEntry["mapId"] = "strait",
-  ): CreateRoomPayload {
-    const payload: CreateRoomPayload = {
-      roomName: roomName.trim().slice(0, 24) || t("roomList.newRoom"),
-      maxPlayers: Math.min(10, Math.max(2, Math.round(maxPlayers))),
-      aiDifficulty,
-      allowAiTakeover,
-      mode,
-      mapId,
+  private playerProfile() {
+    return {
       playerName: this.playerName,
       skin: this.skin,
       color: character(this.skin).color,
     };
-    if (password && password.length > 0) {
-      payload.password = password;
-    }
-    return payload;
   }
 
   private buildJoinPayload(
     room: RoomListEntry,
     password?: string,
   ): JoinRoomPayload {
-    const payload: JoinRoomPayload = {
-      roomId: room.id,
-      playerName: this.playerName,
-      skin: this.skin,
-      color: character(this.skin).color,
-    };
-    if (password && password.length > 0) {
-      payload.password = password;
-    }
-    return payload;
+    return { roomId: room.id, ...this.playerProfile(), password };
   }
 
   private cancelGameNavigation(): void {

@@ -6,7 +6,6 @@ export function characterPicker(
   selected: number,
   select: (id: number) => void,
 ) {
-  const hero = element("div", "hero");
   const scene = element("div", "scene");
   scene.setAttribute("aria-hidden", "true");
   const caption = element("div", "role-caption");
@@ -39,6 +38,5 @@ export function characterPicker(
     );
   }
   update();
-  hero.append(scene, caption, choices);
-  return hero;
+  return { scene, caption, choices };
 }

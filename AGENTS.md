@@ -3,8 +3,9 @@
 ## Project Structure
 
 - `src/main.ts` starts the PixiJS client. Screens live in `src/app/screens/`, reusable UI in `src/app/ui/`, and engine utilities in `src/engine/`. Keep English and Chinese strings together in `src/app/i18n.ts`.
-- `backend/src/sim/` owns authoritative gameplay. Edit handcrafted maps in `backend/src/sim/map/`. Room and connection logic lives in `backend/src/room.rs` and `backend/src/state.rs`.
-- `shared/sim/` contains TypeScript simulation rules and types.
+- `backend/src/sim/` owns authoritative gameplay. Edit handcrafted maps in `backend/src/sim/map/`. `room.rs` owns a room. `state.rs` routes commands to `state/membership.rs`, `state/delivery.rs` and `state/tasks.rs`.
+- `shared/sim/` contains TypeScript prediction rules and types. Spawn selection belongs to Rust. Keep room message schemas in `shared/net/roomMessages.ts` and validate before updating NetworkClient caches.
+- Keep screen orchestration separate from model drawing, aiming math and dialog forms. See the README for module ownership. Before adding dependencies, check existing coverage and compare the production build. Run `bunx knip --include dependencies,unlisted,files,exports` to investigate unused code.
 - `public/` contains static assets and global CSS. Follow `DESIGN.md` and reuse tokens from `src/app/ui/theme.ts`.
 
 ## Gameplay and Rendering

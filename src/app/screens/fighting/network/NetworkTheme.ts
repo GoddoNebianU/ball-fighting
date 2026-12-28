@@ -16,11 +16,7 @@ import {
   YELLOW,
   PALETTE,
   RADIUS,
-  darkenColor,
-  healthColor,
 } from "../../../ui/theme";
-
-export { darkenColor, healthColor };
 
 export const NETWORK_THEME = {
   colors: {
@@ -64,7 +60,7 @@ export const NETWORK_THEME = {
 } as const;
 
 /** Contrasting projectile colours for grass and snow. */
-export const BULLET_COLORS = [
+const BULLET_COLORS = [
   INK,
   RED_DEEP,
   INK,

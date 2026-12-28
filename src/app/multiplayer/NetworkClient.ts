@@ -1,3 +1,8 @@
+import {
+  isRoomEvent,
+  decodeRoomEvent,
+  type RoomMessages,
+} from "@shared/net/roomMessages";
 import { applyBuildingDamage } from "@shared/sim/terrain";
 import {
   CLIENT_EVENTS,
@@ -12,12 +17,9 @@ import {
   type TransportOffer,
   type JoinRoomPayload,
   type PingPayload,
-  type RoomClosedPayload,
   type RoomCreatedPayload,
-  type RoomErrorPayload,
   type RoomJoinedPayload,
   type RoomListEntry,
-  type RoomListPayload,
   type RoomPlayerInfo,
   type RoomResumedPayload,
   type RoomSettingsPayload,
@@ -36,6 +38,21 @@ import type {
 
 import { MatchTransport, type EventRecord } from "./MatchTransport";
 
+type ClientEvents = RoomMessages & {
+  "room:created": RoomCreatedPayload;
+  "room:joined": RoomJoinedPayload;
+  "room:resumed": RoomResumedPayload;
+  "game:snapshot": GameSnapshot;
+  "game:events": GameEventsPayload;
+  "game:started": GameStartedPayload;
+  "game:starting": GameStartingPayload;
+  "game:over": GameOverPayload;
+  connectionState: ConnectionState;
+  connected: undefined;
+  disconnected: undefined;
+  protocolError: undefined;
+  connectionError: undefined;
+};
 type EventHandler = (data: unknown) => void;
 type ConnectionState = "connecting" | "connected" | "disconnected";
 
@@ -193,6 +210,10 @@ export class NetworkClient {
     };
   }
 
+  public on<K extends keyof ClientEvents>(
+    event: K,
+    handler: (data: ClientEvents[K]) => void,
+  ): () => void;
   public on(event: string, handler: EventHandler): () => void {
     let set = this.handlers.get(event);
     if (!set) {
@@ -203,7 +224,7 @@ export class NetworkClient {
     return () => this.off(event, handler);
   }
 
-  public off(event: string, handler: EventHandler): void {
+  private off(event: string, handler: EventHandler): void {
     this.handlers.get(event)?.delete(handler);
   }
 
@@ -308,7 +329,59 @@ export class NetworkClient {
     }
   }
 
+  private handleRoomMessage(name: keyof RoomMessages, data: unknown) {
+    const message = decodeRoomEvent(name, data);
+    if (!message) return this.dispatch("protocolError", undefined);
+    const { event, payload } = message;
+    switch (event) {
+      case SERVER_EVENTS.roomState: {
+        this.mode = payload.mode;
+        this.mapId = payload.mapId;
+        this.roomId = payload.roomId;
+        this.roomName = payload.roomName;
+        this.maxPlayers = payload.maxPlayers;
+        this.aiDifficulty = payload.aiDifficulty;
+        this.allowAiTakeover = payload.allowAiTakeover;
+        this.hostId = payload.hostId;
+        this.status = payload.status;
+        this.players = payload.players;
+        this.isHost =
+          this.playerId !== null && payload.hostId === this.playerId;
+
+        break;
+      }
+      case SERVER_EVENTS.roomList: {
+        this.rooms = payload.rooms;
+
+        break;
+      }
+      case SERVER_EVENTS.roomError: {
+        if (
+          payload.error === "room_not_found" ||
+          payload.error === "not_in_room"
+        ) {
+          this.clearSession();
+        }
+
+        break;
+      }
+      case SERVER_EVENTS.roomClosed: {
+        this.clearSession();
+
+        break;
+      }
+      case SERVER_EVENTS.chatMessage: {
+        this.chatHistory.push(payload);
+        if (this.chatHistory.length > 50) this.chatHistory.shift();
+
+        break;
+      }
+    }
+    this.dispatch(event, payload);
+  }
+
   private handleMessage(event: string, data: unknown): void {
+    if (isRoomEvent(event)) return this.handleRoomMessage(event, data);
     switch (event) {
       case SERVER_EVENTS.gameTransport: {
         this.match?.close();
@@ -364,58 +437,6 @@ export class NetworkClient {
           this.snapshot = payload.snapshot;
         if ("map" in payload && payload.map) this.receiveMap(payload.map);
         if ("sessionToken" in payload) this.saveSession(payload.sessionToken);
-        this.dispatch(event, payload);
-        break;
-      }
-      case SERVER_EVENTS.roomState: {
-        const payload = data as RoomStatePayload;
-        this.mode = payload.mode ?? "ffa";
-        this.mapId = payload.mapId ?? "strait";
-        this.roomId = payload.roomId;
-        this.roomName = payload.roomName;
-        this.maxPlayers = payload.maxPlayers;
-        this.aiDifficulty = payload.aiDifficulty;
-        this.allowAiTakeover = payload.allowAiTakeover;
-        this.hostId = payload.hostId;
-        this.status = payload.status;
-        this.players = payload.players;
-        this.isHost =
-          this.playerId !== null && payload.hostId === this.playerId;
-        this.dispatch(event, payload);
-        break;
-      }
-      case SERVER_EVENTS.roomList: {
-        const payload = data as RoomListPayload;
-        this.rooms = payload.rooms;
-        this.dispatch(event, payload);
-        break;
-      }
-      case SERVER_EVENTS.roomError: {
-        const payload = data as RoomErrorPayload;
-        if (
-          payload.error === "room_not_found" ||
-          payload.error === "not_in_room"
-        ) {
-          this.clearSession();
-        }
-        this.dispatch(event, payload);
-        break;
-      }
-      case SERVER_EVENTS.roomClosed: {
-        const payload = data as RoomClosedPayload;
-        this.clearSession();
-        this.dispatch(event, payload);
-        break;
-      }
-      case SERVER_EVENTS.roomPlayerJoined:
-      case SERVER_EVENTS.roomPlayerLeft: {
-        this.dispatch(event, data);
-        break;
-      }
-      case SERVER_EVENTS.chatMessage: {
-        const payload = data as ChatMessagePayload;
-        this.chatHistory.push(payload);
-        if (this.chatHistory.length > 50) this.chatHistory.shift();
         this.dispatch(event, payload);
         break;
       }
@@ -560,7 +581,10 @@ export class NetworkClient {
     }, delay);
   }
 
-  private dispatch(event: string, data: unknown): void {
+  private dispatch<K extends keyof ClientEvents>(
+    event: K,
+    data: ClientEvents[K],
+  ): void {
     const handlers = this.handlers.get(event);
     if (!handlers) return;
     for (const handler of [...handlers]) {

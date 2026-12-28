@@ -39,31 +39,3 @@ export const ARENA = {
 
   bulletRadius: 5,
 } as const;
-
-export interface SpawnPoint {
-  x: number;
-  y: number;
-}
-
-// Same order as backend/src/sim/config.rs.
-export const SPAWN_POINTS: readonly SpawnPoint[] = [
-  [-1200, 0],
-  [1200, 0],
-  [-1200, 620],
-  [1200, -620],
-  [-1200, -620],
-  [1200, 620],
-  [-720, -640],
-  [720, 640],
-  [-720, 640],
-  [720, -640],
-].map(([x, y]) => ({ x, y }));
-
-export function getSpawnPoint(index: number): SpawnPoint {
-  const point =
-    SPAWN_POINTS[
-      ((index % SPAWN_POINTS.length) + SPAWN_POINTS.length) %
-        SPAWN_POINTS.length
-    ];
-  return { x: point.x, y: point.y };
-}

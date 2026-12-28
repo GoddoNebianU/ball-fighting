@@ -70,7 +70,7 @@ export const STORM_RING = 29;
 export const SHURIKEN = 12,
   SHADOW_THRUST = 13,
   WHIRLWIND = 14;
-export const NINJA_WEAPONS = [
+const NINJA_WEAPONS = [
   SHURIKEN,
   SHADOW_THRUST,
   WHIRLWIND,
@@ -82,7 +82,7 @@ export const FIRE_MAGE = 4;
 export const FIREBALL = 9;
 export const MAGIC_MISSILE = 10;
 export const FIRE_BOLT = 11;
-export const SPELLS = [
+const SPELLS = [
   FIREBALL,
   MAGIC_MISSILE,
   FIRE_BOLT,
@@ -90,7 +90,7 @@ export const SPELLS = [
   BURNOUT,
   METEOR,
 ] as const;
-export const MAX_MANA = 100;
+const MAX_MANA = 100;
 function technique(
   index: number,
   name: string,
@@ -664,9 +664,6 @@ export const WEAPONS: readonly WeaponDef[] = [
 
 /** Standard weapons selectable by players (excludes the vehicle-mounted cannon). */
 const STANDARD = [1, 2, 3, 4, 5, 6, WINGMEN] as const;
-// Contiguous base weapon IDs 1–6. Wingmen have a separate ID after the class kits.
-export const PLAYER_WEAPON_COUNT = 6;
-
 const kits: Readonly<Record<number, readonly number[]>> = {
   [FIRE_MAGE]: SPELLS,
   [NINJA]: NINJA_WEAPONS,
@@ -707,7 +704,7 @@ export function isLob(index: number) {
   return index === 6 || index === FIREBALL;
 }
 export const VEHICLE_RAM_WEAPON_INDEX = 8;
-export const WEAPON_COUNT = WEAPONS.length;
+const WEAPON_COUNT = WEAPONS.length;
 
 /** 联机对局默认武器：手枪，保证进场即可射击。 */
 export const DEFAULT_WEAPON_INDEX = 2;

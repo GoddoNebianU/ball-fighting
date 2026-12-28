@@ -46,9 +46,6 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s;
 }
 .bf-lobby button:enabled:hover {
   background: #e6eeea;
@@ -105,142 +102,6 @@
   width: min(880px, 100%);
   margin: auto;
   padding-bottom: min(5vh, 60px);
-}
-.bf-lobby .menu {
-  width: min(1020px, 100%);
-  display: grid;
-  grid-template-columns: 1.42fr 1fr;
-  align-items: center;
-  gap: 4%;
-}
-.bf-lobby .role-caption {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: var(--bf-muted);
-  font-size: 14px;
-  line-height: 1.4;
-  margin: 4px 0 12px;
-  text-align: center;
-}
-.bf-lobby .role-caption strong {
-  color: var(--bf-accent-deep);
-  font-size: 18px;
-  padding-right: 12px;
-  border-right: 1px solid var(--bf-line);
-  white-space: nowrap;
-}
-.bf-lobby .skins {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(44px, 1fr));
-  gap: 4px;
-  width: min(100%, 510px);
-  padding: 6px;
-  background: #ffffffad;
-  border-radius: 16px;
-  box-shadow: var(--bf-shadow-small);
-}
-.bf-lobby .skins button {
-  padding: 2px;
-  min-width: 44px;
-  border: 2px solid transparent;
-  background: transparent;
-  border-radius: var(--bf-radius);
-}
-.bf-lobby .skins button[aria-pressed="true"] {
-  border-color: var(--bf-accent);
-  background: var(--bf-paper-dim);
-}
-.bf-lobby .skins .avatar {
-  width: min(100%, 50px);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .bf-lobby .skins button {
-    transition: transform 0.16s ease-out;
-  }
-  .bf-lobby .skins button[aria-pressed="true"] {
-    transform: translateY(-3px);
-  }
-  .bf-lobby .skins button:active {
-    transform: scale(0.94);
-  }
-  .bf-lobby .scene .avatar {
-    animation: role-enter 0.26s ease-out;
-  }
-}
-@keyframes role-enter {
-  from {
-    opacity: 0.3;
-    transform: translateY(6px) scale(0.94);
-  }
-}
-.bf-lobby .hero {
-  min-width: 0;
-  display: grid;
-  justify-items: center;
-}
-.bf-lobby .scene {
-  width: 100%;
-  aspect-ratio: 560/350;
-  background: url(/island.svg) center top/100% auto no-repeat;
-  position: relative;
-}
-.bf-lobby .scene .avatar {
-  width: 34%;
-  position: absolute;
-  left: 31%;
-  bottom: 22%;
-}
-.bf-lobby .avatar {
-  width: 42px;
-  display: block;
-  flex: none;
-}
-.bf-lobby .avatar svg {
-  display: block;
-}
-.bf-lobby .play {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-.bf-lobby h1 {
-  font-size: clamp(42px, 6.6vw, 78px);
-  letter-spacing: -0.065em;
-  line-height: 1;
-  margin: 0;
-  font-weight: 950;
-}
-.bf-lobby h1 span {
-  color: var(--bf-accent);
-}
-.bf-lobby .rename {
-  font-size: 18px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-  margin-bottom: 14px;
-}
-.bf-lobby .rename span {
-  display: flex;
-  color: #607b7a;
-}
-.bf-lobby .play .primary,
-.bf-lobby .links {
-  width: 100%;
-}
-.bf-lobby .play .primary {
-  font-size: var(--bf-heading);
-  min-height: 62px;
-}
-.bf-lobby .primary span {
-  font-size: 24px;
-  line-height: 1;
-}
-.bf-lobby .links button {
-  flex: 1;
-  min-height: 52px;
 }
 .bf-lobby h2,
 .bf-lobby h3,
@@ -358,80 +219,6 @@
   font-weight: 900;
   color: var(--bf-accent);
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 560px) {
-  .bf-lobby {
-    padding: 10px 14px 20px;
-  }
-  .bf-lobby header {
-    gap: 0;
-    margin-bottom: 4px;
-  }
-  .bf-lobby header button,
-  .bf-lobby header .status {
-    font-size: 12px;
-    padding: 5px;
-    gap: 5px;
-  }
-  .bf-lobby .menu {
-    grid-template-columns: 1fr;
-    gap: 24px;
-    max-width: 390px;
-    padding: 0;
-  }
-  .bf-lobby .scene {
-    max-width: min(100%, 52vh);
-  }
-  .bf-lobby .play {
-    gap: 10px;
-  }
-  .bf-lobby .rename {
-    margin-bottom: 0;
-  }
-  .bf-lobby .play .primary {
-    min-height: 52px;
-  }
-  .bf-lobby .panel {
-    grid-template-columns: 1fr;
-  }
-  .bf-lobby .actions {
-    gap: 6px;
-  }
-  .bf-lobby .actions button,
-  .bf-lobby .room button {
-    padding: 8px;
-    font-size: var(--bf-body);
-  }
-  .bf-lobby h2 {
-    font-size: 18px;
-  }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  .bf-lobby {
-    padding: 8px 16px 12px;
-  }
-  .bf-lobby header {
-    margin: 0;
-  }
-  .bf-lobby .menu {
-    max-width: min(820px, 190vh);
-    padding: 0;
-  }
-  .bf-lobby .scene {
-    max-width: min(100%, 58vh);
-  }
-  .bf-lobby .play {
-    gap: 8px;
-  }
-  .bf-lobby .rename {
-    margin: 0;
-  }
-  .bf-lobby .links button {
-    padding: 6px;
-  }
-  .bf-lobby h1 {
-    font-size: clamp(35px, 6vw, 52px);
-  }
-}
 .bf-lobby:lang(zh) h1 {
   letter-spacing: 0.03em;
 }
@@ -444,23 +231,15 @@
     radial-gradient(ellipse at 22% 32%, #fffdf4 0%, transparent 55%),
     linear-gradient(165deg, var(--bf-paper) 35%, #d7efea);
 }
-.bf-lobby .icon {
-  display: inline-flex;
+.bf-lobby button svg {
+  flex: none;
   color: var(--bf-accent);
+}
+.bf-lobby button.primary svg {
+  color: inherit;
 }
 .bf-lobby header {
   border-bottom: 1px solid #192f4015;
-  padding-bottom: 8px;
-}
-.bf-lobby .play .primary {
-  box-shadow: 0 4px 0 var(--bf-accent-deep);
-  margin-bottom: 4px;
-  justify-content: space-between;
-  padding-inline: 24px;
-}
-.bf-lobby .play .primary:active {
-  transform: translateY(3px);
-  box-shadow: none;
 }
 .bf-lobby .links button,
 .bf-lobby .room,
@@ -486,74 +265,40 @@
 .bf-lobby .waiting .actions:last-of-type {
   margin-bottom: 0;
 }
-@media (min-width: 900px) and (min-height: 600px) {
-  .bf-lobby .menu {
-    width: min(1160px, 100%);
-    grid-template-columns: 1.5fr 1fr;
-    gap: 5%;
-  }
-  .bf-lobby .play {
-    gap: 18px;
-  }
-  .bf-lobby h1 {
-    font-size: clamp(60px, 6.4vw, 88px);
-  }
-}
-@media (max-height: 720px) and (orientation: portrait) {
-  .bf-lobby .scene {
-    max-width: 44vh;
-  }
-  .bf-lobby .menu {
-    gap: 12px;
-  }
-}
-@media (max-width: 380px), (max-height: 420px) {
-  .bf-lobby .links button {
-    padding-inline: 5px;
-    gap: 4px;
+@media (max-width: 760px) and (orientation: portrait), (max-width: 560px) {
+  .bf-lobby {
+    padding: 10px 14px 20px;
   }
   .bf-lobby header {
-    padding-bottom: 0;
+    gap: 0;
+    margin-bottom: 4px;
   }
-}
-
-@media (max-width: 800px) {
-  .bf-lobby .skins {
-    grid-template-columns: repeat(4, 1fr);
-    max-width: 240px;
+  .bf-lobby header button,
+  .bf-lobby header .status {
+    font-size: 12px;
+    padding: 5px;
+    gap: 5px;
   }
-  .bf-lobby .skins .avatar {
-    width: 36px;
+  .bf-lobby .panel {
+    grid-template-columns: 1fr;
+  }
+  .bf-lobby .actions {
+    gap: 6px;
+  }
+  .bf-lobby .actions button,
+  .bf-lobby .room button {
+    padding: 8px;
+    font-size: var(--bf-body);
+  }
+  .bf-lobby h2 {
+    font-size: 18px;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .bf-lobby .scene {
-    max-width: min(100%, calc((100dvh - 226px) * 1.6));
+  .bf-lobby {
+    padding: 4px 16px 6px;
   }
-  .bf-lobby .role-caption {
-    margin: 2px 0 6px;
-    gap: 6px;
-  }
-  .bf-lobby .role-caption strong {
-    font-size: 15px;
-    padding-right: 6px;
-  }
-  .bf-lobby .skins {
-    gap: 2px;
-    padding: 4px;
-  }
-}
-@media (max-height: 650px) and (orientation: portrait) {
-  .bf-lobby .scene {
-    max-width: min(100%, 27dvh);
-  }
-  .bf-lobby .role-caption {
-    margin: 0 0 6px;
-  }
-  .bf-lobby .menu {
-    gap: 12px;
-  }
-  .bf-lobby .play {
-    gap: 6px;
+  .bf-lobby header {
+    margin: 0;
   }
 }

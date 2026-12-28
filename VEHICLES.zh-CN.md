@@ -1,5 +1,7 @@
 # 烬火海峡 · 10 种载具
 
+载具操作见[驾驶说明](README.zh-CN.md#驾驶)。四种基础车体与六种设备载具共用 [VehicleModels](src/app/screens/fighting/network/VehicleModels.ts) 绘制。设备效果由[服务器](backend/src/sim/world/fleet.rs)结算。
+
 靠近条纹棚按 F，打开「载具」。两侧环路适合转场，中央宽桥适合正面推进。南北窄桥可绕后，也容易被范围火力封锁。
 
 | 载具       | 金币 | 耐久 | 战术用途                                 |

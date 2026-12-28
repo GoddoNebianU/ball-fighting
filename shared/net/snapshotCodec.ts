@@ -1,3 +1,4 @@
+import { VEHICLE_KINDS } from "../sim/vehicles";
 import { zombieRole } from "../sim/zombies";
 /**
  * Binary decoder for `game:snapshot` payloads.
@@ -20,7 +21,6 @@ import type {
   TreeKind,
   TreeSnapshot,
   Vec2,
-  VehicleKind,
   VehicleSeat,
   VehicleSnapshot,
 } from "../sim/types";
@@ -29,12 +29,6 @@ import { WIRE_RIGS } from "../sim/fleet";
 export const SNAPSHOT_CODEC_VERSION = 11;
 
 const MODES: readonly GameMode[] = ["ffa", "team", "zombie"];
-const VEHICLE_KINDS: readonly VehicleKind[] = [
-  "buggy",
-  "tank",
-  "horse",
-  "heli",
-];
 const MONSTER_KINDS: readonly MonsterKind[] = [
   "star_spawn",
   "deep_one",

@@ -11,7 +11,7 @@ import { rayRectDistance } from "@shared/sim/geometry";
 
 // Camera looks down along (0, .8, .6). Screen Y is the orthogonal axis.
 export const project = (y: number, z = 0) => 0.8 * y - 0.6 * z;
-export const roof = (h: HouseDef) => h.roofHeight;
+const roof = (h: HouseDef) => h.roofHeight;
 export function screenPoint(x: number, y: number, z: number, yaw: number) {
   const c = Math.cos(yaw),
     s = Math.sin(yaw);

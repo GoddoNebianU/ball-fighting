@@ -145,9 +145,11 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 
 On a rooftop, point the right stick toward an enemy on screen. A gold ring marks the lock. Without a target, guns aim down toward the ground. Occupants directly below the roof remain protected.
 
-## Visuals
+## Lobby and match
 
-The lobby groups identity, characters and matchmaking. Choose from eight classes. Ninja slots select a three-star fan, a forward thrust a spinning knockback attack, Shadow Cut or Recall. All five use cooldowns without ammo or mana. Room listings show map and mode. Settings contain sound and language. The live leaderboard opens on demand and interaction prompts appear near their targets. See [design notes](DESIGN.md).
+Pick one of eight classes to preview its appearance and play style. Select your nickname to edit it. Quick match looks for a public waiting room first, then an AI seat in an active match. If neither is available, the room form opens. Language and volume settings are shared across the lobby and match menu.
+
+[Desktop](screenshots/lobby-en.jpg) · [Mobile](screenshots/mobile-en.jpg) · [Design notes](DESIGN.md)
 
 ## Quick start
 
@@ -185,7 +187,8 @@ Open `http://localhost:8080` and press "Quick match" to join a joinable public r
 │       ├── main.rs          # Axum HTTP/WebSocket, static hosting, health check
 │       ├── protocol.rs      # Wire events and payloads
 │       ├── room.rs          # Room: 60Hz step + 30Hz snapshots
-│       ├── state.rs         # Rooms/sessions/reconnect/broadcast/heartbeat/chat throttle
+│       ├── state.rs         # Connections, command routing and shared state
+│       ├── state/           # Membership, delivery and async tasks
 │       ├── snapshot_codec.rs # Compact binary game:snapshot encoding
 │       ├── rng.rs
 │       └── sim/             # Authoritative simulation: movement, weapons, collision, pathfinding, AI, health packs
@@ -208,6 +211,13 @@ Open `http://localhost:8080` and press "Quick match" to join a joinable public r
 ├── DESIGN.md                # Visual direction, palette, motion and acceptance checks
 └── public/
 ```
+
+### Where to make changes
+
+- [roomMessages.ts](shared/net/roomMessages.ts) defines Valibot schemas and derives types for lists, roster changes, room state and chat. NetworkClient decodes these before caching and notifying views. Binary snapshots have their own decoder.
+- LobbyScreen coordinates navigation, LobbyUI composes the menu and CharacterPicker updates the preview. Lucide supplies icons. DomModal uses focus-trap for focus management. RoomDialogs and SettingsDialogs own their forms.
+- Battlefield owns the camera, instance batches and frame lifecycle. PlayerModels, VehicleModels and BuildingModels draw entities. aimGuide computes projections for AimLine to draw. combatFeedback turns simulation events into audio, effects and HUD updates.
+- The server uses rand for new match seeds and rng.rs for seeded simulation. See state/membership.rs for binding and reconnects, delivery.rs for fan-out and tasks.rs for heartbeats, grace periods and match loops.
 
 ## Networking and latency
 

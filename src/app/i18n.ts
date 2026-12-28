@@ -6,7 +6,7 @@
  * technology agree on the current language.
  */
 
-export const LANGUAGES = ["en", "zh"] as const;
+const LANGUAGES = ["en", "zh"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 const STORAGE_KEY = "bf_language";

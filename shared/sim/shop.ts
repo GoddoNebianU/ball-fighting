@@ -49,7 +49,7 @@ export function getShopItem(id: string): ShopItemDef | null {
   return SHOP_ITEM_MAP.get(id) ?? null;
 }
 
-export const SHOP_INTERACT_RADIUS = 100;
+const SHOP_INTERACT_RADIUS = 100;
 export function shopPrice(item: ShopItemDef, level: number): number {
   return item.price + (item.id === "damage" ? Math.min(level, 2) * 10 : 0);
 }

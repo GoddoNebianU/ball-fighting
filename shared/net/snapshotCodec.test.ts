@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { decodeSnapshot } from "./snapshotCodec";
+import { decodeSnapshot, SNAPSHOT_CODEC_VERSION } from "./snapshotCodec";
 
 import { fixtureBytes } from "./snapshotFixture";
 
@@ -178,11 +178,12 @@ test("decodes the encoder fixture shared with the Rust server", () => {
 
 test("rejects unknown versions, truncation, and trailing bytes", () => {
   const bytes = fixtureBytes();
-  expect(bytes[0]).toBe(11);
+  expect(bytes[0]).toBe(SNAPSHOT_CODEC_VERSION);
+  const unknownVersion = SNAPSHOT_CODEC_VERSION + 1;
   expect(() => decodeSnapshot(bytes.subarray(0, bytes.length - 1))).toThrow();
   expect(() =>
-    decodeSnapshot(new Uint8Array([12, ...bytes.subarray(1)])),
-  ).toThrow("unsupported snapshot version 12");
+    decodeSnapshot(new Uint8Array([unknownVersion, ...bytes.subarray(1)])),
+  ).toThrow(`unsupported snapshot version ${unknownVersion}`);
   expect(() => decodeSnapshot(new Uint8Array([...bytes, 0]))).toThrow(
     "trailing bytes",
   );

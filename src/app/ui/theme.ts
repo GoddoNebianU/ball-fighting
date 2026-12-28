@@ -33,7 +33,6 @@ export const RED = 0xd75042;
 export const RED_DEEP = 0xa83930;
 export const RED_BRIGHT = PALETTE.danger;
 export const YELLOW = PALETTE.gold;
-export const OLIVE = PALETTE.success;
 
 export const FONT_FAMILY =
   '"Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif';
@@ -48,7 +47,7 @@ export const RADIUS = {
   pill: 8,
 } as const;
 
-export const SPACE = {
+const SPACE = {
   xs: 4,
   sm: 8,
   md: 12,
@@ -57,7 +56,7 @@ export const SPACE = {
   xxl: 40,
 } as const;
 
-export const TYPE = {
+const TYPE = {
   micro: 10,
   caption: 11,
   small: 12,
@@ -80,35 +79,11 @@ export function uiText(value: string, style: TextStyleOptions = {}): Text {
   });
 }
 
-export function mixColor(from: number, to: number, amount: number): number {
-  const t = Math.min(1, Math.max(0, amount));
-  const r = Math.round(
-    ((from >> 16) & 0xff) * (1 - t) + ((to >> 16) & 0xff) * t,
-  );
-  const g = Math.round(((from >> 8) & 0xff) * (1 - t) + ((to >> 8) & 0xff) * t);
-  const b = Math.round((from & 0xff) * (1 - t) + (to & 0xff) * t);
-  return (r << 16) | (g << 8) | b;
-}
-
-export function darkenColor(color: number, amount = 0x2a2a2a): number {
-  const r = Math.max(0, ((color >> 16) & 0xff) - ((amount >> 16) & 0xff));
-  const g = Math.max(0, ((color >> 8) & 0xff) - ((amount >> 8) & 0xff));
-  const b = Math.max(0, (color & 0xff) - (amount & 0xff));
-  return (r << 16) | (g << 8) | b;
-}
-
 /** Health colour on ink surfaces (HUD, scoreboard). */
 export function healthColor(ratio: number): number {
   if (ratio > 0.5) return PALETTE.text;
   if (ratio > 0.25) return PALETTE.gold;
   return PALETTE.danger;
-}
-
-/** Health colour on paper surfaces (player name plates). */
-export function healthColorOnPaper(ratio: number): number {
-  if (ratio > 0.5) return INK;
-  if (ratio > 0.25) return 0x8a5a00;
-  return RED_DEEP;
 }
 
 export interface SurfaceOptions {
@@ -171,22 +146,6 @@ export function drawSurface(
   if (options.accent !== undefined) {
     graphics.rect(10, 10, 7, 7).fill({ color: options.accent, alpha: 1 });
   }
-}
-
-export function drawPill(
-  graphics: Graphics,
-  width: number,
-  height: number,
-  color: number,
-  fillAlpha = 0.16,
-): void {
-  const w = Math.max(1, width);
-  const h = Math.max(1, height);
-  graphics.clear();
-  graphics
-    .roundRect(0, 0, w, h, RADIUS.small)
-    .fill({ color, alpha: fillAlpha })
-    .stroke({ width: 1.5, color, alpha: 0.95 });
 }
 
 /** Project Pixi colors and sizing into the DOM, including native dialogs. */

@@ -127,6 +127,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
 };
 
+/** Snapshot wire order. Keep in sync with the Rust encoder. */
 export const VEHICLE_KINDS: readonly VehicleKind[] = [
   "buggy",
   "tank",

@@ -144,9 +144,11 @@
 
 在屋顶把右摇杆推向屏幕上的敌人，金色圆环会标出锁定目标。没有目标时枪械默认瞄向地面，无法隔着楼板击中本楼室内的人。
 
-## 视觉
+## 大厅与对局
 
-浏览器首选语言为中文时默认使用简体中文，其他情况使用英文。手动选择的语言优先，并在本机保存。大厅提供八个职业。忍者按 1 扇射三枚手里剑，按 2 选择影刺突进，按 3 选择回旋刃击退四周敌人。按 4 越影斩，按 5 召回手里剑。大厅提供昵称和匹配入口。选房页显示地图和模式，设置中可更改音量与语言。对局中按需展开排行榜，靠近交互点才显示对应操作。详见 [视觉说明](DESIGN.md)。
+选择八种职业之一，插画下会显示职业名与玩法提示。点击昵称可改名。快速匹配优先寻找公开等待房，其次寻找可以接管 AI 的对局。没有可加入的房间时会打开建房表单。语言和音量设置在大厅与战斗菜单中共用。
+
+[桌面截图](screenshots/lobby-zh.jpg) · [手机截图](screenshots/mobile-zh.jpg) · [界面规范](DESIGN.md)
 
 ## 快速开始
 
@@ -184,7 +186,8 @@ bun run dev
 │       ├── main.rs          # Axum HTTP/WebSocket、静态托管、健康检查
 │       ├── protocol.rs      # 线上事件与 payload
 │       ├── room.rs          # 房间：60Hz 步进 + 30Hz 快照
-│       ├── state.rs         # 房间/会话/断线重连/广播/心跳/聊天节流
+│       ├── state.rs         # 连接、命令分发和共享状态
+│       ├── state/           # 成员绑定、消息分发、异步任务
 │       ├── snapshot_codec.rs # game:snapshot 二进制编码
 │       ├── rng.rs
 │       └── sim/             # 权威模拟：移动、武器、碰撞、寻路、AI、血包
@@ -207,6 +210,13 @@ bun run dev
 ├── DESIGN.md                # 视觉方向、色板、动效与验收项
 └── public/
 ```
+
+### 修改入口
+
+- 房间列表、成员变更、房间状态与聊天由 [roomMessages.ts](shared/net/roomMessages.ts) 使用 Valibot 校验并推导类型。NetworkClient 在更新缓存和通知界面前解码一次。二进制快照独立解码。
+- 大厅由 LobbyScreen 管理流程，LobbyUI 组织视图，CharacterPicker 更新预览。Lucide 提供图标，DomModal 通过 focus-trap 管理焦点。房间表单和偏好设置分别归 RoomDialogs 与 SettingsDialogs。
+- Battlefield 管理相机、实例批次和帧生命周期。PlayerModels、VehicleModels、BuildingModels 负责模型。aimGuide 计算投影，AimLine 只画图。combatFeedback 将模拟事件转换为音效、特效和 HUD 反馈。
+- 服务端由 rand 产生新对局种子，已知种子的模拟仍使用 rng.rs。成员绑定与重连见 state/membership.rs，消息投递见 delivery.rs，心跳、掉线宽限和对局循环见 tasks.rs。
 
 ## 网络与延迟
 

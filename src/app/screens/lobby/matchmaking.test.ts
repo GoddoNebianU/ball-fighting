@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { RoomListEntry } from "@shared/net/protocol";
-import { readRoomList, readRoomState, readRoomError } from "./lobbyMessages";
+import { parseRoomMessage } from "@shared/net/roomMessages";
 import { quickMatchRoom, isJoinable } from "./matchmaking";
 
 const waiting: RoomListEntry = {
@@ -40,11 +40,15 @@ test("full and private rooms leave quick match without a target", () => {
 });
 test("lobby rejects malformed events and preserves compatible room defaults", () => {
   expect(
-    readRoomList({
+    parseRoomMessage("room:list", {
       rooms: [null, {}, { id: "open", name: "Open", status: "waiting" }],
-    }),
+    })?.rooms,
   ).toEqual([{ ...waiting, maxPlayers: 6, playerCount: 0 }]);
-  expect(readRoomState({ roomId: "bad", players: [] })).toBeNull();
-  expect(readRoomError({ error: "constructor" })).toBeNull();
-  expect(readRoomError({ error: "not_host" })).toEqual({ error: "not_host" });
+  expect(
+    parseRoomMessage("room:state", { roomId: "bad", players: [] }),
+  ).toBeNull();
+  expect(parseRoomMessage("room:error", { error: "constructor" })).toBeNull();
+  expect(parseRoomMessage("room:error", { error: "not_host" })).toEqual({
+    error: "not_host",
+  });
 });

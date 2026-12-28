@@ -1,8 +1,13 @@
 # 战场与界面渲染
 
-- `Battlefield.ts` 负责 Three.js 实体，`Surfaces.ts` 负责地形和材质，PixiJS 负责 HUD 和反馈。资源授权记录在 `public/models/CREDITS.txt`、`public/audio/CREDITS.txt`。
+- `Battlefield.ts` 管理帧和实例批次，角色与载具分别由 `PlayerModels.ts`、`VehicleModels.ts` 通过 ModelBrush 绘制。建筑剖面和坍塌计时归 `BuildingModels.ts`，切换地图时清理。`Surfaces.ts` 负责地形和材质，PixiJS 负责 HUD 和反馈。资源授权记录在 `public/models/CREDITS.txt`、`public/audio/CREDITS.txt`。
 - 在实际对局视距下检查比例。人物相对载具保持小巧，让坦克有重量感。细化枪管、弹匣、刃口、履带、炮塔等有功能的结构，保留清晰轮廓。使用实例化并检查帧率。
 - 镜头用逻辑尺寸和 `cameraScaleForViewport`。改视距同步 `WORLD_VIEW_AREA` 与测试，验证不同宽高比下世界可见面积一致。DPR 只影响清晰度。
+
+## 大厅与表单
+
+- 按 [DESIGN.md](../../../../DESIGN.md) 检查桌面、窄竖屏和短横屏。LobbyUI 组合视图，CharacterPicker 保留焦点，menu.css 负责主页网格，lobby.css 负责公共控件与房间布局。
+- Lucide 图标按名导入并配可读标签。RoomDialogs 和 SettingsDialogs 共用 DomModal 的焦点管理。验证 Tab、Shift+Tab、Escape、输入法组词与焦点恢复。
 
 ## 攻击表现
 

@@ -1,14 +1,73 @@
-import { element } from "../../ui/dom";
-const paths = {
-  rooms: "M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z",
-  create: "M5 12h14M12 5v14",
-  help: "M3 5Q8 3 12 6Q16 3 21 5V20Q16 18 12 21Q8 18 3 20ZM12 6V21",
-  settings:
-    "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
-  edit: "m4 16 13-13 4 4-13 13-5 1zM14 6l4 4",
+import {
+  BookOpen,
+  createElement,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  ArrowRight,
+} from "lucide";
+import { t } from "../../i18n";
+import { button, element } from "../../ui/dom";
+import { characterPicker } from "./CharacterPicker";
+
+const icons = {
+  rooms: LayoutGrid,
+  create: Plus,
+  help: BookOpen,
+  settings: SlidersHorizontal,
+  edit: Pencil,
+  quick: ArrowRight,
 };
-export function icon(name: keyof typeof paths) {
-  const span = element("span", "icon");
-  span.innerHTML = `<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2"><path d="${paths[name]}"/></svg>`;
-  return span;
+
+export function iconButton(
+  name: keyof typeof icons,
+  label: string,
+  action: () => void,
+  className = "",
+) {
+  const node = button(label, action, className);
+  const icon = createElement(icons[name], {
+    width: 19,
+    height: 19,
+    "aria-hidden": "true",
+  });
+  if (name === "edit" || name === "quick") node.append(icon);
+  else node.prepend(icon);
+  return node;
+}
+
+interface MenuActions {
+  select(id: number): void;
+  rename(): void;
+  quick(): void;
+  rooms(): void;
+  create(): void;
+}
+
+export function lobbyMenu(name: string, skin: number, actions: MenuActions) {
+  const menu = document.createDocumentFragment();
+  const { scene, caption, choices } = characterPicker(skin, actions.select);
+  const hero = element("div", "hero");
+  const title = element("h1", "", t("lobby.titleTop"));
+  title.append(element("span", "", t("lobby.titleBottom")));
+  hero.append(title, scene, caption);
+  const play = element("div", "play");
+  const player = iconButton("edit", name, actions.rename, "rename");
+  player.title = t("lobby.rename");
+  player.prepend(element("span", "", t("lobby.nameLabel")));
+  const links = element("div", "links");
+  links.append(
+    iconButton("rooms", t("lobby.findRoom"), actions.rooms),
+    iconButton("create", t("lobby.createRoom"), actions.create),
+  );
+  play.append(
+    player,
+    element("h2", "", t("lobby.skin")),
+    choices,
+    iconButton("quick", t("lobby.quickMatch"), actions.quick, "primary"),
+    links,
+  );
+  menu.append(hero, play);
+  return menu;
 }

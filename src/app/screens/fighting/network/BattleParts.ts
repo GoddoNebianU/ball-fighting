@@ -33,3 +33,12 @@ export type SetOrigin = (
   z?: number,
   ground?: number,
 ) => void;
+
+export const steel = 0x495259,
+  rubber = 0x363b40,
+  olive = 0x899579,
+  brass = 0xffb932;
+export interface ModelBrush {
+  readonly part: DrawPart;
+  yaw: number;
+}

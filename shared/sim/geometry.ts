@@ -4,12 +4,7 @@
 
 import type { Obstacle } from "./types";
 
-export function distanceSq(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
+function distanceSq(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx;
   const dy = ay - by;
   return dx * dx + dy * dy;
@@ -54,11 +49,7 @@ export function segmentCircleHit(
 }
 
 /** 点到轴对齐矩形的最近距离（点在矩形内为 0）。 */
-export function pointRectDistance(
-  x: number,
-  y: number,
-  obstacle: Obstacle,
-): number {
+function pointRectDistance(x: number, y: number, obstacle: Obstacle): number {
   const halfW = obstacle.width / 2;
   const halfH = obstacle.height / 2;
   const dx = Math.max(Math.abs(x - obstacle.x) - halfW, 0);

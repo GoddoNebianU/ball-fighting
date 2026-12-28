@@ -1,0 +1,97 @@
+import * as v from "valibot";
+
+const player = v.object({
+  id: v.string(),
+  name: v.string(),
+  team: v.number(),
+  skin: v.number(),
+  color: v.number(),
+  isAI: v.boolean(),
+  isHost: v.boolean(),
+  connected: v.boolean(),
+  kills: v.number(),
+  deaths: v.number(),
+});
+const room = {
+  mode: v.fallback(v.picklist(["ffa", "team", "zombie"]), "ffa"),
+  mapId: v.fallback(v.literal("strait"), "strait"),
+  maxPlayers: v.fallback(v.number(), 6),
+  status: v.picklist(["waiting", "countdown", "playing", "finished"]),
+};
+const entry = v.object({
+  ...room,
+  id: v.string(),
+  name: v.string(),
+  hasPassword: v.fallback(v.boolean(), false),
+  playerCount: v.fallback(v.number(), 0),
+  canTakeOverAi: v.fallback(v.boolean(), false),
+});
+const roomMessages = {
+  "room:list": v.object({
+    rooms: v.pipe(
+      v.array(v.fallback(v.nullable(entry), null)),
+      v.transform((items) => items.filter((item) => item !== null)),
+    ),
+  }),
+  "room:state": v.object({
+    ...room,
+    roomId: v.string(),
+    roomName: v.string(),
+    players: v.array(player),
+    aiDifficulty: v.picklist(["easy", "normal", "hard"]),
+    allowAiTakeover: v.boolean(),
+    hostId: v.nullable(v.string()),
+  }),
+  "room:player_joined": v.object({ playerId: v.string(), player }),
+  "room:player_left": v.object({
+    playerId: v.string(),
+    playerName: v.string(),
+  }),
+  "room:closed": v.object({
+    roomId: v.string(),
+    reason: v.picklist(["server_shutdown", "empty"]),
+  }),
+  "room:error": v.object({
+    error: v.picklist([
+      "room_full",
+      "wrong_password",
+      "room_not_found",
+      "already_in_room",
+      "game_already_started",
+      "not_in_room",
+      "not_host",
+      "invalid_request",
+    ]),
+  }),
+  "chat:message": v.object({
+    roomId: v.string(),
+    playerId: v.string(),
+    playerName: v.string(),
+    message: v.string(),
+    timestamp: v.number(),
+  }),
+};
+export type RoomMessages = {
+  [K in keyof typeof roomMessages]: v.InferOutput<(typeof roomMessages)[K]>;
+};
+export function parseRoomMessage<K extends keyof RoomMessages>(
+  event: K,
+  data: unknown,
+): RoomMessages[K] | null {
+  const parsed = v.safeParse(roomMessages[event], data);
+  return parsed.success ? (parsed.output as RoomMessages[K]) : null;
+}
+
+export function isRoomEvent(event: string): event is keyof RoomMessages {
+  return Object.hasOwn(roomMessages, event);
+}
+type RoomEvent = {
+  [K in keyof RoomMessages]: { event: K; payload: RoomMessages[K] };
+}[keyof RoomMessages];
+export function decodeRoomEvent(
+  event: keyof RoomMessages,
+  data: unknown,
+): RoomEvent | null {
+  const payload = parseRoomMessage(event, data);
+  return payload ? ({ event, payload } as RoomEvent) : null;
+}

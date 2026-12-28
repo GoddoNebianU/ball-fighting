@@ -158,7 +158,7 @@ impl World {
     }
 
     pub fn new(max_players: usize) -> Self {
-        Self::with_seed(max_players, Rng::from_entropy().next_u64())
+        Self::with_seed(max_players, rand::random())
     }
 
     /// Deterministic world used by tests and the AI benchmark.

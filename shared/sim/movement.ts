@@ -57,7 +57,7 @@ export function clampToArena(
   };
 }
 
-export function collidesObstacles(
+function collidesObstacles(
   x: number,
   y: number,
   radius: number,

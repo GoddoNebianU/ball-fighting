@@ -1,3 +1,4 @@
+import type { RoomMessages } from "./roomMessages";
 /**
  * 前后端共享的网络协议。
  *
@@ -54,19 +55,10 @@ export const SERVER_EVENTS = {
 } as const;
 
 export type { GameMode } from "../sim/types";
-export type MapId = "strait";
-export type AiDifficulty = "easy" | "normal" | "hard";
+export type MapId = RoomStatePayload["mapId"];
+export type AiDifficulty = RoomStatePayload["aiDifficulty"];
 
-export type RoomErrorCode =
-  | "room_full"
-  | "wrong_password"
-  | "room_not_found"
-  | "already_in_room"
-  | "game_already_started"
-  | "not_in_room"
-  | "not_host"
-  | "invalid_request";
-
+export type RoomErrorCode = RoomErrorPayload["error"];
 export interface CreateRoomPayload {
   mode?: GameMode;
   mapId?: MapId;
@@ -94,31 +86,8 @@ export interface JoinRoomPayload {
   color: number;
 }
 
-export interface RoomPlayerInfo {
-  team: number;
-  skin: number;
-  id: string;
-  name: string;
-  color: number;
-  isAI: boolean;
-  isHost: boolean;
-  connected: boolean;
-  kills: number;
-  deaths: number;
-}
-
-export interface RoomListEntry {
-  mode: GameMode;
-  mapId: MapId;
-  id: string;
-  name: string;
-  hasPassword: boolean;
-  playerCount: number;
-  canTakeOverAi: boolean;
-  maxPlayers: number;
-  status: GameStatus;
-}
-
+export type RoomPlayerInfo = RoomStatePayload["players"][number];
+export type RoomListEntry = RoomListPayload["rooms"][number];
 interface RoomEntry {
   mode: GameMode;
   mapId: MapId;
@@ -145,54 +114,17 @@ export interface RoomResumedPayload extends RoomEntry {
 export interface RoomJoinedPayload
   extends RoomCreatedPayload, RoomResumedPayload {}
 
-export interface RoomStatePayload {
-  mode: GameMode;
-  mapId: MapId;
-  roomId: string;
-  roomName: string;
-  maxPlayers: number;
-  aiDifficulty: AiDifficulty;
-  allowAiTakeover: boolean;
-  hostId: string | null;
-  status: GameStatus;
-  players: RoomPlayerInfo[];
-}
-
-export interface RoomListPayload {
-  rooms: RoomListEntry[];
-}
-
-export interface RoomErrorPayload {
-  error: RoomErrorCode;
-}
-
-export interface RoomClosedPayload {
-  roomId: string;
-  reason: "server_shutdown" | "empty";
-}
-
-export interface RoomPlayerJoinedPayload {
-  playerId: string;
-  player: RoomPlayerInfo;
-}
-
-export interface RoomPlayerLeftPayload {
-  playerId: string;
-  playerName: string;
-}
-
+export type RoomStatePayload = RoomMessages["room:state"];
+export type RoomListPayload = RoomMessages["room:list"];
+export type RoomErrorPayload = RoomMessages["room:error"];
+export type RoomClosedPayload = RoomMessages["room:closed"];
+export type RoomPlayerJoinedPayload = RoomMessages["room:player_joined"];
+export type RoomPlayerLeftPayload = RoomMessages["room:player_left"];
 export interface ShopBuyPayload {
   item: ShopItemId;
 }
 
-export interface ChatMessagePayload {
-  roomId: string;
-  playerId: string;
-  playerName: string;
-  message: string;
-  timestamp: number;
-}
-
+export type ChatMessagePayload = RoomMessages["chat:message"];
 export interface RoomChatPayload {
   message: string;
 }
