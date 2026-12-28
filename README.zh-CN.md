@@ -215,8 +215,12 @@ bun run dev
 
 - 房间列表、成员变更、房间状态与聊天由 [roomMessages.ts](shared/net/roomMessages.ts) 使用 Valibot 校验并推导类型。NetworkClient 在更新缓存和通知界面前解码一次。二进制快照独立解码。
 - 大厅由 LobbyScreen 管理流程，LobbyUI 组织视图，CharacterPicker 更新预览。Lucide 提供图标，DomModal 通过 focus-trap 管理焦点。房间表单和偏好设置分别归 RoomDialogs 与 SettingsDialogs。
-- Battlefield 管理相机、实例批次和帧生命周期。PlayerModels、VehicleModels、BuildingModels 负责模型。aimGuide 计算投影，AimLine 只画图。combatFeedback 将模拟事件转换为音效、特效和 HUD 反馈。
+- Battlefield 管理实例批次和帧生命周期。PlayerModels、VehicleModels、BuildingModels 负责模型。aimGuide 计算投影，AimLine 只画图。combatFeedback 将模拟事件转换为音效、特效和 HUD 反馈。
 - 服务端由 rand 产生新对局种子，已知种子的模拟仍使用 rng.rs。成员绑定与重连见 state/membership.rs，消息投递见 delivery.rs，心跳、掉线宽限和对局循环见 tasks.rs。
+- RoomSession 在当前标签页保存重连凭据，浏览器禁用存储时使用内存。WaitingRoom 显示成员和聊天，RoomPresence 在战斗中提示断线和重连。
+- 在 [messages](src/app/messages) 按功能添加成对的英文和中文文案。测试会检查重复键和两种语言的占位符。
+- BattleCamera 负责跟随，画面震动不影响瞄准。VitalsPanel 显示角色状态，matchResult 为 GameOverOverlay 排序。Vite 将 Three.js 核心和 WebGL 渲染器独立分包，进入战斗时加载。
+- [模拟类型](backend/src/sim/types) 按角色、载具、环境、事件和快照组织。在 [world/tests](backend/src/sim/world/tests) 对应的玩法模块中添加回归测试。
 
 ## 网络与延迟
 

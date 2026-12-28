@@ -1,3 +1,4 @@
+import { RoomSession } from "./RoomSession";
 import {
   isRoomEvent,
   decodeRoomEvent,
@@ -19,7 +20,6 @@ import {
   type PingPayload,
   type RoomCreatedPayload,
   type RoomJoinedPayload,
-  type RoomListEntry,
   type RoomPlayerInfo,
   type RoomResumedPayload,
   type RoomSettingsPayload,
@@ -55,8 +55,6 @@ type ClientEvents = RoomMessages & {
 };
 type EventHandler = (data: unknown) => void;
 type ConnectionState = "connecting" | "connected" | "disconnected";
-
-const SESSION_TOKEN_KEY = "bf_session_token";
 
 function defaultServerUrl(): string {
   const configured = import.meta.env.VITE_SERVER_URL;
@@ -102,7 +100,7 @@ export class NetworkClient {
   public isHost = false;
   public status: GameStatus = "waiting";
   public players: RoomPlayerInfo[] = [];
-  public rooms: RoomListEntry[] = [];
+
   public snapshot: GameSnapshot | null = null;
   public map: GameMap | null = null;
   public gameOver: GameOverPayload | null = null;
@@ -112,11 +110,14 @@ export class NetworkClient {
   public transport: "websocket" | "webtransport" = "websocket";
   public transportReason: string | null = null;
 
-  private constructor() {
-    this.resumeToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+  private constructor() {}
+  private readonly session = new RoomSession();
+  get canResume() {
+    return !!this.session.token;
   }
-
-  private resumeToken: string | null = null;
+  get resumeRoom() {
+    return this.session.roomId;
+  }
   private readonly serverUrl = toWsUrl(defaultServerUrl());
 
   public connect(): void {
@@ -144,11 +145,11 @@ export class NetworkClient {
 
       // Re-authenticate before replaying anything else: the server keeps the
       // player identity (and the input ack) for a 30s grace window.
-      if (this.resumeToken) {
+      if (this.session.token) {
         ws.send(
           JSON.stringify({
             event: CLIENT_EVENTS.sessionResume,
-            data: { token: this.resumeToken } satisfies SessionResumePayload,
+            data: { token: this.session.token } satisfies SessionResumePayload,
           }),
         );
       }
@@ -350,11 +351,7 @@ export class NetworkClient {
 
         break;
       }
-      case SERVER_EVENTS.roomList: {
-        this.rooms = payload.rooms;
 
-        break;
-      }
       case SERVER_EVENTS.roomError: {
         if (
           payload.error === "room_not_found" ||
@@ -371,6 +368,7 @@ export class NetworkClient {
         break;
       }
       case SERVER_EVENTS.chatMessage: {
+        if (payload.roomId !== this.roomId) return;
         this.chatHistory.push(payload);
         if (this.chatHistory.length > 50) this.chatHistory.shift();
 
@@ -436,7 +434,8 @@ export class NetworkClient {
         if ("snapshot" in payload && payload.snapshot)
           this.snapshot = payload.snapshot;
         if ("map" in payload && payload.map) this.receiveMap(payload.map);
-        if ("sessionToken" in payload) this.saveSession(payload.sessionToken);
+        if ("sessionToken" in payload)
+          this.session.save(payload.sessionToken, payload.roomId);
         this.dispatch(event, payload);
         break;
       }
@@ -540,18 +539,10 @@ export class NetworkClient {
     this.status = status;
   }
 
-  private saveSession(token: string): void {
-    this.resumeToken = token;
-    sessionStorage.setItem(SESSION_TOKEN_KEY, token);
-    if (this.roomId) sessionStorage.setItem("bf_session_room", this.roomId);
-  }
-
   private clearSession(): void {
     this.match?.close();
     this.match = undefined;
-    sessionStorage.removeItem(SESSION_TOKEN_KEY);
-    sessionStorage.removeItem("bf_session_room");
-    this.resumeToken = null;
+    this.session.clear();
     this.tickHz = null;
     this.roomId = null;
     this.roomName = "";

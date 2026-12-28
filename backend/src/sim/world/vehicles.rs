@@ -342,15 +342,13 @@ impl World {
                 vehicle.fuel = (vehicle.fuel + dt / refuel).min(1.0);
             }
         }
-        let occupant_fuels: Vec<(usize, f64)> = (0..self.players.len())
-            .filter_map(|index| {
-                let vehicle_id = self.players[index].vehicle_id.as_deref()?;
-                let vehicle = self.vehicles.iter().find(|v| v.id == vehicle_id)?;
-                Some((index, vehicle.fuel))
-            })
-            .collect();
-        for (index, fuel) in occupant_fuels {
-            self.players[index].vehicle_fuel = fuel;
+        for player in &mut self.players {
+            let Some(id) = &player.vehicle_id else {
+                continue;
+            };
+            if let Some(vehicle) = self.vehicles.iter().find(|v| &v.id == id) {
+                player.vehicle_fuel = vehicle.fuel;
+            }
         }
         let empty_heli: Vec<(String, Option<String>)> = self
             .vehicles

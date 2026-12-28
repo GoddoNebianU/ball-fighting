@@ -9,7 +9,7 @@ use crate::sim::config::ARENA;
 use crate::sim::types::{AiDifficulty, GameMap, GameSnapshot, GameStatus, MoveInput};
 use crate::sim::world::{AddPlayerOptions, World};
 
-const FIXED_STEP_SECONDS: f64 = 1.0 / 60.0;
+const FIXED_STEP_SECONDS: f64 = 1.0 / ARENA.tick_rate as f64;
 const MAX_STEPS_PER_FRAME: usize = 5;
 const SNAPSHOT_EVERY_TICKS: u64 = (ARENA.tick_rate / ARENA.snapshot_rate) as u64;
 pub const COUNTDOWN_SECONDS: u32 = 3;
@@ -31,7 +31,6 @@ pub struct TickOutput {
     pub snapshot: Option<GameSnapshot>,
     pub events: Option<GameEventsPayload>,
     pub game_over: Option<GameOverPayload>,
-    pub finished: bool,
 }
 
 pub struct GameRoom {
@@ -45,8 +44,6 @@ pub struct GameRoom {
     ai_difficulty: AiDifficulty,
     allow_ai_takeover: bool,
     countdown_generation: u64,
-    last_snapshot: Option<GameSnapshot>,
-    game_over_emitted: bool,
     last_tick_at: Instant,
     accumulator: f64,
     snapshot_tick: u64,
@@ -75,8 +72,6 @@ impl GameRoom {
             ai_difficulty,
             allow_ai_takeover,
             countdown_generation: 0,
-            last_snapshot: None,
-            game_over_emitted: false,
             last_tick_at: Instant::now(),
             accumulator: 0.0,
             snapshot_tick: 0,
@@ -378,8 +373,6 @@ impl GameRoom {
     fn reset_for_match(&mut self) -> u64 {
         self.loop_running = false;
         self.countdown_generation = self.countdown_generation.wrapping_add(1);
-        self.game_over_emitted = false;
-        self.last_snapshot = None;
         self.last_tick_at = Instant::now();
         self.accumulator = 0.0;
         self.snapshot_tick = 0;
@@ -454,9 +447,7 @@ impl GameRoom {
             return None;
         }
         self.world.start_match();
-        self.game_over_emitted = false;
         let snapshot = self.world.get_snapshot();
-        self.last_snapshot = Some(snapshot.clone());
         Some(GameStartedPayload {
             room_id: self.id.clone(),
             status: self.world.status,
@@ -501,42 +492,25 @@ impl GameRoom {
             self.rate_since = now;
         }
 
-        if steps > 0 {
-            self.snapshot_tick += steps as u64;
-            if self.snapshot_tick >= SNAPSHOT_EVERY_TICKS {
-                self.snapshot_tick %= SNAPSHOT_EVERY_TICKS;
-                let snapshot = self.world.get_snapshot();
-                self.last_snapshot = Some(snapshot.clone());
-                output.snapshot = Some(snapshot);
-                let events = self.world.drain_events();
-                if !events.is_empty() {
-                    output.events = Some(GameEventsPayload { events });
-                }
-            }
-        }
-
-        if self.world.is_finished() && !self.game_over_emitted {
-            self.game_over_emitted = true;
+        self.snapshot_tick += steps as u64;
+        let finished = self.world.is_finished();
+        if finished || self.snapshot_tick >= SNAPSHOT_EVERY_TICKS {
+            self.snapshot_tick %= SNAPSHOT_EVERY_TICKS;
             let snapshot = self.world.get_snapshot();
-            self.last_snapshot = Some(snapshot.clone());
-            output.snapshot = Some(snapshot);
             let events = self.world.drain_events();
             if !events.is_empty() {
                 output.events = Some(GameEventsPayload { events });
             }
-            output.game_over = Some(self.build_game_over());
-            output.finished = true;
-            self.loop_running = false;
+            if finished {
+                output.game_over = Some(Self::build_game_over(&snapshot));
+                self.loop_running = false;
+            }
+            output.snapshot = Some(snapshot);
         }
-
         output
     }
 
-    fn build_game_over(&self) -> GameOverPayload {
-        let snapshot = self
-            .last_snapshot
-            .clone()
-            .unwrap_or_else(|| self.world.get_snapshot());
+    fn build_game_over(snapshot: &GameSnapshot) -> GameOverPayload {
         let scores = snapshot
             .players
             .iter()
@@ -548,8 +522,8 @@ impl GameRoom {
             })
             .collect();
         GameOverPayload {
-            winner_id: self.world.winner_id.clone().unwrap_or_default(),
-            winner_name: self.world.winner_name.clone().unwrap_or_default(),
+            winner_id: snapshot.winner_id.clone().unwrap_or_default(),
+            winner_name: snapshot.winner_name.clone().unwrap_or_default(),
             scores,
         }
     }
@@ -557,8 +531,6 @@ impl GameRoom {
     pub fn destroy(&mut self) {
         self.loop_running = false;
         self.countdown_generation = self.countdown_generation.wrapping_add(1);
-        self.game_over_emitted = true;
-        self.last_snapshot = None;
         self.world.reset_to_waiting();
     }
 }
@@ -590,6 +562,29 @@ mod tests {
             ));
         }
         room
+    }
+
+    #[test]
+    fn final_frame_flushes_once_even_between_snapshot_ticks() {
+        for counter in [0, SNAPSHOT_EVERY_TICKS - 1] {
+            let mut r = room(GameMode::Ffa, 2);
+            r.start_game().unwrap();
+            r.begin_match().unwrap();
+            r.mark_loop_running();
+            r.snapshot_tick = counter;
+            r.world.players[0].kills = ARENA.score_limit;
+            let now = r.last_tick_at + std::time::Duration::from_millis(18);
+            let frame = r.tick(now);
+            let snapshot = frame.snapshot.unwrap();
+            let result = frame.game_over.unwrap();
+            assert_eq!(snapshot.status, GameStatus::Finished);
+            assert_eq!(result.winner_id, "a");
+            assert_eq!(result.scores[0].kills, snapshot.players[0].kills);
+            assert!(frame.events.is_some());
+            assert!(!r.loop_running());
+            let next = r.tick(now);
+            assert!(next.snapshot.is_none() && next.events.is_none() && next.game_over.is_none());
+        }
     }
 
     #[test]

@@ -216,8 +216,12 @@ Open `http://localhost:8080` and press "Quick match" to join a joinable public r
 
 - [roomMessages.ts](shared/net/roomMessages.ts) defines Valibot schemas and derives types for lists, roster changes, room state and chat. NetworkClient decodes these before caching and notifying views. Binary snapshots have their own decoder.
 - LobbyScreen coordinates navigation, LobbyUI composes the menu and CharacterPicker updates the preview. Lucide supplies icons. DomModal uses focus-trap for focus management. RoomDialogs and SettingsDialogs own their forms.
-- Battlefield owns the camera, instance batches and frame lifecycle. PlayerModels, VehicleModels and BuildingModels draw entities. aimGuide computes projections for AimLine to draw. combatFeedback turns simulation events into audio, effects and HUD updates.
+- Battlefield owns instance batches and frame lifecycle. PlayerModels, VehicleModels and BuildingModels draw entities. aimGuide computes projections for AimLine to draw. combatFeedback turns simulation events into audio, effects and HUD updates.
 - The server uses rand for new match seeds and rng.rs for seeded simulation. See state/membership.rs for binding and reconnects, delivery.rs for fan-out and tasks.rs for heartbeats, grace periods and match loops.
+- RoomSession keeps reconnect credentials for the current tab and falls back to memory when storage is blocked. WaitingRoom renders the roster and chat. RoomPresence reports connection changes during play.
+- Add paired English and Chinese strings in [messages](src/app/messages). The catalog test checks for duplicate keys and mismatched placeholders.
+- BattleCamera tracks the player and keeps shake out of aiming. VitalsPanel draws player status. matchResult ranks scores for GameOverOverlay. Vite splits Three.js core and WebGL into separate chunks loaded with the battle screen.
+- [Simulation types](backend/src/sim/types) separate actors, vehicles, environment, events and snapshots. Add regression cases in [world/tests](backend/src/sim/world/tests) alongside the relevant mechanic.
 
 ## Networking and latency
 

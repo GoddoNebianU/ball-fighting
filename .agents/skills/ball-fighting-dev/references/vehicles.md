@@ -4,6 +4,8 @@
 
 ## 模型与协议
 
+- 载具类型在 backend/src/sim/types/vehicles.rs。舰队攻击与支援分别在 world/fleet/attack.rs 和 support.rs。改动后检查 world/tests/vehicles.rs 和 fleet.rs。
+
 - `VehicleModels.ts` 的 drawVehicle 绘制基础车体，drawRig 绘制设备。检查车头朝向与独立瞄准。
 - `shared/sim/vehicles.ts` 的 VEHICLE_KINDS 也是快照线序。调整顺序会改变解码结果，需与 Rust 编码器和字节测试一起更新。
 

@@ -5,6 +5,8 @@ description: 为球球乱斗设计固定地图、掩体、房屋、野怪与补�
 
 # 权威模拟与手工地图
 
+在 `backend/src/sim/world/` 中，出生与队伍规则归 island_rules.rs，梯子、搜屋和拾取归 interactions.rs，野怪行为归 monsters.rs。地形回归测试放在 tests/terrain.rs，共用场景由 tests.rs 创建。
+
 ## 编辑地图
 
 - 烬火海峡（strait）的固定点位在 `backend/src/sim/map/strait.rs`，`map.rs` 组装地图，网络障碍矩形以中心定位。

@@ -428,14 +428,6 @@ impl ServerState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rng;
-    use crate::room::RoomPlayerConfig;
-    use crate::sim::config::ARENA;
-    use crate::sim::types::AiDifficulty;
-
-    const MAX_ROOM_NAME: usize = 24;
-    const MAX_PASSWORD: usize = 32;
-    const MAX_PLAYER_NAME: usize = 16;
 
     #[test]
     fn player_config_keeps_skin_and_limits_color_to_rgb() {

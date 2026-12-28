@@ -6,6 +6,8 @@
 
 ## 大厅与表单
 
+- WaitingRoom 管理房内视图。文案按功能写入 src/app/messages，英文在前、中文在后。BattleCamera 只对显示帧应用震动。DistrictModels 绘制街区，VitalsPanel 管理状态条。
+
 - 按 [DESIGN.md](../../../../DESIGN.md) 检查桌面、窄竖屏和短横屏。LobbyUI 组合视图，CharacterPicker 保留焦点，menu.css 负责主页网格，lobby.css 负责公共控件与房间布局。
 - Lucide 图标按名导入并配可读标签。RoomDialogs 和 SettingsDialogs 共用 DomModal 的焦点管理。验证 Tab、Shift+Tab、Escape、输入法组词与焦点恢复。
 

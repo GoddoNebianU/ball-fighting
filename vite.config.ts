@@ -34,6 +34,23 @@ function adminEntry(): Plugin {
 
 export default defineConfig({
   plugins: [adminEntry()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Keep the renderer and its math/scene primitives independently cacheable.
+          groups: [
+            { name: "three-core", test: /\/three\/build\/three\.core\.js$/ },
+            {
+              name: "three-webgl",
+              test: /\/three\/build\/three\.module\.js$/,
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 8080,
     open: false,

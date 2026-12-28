@@ -5,6 +5,7 @@
     "": {
       "name": "ball-fighting",
       "dependencies": {
+        "fast-deep-equal": "^3.1.5",
         "focus-trap": "^8.2.6",
         "lucide": "^1.96.0",
         "pixi.js": "^8.23.0",
@@ -126,6 +127,8 @@
     "earcut": ["earcut@3.2.4", "https://mirrors.cloud.tencent.com/npm/earcut/-/earcut-3.2.4.tgz", {}, "sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg=="],
 
     "eventemitter3": ["eventemitter3@5.0.4", "https://mirrors.cloud.tencent.com/npm/eventemitter3/-/eventemitter3-5.0.4.tgz", {}, "sha512-mlsTRyGaPBjPedk6Bvw+aqbsXDtoAyAzm5MO7JgU+yVRyMQ5O8bD4Kcci7BS85f93veegeCPkL8R4GLClnjLFw=="],
+
+    "fast-deep-equal": ["fast-deep-equal@3.1.5", "https://registry.npmmirror.com/fast-deep-equal/-/fast-deep-equal-3.1.5.tgz", {}, "sha512-FtbypQDYF6ec2oKHa0VSv9i/6OLyorn5YhL0q72e4VVu8Inec6UaCbRBhvEVluXXr6JO3Y/612ajh9VnS1N2wQ=="],
 
     "fdir": ["fdir@6.5.0", "https://mirrors.cloud.tencent.com/npm/fdir/-/fdir-6.5.0.tgz", { "peerDependencies": { "picomatch": "^3 || ^4" }, "optionalPeers": ["picomatch"] }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
 

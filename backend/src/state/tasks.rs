@@ -50,7 +50,7 @@ fn spawn_room_loop(state: Arc<AppState>, room_id: String) {
                 break;
             }
             let output = room.tick(Instant::now());
-            let finished = output.finished;
+            let finished = output.game_over.is_some();
             if let Some(snapshot) = output.snapshot {
                 st.gameplay_snapshot(&room_id, &snapshot, finished);
             }

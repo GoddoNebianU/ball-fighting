@@ -1,11 +1,14 @@
-import { openHelpDialog, openSettingsDialog } from "../../ui/SettingsDialogs";
+import equal from "fast-deep-equal";
+import { WaitingRoom } from "./WaitingRoom";
 import {
-  roomSettingsDialog,
-  createRoomDialog,
-  type CreateRoomDialogResult,
-} from "../../ui/RoomDialogs";
+  loadPlayerName,
+  persistPlayerName,
+  PLAYER_NAME_MAX,
+} from "./playerName";
+import { openHelpDialog, openSettingsDialog } from "../../ui/SettingsDialogs";
+import { roomSettingsDialog, createRoomDialog } from "../../ui/RoomDialogs";
 import { invitedRoom, roomPathFor, showPath } from "../../routes";
-import { renderRoomList, roomRoster } from "./RoomViews";
+import { renderRoomList } from "./RoomViews";
 import { isJoinable, quickMatchRoom } from "./matchmaking";
 import type {
   RoomStatePayload,
@@ -15,26 +18,16 @@ import type {
   RoomPlayerJoinedPayload,
   RoomListPayload,
   GameStartingPayload,
-  ChatMessagePayload,
   JoinRoomPayload,
   RoomListEntry,
-  RoomPlayerInfo,
 } from "@shared/net/protocol";
 import { button, element } from "../../ui/dom";
 import { truncateText } from "../../ui/text";
 import type { Ticker } from "pixi.js";
 import { Container } from "pixi.js";
 
-import { ARENA } from "@shared/sim/config";
-
 import { engine } from "../../getEngine";
-import {
-  aiDifficultyLabel,
-  i18n,
-  localizedPlayerName,
-  t,
-  type TranslationKey,
-} from "../../i18n";
+import { i18n, localizedPlayerName, t, type TranslationKey } from "../../i18n";
 import { userSettings } from "../../utils/userSettings";
 import { NetworkClient } from "../../multiplayer/NetworkClient";
 import {
@@ -50,14 +43,9 @@ import { character } from "../../ui/Characters";
 import "./lobby.css";
 import "./menu.css";
 
-const STORAGE_NAME_KEY = "bf_player_name";
-const STORAGE_SESSION_KEY = "bf_session_token";
-const PLAYER_NAME_MAX = 16;
 const ROOM_LIST_REFRESH_MS = 2000;
 const QUICK_START_TIMEOUT_MS = 2000;
-const CHAT_HISTORY_LIMIT = 50;
 const TOAST_DURATION_MS = 2600;
-const MAX_MESSAGE_LENGTH = 120;
 // A URL is an entry request only on document load, never on return from a match.
 let initialUrl: URL | null = new URL(location.href);
 const INVITE_LOOKUP_MS = 5000;
@@ -81,11 +69,23 @@ export class LobbyScreen extends Container {
   private readonly status = button("", () => this.net.connect(), "status");
   private readonly notice = element("output");
   private readonly countdown = element("div", "countdown");
-  private readonly messages = element("div", "messages");
-  private readonly chat = element("input");
+  private readonly waiting = new WaitingRoom({
+    leave: () => this.requestLeaveRoom(),
+    settings: () => this.openRoomSettings(),
+    invite: () => this.shareInvite(),
+    start: () => this.startGame(),
+    send: (message) => {
+      if (!this.net.connected) {
+        this.toast(t("toast.notConnected"), "error");
+        return false;
+      }
+      this.net.sendChat(message);
+      return true;
+    },
+  });
   private toastTimer = 0;
   private countdownEnd = 0;
-  private playerName = this.loadPlayerName();
+  private playerName = loadPlayerName();
   private skin = userSettings.getSkin();
 
   private active = false;
@@ -93,8 +93,6 @@ export class LobbyScreen extends Container {
   private unsubscribers: Array<() => void> = [];
   private rooms: RoomListEntry[] = [];
   private roomsLoaded = false;
-  private waitingPlayers: RoomPlayerInfo[] = [];
-  private chatMessages: ChatMessagePayload[] = [];
   private quickStart: QuickStartState | null = null;
   private pendingInviteId: string | null = null;
   private invitedTarget: RoomListEntry | null = null;
@@ -125,8 +123,6 @@ export class LobbyScreen extends Container {
     this.view = "menu";
     this.rooms = [];
     this.roomsLoaded = false;
-    this.waitingPlayers = [];
-    this.chatMessages = [];
     this.quickStart = null;
     this.actionPending = null;
     this.pendingQuickJoin = false;
@@ -139,13 +135,9 @@ export class LobbyScreen extends Container {
     const entry = initialUrl;
     initialUrl = null;
     const inviteId = entry && invitedRoom(entry);
-    if (
-      inviteId &&
-      !this.net.roomId &&
-      sessionStorage.getItem("bf_session_room") !== inviteId
-    )
+    if (inviteId && !this.net.roomId && this.net.resumeRoom !== inviteId)
       this.net.leaveRoom();
-    this.resumePending = !this.net.roomId && this.hasStoredSession();
+    this.resumePending = !this.net.roomId && this.net.canResume;
     this.pendingInviteId = inviteId;
 
     this.subscribe();
@@ -155,7 +147,6 @@ export class LobbyScreen extends Container {
 
     if (this.net.roomId) {
       this.enteredRoomId = this.net.roomId;
-      this.waitingPlayers = [...this.net.players];
       this.view = "waiting";
       this.renderView();
 
@@ -199,8 +190,6 @@ export class LobbyScreen extends Container {
 
     this.rooms = [];
     this.roomsLoaded = false;
-    this.waitingPlayers = [];
-    this.chatMessages = [];
     this.quickStart = null;
     this.actionPending = null;
     this.pendingQuickJoin = false;
@@ -303,7 +292,10 @@ export class LobbyScreen extends Container {
       net.on("room:player_left", (data) => this.handlePlayerLeft(data)),
       net.on("room:closed", (data) => this.handleRoomClosed(data)),
       net.on("room:error", (data) => this.handleRoomError(data)),
-      net.on("chat:message", (data) => this.handleChatMessage(data)),
+      net.on("chat:message", () => {
+        if (this.view === "waiting")
+          this.waiting.renderMessages(net.chatHistory);
+      }),
       net.on("game:starting", (data) => this.handleGameStarting(data)),
       net.on("game:started", () => this.handleGameStarted()),
       net.on("connectionState", () => this.updateChrome()),
@@ -329,7 +321,7 @@ export class LobbyScreen extends Container {
     this.root.remove();
     window.clearTimeout(this.toastTimer);
     this.notice.textContent = "";
-    this.chat.value = "";
+    this.waiting.clear();
     closeAllModals();
 
     if (this.gameNavTimer !== null) {
@@ -346,11 +338,9 @@ export class LobbyScreen extends Container {
     this.enteredRoomId = roomId;
 
     if (roomChanged) {
-      this.chatMessages = [];
-      this.chat.value = "";
+      this.waiting.clear();
     }
 
-    this.waitingPlayers = [...this.net.players];
     this.quickStart = null;
     this.actionPending = null;
     this.pendingQuickJoin = false;
@@ -376,8 +366,7 @@ export class LobbyScreen extends Container {
   }
 
   private handleRoomList({ rooms }: RoomListPayload): void {
-    const changed =
-      !this.roomsLoaded || JSON.stringify(rooms) !== JSON.stringify(this.rooms);
+    const changed = !this.roomsLoaded || !equal(rooms, this.rooms);
     this.rooms = rooms;
     this.roomsLoaded = true;
     this.lastRoomListRequest = performance.now();
@@ -394,8 +383,6 @@ export class LobbyScreen extends Container {
   }
 
   private handleRoomState(state: RoomStatePayload): void {
-    this.waitingPlayers = state.players;
-
     if (this.view === "waiting") {
       this.renderView();
     } else if (this.net.roomId) {
@@ -410,14 +397,6 @@ export class LobbyScreen extends Container {
   }
 
   private handlePlayerJoined({ player }: RoomPlayerJoinedPayload): void {
-    if (!this.waitingPlayers.some((entry) => entry.id === player.id)) {
-      this.waitingPlayers.push(player);
-    }
-
-    if (this.view === "waiting") {
-      this.renderView();
-    }
-
     if (player.id !== this.net.playerId) {
       this.toast(
         t("toast.playerJoined", {
@@ -427,39 +406,20 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private handlePlayerLeft({
-    playerId,
-    playerName: announcedName,
-  }: RoomPlayerLeftPayload): void {
-    const removed = this.waitingPlayers.find(
-      (player) => player.id === playerId,
-    );
-
-    this.waitingPlayers = this.waitingPlayers.filter(
-      (player) => player.id !== playerId,
-    );
-
-    if (this.view === "waiting") {
-      this.renderView();
-      const name = announcedName || removed?.name || "";
-      if (name) {
-        this.toast(
-          t("toast.playerLeft", {
-            name: truncateText(localizedPlayerName(name), 10),
-          }),
-        );
-      }
-    }
+  private handlePlayerLeft({ playerName: name }: RoomPlayerLeftPayload): void {
+    if (this.view === "waiting" && name)
+      this.toast(
+        t("toast.playerLeft", {
+          name: truncateText(localizedPlayerName(name), 10),
+        }),
+      );
   }
-
   private handleRoomClosed({ reason }: RoomClosedPayload): void {
     this.cancelGameNavigation();
     const message = t(CLOSED_REASON_KEYS[reason] ?? "closeReason.default");
 
     this.enteredRoomId = null;
-    this.chatMessages = [];
-    this.chat.value = "";
-    this.waitingPlayers = [];
+    this.waiting.clear();
     this.quickStart = null;
     this.actionPending = null;
     this.pendingQuickJoin = false;
@@ -506,18 +466,6 @@ export class LobbyScreen extends Container {
     if (wasQuickJoin && this.view !== "waiting") {
       void this.openCreateRoom();
     }
-  }
-
-  private handleChatMessage(message: ChatMessagePayload): void {
-    if (this.view !== "waiting") return;
-    this.chatMessages.push(message);
-    if (this.chatMessages.length > CHAT_HISTORY_LIMIT) {
-      this.chatMessages.splice(
-        0,
-        this.chatMessages.length - CHAT_HISTORY_LIMIT,
-      );
-    }
-    this.renderMessages();
   }
 
   private handleGameStarting(data: GameStartingPayload): void {
@@ -569,7 +517,7 @@ export class LobbyScreen extends Container {
         quickMatch: () => this.startQuickMatch(),
         join: (room) => this.joinRoom(room),
       });
-    else this.renderWaitingRoom(content);
+    else this.waiting.render(content, this.net);
   }
 
   private renderMenu(content: HTMLElement): void {
@@ -587,94 +535,6 @@ export class LobbyScreen extends Container {
     );
   }
 
-  private renderWaitingRoom(content: HTMLElement): void {
-    const net = this.net;
-    const bar = element("div", "actions");
-    bar.append(
-      button("← " + t("common.leave"), () => this.requestLeaveRoom()),
-      element("h2", "", net.roomName),
-    );
-    if (net.isHost)
-      bar.append(
-        button(t("roomSettings.title"), () => this.openRoomSettings()),
-      );
-    const info = element(
-      "p",
-      "info",
-      [
-        t(`mode.${net.mode}`),
-        t(`map.${net.mapId}`),
-        "AI " + aiDifficultyLabel(net.aiDifficulty),
-        t(net.allowAiTakeover ? "waiting.takeoverOn" : "waiting.takeoverOff"),
-      ].join(" · "),
-    );
-    const panel = element("div", "panel");
-    const roster = roomRoster(
-      this.waitingPlayers,
-      net.playerId,
-      net.maxPlayers,
-      net.mode === "zombie",
-    );
-    const chat = element("div", "room-chat");
-    this.renderMessages();
-    this.chat.placeholder = t("chat.placeholder");
-    this.chat.setAttribute("aria-label", t("chat.aria"));
-    this.chat.maxLength = MAX_MESSAGE_LENGTH;
-    const form = element("form");
-    const send = element("button", "", t("chat.send"));
-    form.append(this.chat, send);
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      if (!this.chat.value.trim()) return;
-      if (!this.net.connected)
-        return this.toast(t("toast.notConnected"), "error");
-      this.net.sendChat(this.chat.value.trim());
-      this.chat.value = "";
-      this.chat.focus();
-    };
-    chat.append(element("h3", "", t("chat.title")), this.messages, form);
-    panel.append(roster, chat);
-    const actions = element("div", "actions");
-    actions.append(button(t("waiting.invite"), () => this.shareInvite()));
-    const finished = net.status === "finished";
-    actions.append(
-      net.isHost
-        ? button(
-            t(finished ? "waiting.playAgain" : "waiting.start"),
-            () => this.startGame(),
-            "primary",
-          )
-        : element(
-            "small",
-            "",
-            t(finished ? "waiting.waitingNext" : "waiting.waitingHost"),
-          ),
-    );
-    content.append(
-      bar,
-      info,
-      element("p", "info", t(`rules.${net.mode}`, { kills: ARENA.scoreLimit })),
-      actions,
-      panel,
-    );
-    this.messages.scrollTop = this.messages.scrollHeight;
-  }
-
-  private renderMessages(): void {
-    this.messages.replaceChildren();
-    if (!this.chatMessages.length)
-      this.messages.append(element("small", "", t("chat.emptyTitle")));
-    for (const msg of this.chatMessages) {
-      const line = element("p");
-      line.append(
-        element("b", "", localizedPlayerName(msg.playerName) + "  "),
-        msg.message,
-      );
-      this.messages.append(line);
-    }
-    this.messages.scrollTop = this.messages.scrollHeight;
-  }
-
   private toast(message: string, tone: ToastTone = "info"): void {
     if (!this.active) return;
     this.notice.className = tone;
@@ -688,7 +548,7 @@ export class LobbyScreen extends Container {
 
   private showCountdown(seconds: number): void {
     closeAllModals();
-    this.chat.blur();
+    this.waiting.blur();
     this.countdownEnd = performance.now() + seconds * 1000;
     this.updateCountdown(performance.now());
   }
@@ -739,17 +599,22 @@ export class LobbyScreen extends Container {
     this.toast(t("toast.joiningRoom", { name: truncateText(target.name, 12) }));
   }
 
+  private async runDialog<T>(open: () => Promise<T>): Promise<T> {
+    this.dialogOpen = true;
+    try {
+      return await open();
+    } finally {
+      this.dialogOpen = false;
+    }
+  }
+
   private async openCreateRoom(): Promise<void> {
     if (this.actionPending || this.dialogOpen) return;
 
     this.quickStart = null;
-    this.dialogOpen = true;
-    let result: CreateRoomDialogResult | null = null;
-    try {
-      result = await createRoomDialog(this.defaultRoomName(), 6);
-    } finally {
-      this.dialogOpen = false;
-    }
+    const result = await this.runDialog(() =>
+      createRoomDialog(this.defaultRoomName(), 6),
+    );
 
     if (!result || this.actionPending) return;
 
@@ -797,9 +662,8 @@ export class LobbyScreen extends Container {
   private async askRoomPassword(room: RoomListEntry): Promise<string | null> {
     if (!room.hasPassword) return "";
 
-    this.dialogOpen = true;
-    try {
-      return await promptText({
+    return await this.runDialog(() =>
+      promptText({
         title: t("password.title"),
         label: t("password.label", {
           name: truncateText(room.name, 14),
@@ -807,10 +671,8 @@ export class LobbyScreen extends Container {
         password: true,
         maxLength: 32,
         confirmText: t("common.join"),
-      });
-    } finally {
-      this.dialogOpen = false;
-    }
+      }),
+    );
   }
 
   private resolvePendingInvite(rooms: RoomListEntry[]): void {
@@ -875,12 +737,7 @@ export class LobbyScreen extends Container {
   private async openRoomSettings(): Promise<void> {
     if (this.dialogOpen || !this.net.isHost) return;
 
-    this.dialogOpen = true;
-    try {
-      await roomSettingsDialog(this.net);
-    } finally {
-      this.dialogOpen = false;
-    }
+    await this.runDialog(() => roomSettingsDialog(this.net));
   }
 
   private startGame(): void {
@@ -895,7 +752,7 @@ export class LobbyScreen extends Container {
       return;
     }
 
-    const humans = this.waitingPlayers.filter((player) => !player.isAI).length;
+    const humans = this.net.players.filter((player) => !player.isAI).length;
     if (humans === 0) {
       this.toast(t("toast.needOnePlayer"), "error");
       return;
@@ -909,27 +766,21 @@ export class LobbyScreen extends Container {
   private async requestLeaveRoom(): Promise<void> {
     if (this.dialogOpen) return;
 
-    this.dialogOpen = true;
-    let confirmed = false;
-    try {
-      confirmed = await confirmDialog(
+    const confirmed = await this.runDialog(() =>
+      confirmDialog(
         t("leave.title"),
         t("leave.message"),
         t("common.leave"),
         t("leave.stay"),
-      );
-    } finally {
-      this.dialogOpen = false;
-    }
+      ),
+    );
 
     if (!confirmed) return;
 
     this.cancelGameNavigation();
     this.net.leaveRoom();
     this.enteredRoomId = null;
-    this.chatMessages = [];
-    this.chat.value = "";
-    this.waitingPlayers = [];
+    this.waiting.clear();
     this.quickStart = null;
     this.actionPending = null;
     this.pendingQuickJoin = false;
@@ -942,19 +793,15 @@ export class LobbyScreen extends Container {
   private async editPlayerName(): Promise<void> {
     if (this.dialogOpen) return;
 
-    this.dialogOpen = true;
-    let value: string | null = null;
-    try {
-      value = await promptText({
+    const value = await this.runDialog(() =>
+      promptText({
         title: t("rename.title"),
         label: t("rename.label"),
         defaultValue: this.playerName,
         maxLength: PLAYER_NAME_MAX,
         confirmText: t("common.save"),
-      });
-    } finally {
-      this.dialogOpen = false;
-    }
+      }),
+    );
 
     if (value === null) return;
 
@@ -966,7 +813,7 @@ export class LobbyScreen extends Container {
 
     this.playerName = nextName;
 
-    this.persistPlayerName(nextName);
+    persistPlayerName(nextName);
     this.renderView();
     this.toast(t("toast.nameUpdated"));
   }
@@ -1038,38 +885,6 @@ export class LobbyScreen extends Container {
       this.navigating = false;
       console.error("[LobbyScreen] 无法进入对战界面", error);
       this.toast(t("toast.matchLoadFailed"), "error");
-    }
-  }
-
-  private loadPlayerName(): string {
-    try {
-      const stored = localStorage.getItem(STORAGE_NAME_KEY);
-      if (stored && stored.trim().length > 0) {
-        return stored.trim().slice(0, PLAYER_NAME_MAX);
-      }
-    } catch (error) {
-      console.warn("[LobbyScreen] 无法读取本地玩家名", error);
-    }
-
-    const name = `Player${Math.floor(1000 + Math.random() * 9000)}`;
-    this.persistPlayerName(name);
-    return name;
-  }
-
-  private persistPlayerName(name: string): void {
-    try {
-      localStorage.setItem(STORAGE_NAME_KEY, name);
-    } catch (error) {
-      console.warn("[LobbyScreen] 无法保存本地玩家名", error);
-    }
-  }
-
-  private hasStoredSession(): boolean {
-    try {
-      return sessionStorage.getItem(STORAGE_SESSION_KEY) !== null;
-    } catch (error) {
-      console.warn("[LobbyScreen] 无法读取会话状态", error);
-      return false;
     }
   }
 }

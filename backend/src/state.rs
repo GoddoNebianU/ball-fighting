@@ -148,37 +148,20 @@ impl AppState {
             return;
         };
 
-        let status = room.status();
-        if matches!(status, GameStatus::Playing | GameStatus::Finished) {
-            room.mark_connected(&binding.player_id, false);
-            if room.is_host(&binding.player_id) {
-                room.transfer_host();
-            }
-            let room_id = binding.room_id.clone();
-            let player_id = binding.player_id.clone();
-            let token = binding.token.clone();
-            st.broadcast_room_state(&room_id);
-            st.broadcast_room_list();
-
-            st.clear_grace(&player_id);
-            st.grace_generation = st.grace_generation.wrapping_add(1);
-            let generation = st.grace_generation;
-            st.grace
-                .insert(player_id.clone(), GraceEntry { generation });
-            drop(st);
-            spawn_grace_expiry(Arc::clone(self), player_id, room_id, token, generation);
-            return;
-        }
-
-        // Waiting/countdown rooms also keep the player for the grace window:
-        // a one-second blip must not erase a session or a held host slot.
+        // Reserve the host slot through brief disconnects until play begins.
         room.mark_connected(&binding.player_id, false);
-        let room_id = binding.room_id.clone();
-        let player_id = binding.player_id.clone();
-        let token = binding.token.clone();
+        if matches!(room.status(), GameStatus::Playing | GameStatus::Finished)
+            && room.is_host(&binding.player_id)
+        {
+            room.transfer_host();
+        }
+        let SocketBinding {
+            room_id,
+            player_id,
+            token,
+        } = binding;
         st.broadcast_room_state(&room_id);
         st.broadcast_room_list();
-        st.clear_grace(&player_id);
         st.grace_generation = st.grace_generation.wrapping_add(1);
         let generation = st.grace_generation;
         st.grace

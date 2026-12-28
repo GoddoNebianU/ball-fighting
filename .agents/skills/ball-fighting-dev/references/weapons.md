@@ -2,6 +2,8 @@
 
 ## 新招式
 
+- 检查 LocalFeedback 的本地即时反馈与 combatFeedback 的服务端事件反馈，确保同一次命中不会重复提示。
+
 - 对照 `shared/sim/weapons.ts` 的 `loadout`、Rust 武器目录和 `SimPlayer::can_equip`。槽位与武器 ID 分开，不能假设连续编号。检查初始装备、消耗、冷却、AI、手持模型、特效、音效及双语帮助。
 - 召唤物有实体、归属、生命、寿命和独立攻击位置。处理友伤、击杀归属、主人死亡、换职业和清波。增益明确叠加或替换、持续和中断条件，HUD 提示剩余时间。
 - 近战、弹道、击飞和爆炸见[三维碰撞](../../authoritative-sim-content/SKILL.md#三维碰撞)。所有武器按[攻击表现](rendering.md#攻击表现)验收。

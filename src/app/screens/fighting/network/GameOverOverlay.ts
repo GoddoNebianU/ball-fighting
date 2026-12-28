@@ -1,3 +1,5 @@
+import type { GameOverPayload } from "@shared/net/protocol";
+import { rankScores, winnerName } from "./matchResult";
 /**
  * Game-over scorecard.
  */
@@ -17,17 +19,8 @@ import {
   uiText,
 } from "../../../ui/theme";
 
-export interface GameOverScore {
-  id: string;
-  name: string;
-  kills: number;
-  deaths: number;
-}
-
-export interface GameOverOptions {
-  winnerName: string;
+interface GameOverOptions extends GameOverPayload {
   localId: string | null;
-  scores: GameOverScore[];
   isHost: boolean;
   onRestart: () => void;
   onRoom: () => void;
@@ -222,6 +215,7 @@ export class GameOverOverlay extends Container {
   private viewW = 1280;
   private viewH = 720;
   private restartRequested = false;
+  private readonly scores: GameOverPayload["scores"];
 
   constructor(private readonly options: GameOverOptions) {
     super();
@@ -234,7 +228,7 @@ export class GameOverOverlay extends Container {
     });
     this.eyebrow.anchor.set(0.5);
 
-    this.title = uiText(winnerLabel(options.winnerName), {
+    this.title = uiText(winnerLabel(winnerName(options)), {
       fontSize: 38,
       fontWeight: "900",
       fill: RED_DEEP,
@@ -270,28 +264,23 @@ export class GameOverOverlay extends Container {
     });
     this.headerDeaths.anchor.set(0.5, 0);
 
-    const scores = [...options.scores].sort((a, b) => {
-      if (b.kills !== a.kills) return b.kills - a.kills;
-      if (a.deaths !== b.deaths) return a.deaths - b.deaths;
-      return a.name.localeCompare(b.name);
-    });
-
+    const scores = rankScores(options.scores);
+    this.scores = scores;
     for (let i = 0; i < scores.length; i += 1) {
-      const score = scores[i];
       const root = new Container();
       const bg = new Graphics();
-      const name = uiText(`${i + 1}. ${score.name}`, {
+      const name = uiText("", {
         fontSize: 13,
         fontWeight: "700",
         fill: INK,
       });
-      const kills = uiText(String(score.kills), {
+      const kills = uiText("", {
         fontSize: 14,
         fontWeight: "900",
         fill: INK,
         fontFamily: FONT_DISPLAY,
       });
-      const deaths = uiText(String(score.deaths), {
+      const deaths = uiText("", {
         fontSize: 13,
         fontWeight: "700",
         fill: 0x6b5a44,
@@ -360,7 +349,7 @@ export class GameOverOverlay extends Container {
     this.unsubscribeLanguage = i18n.onLanguageChange(() =>
       this.refreshLanguage(),
     );
-    this.setScores(scores);
+    this.setScores();
   }
 
   public override destroy(options?: DestroyOptions): void {
@@ -371,7 +360,7 @@ export class GameOverOverlay extends Container {
   public refreshLanguage(): void {
     const count = this.options.scores.length;
     this.eyebrow.text = t("overlay.gameOverEyebrow");
-    this.title.text = winnerLabel(this.options.winnerName);
+    this.title.text = winnerLabel(winnerName(this.options));
     this.subtitle.text = winnerSubtitle(this.options.winnerName, count);
     this.headerName.text = t("overlay.playerHeader");
     this.headerKills.text = t("overlay.killsHeader");
@@ -386,7 +375,7 @@ export class GameOverOverlay extends Container {
     }
     this.roomButton?.setLabel(t("roomSettings.title"));
     this.leaveButton.setLabel(t("overlay.leave"));
-    this.setScores(this.options.scores);
+    this.setScores();
   }
 
   public setViewport(width: number, height: number): void {
@@ -395,18 +384,10 @@ export class GameOverOverlay extends Container {
     this.layout();
   }
 
-  private setScores(
-    scores: Array<{ name: string; kills: number; deaths: number; id: string }>,
-  ): void {
-    const sorted = [...scores].sort((a, b) => {
-      if (b.kills !== a.kills) return b.kills - a.kills;
-      if (a.deaths !== b.deaths) return a.deaths - b.deaths;
-      return a.name.localeCompare(b.name);
-    });
-
+  private setScores() {
     for (let i = 0; i < this.rows.length; i += 1) {
       const row = this.rows[i];
-      const score = sorted[i];
+      const score = this.scores[i];
       if (!score) {
         row.root.visible = false;
         continue;

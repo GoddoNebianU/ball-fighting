@@ -16,17 +16,20 @@ description: 球球乱斗职业、武器、战斗反馈和跨端开发。用于�
 
 ## 快照
 
-1. 新增动态状态时同步 Rust 和 TS 快照类型。检查 `NetworkFightingGame`、`NetworkHud` 和 `Battlefield` 中相关消费者，补充 `scripts/smoke-multiplayer.ts` 断言。
+1. 新增动态状态时同步 `backend/src/sim/types/snapshot.rs` 和 `shared/sim/types.ts`。检查 `NetworkFightingGame`、`NetworkHud` 和 `Battlefield` 中相关消费者，补充 `scripts/smoke-multiplayer.ts` 断言。
 2. 布局变化时更新 `backend/src/snapshot_codec.rs` 的编码和 `VERSION`，以及 `shared/net/snapshotCodec.ts` 的解码和 `SNAPSHOT_CODEC_VERSION`。
 3. 对齐 Rust 的 `fixture_snapshot`、`snapshot_binary_fixture_matches_client_decoder` 中的十六进制字节、`shared/net/snapshotFixture.ts` 的 `FIXTURE_HEX` 和 `shared/net/snapshotCodec.test.ts` 的解码期望。运行 `bun run server:test` 和 `bun test`。
 
 ## 事件与房间
 
-- 模拟事件沿 `backend/src/sim/types.rs` 的 `SimEvent`、`shared/sim/types.ts`、`NetworkFightingGame.handleEvents、combatFeedback.presentCombatEvents` 传到 HUD。进出房、击杀、载具和交互提示使用 `localizedPlayerName` 和 `t`。
+- 模拟事件沿 `backend/src/sim/types/events.rs` 的 `SimEvent`、`shared/sim/types.ts`、`NetworkFightingGame.handleEvents`、`combatFeedback.presentCombatEvents` 传到 HUD。进出房、击杀、载具和交互提示使用 `localizedPlayerName` 和 `t`。
 - 房间规则放在 `backend/src/room.rs`。改成员绑定和续连查 `state/membership.rs`，改投递查 `state/delivery.rs`，改倒计时、宽限与帧循环查 `state/tasks.rs`。不要跨 await 持有状态锁。
 - 列表、房间状态、成员进出、关闭、错误与聊天先对齐 Rust protocol.rs 和 shared/net/roomMessages.ts。Valibot 推导消息类型，NetworkClient 校验后更新缓存，再通知订阅者。补充坏消息与兼容默认值测试。二进制快照走独立编解码器。
 - `LobbyScreen.ts` 快速匹配先找公开等待房，再找可顶替 AI 的对局。均不可用时通过 `RoomDialogs.ts` 打开建房弹窗，让玩家选择模式和容量，避免自动建房。
 - 新增事件或字段时检查 `README.md`、`README.zh-CN.md` 和 `DESIGN.md`，同步受影响的说明。
+
+- 最后一帧可能落在两次常规快照之间。修改 room.rs 时检查终局事件只发送一次，客户端收到快照与 game:over 后只展示一次结算。房主变化时重新检查重开权限。
+- 重连凭据由 RoomSession 管理。验证禁用存储时同页重连、等待中短暂掉线保留房主、战斗中掉线转移房主。
 
 ## 联机验收
 

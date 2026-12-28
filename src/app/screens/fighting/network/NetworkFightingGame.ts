@@ -1,11 +1,15 @@
-import { effectPoint, presentCombatEvents } from "./combatFeedback";
+import equal from "fast-deep-equal";
+import { RoomPresence } from "./RoomPresence";
+import { BattleCamera } from "./BattleCamera";
+import { LocalFeedback } from "./LocalFeedback";
+import { MatchChat } from "./MatchChat";
+import { presentCombatEvents } from "./combatFeedback";
 import { projectAimGuide, type AimGuide } from "./aimGuide";
 import {
   openHelpDialog,
   openSettingsDialog,
 } from "../../../ui/SettingsDialogs";
 import { roomSettingsDialog } from "../../../ui/RoomDialogs";
-import { elevation } from "@shared/sim/terrain";
 import { userSettings } from "../../../utils/userSettings";
 import { SnapshotIndex } from "./SnapshotIndex";
 /**
@@ -28,12 +32,9 @@ import type {
   GameStartingPayload,
   RoomClosedPayload,
   RoomErrorPayload,
-  RoomPlayerJoinedPayload,
-  RoomPlayerLeftPayload,
   RoomStatePayload,
 } from "@shared/net/protocol";
-import { ARENA } from "@shared/sim/config";
-import { resolveAim, screenPoint } from "./aim3d";
+import { resolveAim } from "./aim3d";
 import { Battlefield } from "./Battlefield";
 import { IslandMinimap } from "./IslandMinimap";
 import type {
@@ -42,13 +43,11 @@ import type {
   GameStatus,
   PlayerSnapshot,
 } from "@shared/sim/types";
-import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
-import { WELL, SEAL, getWeapon } from "@shared/sim/weapons";
 
 import { roomPathFor, showPath } from "../../../routes";
 import { gameAudio } from "../../../audio/gameAudio";
 import { engine } from "../../../getEngine";
-import { closedReasonLabel, i18n, localizedPlayerName, t } from "../../../i18n";
+import { closedReasonLabel, i18n, t } from "../../../i18n";
 import { NetworkClient } from "../../../multiplayer/NetworkClient";
 import { closeAllModals, confirmDialog } from "../../../ui/DomModal";
 import { isTouchDevice } from "../../../utils/device";
@@ -61,16 +60,14 @@ import { MatchPanel } from "./MatchPanel";
 import { NetworkEffects } from "./NetworkEffects";
 import { NetworkHud } from "./NetworkHud";
 import { NetworkInputController } from "./NetworkInputController";
-import { GameOverOverlay, type GameOverScore } from "./NetworkOverlays";
+import { GameOverOverlay } from "./GameOverOverlay";
+import { resultFromSnapshot, wonMatch } from "./matchResult";
 
 import { nearShop } from "@shared/sim/shop";
 import { ShopPanel } from "./ShopPanel";
 import { TouchControls } from "./TouchControls";
-import { cameraScaleForViewport } from "./camera";
 
 const MAX_FRAME_DT = 0.05;
-/** 相机朝准星方向的前瞻距离（触屏）。 */
-const TOUCH_CAMERA_LEAD = 130;
 
 export class NetworkFightingGame extends Container {
   public readonly isNetworkMode = true;
@@ -86,8 +83,11 @@ export class NetworkFightingGame extends Container {
   private readonly predictor = new LocalPredictor();
   private readonly input: NetworkInputController;
   private touchControls: TouchControls | null = null;
-  private readonly cameraFocus = { x: 0, y: 0 };
-  private cameraReady = false;
+  private readonly camera = new BattleCamera();
+  private readonly feedback = new LocalFeedback(
+    this.effectLayer,
+    this.camera.shake,
+  );
 
   private readonly unsubscribers: Array<() => void> = [];
 
@@ -101,14 +101,16 @@ export class NetworkFightingGame extends Container {
   private map: GameMap | null = null;
   private snapshotReceivedAt = 0;
   private lastSnapshotStatus: GameStatus | null = null;
-  private lastLocalShotPreviewAt = 0;
-  private lastAttackInput = false;
   private localPlayerId: string | null = null;
   private lastPredictedSeq = 0;
   private predictionAt = 0;
-  private wasReloading = false;
   private lastIsHost = false;
-  private knownConnections = new Map<string, boolean>();
+  private readonly presence = new RoomPresence(
+    (text, tone) => this.hud.pushNotice(text, tone),
+    (id) =>
+      this.client.players.find((player) => player.id === id)?.name ||
+      this.index.player(id)?.name,
+  );
   private shownThrowHint = false;
   private shopPanel: ShopPanel | null = null;
 
@@ -120,13 +122,13 @@ export class NetworkFightingGame extends Container {
   private roomClosed = false;
   private navigating = false;
   private navigationTimer: number | null = null;
-  private chatInput: HTMLDivElement | null = null;
-  private chatOpen = false;
+  private readonly chat = new MatchChat(
+    (message) => this.client.sendChat(message),
+    (open) => {
+      if (!this.disposed) this.suspendInput(open || !!this.gameMenuOverlay);
+    },
+  );
   private unsubscribeLanguage: () => void = () => undefined;
-
-  private shakeRemaining = 0;
-  private shakeDuration = 0;
-  private shakeIntensity = 0;
 
   private activated = false;
   private disposed = false;
@@ -143,10 +145,7 @@ export class NetworkFightingGame extends Container {
     this.unsubscribeLanguage = i18n.onLanguageChange(() => {
       if (this.disposed) return;
       this.updateBanner();
-      const input = this.chatInput?.querySelector<HTMLInputElement>("input");
-      if (input) input.placeholder = t("hud.chatPlaceholder");
-      const button = this.chatInput?.querySelector<HTMLButtonElement>("button");
-      if (button) button.textContent = t("chat.send");
+      this.chat.refreshLanguage();
     });
 
     this.worldContainer.addChild(this.effectLayer);
@@ -175,12 +174,7 @@ export class NetworkFightingGame extends Container {
 
     this.localPlayerId = this.client.playerId;
     this.lastIsHost = this.client.isHost;
-    this.knownConnections.clear();
-    for (const player of this.client.players) {
-      if (!player.isAI) {
-        this.knownConnections.set(player.id, player.connected);
-      }
-    }
+    this.presence.reset(this.localPlayerId, this.client.players);
     for (const message of this.client.chatHistory.slice(-5)) {
       this.hud.pushChat(message, this.localPlayerId);
     }
@@ -252,17 +246,10 @@ export class NetworkFightingGame extends Container {
         ? { x: localSnapshot.x, y: localSnapshot.y }
         : { x: 0, y: 0 };
 
-    if (localSnapshot) {
-      const reloading = localSnapshot.reloading && !localSnapshot.isDead;
-      if (reloading && !this.wasReloading) gameAudio.play("reload");
-      if (!reloading && this.wasReloading) gameAudio.play("reloadDone");
-      this.wasReloading = reloading;
-    }
+    if (localSnapshot) this.feedback.reload(localSnapshot);
 
     this.input.turn(dt);
-    const inputOffset = this.computeCameraOffset(
-      this.cameraReady ? this.cameraFocus : origin,
-    );
+    const inputOffset = this.cameraOffset(origin);
     const tank =
       localSnapshot?.vehicleKind === "tank" &&
       localSnapshot.vehicleSeat === "driver";
@@ -312,7 +299,14 @@ export class NetworkFightingGame extends Container {
       !localSnapshot.isDead &&
       this.predictor.isReady()
     ) {
-      this.previewLocalFire(input, localSnapshot, now);
+      this.feedback.preview(
+        origin,
+        this.input.yaw,
+        !!this.index.vehicleFor(localSnapshot.id)?.equipment,
+        input,
+        localSnapshot,
+        now,
+      );
       const sentSeq = this.input.getLastSentSeq();
       if (sentSeq > this.lastPredictedSeq) {
         const stepDt =
@@ -324,7 +318,7 @@ export class NetworkFightingGame extends Container {
         this.predictionAt = now;
       }
     } else {
-      this.lastAttackInput = input.attack;
+      this.feedback.lastAttackInput = input.attack;
       this.predictionAt = 0;
       this.lastPredictedSeq = this.input.getLastSentSeq();
     }
@@ -333,15 +327,15 @@ export class NetworkFightingGame extends Container {
       ? this.predictor.getPosition()
       : origin;
     gameAudio.setListener(focus.x, focus.y);
-    this.updateCameraFocus(focus, input.aim, this.input.hasTouchAim(), dt);
-    const camera = this.computeCameraOffset(this.cameraFocus);
-    this.updateShake(dt);
-    this.worldContainer.scale.set(camera.scale, 0.8 * camera.scale);
-    this.effectLayer.rotation = -this.input.yaw;
-    this.worldContainer.position.set(
-      camera.x + this.shakeX(),
-      camera.y + this.shakeY(),
+    this.camera.follow(
+      focus,
+      localSnapshot?.z ?? 0,
+      this.input.yaw,
+      this.touchControls && this.input.hasTouchAim() ? input.aim : null,
+      dt,
     );
+    const camera = this.cameraOffset(focus, true);
+    this.applyTransform(camera);
     const aimGuide = this.buildAimGuide(
       focus,
       input.aim,
@@ -351,21 +345,20 @@ export class NetworkFightingGame extends Container {
 
     this.effectLayer.update(dt);
     if (snapshot && this.map)
-      this.field.render(
-        this.map,
+      this.field.render({
+        map: this.map,
         snapshot,
-        localSnapshot,
+        local: localSnapshot,
         focus,
-        input.aim,
-        this.predictor.getHeading(),
-        this.worldContainer.position,
-        camera.scale,
-        this.viewportW,
-        this.viewportH,
+        aim: input.aim,
+        heading: this.predictor.getHeading(),
+        camera,
+        width: this.viewportW,
+        height: this.viewportH,
         dt,
-        this.estimatedServerTime(now),
-        this.input.yaw,
-      );
+        time: this.estimatedServerTime(now),
+        yaw: this.input.yaw,
+      });
     this.touchControls?.setWeaponIndex(
       this.input.activeWeapon,
       localSnapshot?.skin ?? 0,
@@ -388,7 +381,7 @@ export class NetworkFightingGame extends Container {
     this.panel?.update(
       snapshot,
       localSnapshot,
-      covered || this.chatOpen,
+      covered || this.chat.active,
       this.client.roomName,
       this.map,
     );
@@ -428,7 +421,7 @@ export class NetworkFightingGame extends Container {
     }
 
     window.removeEventListener("keydown", this.handleMenuKeyDown);
-    this.closeChat();
+    this.chat.close();
     this.closeGameMenu();
     this.shopPanel?.close();
     this.shopPanel = null;
@@ -438,12 +431,7 @@ export class NetworkFightingGame extends Container {
     this.touchControls?.destroy();
     this.touchControls = null;
     this.removeGameOverOverlay();
-    this.clearEntities();
-    this.field.clear();
-    this.effectLayer.clear();
-
-    this.gameOverPayload = null;
-
+    this.index.replace(null);
     this.destroy({ children: true });
   }
 
@@ -471,11 +459,9 @@ export class NetworkFightingGame extends Container {
       this.client.on("room:state", (data) => this.handleRoomState(data)),
       this.client.on("room:error", (data) => this.handleRoomError(data)),
       this.client.on("room:player_joined", (data) =>
-        this.handleRoomPlayerJoined(data),
+        this.presence.joined(data),
       ),
-      this.client.on("room:player_left", (data) =>
-        this.handleRoomPlayerLeft(data),
-      ),
+      this.client.on("room:player_left", (data) => this.presence.left(data)),
       this.client.on("chat:message", (data) => this.handleChatMessage(data)),
     );
   }
@@ -519,17 +505,17 @@ export class NetworkFightingGame extends Container {
     this.reconcilePrediction(current);
 
     if (snapshot.status === "finished") {
-      this.ensureGameOverFromSnapshot(snapshot);
-    } else {
-      this.removeGameOverOverlay();
-    }
+      if (!this.gameOverOverlay)
+        this.handleGameOver(
+          this.client.gameOver ?? resultFromSnapshot(snapshot),
+        );
+    } else this.removeGameOverOverlay();
   }
 
   private handleStarting(payload: GameStartingPayload): void {
     if (this.lastSnapshotStatus !== "countdown") {
       this.closeGameMenu();
       this.resetDynamic();
-      this.gameOverPayload = null;
     }
     this.lastSnapshotStatus = "countdown";
     if (payload.map) this.applyMap(payload.map);
@@ -540,7 +526,6 @@ export class NetworkFightingGame extends Container {
   private handleStarted(payload: GameStartedPayload): void {
     this.resetDynamic();
     this.lastSnapshotStatus = payload.status;
-    this.gameOverPayload = null;
     this.roomClosed = false;
     this.navigating = false;
     this.hud.hideCountdown();
@@ -553,29 +538,26 @@ export class NetworkFightingGame extends Container {
   }
 
   private handleGameOver(payload: GameOverPayload): void {
-    if (this.disposed) return;
+    // The terminal snapshot and game:over can describe the same result.
+    if (this.disposed || equal(this.gameOverPayload, payload)) return;
     this.closeGameMenu();
-    this.closeChat();
+    this.chat.close();
     this.shopPanel?.close();
     if (this.dialogOpen) closeAllModals();
     this.lastSnapshotStatus = "finished";
     this.hud.hideCountdown();
-    this.presentResult(payload);
-  }
-
-  private presentResult(payload: GameOverPayload): void {
-    gameAudio.setMusic(false);
-    this.gameOverPayload = payload;
-    this.touchControls?.setSuspended(true);
-    gameAudio.play(
-      payload.winnerId &&
-        (payload.winnerId === "survivors" ||
-          payload.winnerId === this.localPlayerId ||
-          payload.winnerId ===
-            "team" + this.index.player(this.localPlayerId)?.team)
-        ? "win"
-        : "lose",
-    );
+    if (!this.gameOverOverlay) {
+      gameAudio.setMusic(false);
+      gameAudio.play(
+        wonMatch(
+          payload.winnerId,
+          this.localPlayerId,
+          this.index.player(this.localPlayerId)?.team,
+        )
+          ? "win"
+          : "lose",
+      );
+    }
     this.showGameOver(payload);
   }
 
@@ -593,8 +575,8 @@ export class NetworkFightingGame extends Container {
       map: this.map,
       yaw: this.input.yaw,
       localPlayerId: this.localPlayerId,
-      lastLocalShotPreviewAt: this.lastLocalShotPreviewAt,
-      applyShake: this.applyShake,
+      lastLocalShotPreviewAt: this.feedback.lastLocalShotPreviewAt,
+      applyShake: this.camera.shake,
     });
   }
 
@@ -612,26 +594,7 @@ export class NetworkFightingGame extends Container {
 
   private handleRoomState(payload: RoomStatePayload): void {
     if (this.disposed) return;
-    const previous = this.knownConnections;
-    const next = new Map<string, boolean>();
-    for (const player of payload.players) {
-      if (player.isAI) continue;
-      next.set(player.id, player.connected);
-      if (player.id === this.localPlayerId) continue;
-      const before = previous.get(player.id);
-      if (before !== undefined && before !== player.connected) {
-        this.hud.pushNotice(
-          t(
-            player.connected
-              ? "hud.playerReconnected"
-              : "hud.playerDisconnected",
-            { name: localizedPlayerName(player.name) },
-          ),
-          player.connected ? "info" : "warning",
-        );
-      }
-    }
-    this.knownConnections = next;
+    this.presence.sync(payload.players);
     const isHost =
       payload.hostId !== null && payload.hostId === this.client.playerId;
     if (isHost === this.lastIsHost) return;
@@ -640,33 +603,6 @@ export class NetworkFightingGame extends Container {
     if (this.gameOverPayload && this.gameOverOverlay) {
       this.showGameOver(this.gameOverPayload);
     }
-  }
-
-  private handleRoomPlayerJoined(payload: RoomPlayerJoinedPayload): void {
-    if (this.disposed || !payload?.player) return;
-    if (payload.playerId === this.localPlayerId) return;
-    this.hud.pushNotice(
-      t("hud.playerJoined", {
-        name: localizedPlayerName(payload.player.name),
-      }),
-      "info",
-    );
-  }
-
-  private handleRoomPlayerLeft(payload: RoomPlayerLeftPayload): void {
-    if (this.disposed || !payload?.playerId) return;
-    if (payload.playerId === this.localPlayerId) return;
-    const name =
-      payload.playerName ||
-      this.client.players.find((player) => player.id === payload.playerId)
-        ?.name ||
-      this.index.player(payload.playerId)?.name ||
-      "";
-    if (!name) return;
-    this.hud.pushNotice(
-      t("hud.playerLeft", { name: localizedPlayerName(name) }),
-      "warning",
-    );
   }
 
   private handleRoomError(payload: RoomErrorPayload): void {
@@ -703,65 +639,6 @@ export class NetworkFightingGame extends Container {
     );
   }
 
-  private previewLocalFire(
-    input: { attack: boolean; block: boolean; aim: number },
-    localSnapshot: PlayerSnapshot,
-    now: number,
-  ): void {
-    const driver = localSnapshot.vehicleSeat === "driver";
-    if (driver && this.index.vehicleFor(localSnapshot.id)?.equipment) return;
-    const kind = localSnapshot.vehicleKind;
-    const tankDriver = driver && kind === "tank";
-    const weapon = getWeapon(
-      tankDriver ? VEHICLE_WEAPON_INDEX : localSnapshot.weaponIndex,
-    );
-    if (weapon.index >= WELL || weapon.index === SEAL) return;
-    const hasAmmo =
-      weapon.vehicleOnly ||
-      localSnapshot.ammo === -1 ||
-      (!weapon.manaCost && !Number.isFinite(weapon.maxAmmo)) ||
-      localSnapshot.ammo >= (weapon.manaCost ?? 1);
-    const canFire =
-      input.attack &&
-      !input.block &&
-      (tankDriver || !localSnapshot.reloading) &&
-      hasAmmo;
-    const rising = input.attack && !this.lastAttackInput;
-    const cooldown =
-      weapon.cooldownMs *
-      (tankDriver
-        ? 1
-        : (localSnapshot.buff === "haste" ? 0.75 : 1) *
-          (localSnapshot.frenzy ? 0.6 : 1));
-    const repeat = now - this.lastLocalShotPreviewAt >= cooldown;
-    const ready = now - this.lastLocalShotPreviewAt >= cooldown * 0.9;
-
-    if (canFire && ready && (rising || repeat)) {
-      const position = this.predictor.getPosition();
-      const offset =
-        weapon.kind === "melee"
-          ? 0
-          : tankDriver
-            ? ARENA.playerRadius + 43
-            : ARENA.playerRadius + 8;
-      const muzzleX = position.x + Math.cos(input.aim) * offset;
-      const muzzleY = position.y + Math.sin(input.aim) * offset;
-      this.effectLayer.spawnMuzzleFlash(
-        ...effectPoint(this.input.yaw, muzzleX, muzzleY, localSnapshot.z + 32),
-        input.aim,
-        weapon.index,
-      );
-      gameAudio.play(weapon.kind === "melee" ? "melee" : "shot", {
-        weaponIndex: weapon.index,
-        volume: 0.7,
-      });
-      if (weapon.index === 4 || weapon.index === 7) this.applyShake(4, 0.2);
-      else if (weapon.index === 1) this.applyShake(2, 0.12);
-      this.lastLocalShotPreviewAt = now;
-    }
-    this.lastAttackInput = input.attack;
-  }
-
   private nearShop(): boolean {
     const snapshot = this.latestSnapshot;
     if (!snapshot || snapshot.status !== "playing") return false;
@@ -778,7 +655,7 @@ export class NetworkFightingGame extends Container {
       this.gameMenuOverlay ||
       this.gameOverOverlay ||
       this.roomClosed ||
-      this.chatOpen ||
+      this.chat.active ||
       !this.nearShop()
     ) {
       return;
@@ -818,10 +695,14 @@ export class NetworkFightingGame extends Container {
     if (event.code === "Escape" && this.panel?.dismissRank()) return;
     if (event.target instanceof HTMLButtonElement && event.code === "Enter")
       return;
-    if (this.chatOpen) {
-      if (event.code === "Escape") {
+    if (this.chat.active) {
+      if (
+        event.code === "Escape" &&
+        !event.isComposing &&
+        event.keyCode !== 229
+      ) {
         event.preventDefault();
-        this.closeChat();
+        this.chat.close();
       }
       return;
     }
@@ -870,78 +751,15 @@ export class NetworkFightingGame extends Container {
   }
 
   private openChat(): void {
-    if (this.chatInput || !this.canOpenChat()) return;
-    this.chatOpen = true;
-    this.input.setSuspended(true);
-    this.touchControls?.setSuspended(true);
-
-    const bar = document.createElement("div");
-    bar.className = "bf-chat-bar";
-
-    const input = document.createElement("input");
-    input.type = "text";
-    input.maxLength = 120;
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    input.placeholder = t("hud.chatPlaceholder");
-    input.setAttribute("aria-label", t("hud.chatAria"));
-
-    const send = (): void => {
-      const value = input.value.trim();
-      if (value.length === 0) {
-        this.closeChat();
-        return;
-      }
-      this.client.sendChat(value);
-      input.value = "";
-      this.closeChat();
-    };
-
-    let composing = false;
-    input.addEventListener("compositionstart", () => {
-      composing = true;
-    });
-    input.addEventListener("compositionend", () => {
-      composing = false;
-    });
-    input.addEventListener("keydown", (event) => {
-      if (
-        event.key !== "Enter" ||
-        event.isComposing ||
-        composing ||
-        event.keyCode === 229
-      ) {
-        return;
-      }
-      event.preventDefault();
-      send();
-    });
-
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = t("chat.send");
-    button.addEventListener("click", send);
-
-    bar.append(input, button);
-    document.body.appendChild(bar);
-    this.chatInput = bar;
-    input.focus();
+    if (this.canOpenChat()) this.chat.open();
   }
-
-  private closeChat(): void {
-    if (!this.chatInput) return;
-    this.chatInput.remove();
-    this.chatInput = null;
-    this.chatOpen = false;
-    if (!this.disposed) {
-      this.input.setSuspended(!!this.gameMenuOverlay);
-      this.touchControls?.setSuspended(!!this.gameMenuOverlay);
-    }
+  private suspendInput(suspended: boolean) {
+    this.input.setSuspended(suspended);
+    this.touchControls?.setSuspended(suspended);
   }
-
   private toggleGameMenu(): void {
-    if (this.chatOpen) {
-      this.closeChat();
+    if (this.chat.active) {
+      this.chat.close();
       return;
     }
     if (this.gameMenuOverlay) {
@@ -979,21 +797,18 @@ export class NetworkFightingGame extends Container {
       onSettings: select(() => this.suspendForDialog(openSettingsDialog())),
     });
     this.gameMenuOverlay = overlay;
-    this.input.setSuspended(true);
-    this.touchControls?.setSuspended(true);
+    this.suspendInput(true);
   }
 
   /** Keep the game input neutral while a native DOM dialog owns the screen. */
   private suspendForDialog(promise: Promise<unknown>): void {
     this.dialogOpen = true;
-    this.input.setSuspended(true);
-    this.touchControls?.setSuspended(true);
+    this.suspendInput(true);
     void promise.finally(() => {
       if (this.disposed) return;
       this.dialogOpen = false;
       const suspended = !!this.gameMenuOverlay || !!this.gameOverOverlay;
-      this.input.setSuspended(suspended);
-      this.touchControls?.setSuspended(suspended);
+      this.suspendInput(suspended);
     });
   }
 
@@ -1002,28 +817,20 @@ export class NetworkFightingGame extends Container {
     this.gameMenuOverlay.destroy();
     this.gameMenuOverlay = null;
     if (!this.disposed) {
-      this.input.setSuspended(false);
-      this.touchControls?.setSuspended(false);
+      this.suspendInput(false);
     }
   }
 
   private showGameOver(payload: GameOverPayload): void {
-    this.removeGameOverOverlay();
-
+    this.gameOverOverlay?.destroy({ children: true });
+    this.gameOverPayload = payload;
+    this.touchControls?.setSuspended(true);
     const scores =
-      payload.scores.length > 0 ? payload.scores : this.snapshotScores();
-
+      payload.scores.length || !this.latestSnapshot
+        ? payload.scores
+        : resultFromSnapshot(this.latestSnapshot).scores;
     const overlay = new GameOverOverlay({
-      winnerName:
-        payload.winnerId === "survivors"
-          ? t("hud.survivors")
-          : payload.winnerId === "zombies"
-            ? t("hud.zombies")
-            : i18n.language === "en" && payload.winnerId === "team1"
-              ? "Red team"
-              : i18n.language === "en" && payload.winnerId === "team2"
-                ? "Blue team"
-                : payload.winnerName,
+      ...payload,
       localId: this.localPlayerId,
       scores,
       isHost: this.client.isHost,
@@ -1041,38 +848,12 @@ export class NetworkFightingGame extends Container {
     this.gameOverOverlay = overlay;
   }
 
-  private ensureGameOverFromSnapshot(snapshot: GameSnapshot): void {
-    if (this.gameOverOverlay || this.disposed) return;
-
-    if (this.gameOverPayload) {
-      this.showGameOver(this.gameOverPayload);
-      return;
-    }
-
-    const winner = this.index.player(snapshot.winnerId ?? null);
-    this.presentResult({
-      winnerId: snapshot.winnerId ?? "",
-      winnerName: snapshot.winnerName ?? winner?.name ?? "",
-      scores: this.snapshotScores(),
-    });
-  }
-
-  private snapshotScores(): GameOverScore[] {
-    const snapshot = this.latestSnapshot;
-    if (!snapshot) return [];
-    return snapshot.players.map((player) => ({
-      id: player.id,
-      name: player.name,
-      kills: player.kills,
-      deaths: player.deaths,
-    }));
-  }
-
   private removeGameOverOverlay(): void {
     if (!this.gameOverOverlay) return;
     this.gameOverOverlay.removeFromParent();
     this.gameOverOverlay.destroy({ children: true });
     this.gameOverOverlay = null;
+    this.gameOverPayload = null;
     if (!this.disposed) this.touchControls?.setSuspended(false);
   }
 
@@ -1083,65 +864,25 @@ export class NetworkFightingGame extends Container {
   }
 
   private resetDynamic(): void {
-    this.clearEntities();
+    this.index.replace(null);
     this.field.clear();
     this.effectLayer.clear();
     this.predictor.reset();
 
     this.snapshotReceivedAt = 0;
-    this.lastLocalShotPreviewAt = 0;
-    this.lastAttackInput = false;
+    this.feedback.reset();
     this.lastPredictedSeq = 0;
     this.predictionAt = 0;
-    this.wasReloading = false;
-    this.gameOverPayload = null;
     this.removeGameOverOverlay();
-    this.shakeRemaining = 0;
+    this.camera.resetShake();
     this.input.clearKeys();
     this.touchControls?.reset();
     this.hud.reset();
   }
 
-  private clearEntities(): void {
-    this.index.replace(null);
-  }
   private estimatedServerTime(now: number): number {
     if (!this.latestSnapshot) return 0;
     return this.latestSnapshot.serverTime + (now - this.snapshotReceivedAt);
-  }
-
-  /** 不同尺寸/宽高比/像素密度的屏幕必须看到相同的世界面积。 */
-  private worldScale(): number {
-    return (
-      cameraScaleForViewport(this.viewportW, this.viewportH) / Math.sqrt(0.8)
-    );
-  }
-
-  /** 触屏相机朝瞄准方向前瞻，扩大实际能看到的交战距离。 */
-  private updateCameraFocus(
-    base: { x: number; y: number },
-    aim: number,
-    aimActive: boolean,
-    dt: number,
-  ): void {
-    const lead = this.touchControls && aimActive ? TOUCH_CAMERA_LEAD : 0;
-    const lift =
-      0.75 *
-      ((this.index.player(this.localPlayerId)?.z ?? 0) +
-        elevation(base.x, base.y));
-    const targetX =
-      base.x + Math.cos(aim) * lead + Math.sin(this.input.yaw) * lift;
-    const targetY =
-      base.y + Math.sin(aim) * lead - Math.cos(this.input.yaw) * lift;
-    if (!this.cameraReady) {
-      this.cameraFocus.x = targetX;
-      this.cameraFocus.y = targetY;
-      this.cameraReady = true;
-      return;
-    }
-    const t = 1 - Math.exp(-9 * dt);
-    this.cameraFocus.x += (targetX - this.cameraFocus.x) * t;
-    this.cameraFocus.y += (targetY - this.cameraFocus.y) * t;
   }
 
   /**
@@ -1158,7 +899,7 @@ export class NetworkFightingGame extends Container {
       status !== "playing" ||
       !localSnapshot ||
       localSnapshot.isDead ||
-      this.chatOpen ||
+      this.chat.active ||
       this.gameMenuOverlay ||
       this.gameOverOverlay ||
       this.roomClosed
@@ -1182,18 +923,19 @@ export class NetworkFightingGame extends Container {
     );
   }
 
-  private computeCameraOffset(focus: { x: number; y: number }): {
-    x: number;
-    y: number;
-    scale: number;
-  } {
-    const scale = this.worldScale(),
-      center = screenPoint(focus.x, focus.y, 0, this.input.yaw);
-    return {
-      x: this.viewportW / 2 - center.x * scale,
-      y: this.viewportH / 2 - center.y * scale,
-      scale,
-    };
+  private cameraOffset(focus: { x: number; y: number }, shake = false) {
+    return this.camera.offset(
+      focus,
+      this.viewportW,
+      this.viewportH,
+      this.input.yaw,
+      shake,
+    );
+  }
+  private applyTransform(camera: { x: number; y: number; scale: number }) {
+    this.worldContainer.scale.set(camera.scale, 0.8 * camera.scale);
+    this.effectLayer.rotation = -this.input.yaw;
+    this.worldContainer.position.set(camera.x, camera.y);
   }
   private applyCameraNow(): void {
     const local = this.index.player(this.localPlayerId);
@@ -1202,39 +944,9 @@ export class NetworkFightingGame extends Container {
       : local
         ? { x: local.x, y: local.y }
         : { x: 0, y: 0 };
-    this.cameraFocus.x = focus.x;
-    this.cameraFocus.y = focus.y;
-    this.cameraReady = true;
-    const camera = this.computeCameraOffset(this.cameraFocus);
-    this.worldContainer.scale.set(camera.scale, 0.8 * camera.scale);
-    this.effectLayer.rotation = -this.input.yaw;
-    this.worldContainer.position.set(camera.x, camera.y);
+    this.camera.snap(focus);
+    this.applyTransform(this.cameraOffset(focus));
   }
-
-  private readonly applyShake = (intensity: number, duration: number): void => {
-    this.shakeIntensity = intensity;
-    this.shakeDuration = duration;
-    this.shakeRemaining = duration;
-  };
-
-  private updateShake(dt: number): void {
-    if (this.shakeRemaining > 0) {
-      this.shakeRemaining = Math.max(0, this.shakeRemaining - dt);
-    }
-  }
-
-  private shakeX(): number {
-    if (this.shakeRemaining <= 0 || this.shakeDuration <= 0) return 0;
-    const falloff = this.shakeRemaining / this.shakeDuration;
-    return (Math.random() * 2 - 1) * this.shakeIntensity * falloff;
-  }
-
-  private shakeY(): number {
-    if (this.shakeRemaining <= 0 || this.shakeDuration <= 0) return 0;
-    const falloff = this.shakeRemaining / this.shakeDuration;
-    return (Math.random() * 2 - 1) * this.shakeIntensity * falloff;
-  }
-
   private scheduleLobbyNavigation(leaveRoom: boolean, delayMs: number): void {
     if (this.navigationTimer !== null || this.navigating) return;
     this.navigationTimer = window.setTimeout(() => {
