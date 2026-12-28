@@ -1,6 +1,6 @@
 # Ball Fighting
 
-[简体中文](README.zh-CN.md)
+[Play online](https://bf.lernu.cc) · [简体中文](README.zh-CN.md)
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PixiJS](https://img.shields.io/badge/PixiJS-8-FF6F61)](https://pixijs.com/)

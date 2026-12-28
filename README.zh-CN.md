@@ -1,6 +1,6 @@
 # 球球乱斗 · Ball Fighting
 
-[English](README.md)
+[在线试玩](https://bf.lernu.cc) · [English](README.md)
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PixiJS](https://img.shields.io/badge/PixiJS-8-FF6F61)](https://pixijs.com/)
