@@ -13,7 +13,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 - 60Hz authoritative simulation, 30Hz binary snapshots, 60Hz input
 - Client-side prediction with replay by server-acknowledged sequence, so high latency does not rubber-band
-- Cream, navy and teal interface with five selectable characters and a 3D battlefield with two islands
+- Cream, navy and teal interface with eight selectable characters and a 3D battlefield with two islands
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, room joins/leaves and disconnects
@@ -23,9 +23,11 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
 - One-click invite links; hosts can toggle "AI takeover" to let players join a live match
 
-![A fire mage and teammates firing at zombies on the bridge](screenshots/zombie-combat-en.jpg)
+![Ice left by the Stormcaller’s Frost Lock at the bridge](screenshots/frost-en.jpg)
 
-[Lobby](screenshots/lobby.png) · [Fifth-floor rooftop](screenshots/rooftop.jpg) · [Partial collapse](screenshots/destruction.jpg) · [Reverse view](screenshots/rotated.jpg)
+| Character selection                              | Create a room                             |
+| ------------------------------------------------ | ----------------------------------------- |
+| ![Character selection](screenshots/lobby-en.jpg) | ![Create a room](screenshots/room-en.jpg) |
 
 ## Gameplay
 
