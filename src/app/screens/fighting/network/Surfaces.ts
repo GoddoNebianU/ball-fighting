@@ -147,9 +147,7 @@ export function finish(
 // Split each bank into tiles so the camera can cull the far shore.
 export function makeLand(map: GameMap, material: T.Material) {
   const land = new T.Group();
-  const holes = map.obstacles.filter(
-    (o) => o.kind === "lake" || o.kind === "sea",
-  );
+  const holes = map.obstacles.filter((o) => o.kind === "sea");
   for (const x of [-525, 525])
     for (const y of [-510, 510]) holes.push({ x, y, width: 130, height: 420 });
   const cuts = (start: number, end: number, axis: "x" | "y") => {

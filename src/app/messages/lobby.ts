@@ -2,7 +2,6 @@ export const lobby = {
   "lobby.titleTop": ["BALL", "球球"],
   "lobby.skin": ["Choose character", "选择角色"],
   "createRoom.mode": ["Game mode", "游戏模式"],
-  "createRoom.map": ["Map", "地图"],
   "lobby.titleBottom": ["FIGHT", "乱斗"],
   "lobby.nameLabel": ["Your name", "昵称"],
   "lobby.rename": ["Rename", "改名"],

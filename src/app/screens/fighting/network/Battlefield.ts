@@ -14,7 +14,7 @@ import { engine } from "../../../getEngine";
 import { isTouchDevice } from "../../../utils/device";
 import { refreshTarget } from "../../../../engine/utils/refreshRate";
 import { getResolution } from "../../../../engine/utils/getResolution";
-import { elevation, sectionAt } from "@shared/sim/terrain";
+import { concealed, inBrush, elevation, sectionAt } from "@shared/sim/terrain";
 import {
   finish,
   boulderGeometry,
@@ -33,7 +33,7 @@ import type {
 import { cutaway, screenPoint, groundPoint } from "./aim3d";
 import { RemoteInterpolator, type RemotePose } from "./RemoteInterpolator";
 import { Container, Text, Graphics } from "pixi.js";
-import { localizedPlayerName } from "../../../i18n";
+import { localizedPlayerName, t } from "../../../i18n";
 import { FIRE_MAGE } from "@shared/sim/weapons";
 
 import { steel, brass, type ModelBrush } from "./BattleParts";
@@ -113,7 +113,6 @@ export class Battlefield {
     ball: new T.SphereGeometry(0.5, 12, 8),
     rock: boulderGeometry(),
     cone: new T.ConeGeometry(0.5, 1, 9),
-    crater: new T.CylinderGeometry(0.15, 0.5, 1, 18),
     ring: new T.TorusGeometry(0.49, 0.012, 5, 42).rotateX(Math.PI / 2),
   };
   private readonly batches = new Map<Shape, T.InstancedMesh>();
@@ -375,7 +374,8 @@ export class Battlefield {
     const view = this.staticView;
     if (
       view &&
-      view.map === map &&
+      view.map.obstacles === map.obstacles &&
+      view.map.decks === map.decks &&
       view.yaw === this.angle &&
       view.rx === this.rx &&
       view.ry === this.ry &&
@@ -429,20 +429,10 @@ export class Battlefield {
         continue;
       this.at(o.x, o.y, 0, 0, height);
       switch (o.kind) {
-        case "sea":
-        case "lake":
-          if (o.kind === "sea" && o.x === 0) break;
-          this.oz = 0;
-          this.part(
-            o.kind === "sea" ? 0x759fa9 : 0x83aaa5,
-            0,
-            0,
-            -6,
-            o.width,
-            o.height,
-            8,
-            "water",
-          );
+        case "lift":
+        case "pier":
+        case "cargo":
+          this.district.cover(o.kind, o.x, o.y, o.width, o.height);
           break;
         case "wall":
           this.part(0x998e7d, 0, 0, 27, o.width, o.height, 54);
@@ -481,36 +471,27 @@ export class Battlefield {
             }
           }
           break;
-        case "sandbag":
-          for (let i = -5; i <= 5; i++)
-            for (let j = 0; j < 3; j++)
-              this.part(
-                j === 2 ? 0x978964 : 0x796749,
-                0,
-                i * 38,
-                7 + j * 12,
-                32,
-                45,
-                18,
-                "ball",
-              );
-          break;
-        case "volcano":
-          this.part(0x524b45, 0, 0, 210, 880, 880, 420, "crater");
-          this.part(0xd54719, 0, 0, 420, 258, 258, 6, "round");
-          this.part(0xffad29, 0, 0, 424, 210, 210, 4, "round");
-          for (let i = 0; i < 22; i++) {
-            this.at(o.x, o.y, i * 2.4);
-            this.part(0x615549, 276, 0, 162, 540, 105, 90, "rock", 0, -0.91);
-            if (i % 4 === 0)
-              this.part(0xdb501a, 254, 0, 242, 495, 16, 10, "box", 0, -0.93);
-          }
-          break;
         case "rock":
           if (this.models.place("rock", o.x, o.y, height - 6, o.x)) break;
           this.part(0x9b9a90, 0, 0, 19, o.width, o.height, 70, "rock", o.x);
           break;
         case "pine":
+          for (let j = 0; j < 13; j++) {
+            const a = j * 2.4,
+              radius = 57 + (j % 4) * 8;
+            this.part(
+              [0x5c8c56, 0x7b9b51, 0x4e7647][j % 3],
+              Math.cos(a) * radius,
+              Math.sin(a) * radius,
+              3,
+              49,
+              40,
+              18,
+              "rock",
+              a,
+            );
+          }
+
           if (this.models.place("pine", o.x, o.y, height, o.x)) break;
           this.part(0x79614a, 0, 0, 38, 13, 13, 76, "round");
           this.part(0x66836b, 0, 0, 92, 91, 91, 143, "cone");
@@ -571,6 +552,7 @@ export class Battlefield {
     for (const label of this.labels.values()) label.visible = false;
     this.models.begin(s.mode === "zombie");
     const rebuilt = this.terrain(map);
+    this.district.signals(map, s.serverTime);
     // Cutaways, collapse animations and loot change independently of the camera.
     for (const h of map.houses)
       if (this.visible(h, 440, this.mapHeight(h)))
@@ -644,7 +626,7 @@ export class Battlefield {
         );
     }
     for (const p of s.players) {
-      if (p.isDead) continue;
+      if (p.isDead || (me && concealed(map, me, p))) continue;
       const local = p.id === me?.id;
       const pose = this.poses.get(p.id) ?? p;
       const { x, y } = local ? pos : pose;
@@ -701,7 +683,10 @@ export class Battlefield {
         this.labels.set(p.id, label);
       }
       label.visible = true;
-      label.text = localizedPlayerName(p.name);
+      label.text =
+        local && s.mode !== "zombie" && inBrush(map, p)
+          ? t("hud.brush")
+          : localizedPlayerName(p.name);
       const pt = screenPoint(
           x,
           y,

@@ -56,6 +56,7 @@ impl World {
                     && p.id != owner.id
                     && !self.friendly(&owner.id, p)
                     && p.protected_until <= now
+                    && !self.concealed(owner, p)
                     && p.z <= 0.
             })
             .map(|(j, p)| (j, false, p.x, p.y))

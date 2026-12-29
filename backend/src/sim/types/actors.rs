@@ -72,6 +72,11 @@ impl AiDifficulty {
 
 #[derive(Clone, Debug, Default)]
 pub struct AiState {
+    pub interaction_after: f64,
+    pub leave_at: f64,
+    pub route_x: f64,
+    pub route_y: f64,
+    pub route_until: f64,
     #[cfg(test)]
     pub policy: Option<crate::sim::ai::policy::Policy>,
     pub difficulty: AiDifficulty,

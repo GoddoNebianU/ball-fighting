@@ -79,7 +79,17 @@ impl World {
         }
         if cleared {
             if d.next_wave_at == 0. {
-                d.next_wave_at = self.server_time + 5000.;
+                let pressure = self
+                    .players
+                    .iter()
+                    .filter(|p| p.is_dead || p.health < p.max_health * 0.4)
+                    .count();
+                d.next_wave_at = self.server_time
+                    + if pressure * 2 >= self.players.len() || d.health <= 40 {
+                        7000.
+                    } else {
+                        4000.
+                    };
             }
             if self.server_time < d.next_wave_at {
                 return;
@@ -93,12 +103,30 @@ impl World {
             return;
         }
         self.next_spawn_at = self.server_time + 1250. - f64::from(d.wave) * 35.;
-        for y in [-95., 0., 95.] {
-            let x = -950.;
+        // Teach the main lane first, introduce one flank at a time, then
+        // alternate concentrated pushes and a full three-way assault.
+        let flank = crate::sim::map::layout(self.mode).crossings[2].0 as f64;
+        let lanes = match d.wave {
+            10 | 15 if d.pending.is_multiple_of(2) => [-flank, 0., flank],
+            1 => [-78., 0., 78.],
+            2 => [-flank, 0., 78.],
+            3 => [-78., 0., flank],
+            wave if wave % 4 == 0 => [-flank, -flank + 65., 0.],
+            wave if wave % 4 == 2 => [0., flank - 65., flank],
+            _ => [-flank, 0., flank],
+        };
+        for y in lanes {
+            let x = if y.abs() > 180. { -680. } else { -950. };
+            // After the first siege, veterans enter closer to the bridge.
+            // They cannot bypass the forward electric line.
+            let x = x + f64::from(d.wave.saturating_sub(6)) * 31.;
             let kind = MonsterKind::Zombie;
             // The role tag travels in the existing monster ID, including on reconnect.
             let (role, durability) = spawn_role(d.wave, d.pending);
-            let health = (kind.max_health() + f64::from(d.wave - 1) * 4.) * durability;
+            let health = (kind.max_health()
+                + f64::from(d.wave - 1) * 4.
+                + f64::from(d.wave.saturating_sub(7)) * 3.)
+                * durability;
             self.monsters.push(Monster {
                 id: format!("zombie-{}-{}-{role}", d.wave, d.pending),
                 kind,

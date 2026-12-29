@@ -61,7 +61,6 @@ export type AiDifficulty = RoomStatePayload["aiDifficulty"];
 export type RoomErrorCode = RoomErrorPayload["error"];
 export interface CreateRoomPayload {
   mode?: GameMode;
-  mapId?: MapId;
   skin?: number;
   roomName: string;
   password?: string;

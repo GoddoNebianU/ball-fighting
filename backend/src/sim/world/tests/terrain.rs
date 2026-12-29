@@ -110,7 +110,7 @@ fn generated_map_avoids_spawn_points() {
         for other in map.obstacles.iter().skip(index + 1) {
             let overlap = (obstacle.x - other.x).abs() < (obstacle.width + other.width) / 2.0
                 && (obstacle.y - other.y).abs() < (obstacle.height + other.height) / 2.0;
-            assert!(!overlap, "obstacles overlap");
+            assert!(!overlap, "{obstacle:?} overlaps {other:?}");
         }
     }
 }
@@ -294,6 +294,9 @@ fn all_mode_pads_are_clear_and_spaced() {
     w.regenerate_map();
     w.start_match();
     for mode in [GameMode::Ffa, GameMode::Team, GameMode::Zombie] {
+        w.mode = mode;
+        w.regenerate_map();
+        w.start_match();
         for team in [1, 2] {
             let pads = island_rules::pads(mode, team);
             for (i, p) in pads.iter().enumerate() {
@@ -797,5 +800,169 @@ fn missed_lightning_ends_at_nearest_cover() {
             .events
             .iter()
             .any(|e| matches!(e,SimEvent::CastPath{to,..} if (to[0]-100.).abs()<0.01)));
+    }
+}
+
+#[test]
+fn lift_waits_for_clearance_and_rebuilds_routes_on_both_edges() {
+    let mut w = make_fixture();
+    w.mode = GameMode::Team;
+    w.regenerate_map();
+    w.start_match();
+    let y = w.field.gates[0].barrier.y;
+    assert!(!w.nav.is_walkable(0., y));
+    w.players[0].x = -146.;
+    w.players[0].y = y;
+    w.players[0].input.interact = true;
+    w.interactions(0);
+    assert!(w.nav.is_walkable(0., y));
+    assert!(w.path_clear(-260., y, 260., y, 25.));
+    let synced = w.map();
+    assert_eq!(synced.state.gates[0].open_until, 12000.);
+    assert!(!synced
+        .obstacles
+        .iter()
+        .any(|o| o.kind == "lift" && o.y == y));
+    w.server_time = 12001.;
+    w.players[0].x = 0.;
+    w.update_objectives();
+    assert!(w.nav.is_walkable(0., y));
+    w.players[0].x = 150.;
+    w.vehicles[0].x = 0.;
+    w.vehicles[0].y = y;
+    w.update_objectives();
+    assert!(w.nav.is_walkable(0., y));
+    w.vehicles[0].x = 200.;
+    w.update_objectives();
+    assert!(!w.nav.is_walkable(0., y));
+    assert_eq!(w.field.gates[0].open_until, 0.);
+    assert!(w.events.iter().any(|e| matches!(
+        e,
+        SimEvent::FieldChanged {
+            reason: "close",
+            ..
+        }
+    )));
+    w.players[0].x = 146.;
+    assert!(w.lower_bridge(0));
+    w.start_match();
+    assert_eq!(w.field.gates[0].open_until, 0.);
+    assert!(!w.nav.is_walkable(0., y));
+    assert!(w.field.drop.is_none());
+}
+
+#[test]
+fn zipline_has_a_landing_and_loses_support_when_an_anchor_collapses() {
+    for collapse in [false, true] {
+        let mut w = make_fixture();
+        w.regenerate_map();
+        let high = &w.houses[0];
+        let (a, b, z) = high.cable(&w.houses).unwrap();
+        let p = &mut w.players[0];
+        (p.x, p.y, p.z) = (a.x, a.y, high.roof_height);
+        p.input.interact = true;
+        w.interactions(0);
+        assert!(w.step_ladder(0, 0.6));
+        assert!(w.players[0].y.abs() < 40.);
+        if collapse {
+            w.structural_hit(b.x, b.y, 180., true);
+            assert!(w.houses[0].cable(&w.houses).is_none());
+        }
+        assert!(w.step_ladder(0, 0.8));
+        let p = &w.players[0];
+        assert_eq!(p.climb, 0);
+        if collapse {
+            assert!(p.flight.is_some());
+        } else {
+            assert_eq!((p.x, p.y, p.z), (b.x, b.y, z));
+        }
+    }
+}
+
+#[test]
+fn wild_guard_and_closest_player_resolve_one_drop() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    w.drop_index = 1;
+    w.server_time = 8000.;
+    w.update_objectives();
+    let site = w.field.drop.unwrap();
+    for (i, p) in w.players.iter_mut().enumerate() {
+        p.x = site.x + if i == 0 { 22. } else { 7. };
+        p.y = site.y;
+    }
+    w.server_time = site.lands_at - 1.;
+    w.update_objectives();
+    assert!(w.monsters.is_empty());
+    w.server_time = site.lands_at;
+    w.update_objectives();
+    w.update_objectives();
+    assert_eq!(w.monsters.len(), 1);
+    assert_eq!(w.players[1].shield, 0);
+    w.hurt_monster(0, "attacker", 1, 500.);
+    w.update_objectives();
+    assert!(w.monsters.is_empty());
+    assert_eq!(w.players[0].shield, 0);
+    assert_eq!(w.players[1].shield, 32);
+    assert!(w.map().state.drop.is_none());
+    w.server_time = w.next_drop_at;
+    w.update_objectives();
+    w.server_time = w.field.drop.unwrap().expires_at;
+    w.update_objectives();
+    assert!(w.field.drop.is_none());
+}
+
+#[test]
+fn brush_breaks_target_lock_but_not_physical_fire() {
+    let mut w = make_fixture();
+    place_duel(&mut w);
+    w.players[1].x = 340.;
+    w.obstacles.push(Obstacle {
+        kind: "pine",
+        x: 340.,
+        y: 77.,
+        width: 58.,
+        height: 58.,
+    });
+    assert!(w.concealed(&w.players[0], &w.players[1]));
+    assert!(w.shot_clear(&w.players[0], &w.players[1]));
+    w.players[1].state = PlayerAnimState::Attack;
+    assert!(!w.concealed(&w.players[0], &w.players[1]));
+    w.players[1].state = PlayerAnimState::Walk;
+    w.destroy_cover(0);
+    assert!(!w.concealed(&w.players[0], &w.players[1]));
+    w.obstacles.push(Obstacle {
+        kind: "sea",
+        x: 180.,
+        y: 0.,
+        width: 120.,
+        height: 300.,
+    });
+    assert!(!w.path_clear(0., 0., 340., 0., 20.));
+    assert!(w.clear_ground_fire((0., 0.), (340., 0.)));
+}
+
+#[test]
+fn every_building_has_two_walkable_entrances_and_drops_are_accessible() {
+    for mode in [GameMode::Ffa, GameMode::Team, GameMode::Zombie] {
+        let mut w = make_fixture();
+        w.mode = mode;
+        w.regenerate_map();
+        for h in &w.houses {
+            let ends = [
+                (h.width / 2. + 32., 0.),
+                (-h.width / 2. - 32., 0.),
+                (0., h.height / 2. + 32.),
+                (0., -h.height / 2. - 32.),
+            ];
+            let open = ends
+                .iter()
+                .filter(|(dx, dy)| w.path_clear(h.x, h.y, h.x + dx, h.y + dy, ARENA.player_radius))
+                .count();
+            assert_eq!(open, 2, "{mode:?} {}", h.id);
+        }
+        for &(x, y) in crate::sim::map::layout(mode).drops {
+            assert!(w.nav.is_walkable(x.into(), y.into()), "{mode:?} {x} {y}");
+        }
     }
 }

@@ -1,4 +1,10 @@
 import * as v from "valibot";
+import { MODE_MAP, type GameMode } from "../sim/types";
+function withMap<
+  T extends { mode: GameMode; mapId?: (typeof MODE_MAP)[GameMode] },
+>(room: T) {
+  return { ...room, mapId: room.mapId ?? MODE_MAP[room.mode] };
+}
 
 const tier = v.picklist(["easy", "normal", "hard"]);
 const player = v.object({
@@ -18,18 +24,21 @@ const player = v.object({
 });
 const room = {
   mode: v.fallback(v.picklist(["ffa", "team", "zombie"]), "ffa"),
-  mapId: v.fallback(v.literal("strait"), "strait"),
+  mapId: v.optional(v.picklist(Object.values(MODE_MAP))),
   maxPlayers: v.fallback(v.number(), 6),
   status: v.picklist(["waiting", "countdown", "playing", "finished"]),
 };
-const entry = v.object({
-  ...room,
-  id: v.string(),
-  name: v.string(),
-  hasPassword: v.fallback(v.boolean(), false),
-  playerCount: v.fallback(v.number(), 0),
-  canTakeOverAi: v.fallback(v.boolean(), false),
-});
+const entry = v.pipe(
+  v.object({
+    ...room,
+    id: v.string(),
+    name: v.string(),
+    hasPassword: v.fallback(v.boolean(), false),
+    playerCount: v.fallback(v.number(), 0),
+    canTakeOverAi: v.fallback(v.boolean(), false),
+  }),
+  v.transform(withMap),
+);
 const roomMessages = {
   "room:list": v.object({
     rooms: v.pipe(
@@ -51,6 +60,7 @@ const roomMessages = {
       allowAiTakeover: v.boolean(),
       hostId: v.nullable(v.string()),
     }),
+    v.transform(withMap),
     v.check(
       (s) =>
         (s.aiDifficulties.length === 0 ||

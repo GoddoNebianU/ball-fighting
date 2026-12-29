@@ -181,8 +181,7 @@ impl World {
                 );
                 // Resolve splash against intact cover, then open the route.
                 if let Some((i, t)) = obstacle_hit {
-                    if t == nearest && matches!(self.obstacles[i].kind, "pine" | "rock" | "sandbag")
-                    {
+                    if t == nearest && self.obstacles[i].breakable() {
                         self.destroy_cover(i);
                     }
                 }

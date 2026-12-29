@@ -29,7 +29,8 @@ pub use vehicles::{Equipment, Rig, Vehicle, VehicleKind, VehicleSeat};
 
 mod environment;
 pub use environment::{
-    Defense, GameMap, House, Monster, MonsterKind, Obstacle, Point, Tree, TreeKind,
+    BattlefieldState, Coil, Defense, DropKind, DropSite, GameMap, Gate, House, Monster,
+    MonsterKind, Obstacle, Point, Tree, TreeKind,
 };
 
 mod snapshot;

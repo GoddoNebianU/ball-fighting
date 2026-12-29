@@ -74,8 +74,13 @@ impl World {
             .map(|player| (player.x, player.y))
             .collect();
         let packs: Vec<(f64, f64)> = self.packs.iter().map(|pack| (pack.x, pack.y)).collect();
-        let Some((x, y)) = pack_position(self.pack_serial, &self.obstacles, &players, &packs)
-        else {
+        let Some((x, y)) = pack_position(
+            self.mode,
+            self.pack_serial,
+            &self.obstacles,
+            &players,
+            &packs,
+        ) else {
             return;
         };
         let pack = SimPack {

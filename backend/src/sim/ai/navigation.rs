@@ -32,7 +32,12 @@ impl World {
         (nx, ny)
     }
 
-    pub(super) fn patrol_goal(&self, index: usize, profile: &AiProfile) -> (f64, f64) {
+    pub(super) fn patrol_goal(
+        &self,
+        index: usize,
+        profile: &AiProfile,
+        state: &mut AiState,
+    ) -> (f64, f64) {
         let player = &self.players[index];
         // Follow an engaged teammate, otherwise form up behind the
         // nearest leader. A stable order prevents two idle bots chasing
@@ -54,7 +59,9 @@ impl World {
                         && p.id != player.id
                         && p.connected
                         && !p.is_dead
-                        && (p.ai.target_visible || rank(p) < rank(player))
+                        && (p.ai.target_visible
+                            || (self.role(index) == super::objectives::Role::Guard
+                                && rank(p) < rank(player)))
                 })
                 .min_by_key(|p| {
                     (
@@ -63,22 +70,17 @@ impl World {
                     )
                 })
             {
-                if distance(player.x, player.y, ally.x, ally.y) > spacing {
+                let gap = distance(player.x, player.y, ally.x, ally.y);
+                if gap > spacing
+                    && (gap < 700.
+                        || matches!(player.skin, DRUID | WARDEN)
+                        || self.role(index) == super::objectives::Role::Guard)
+                {
                     return (ally.x, ally.y);
                 }
             }
         }
-        let phase = index as f64 * 2.399_963_229_728_653;
-        let radius = 260.0 + (index % 4) as f64 * 70.0;
-        let target = (phase.cos() * radius, phase.sin() * radius);
-        if distance(player.x, player.y, target.0, target.1) < 140.0 {
-            (
-                player.x + (phase + 1.7).cos() * 240.0,
-                player.y + (phase + 1.7).sin() * 240.0,
-            )
-        } else {
-            target
-        }
+        self.mission(index, state).unwrap_or((0., 0.))
     }
 
     pub(super) fn find_best_pack(
@@ -153,7 +155,7 @@ impl World {
                     continue;
                 }
                 // The point must actually break line of sight from the threat.
-                if self.path_clear(threat.0, threat.1, x, y, ARENA.bullet_radius) {
+                if self.clear_ground_fire(threat, (x, y)) {
                     continue;
                 }
                 let enemy_distance = distance(threat.0, threat.1, x, y);

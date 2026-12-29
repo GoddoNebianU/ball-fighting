@@ -302,6 +302,19 @@ export function presentCombatEvents(
         });
         break;
       }
+      case "field_changed": {
+        if (event.reason !== "expire") {
+          const kind = event.state.drop?.kind;
+          const key =
+            event.reason === "incoming" && kind && kind !== "supplies"
+              ? kind
+              : event.reason === "repair"
+                ? "repaired"
+                : event.reason;
+          hud.pushNotice(t(`hud.${key}`), "info");
+        }
+        break;
+      }
       case "building_damaged": {
         const { house, section } = event;
         if (!house.integrity[section]) {

@@ -51,16 +51,7 @@ export interface TreeSnapshot extends Vec2 {
 
 /** 轴对齐矩形障碍物；x/y 为矩形中心。 */
 export interface Obstacle {
-  kind?:
-    | "wall"
-    | "house"
-    | "pine"
-    | "peak"
-    | "rock"
-    | "sea"
-    | "lake"
-    | "volcano"
-    | "sandbag";
+  kind?: "pier" | "cargo" | "lift" | "wall" | "pine" | "rock" | "sea";
   x: number;
   y: number;
   width: number;
@@ -79,9 +70,23 @@ export interface HouseDef {
   height: number;
 }
 
+export interface BattlefieldState {
+  gates: { barrier: Obstacle; openUntil: number }[];
+  coils: (Vec2 & { ready: boolean })[];
+  drop:
+    | (Vec2 & {
+        kind: "guarded" | "supplies" | "arsenal";
+        landsAt: number;
+        expiresAt: number;
+      })
+    | null;
+}
+
 export interface GameMap {
+  decks: [number, number, number, number][];
+  state: BattlefieldState;
   roads: [number, number, number, number][];
-  season: "strait";
+  season: (typeof MODE_MAP)[GameMode];
   width: number;
   height: number;
   obstacles: Obstacle[];
@@ -208,7 +213,12 @@ export interface KillFeedEntry {
   at: number;
 }
 
-export type GameMode = "ffa" | "team" | "zombie";
+export const MODE_MAP = {
+  ffa: "delta",
+  team: "strait",
+  zombie: "bastion",
+} as const;
+export type GameMode = keyof typeof MODE_MAP;
 export interface MonsterSnapshot extends Vec2 {
   z?: number;
   ownerId?: string;
@@ -259,6 +269,12 @@ export interface GameSnapshot {
 }
 
 export type SimEvent =
+  | {
+      type: "field_changed";
+      state: BattlefieldState;
+      reason:
+        "open" | "close" | "claim" | "expire" | "incoming" | "repair" | "pulse";
+    }
   | {
       type: "cast_path";
       weaponIndex: number;
@@ -374,7 +390,7 @@ export type SimEvent =
     }
   | {
       type: "cover_destroyed";
-      kind: "pine" | "rock" | "sandbag";
+      kind: "pine" | "rock" | "cargo";
       x: number;
       y: number;
     }

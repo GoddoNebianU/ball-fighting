@@ -4,6 +4,10 @@ use serde::Serialize;
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SimEvent {
+    FieldChanged {
+        state: super::BattlefieldState,
+        reason: &'static str,
+    },
     #[serde(rename_all = "camelCase")]
     CastPath {
         weapon_index: i32,

@@ -5,7 +5,7 @@ import { FLAME } from "../shared/sim/fields";
 import { FIRE_WALL } from "../shared/sim/weapons";
 import { decodeSnapshot } from "../shared/net/snapshotCodec";
 
-import type { GameSnapshot } from "../shared/sim/types";
+import type { GameSnapshot, GameMap, SimEvent } from "../shared/sim/types";
 
 type WireMessage = { event: string; data?: unknown };
 
@@ -167,7 +167,7 @@ interface Snapshot {
   packs: unknown[];
 }
 interface RoomResumed {
-  map: { season: string };
+  map: GameMap;
   snapshot: Snapshot;
   roomId: string;
   yourPlayerId: string;
@@ -197,9 +197,12 @@ async function smokeZombieDefense(): Promise<void> {
       "room:joined",
     );
     await host.send("game:start", {});
-    const { snapshot } = await host.waitFor<{ snapshot: GameSnapshot }>(
-      "game:started",
-    );
+    const { snapshot, map } = await host.waitFor<{
+      snapshot: GameSnapshot;
+      map: GameMap;
+    }>("game:started");
+    assert.equal(map.season, "bastion");
+    assert.equal(map.state.coils.length, 3);
     assert.equal(snapshot.mode, "zombie");
     assert.equal(snapshot.players.length, 3);
     assert.ok(snapshot.players.some((p) => p.id === yourPlayerId));
@@ -234,6 +237,19 @@ async function smokeZombieDefense(): Promise<void> {
       next.monsters.length + next.defense.pending,
       wave.monsters.length + wave.defense.pending,
     );
+    const alert = await host.waitFor<{ events: SimEvent[] }>(
+      "game:events",
+      (data) =>
+        (data as { events: SimEvent[] }).events.some(
+          (e) => e.type === "field_changed" && e.reason === "incoming",
+        ),
+      10000,
+    );
+    const field = alert.events.find((e) => e.type === "field_changed");
+    assert.ok(
+      field?.state.drop &&
+        field.state.drop.landsAt < field.state.drop.expiresAt,
+    );
     await partner.send("room:leave", {});
     await host.send("room:leave", {});
   } finally {
@@ -254,7 +270,6 @@ try {
   await clientA.send("room:create", {
     roomName: "Smoke Room",
     mode: "team",
-    mapId: "strait",
     skin: 4,
     maxPlayers: 4,
     aiDifficulty: "hard",
@@ -292,14 +307,7 @@ try {
   await clientA.waitFor("game:starting");
   const started = await clientA.waitFor<{
     snapshot: Snapshot;
-    map: {
-      season: string;
-      width: number;
-      obstacles: unknown[];
-      houses: { roofHeight: number }[];
-      roads: number[][];
-      height: number;
-    };
+    map: GameMap;
   }>("game:started");
   const mage = started.snapshot.players.find(
     (p) => p.id === created.yourPlayerId,
@@ -353,6 +361,8 @@ try {
   assert.ok(started.map.obstacles.length);
   assert.equal(started.map.height, 2100);
   assert.equal(started.map.roads.length, 5);
+  assert.equal(started.map.decks.length, 5);
+  assert.equal(started.map.state.gates.length, 2);
   assert.equal(started.map.houses.length, 4);
   assert.deepEqual(
     new Set(started.map.houses.map((h) => h.roofHeight)),
@@ -642,6 +652,13 @@ try {
   );
   assert.equal(resumed.roomId, created.roomId);
   assert.equal(resumed.map.season, "strait");
+  for (const g of resumed.map.state.gates)
+    assert.equal(
+      resumed.map.obstacles.some(
+        (o) => o.kind === "lift" && o.y === g.barrier.y,
+      ),
+      !g.openUntil,
+    );
   assert.equal(resumed.snapshot.mode, "team");
   assert.equal(
     resumed.snapshot.players.find((p) => p.id === joined.yourPlayerId)?.skin,
@@ -653,9 +670,28 @@ try {
   await clientA.send("room:leave", {});
   clientA.close();
 
+  const solo = new TestClient(url);
+  try {
+    await solo.send("room:create", {
+      roomName: "Smoke Market",
+      playerName: "Scout",
+      maxPlayers: 2,
+      mode: "ffa",
+    });
+    const market = await solo.waitFor<{ mapId: string }>("room:created");
+    assert.equal(market.mapId, "delta");
+    await solo.send("game:start", {});
+    const { map } = await solo.waitFor<{ map: GameMap }>("game:started");
+    assert.equal(map.season, "delta");
+    assert.equal(map.state.gates.length, 0);
+    assert.equal(map.decks.length, 9);
+    await solo.send("room:leave", {});
+  } finally {
+    solo.close();
+  }
   await smokeZombieDefense();
   console.log(
-    "SMOKE PASS: strait/team/zombie/skin/mage/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
+    "SMOKE PASS: delta/strait/bastion/ffa/team/zombie/skin/mage/monsters/vehicles/shop/create/join/start/AI/input/move/bullets/restart-guard/mid-join-takeover/settings/reconnect/leave",
   );
   process.exit(0);
 } catch (error) {

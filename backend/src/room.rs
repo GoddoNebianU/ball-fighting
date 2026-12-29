@@ -95,7 +95,7 @@ impl GameRoom {
         self.world.mode
     }
     pub fn map_id(&self) -> String {
-        crate::sim::map::MAP_ID.into()
+        crate::sim::map::layout(self.mode()).id.into()
     }
     pub fn id(&self) -> &str {
         &self.id

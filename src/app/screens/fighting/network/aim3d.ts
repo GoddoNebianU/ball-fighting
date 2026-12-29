@@ -1,4 +1,4 @@
-import { elevation, sectionAt } from "@shared/sim/terrain";
+import { concealed, elevation, sectionAt } from "@shared/sim/terrain";
 import type {
   GameMap,
   GameSnapshot,
@@ -52,7 +52,7 @@ export function coverRange(
   const dx = Math.cos(angle),
     dy = Math.sin(angle);
   for (const o of map.obstacles) {
-    if (o.kind === "sea" || o.kind === "lake") continue;
+    if (o.kind === "sea") continue;
     const t = rayRectDistance(p.x, p.y, dx, dy, o);
     if (t === null || t > range) continue;
     let height = 450;
@@ -71,7 +71,9 @@ export function coverRange(
         continue;
       height = h ? h.roofHeight - 35 : 300;
     } else if (o.kind === "pine") height = 100;
-    else if (o.kind === "rock" || o.kind === "sandbag") height = 18;
+    else if (o.kind === "pier" || o.kind === "cargo" || o.kind === "lift")
+      height = 76;
+    else if (o.kind === "rock") height = 18;
     if (z + t * slope < height + elevation(o.x, o.y)) range = t;
   }
   for (let d = 16; d < range; d += 16) {
@@ -226,6 +228,7 @@ export function resolveAim(
         ? enemy.id === me.id ||
           !enemy.connected ||
           enemy.isDead ||
+          concealed(map, me, enemy) ||
           (me.team !== 0 && enemy.team === me.team) ||
           enemy.protectedUntil > s.serverTime
         : enemy.health <= 0 ||

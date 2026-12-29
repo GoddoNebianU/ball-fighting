@@ -1,0 +1,113 @@
+import type { GameMap } from "../shared/sim/types";
+type Round = {
+  seconds: number;
+  wave: number;
+  base: number;
+  first_contact: number | null;
+  lives: number;
+  spawn_hits: number[];
+  crossings: number[];
+  actions: Record<string, number>;
+  breaks: [number, number, number, number[]][];
+  winners: string | null;
+  actors: [string, number, number, number, number][];
+  cells: Record<string, number>[];
+};
+type Study = { map: GameMap; rounds: Round[]; cols: number; rows: number };
+const source = "backend/target/map-survey";
+const studies: Study[] = await Bun.file(source + ".json").json();
+const layers = {
+  presence: "停留时间",
+  hits: "命中位置",
+  range: "平均交战距离",
+  deaths: "阵亡",
+  roof: "屋顶停留",
+  roof_hits: "屋顶命中",
+  driving: "驾驶",
+  grove: "树灵活动",
+  swings: "树灵挥击",
+};
+const names = { delta: "潮汐集市", strait: "烬火海峡", bastion: "风暴要塞" };
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+function summarize({ map, rounds, cols, rows }: Study) {
+  const total = (field: string) =>
+    sum(rounds.map((r) => r.actions[field] ?? 0));
+  const heat = rounds[0].cells.map((_, i) => {
+    const cell = Object.fromEntries(
+      Object.keys(layers).map((key) => [
+        key,
+        sum(rounds.map((r) => r.cells[i][key])),
+      ]),
+    );
+    cell.range /= cell.hits || 1;
+    for (const key of ["presence", "driving", "roof", "grove"]) cell[key] /= 5;
+    return cell;
+  });
+  const count = rounds.length;
+  const lanes = rounds[0].crossings.map((_, i) =>
+    sum(rounds.map((r) => r.crossings[i])),
+  );
+  const contact = rounds
+    .flatMap((r) => (r.first_contact === null ? [] : [r.first_contact]))
+    .sort((a, b) => a - b);
+  const median = contact.length
+    ? (
+        (contact[Math.floor((contact.length - 1) / 2)] +
+          contact[Math.floor(contact.length / 2)]) /
+        2
+      ).toFixed(2) + " 秒"
+    : "无";
+  const outcomes = rounds.filter((r) => r.winners === "survivors").length;
+  const early = rounds
+    .flatMap((r) => r.spawn_hits)
+    .filter((t) => t <= 2000).length;
+  const roles: Record<string, number[]> = {};
+  for (const r of rounds)
+    for (const [role, , , kills, deaths] of r.actors) {
+      const row = (roles[role] ??= [0, 0, 0]);
+      row[0]++;
+      row[1] += kills;
+      row[2] += deaths;
+    }
+  const info = [
+    [count + " 局", "模拟样本"],
+    [median, "首次命中中位时间"],
+    [
+      (sum(rounds.map((r) => r.seconds)) / count).toFixed(1) + " 秒",
+      "平均局长",
+    ],
+    [total("claim") + " / " + total("incoming"), "领取 / 投放预告"],
+    [total("loot"), "搜屋次数"],
+    [total("break") + " / " + total("collapse"), "掩体 / 房屋分区破坏"],
+    [
+      ((100 * early) / sum(rounds.map((r) => r.lives))).toFixed(1) + "%",
+      "出生两秒内受击比例",
+    ],
+    ...(map.season === "bastion"
+      ? [
+          [outcomes + " / " + count, "防守成功"],
+          [total("pulse") + " / " + total("repair"), "电网放电 / 修复"],
+        ]
+      : map.season === "strait"
+        ? [[total("open"), "吊桥启动"]]
+        : []),
+  ];
+  console.log(
+    names[map.season],
+    info.map(([v, k]) => k + " " + v).join(" · "),
+    "跨岸",
+    lanes,
+  );
+  return { name: names[map.season], map, cols, rows, heat, lanes, info, roles };
+}
+const data = studies.map(summarize);
+const template = await Bun.file(
+  new URL("./map-report.html", import.meta.url),
+).text();
+await Bun.write(
+  source + ".html",
+  template.replace(/\/\*DATA\*\/\s*null/, () =>
+    JSON.stringify({ data, layers }).replaceAll("<", "\\u003c"),
+  ),
+);
+console.log(source + ".html");

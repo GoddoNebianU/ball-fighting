@@ -18,6 +18,7 @@ mod defense;
 mod fleet;
 mod flight;
 mod melee;
+mod objectives;
 mod player_tick;
 mod projectiles;
 mod supplies;
@@ -28,6 +29,8 @@ use effects::*;
 mod fields;
 mod island_rules;
 mod magic;
+#[cfg(test)]
+mod map_lab;
 #[cfg(test)]
 mod metrics;
 mod shop;
@@ -120,6 +123,7 @@ pub struct World {
     metrics: Option<metrics::Metrics>,
     #[cfg(test)]
     pub(crate) tactics: [training::Tactic; 2],
+    pub(crate) role_offset: usize,
     pub(crate) style_offset: usize,
     pub mode: GameMode,
     pub(crate) defense: Defense,
@@ -137,6 +141,7 @@ pub struct World {
     pub bullets: Vec<SimBullet>,
     pub packs: Vec<SimPack>,
     pub obstacles: Vec<Obstacle>,
+    pub(crate) field: super::types::BattlefieldState,
     pub status: GameStatus,
     pub tick: u64,
     pub server_time: f64,
@@ -151,6 +156,8 @@ pub struct World {
     pack_serial: u64,
     vehicle_serial: u64,
     next_pack_at: f64,
+    next_drop_at: f64,
+    drop_index: usize,
     pub(crate) rng: Rng,
     pub(crate) nav: NavGrid,
 }
@@ -173,6 +180,7 @@ impl World {
             metrics: None,
             #[cfg(test)]
             tactics: Default::default(),
+            role_offset: (seed % 8) as usize,
             style_offset: (seed % 5) as usize,
             mode: GameMode::Ffa,
             defense: Defense::default(),
@@ -190,6 +198,7 @@ impl World {
             bullets: Vec::new(),
             packs: Vec::new(),
             obstacles: Vec::new(),
+            field: Default::default(),
             status: GameStatus::Waiting,
             tick: 0,
             server_time: 0.0,
@@ -203,6 +212,8 @@ impl World {
             pack_serial: 0,
             vehicle_serial: 0,
             next_pack_at: 0.0,
+            next_drop_at: 8000.,
+            drop_index: 0,
             rng: Rng::new(seed),
             nav: NavGrid::empty(),
         }
@@ -210,7 +221,8 @@ impl World {
 
     /// 加载固定岛屿（倒计时阶段即广播给客户端）。
     pub fn regenerate_map(&mut self) {
-        let map = island();
+        let map = island(self.mode);
+        self.field = map.state;
         self.obstacles = map.obstacles;
         self.houses = map.houses;
         self.refresh_navigation();
@@ -238,8 +250,10 @@ impl World {
 
     pub fn map(&self) -> GameMap {
         GameMap {
-            season: super::map::MAP_ID.into(),
-            roads: super::map::roads(),
+            season: super::map::layout(self.mode).id.into(),
+            roads: super::map::layout(self.mode).roads(),
+            decks: super::map::layout(self.mode).decks(),
+            state: self.field.clone(),
             width: ARENA.width,
             height: ARENA.height,
             obstacles: self.obstacles.clone(),
@@ -308,6 +322,11 @@ impl World {
     }
 
     fn reset_round(&mut self, status: GameStatus) {
+        if !self.houses.is_empty()
+            && matches!(self.status, GameStatus::Playing | GameStatus::Finished)
+        {
+            self.regenerate_map();
+        }
         self.status = status;
         self.tick = 0;
         self.server_time = 0.0;
@@ -319,6 +338,9 @@ impl World {
         self.packs.clear();
         self.bullet_serial = 0;
         self.pack_serial = 0;
+        self.next_drop_at = 8000.;
+        self.drop_index = self.style_offset;
+
         self.coins.clear();
         self.strikes.clear();
         self.links.clear();
@@ -445,6 +467,7 @@ impl World {
         }
         self.collect_coins();
         self.update_packs();
+        self.update_objectives();
         if self.mode == GameMode::Ffa {
             self.check_match_end();
         } else {

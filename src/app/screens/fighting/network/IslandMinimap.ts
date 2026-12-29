@@ -15,6 +15,7 @@ export class IslandMinimap extends Container {
   private ratio = 1;
   private yaw = 0;
   private previous?: GameSnapshot;
+  private map?: GameMap;
 
   constructor() {
     super();
@@ -29,6 +30,7 @@ export class IslandMinimap extends Container {
     this.position.set(mapX, mapY);
   }
   setMap(map: GameMap): void {
+    this.map = map;
     this.previous = undefined;
     this.ratio = W / map.width;
     const g = this.terrain.clear();
@@ -43,6 +45,7 @@ export class IslandMinimap extends Container {
           height * this.ratio,
         )
         .fill(0x737871);
+    for (const r of map.decks) road(...r);
     for (const r of map.roads) road(...r);
     for (const o of map.obstacles) {
       g.rect(
@@ -50,15 +53,7 @@ export class IslandMinimap extends Container {
         H / 2 + (o.y - o.height / 2) * this.ratio,
         o.width * this.ratio,
         o.height * this.ratio,
-      ).fill(
-        o.kind === "sea" || o.kind === "lake"
-          ? sea
-          : o.kind === "volcano"
-            ? 0xb95236
-            : o.kind === "house" || o.kind === "wall"
-              ? 0x835442
-              : 0x506864,
-      );
+      ).fill(o.kind === "sea" ? sea : o.kind === "wall" ? 0x835442 : 0x506864);
     }
     g.rect(0, 0, W, H).stroke({ width: 1, color: 0xffffff, alpha: 0.6 });
   }
@@ -81,6 +76,45 @@ export class IslandMinimap extends Container {
     const x = (v: number) => W / 2 + v * this.ratio;
     const y = (v: number) => H / 2 + v * this.ratio;
     const line = { width: 1.5, color: ink };
+    const state = this.map?.state;
+    if (state) {
+      for (const gate of state.gates) {
+        const { x: gx, y: gy } = gate.barrier;
+        g.roundRect(x(gx) - 3, y(gy) - 4, 6, 8, 1)
+          .fill(
+            gate.openUntil
+              ? snapshot.serverTime > gate.openUntil - 3000
+                ? 0xffd54e
+                : 0x6affd2
+              : 0xff8856,
+          )
+          .stroke(line);
+      }
+      for (const c of state.coils)
+        g.circle(x(c.x), y(c.y), 3)
+          .fill(c.ready ? 0x72eaff : 0x8e929c)
+          .stroke(line);
+      const a = state.drop;
+      if (a) {
+        const u = x(a.x),
+          v = y(a.y);
+        const tint =
+          a.kind === "arsenal"
+            ? 0xff9554
+            : a.kind === "guarded"
+              ? 0xe2a2ff
+              : 0x58ffb3;
+        g.circle(u, v, 6)
+          .fill(ink)
+          .stroke({
+            width: 1.5,
+            color: snapshot.serverTime < a.landsAt ? 0xfdeb77 : tint,
+          });
+        g.rect(u - 1, v - 4, 2, 8)
+          .rect(u - 4, v - 1, 8, 2)
+          .fill(tint);
+      }
+    }
     for (const p of snapshot.vehicles) {
       g.roundRect(x(p.x) - 2, y(p.y) - 1.5, 4, 3, 1.5)
         .fill(0xffffff)

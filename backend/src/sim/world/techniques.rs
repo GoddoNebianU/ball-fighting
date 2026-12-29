@@ -253,7 +253,7 @@ impl World {
                     .filter_map(|(i, o)| segment_rect_t(x, y, end.0, end.1, o, 0.).map(|t| (i, t)))
                     .min_by(|a, b| a.1.total_cmp(&b.1))
                 {
-                    if matches!(self.obstacles[i].kind, "rock" | "pine" | "sandbag") && z == 0. {
+                    if self.obstacles[i].breakable() && z == 0. {
                         self.destroy_cover(i);
                         let mut shards = w;
                         shards.projectile_speed = 740.;

@@ -127,3 +127,30 @@ fn grove_does_not_hold_a_zombie_wave_open() {
     w.tick_defense(false);
     assert!(w.defense.next_wave_at > 0.);
 }
+
+#[test]
+fn defenders_recharge_only_between_waves_and_all_three_routes_reach_base() {
+    let mut w = World::with_seed(2, 7);
+    w.mode = GameMode::Zombie;
+    w.regenerate_map();
+    w.start_match();
+    w.defense.wave = 4;
+    w.server_time = w.defense.next_wave_at;
+    w.tick_defense(false);
+    assert!(w.monsters[0].y < -500. && w.monsters[2].y > 500.);
+    w.defense.pending = 0;
+    for _ in 0..26 * 60 {
+        w.update_monsters(STEP);
+        w.update_objectives();
+        w.server_time += STEP * 1000.;
+    }
+    assert!(w.field.coils.iter().all(|c| !c.ready));
+    assert_eq!(w.defense.health, 70);
+    add_human(&mut w, "tech");
+    w.players[0].x = w.field.coils[0].x;
+    w.players[0].y = w.field.coils[0].y;
+    assert!(!w.repair_coil(0));
+    w.tick_defense(false);
+    assert!(w.repair_coil(0));
+    assert!(!w.repair_coil(0));
+}

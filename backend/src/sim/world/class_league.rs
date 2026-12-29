@@ -182,7 +182,7 @@ fn team(a: [Bot; 2], b: [Bot; 2], seed: u64, seconds: u64) -> Results {
 }
 
 // Bounded workers, with the result order independent of scheduling.
-fn batch<T: Send>(n: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub(super) fn batch<T: Send>(n: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let available = std::thread::available_parallelism().map_or(1, usize::from);
     let threads = (count("AI_THREADS", available as u64) as usize)

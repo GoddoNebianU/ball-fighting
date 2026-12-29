@@ -3,6 +3,7 @@ import type {
   RoomListEntry,
   RoomSettingsPayload,
 } from "@shared/net/protocol";
+import { MODE_MAP } from "@shared/sim/types";
 import type { NetworkClient } from "../multiplayer/NetworkClient";
 
 import { localizedPlayerName, t, type TranslationKey } from "../i18n";
@@ -12,7 +13,6 @@ import { aiLineup } from "./AiLineup";
 import "./roomSettings.css";
 export interface CreateRoomDialogResult {
   mode: RoomListEntry["mode"];
-  mapId: RoomListEntry["mapId"];
   roomName: string;
   maxPlayers: number;
   aiDifficulty: AiDifficulty;
@@ -62,6 +62,14 @@ export function createRoomDialog(
         ["team", "mode.team"],
         ["zombie", "mode.zombie"],
       ]);
+      const selectedMode = () =>
+        mode.value === "team" || mode.value === "zombie"
+          ? mode.value
+          : ("ffa" as const);
+      for (const option of mode.options) {
+        const map = MODE_MAP[option.value as keyof typeof MODE_MAP];
+        option.text += " · " + t(`map.${map}`);
+      }
       const maxSelect = choice("createRoom.maxPlayers", "bf-room-max", []);
       for (let count = 2; count <= 10; count++)
         maxSelect.add(
@@ -116,11 +124,7 @@ export function createRoomDialog(
             : safeDefault;
 
           const result: CreateRoomDialogResult = {
-            mode:
-              mode.value === "zombie" || mode.value === "team"
-                ? mode.value
-                : "ffa",
-            mapId: "strait",
+            mode: selectedMode(),
             roomName: (rawName || fallback).slice(0, 24),
             maxPlayers,
             ...lineup.value(),

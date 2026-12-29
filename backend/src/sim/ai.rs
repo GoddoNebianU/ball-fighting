@@ -2,6 +2,7 @@
 use super::world::training::Action;
 mod defense;
 mod navigation;
+mod objectives;
 mod perception;
 pub(crate) mod policy;
 mod style;
@@ -161,17 +162,20 @@ fn hash_unit(id: &str, salt: u64) -> f64 {
 }
 
 impl World {
-    fn style(&self, index: usize) -> Style {
+    fn team_slot(&self, index: usize) -> usize {
         let p = &self.players[index];
-        let slot = if p.team == 0 {
+        if p.team == 0 {
             p.spawn_index
         } else {
             self.players
                 .iter()
                 .filter(|ally| ally.team == p.team && ally.spawn_index < p.spawn_index)
                 .count()
-        };
-        Style::for_slot(self.style_offset, slot)
+        }
+    }
+
+    fn style(&self, index: usize) -> Style {
+        Style::for_slot(self.style_offset, self.team_slot(index))
     }
 
     pub fn update_ai(&mut self, delta_seconds: f64) {
@@ -562,16 +566,10 @@ impl World {
                     goal = Some((ally.x, ally.y));
                 }
             }
-            if goal.is_none() && !strafe {
-                goal = Some(self.patrol_goal(index, &profile));
-            }
-
             if self.mode == super::types::GameMode::Zombie {
-                let slot = self.players[index].spawn_index;
-                goal = Some((
-                    self.defense.base.x - 175. - 85. * (slot / 3) as f64,
-                    (slot % 3) as f64 * 95. - 95.,
-                ));
+                goal = Some(self.defense_post(index));
+            } else if goal.is_none() && !strafe {
+                goal = Some(self.patrol_goal(index, &profile, &mut ai_state));
             }
             // ---- Move towards the objective ----
             let used_cover = retreating;
@@ -729,6 +727,7 @@ impl World {
                 && bot.gold >= 10 * (1 + u32::from(bot.level))
                 && self.near_shop(ai_x, ai_y);
             input.interact = false;
+            self.operate(index, &mut ai_state, &mut input);
             #[cfg(test)]
             if let Some(lock) = tactic.lock {
                 input.weapon_index = lock;

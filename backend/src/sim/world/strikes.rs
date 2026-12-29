@@ -109,7 +109,7 @@ impl World {
                 // Blasts clear destructible cover at the impact site. Buildings still shield occupants.
                 for j in (0..self.obstacles.len()).rev() {
                     let o = &self.obstacles[j];
-                    if matches!(o.kind, "pine" | "rock" | "sandbag")
+                    if o.breakable()
                         && circle_rect_overlap(x, y, 45., o.x, o.y, o.width / 2., o.height / 2.)
                     {
                         self.destroy_cover(j);

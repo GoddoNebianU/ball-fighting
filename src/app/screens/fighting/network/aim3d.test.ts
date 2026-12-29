@@ -46,6 +46,8 @@ test("touch respects cover while water allows shots", () => {
     width: 12000,
     height: 7680,
     season: "strait",
+    decks: [],
+    state: { gates: [], coils: [], drop: null },
     houses: [],
     roads: [],
     obstacles: [{ kind: "rock", x: 36, y: 0, width: 20, height: 180 }],
@@ -107,6 +109,8 @@ test("rooftop stick tracks projected ground targets through camera turns and cle
     width: 12000,
     height: 7680,
     season: "strait",
+    decks: [],
+    state: { gates: [], coils: [], drop: null },
     roads: [],
     houses: [
       {
@@ -187,6 +191,8 @@ test("both lob slots clear walls and respect the selected touch distance", () =>
     width: 2700,
     height: 1600,
     season: "strait",
+    decks: [],
+    state: { gates: [], coils: [], drop: null },
     roads: [],
     houses: [],
     obstacles: [{ kind: "wall", x: 260, y: 0, width: 16, height: 200 }],
@@ -208,4 +214,33 @@ test("both lob slots clear walls and respect the selected touch distance", () =>
     resolveAim(map, { ...scene, players: [me, far] }, me, me, 0, true, 0, 0, 11)
       .locked,
   ).toBe(false);
+});
+
+test("a hidden walker loses aim assist until firing or losing the pine", () => {
+  const pine = { kind: "pine" as const, x: 400, y: 75, width: 58, height: 58 };
+  const map: GameMap = {
+    season: "delta",
+    state: { gates: [], drop: null, coils: [] },
+    decks: [],
+    roads: [],
+    width: 3200,
+    height: 2100,
+    obstacles: [pine],
+    houses: [],
+  };
+  const enemy: PlayerSnapshot = {
+    ...target,
+    x: 400,
+    y: 0,
+    z: 0,
+    state: "walk",
+  };
+  const s = { ...snapshot, players: [me, enemy] };
+  const lock = () => resolveAim(map, s, me, me, 0, true, 0, 0, 4).locked;
+  expect(lock()).toBe(false);
+  enemy.state = "attack";
+  expect(lock()).toBe(true);
+  enemy.state = "idle";
+  map.obstacles = [];
+  expect(lock()).toBe(true);
 });

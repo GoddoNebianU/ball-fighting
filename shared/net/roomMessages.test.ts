@@ -18,6 +18,15 @@ test("invalid roster updates cannot replace an existing room", () => {
   };
   expect(parseRoomMessage("room:state", state)?.mode).toBe("ffa");
   expect(parseRoomMessage("room:state", state)?.aiDifficulties).toEqual([]);
+  expect(parseRoomMessage("room:state", state)?.mapId).toBe("delta");
+  for (const mapId of ["strait", "bastion", "delta"] as const) {
+    expect(parseRoomMessage("room:state", { ...state, mapId })?.mapId).toBe(
+      mapId,
+    );
+  }
+  expect(
+    parseRoomMessage("room:state", { ...state, mapId: "unknown" }),
+  ).toBeNull();
   const mixed = {
     ...state,
     maxPlayers: 4,

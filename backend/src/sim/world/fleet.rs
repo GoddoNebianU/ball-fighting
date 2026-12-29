@@ -240,7 +240,7 @@ impl World {
             if e.rig == Hover && o.kind == "sea" {
                 return false;
             }
-            if e.rig == Hopper && matches!(o.kind, "rock" | "sandbag") {
+            if e.rig == Hopper && o.kind == "rock" {
                 return false;
             }
             segment_rect_t(p.x, p.y, to.x, to.y, o, radius).is_some()

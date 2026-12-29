@@ -18,12 +18,12 @@ pub(super) fn pads(mode: GameMode, team: u8) -> [SpawnPoint; 10] {
     };
     [
         (700, 0),
-        (900, 0),
-        (1200, 0),
+        (720, -640),
+        (720, 640),
         (1200, -620),
         (1200, 620),
-        (720, 640),
-        (720, -640),
+        (900, 0),
+        (1200, 0),
         (580, 0),
         (970, -630),
         (970, 630),
@@ -68,7 +68,7 @@ impl World {
                 self.spawn_vehicle(kind, side * x, side * y, 0., 1.);
             }
         }
-        let plan = layout();
+        let plan = layout(self.mode);
         for (placed_monsters, (x, y)) in plan.monsters.into_iter().enumerate() {
             let kind = MONSTER_KINDS[placed_monsters % MONSTER_KINDS.len()];
             let (x, y) = (x.into(), y.into());

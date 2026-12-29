@@ -1,3 +1,4 @@
+import { roofCable } from "@shared/sim/terrain";
 import { avatar, skins, character } from "../../../ui/Characters";
 import { isTouchDevice } from "../../../utils/device";
 import { NINJA, FIRE_MAGE, loadout, getWeapon } from "@shared/sim/weapons";
@@ -256,7 +257,29 @@ export class MatchPanel {
         : undefined;
     const nearShop = p.z <= 0 && inShopRange(p, s.shops);
     this.actions.hidden = p.isDead || this.open;
-    this.use.hidden = !ladder && !car && !searchableHouse;
+    const gate =
+      !inVehicle &&
+      p.z <= 0 &&
+      map?.state.gates.some(
+        (g) =>
+          !g.openUntil &&
+          Math.hypot(Math.abs(p.x) - 146, p.y - g.barrier.y) <= 65,
+      );
+    const repair =
+      !inVehicle &&
+      p.z <= 0 &&
+      s.defense.nextWaveAt > s.serverTime &&
+      map?.state.coils.some((c) => !c.ready && near(c, 83));
+    const zip =
+      !inVehicle &&
+      p.z > 0 &&
+      map?.houses.some((h) => {
+        if (h.roofHeight !== p.z) return false;
+        const cable = roofCable(h, map.houses);
+        return cable && near(cable.start, 58);
+      });
+    this.use.hidden =
+      !zip && !ladder && !car && !searchableHouse && !gate && !repair;
     this.buy.hidden = !nearShop;
     if (!this.use.hidden) {
       let text = inVehicle
@@ -268,6 +291,9 @@ export class MatchPanel {
             ? label("驾驶", "Drive")
             : label("搜刮", "Loot");
       if (ladder) text = t(p.z > 0 ? "hud.descend" : "hud.climb");
+      if (zip) text = t("hud.zipline");
+      if (gate) text = t("hud.lowerBridge");
+      if (repair) text = t("hud.repair");
       set(this.use, "E   " + text);
     }
     if (!this.buy.hidden) {

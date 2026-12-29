@@ -5,7 +5,6 @@ export type Shape =
   | "ball"
   | "rock"
   | "cone"
-  | "crater"
   | "ring"
   | "jelly"
   | "asphalt"

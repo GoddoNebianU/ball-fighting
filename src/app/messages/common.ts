@@ -4,8 +4,8 @@ export const common = {
     "球球乱斗 · Ball Fighting",
   ],
   "meta.description": [
-    "Battle across two islands in free-for-all, team deathmatch and co-op zombie survival.",
-    "球球乱斗，在烬火海峡体验混战、团队战与丧尸合作生存模式。",
+    "Explore three battlegrounds in free-for-all, team deathmatch and co-op zombie survival.",
+    "球球乱斗，在三张战场体验混战、团队战与丧尸合作生存模式。",
   ],
   "meta.appLabel": ["Ball Fighting", "球球乱斗"],
   "meta.srSummary": [
@@ -32,9 +32,14 @@ export const common = {
   "mode.ffa": ["Free-for-all", "混战"],
   "mode.team": ["Team deathmatch", "团队战"],
   "mode.zombie": ["Zombie Survival", "丧尸生存"],
+  "map.delta": ["Tideway Market", "潮汐集市"],
+  "map.bastion": ["Stormwatch", "风暴要塞"],
   "map.strait": ["Ember Strait", "烬火海峡"],
   "help.keyUse": ["E", "E"],
-  "help.use": ["Enter or exit a vehicle.", "上下车"],
+  "help.use": [
+    "Use vehicles, chests, ladders, ziplines, bridges and coils.",
+    "上下车、开箱、爬梯、滑索、放桥和修电网",
+  ],
   "help.keyUpgrade": ["F", "F"],
   "help.upgrade": [
     "Open a striped stall. Grenades fire on release.",

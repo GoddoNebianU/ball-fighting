@@ -180,6 +180,8 @@ pub struct House {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameMap {
+    pub decks: Vec<[i32; 4]>,
+    pub state: BattlefieldState,
     pub roads: Vec<[f64; 4]>,
     pub season: String,
     pub width: f64,
@@ -253,4 +255,48 @@ pub struct Defense {
     pub waves: u8,
     pub pending: u8,
     pub next_wave_at: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gate {
+    pub barrier: Obstacle,
+    pub open_until: f64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DropSite {
+    pub kind: DropKind,
+    pub x: f64,
+    pub y: f64,
+    pub lands_at: f64,
+    pub expires_at: f64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DropKind {
+    Supplies,
+    Guarded,
+    Arsenal,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct BattlefieldState {
+    pub coils: Vec<Coil>,
+    pub gates: Vec<Gate>,
+    pub drop: Option<DropSite>,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct Coil {
+    pub x: f64,
+    pub y: f64,
+    pub ready: bool,
+}
+
+impl Obstacle {
+    pub fn breakable(&self) -> bool {
+        matches!(self.kind, "pine" | "rock" | "cargo")
+    }
 }

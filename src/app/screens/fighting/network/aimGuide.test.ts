@@ -44,6 +44,8 @@ test("a fire wall spans the aim line and stops at cover", () => {
   const map: GameMap = {
     roads: [],
     season: "strait",
+    decks: [],
+    state: { gates: [], coils: [], drop: null },
     width: ARENA.width,
     height: ARENA.height,
     houses: [],

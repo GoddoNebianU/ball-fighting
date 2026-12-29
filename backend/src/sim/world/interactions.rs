@@ -1,5 +1,21 @@
 use super::*;
 
+const ZIPLINE: i8 = 2;
+impl House {
+    pub(crate) fn cable(&self, houses: &[House]) -> Option<(Point, Point, f64)> {
+        let lower = houses
+            .iter()
+            .find(|h| h.x == self.x && h.roof_height < self.roof_height)?;
+        let anchor = |h: &House| Point {
+            x: h.x - 75.,
+            y: h.y - h.y.signum() * 47.,
+        };
+        let a = anchor(self);
+        let b = anchor(lower);
+        (self.supports(a.x, a.y) && lower.supports(b.x, b.y)).then_some((a, b, lower.roof_height))
+    }
+}
+
 impl World {
     // E starts a climb. The server locks horizontal movement until the landing.
     fn ladder(&mut self, index: usize) -> bool {
@@ -8,11 +24,24 @@ impl World {
             return false;
         }
         if p.z > 0. || p.climb != 0 {
-            if p.climb == 0
-                && self
-                    .houses
-                    .iter()
-                    .any(|h| distance(p.x, p.y, h.x + 85., h.y + 59.) <= 65.)
+            if p.climb != 0 {
+                return true;
+            }
+            for h in &self.houses {
+                if p.z == h.roof_height {
+                    if let Some((a, _, _)) = h.cable(&self.houses) {
+                        if distance(p.x, p.y, a.x, a.y) <= 58. {
+                            (p.x, p.y) = (a.x, a.y);
+                            p.climb = ZIPLINE;
+                            return true;
+                        }
+                    }
+                }
+            }
+            if self
+                .houses
+                .iter()
+                .any(|h| distance(p.x, p.y, h.x + 85., h.y + 59.) <= 65.)
             {
                 p.climb = -1;
             }
@@ -34,6 +63,36 @@ impl World {
         let p = &mut self.players[index];
         if p.climb == 0 {
             return false;
+        }
+        if p.climb == ZIPLINE {
+            let cable = self
+                .houses
+                .iter()
+                .filter(|h| h.x - 75. == p.x)
+                .find_map(|h| {
+                    h.cable(&self.houses)
+                        .map(|(a, b, z)| (a, b, h.roof_height, z))
+                });
+            if let Some((a, b, top, bottom)) = cable {
+                let remaining = (b.y - p.y).abs();
+                let t = 1. - (remaining - 480. * dt).max(0.) / (b.y - a.y).abs();
+                p.y = a.y + (b.y - a.y) * t;
+                p.z = top + (bottom - top) * t;
+                p.push_vx = 0.;
+                p.push_vy = 0.;
+                p.vx = 0.;
+                p.vy = 0.;
+                if t >= 1. {
+                    p.climb = 0;
+                }
+            } else {
+                let (x, y) = (p.x, p.y);
+                let safe = self.nearest_free_position(x, y, ARENA.player_radius);
+                let p = &mut self.players[index];
+                (p.x, p.y) = safe;
+                p.lift(0., "");
+            }
+            return true;
         }
         let Some(h) = self
             .houses
@@ -90,6 +149,8 @@ impl World {
         self.players[index].upgrading = upgrade;
         if interact
             && !was_interacting
+            && !self.repair_coil(index)
+            && !self.lower_bridge(index)
             && !self.ladder(index)
             && !self.handle_vehicle_interact(index)
         {

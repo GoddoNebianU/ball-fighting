@@ -145,25 +145,31 @@ impl World {
                             return (0, v.equipment.target.x, v.equipment.target.y);
                         }
                     }
-                    // A sideways blast can put the horde behind a house or the sea wall.
-                    if y.abs() > 150. {
-                        let lane = (x, home.y);
-                        if self.path_clear(x, y, lane.0, lane.1, kind.radius()) {
-                            return (0, lane.0, lane.1);
-                        }
-                        if let Some(&(wx, wy)) = self
-                            .nav
-                            .path((x, y), (self.defense.base.x, 0.), &self.obstacles)
-                            .first()
+                    let base = &self.defense.base;
+                    let goal = if x < 320. && home.y.abs() > 180. {
+                        (332., home.y)
+                    } else {
+                        (base.x, base.y)
+                    };
+                    if self.path_clear(x, y, goal.0, goal.1, kind.radius()) {
+                        (0, goal.0, goal.1)
+                    } else {
+                        // Replan after knockback without running A* for every zombie every tick.
+                        let m = &self.monsters[i];
+                        if now >= m.next_path_at || distance(x, y, m.waypoint.x, m.waypoint.y) < 12.
                         {
-                            return (0, wx, wy);
+                            let (wx, wy) = self
+                                .nav
+                                .path((x, y), goal, &self.obstacles)
+                                .first()
+                                .copied()
+                                .unwrap_or(goal);
+                            self.monsters[i].waypoint = Point { x: wx, y: wy };
+                            self.monsters[i].next_path_at = now + 500.;
                         }
+                        let wp = self.monsters[i].waypoint;
+                        (0, wp.x, wp.y)
                     }
-                    (
-                        0,
-                        self.defense.base.x,
-                        home.y * ((self.defense.base.x - x) / 350.).clamp(0., 1.),
-                    )
                 } else {
                     (0, home.x + 100. * phase.cos(), home.y + 80. * phase.sin())
                 }

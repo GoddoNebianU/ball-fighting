@@ -4,7 +4,7 @@ import {
   decodeRoomEvent,
   type RoomMessages,
 } from "@shared/net/roomMessages";
-import { applyBuildingDamage } from "@shared/sim/terrain";
+import { applyBuildingDamage, applyFieldChange } from "@shared/sim/terrain";
 import {
   CLIENT_EVENTS,
   SERVER_EVENTS,
@@ -91,7 +91,7 @@ export class NetworkClient {
   public roomId: string | null = null;
   public roomName = "";
   public mode: RoomStatePayload["mode"] = "ffa";
-  public mapId: RoomStatePayload["mapId"] = "strait";
+  public mapId: RoomStatePayload["mapId"] = "delta";
   public maxPlayers = 6;
   public aiDifficulty: AiDifficulty = "normal";
   public aiDifficulties: AiDifficulty[] = [];
@@ -435,7 +435,7 @@ export class NetworkClient {
         this.applyRoom(payload);
         if ("snapshot" in payload && payload.snapshot)
           this.snapshot = payload.snapshot;
-        if ("map" in payload && payload.map) this.receiveMap(payload.map);
+        if ("map" in payload && payload.map) this.map = payload.map;
         if ("sessionToken" in payload)
           this.session.save(payload.sessionToken, payload.roomId);
         this.dispatch(event, payload);
@@ -444,7 +444,7 @@ export class NetworkClient {
       case SERVER_EVENTS.gameStarting: {
         const payload = data as GameStartingPayload;
         this.status = "countdown";
-        if (payload.map) this.receiveMap(payload.map);
+        if (payload.map) this.map = payload.map;
         this.dispatch(event, payload);
         break;
       }
@@ -452,7 +452,7 @@ export class NetworkClient {
         const payload = data as GameStartedPayload;
         this.status = payload.status;
         if (payload.snapshot) this.snapshot = payload.snapshot;
-        if (payload.map) this.receiveMap(payload.map);
+        if (payload.map) this.map = payload.map;
         this.gameOver = null;
         this.dispatch(event, payload);
         break;
@@ -464,6 +464,8 @@ export class NetworkClient {
       case SERVER_EVENTS.gameEvents: {
         const payload = data as GameEventsPayload;
         for (const e of payload.events) {
+          if (e.type === "field_changed" && this.map)
+            this.map = applyFieldChange(this.map, e.state);
           if (e.type === "building_damaged" && this.map)
             this.map = applyBuildingDamage(this.map, e.house);
           if (e.type === "cover_destroyed" && this.map) {
@@ -500,15 +502,6 @@ export class NetworkClient {
     }
   }
 
-  private receiveMap(map: GameMap) {
-    // Earlier v6 servers send roof heights but have no destructible sections.
-    for (const house of map.houses) {
-      house.integrity ??= [100, 100, 100, 100];
-      house.style ??= "apartments";
-    }
-    this.map = map;
-  }
-
   private applyRoom(
     payload: RoomCreatedPayload | RoomJoinedPayload | RoomResumedPayload,
   ): void {
@@ -523,7 +516,7 @@ export class NetworkClient {
       allowAiTakeover,
     } = payload;
     this.mode = payload.mode ?? "ffa";
-    this.mapId = payload.mapId ?? "strait";
+    this.mapId = payload.mapId;
     if (this.roomId !== roomId) {
       this.tickHz = null;
       this.chatHistory = [];

@@ -1,6 +1,13 @@
 use super::*;
 
 impl World {
+    fn can_spot(
+        &self,
+        observer: &super::super::types::SimPlayer,
+        target: &super::super::types::SimPlayer,
+    ) -> bool {
+        self.shot_clear(observer, target) && !self.concealed(observer, target)
+    }
     pub(super) fn count_visible_enemies(&self, index: usize, profile: &AiProfile) -> usize {
         let ai = &self.players[index];
         let sight_sq = profile.sight_range * profile.sight_range;
@@ -13,7 +20,7 @@ impl World {
                     && !other.is_dead
                     && other.connected
                     && distance_sq(ai.x, ai.y, other.x, other.y) <= sight_sq
-                    && self.shot_clear(ai, other)
+                    && self.can_spot(ai, other)
             })
             .count()
     }
@@ -45,7 +52,7 @@ impl World {
             target.y,
         );
         let visible =
-            live_distance <= profile.sight_range && self.shot_clear(&self.players[index], target);
+            live_distance <= profile.sight_range && self.can_spot(&self.players[index], target);
         if visible {
             if !ai_state.target_visible {
                 ai_state.reaction_until = ai_state
@@ -107,7 +114,7 @@ impl World {
                 continue;
             }
             let live_distance = distance(ai.x, ai.y, other.x, other.y);
-            let visible = live_distance <= profile.sight_range && self.shot_clear(ai, other);
+            let visible = live_distance <= profile.sight_range && self.can_spot(ai, other);
             let remembered = ai_state.target_id.as_deref() == Some(other.id.as_str())
                 && now - ai_state.last_seen_at <= TARGET_MEMORY_MS;
             if !visible && !remembered {

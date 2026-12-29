@@ -19,9 +19,10 @@ impl SimBullet {
 impl World {
     pub(super) fn obstacle_top(&self, obstacle: &Obstacle) -> f64 {
         let limit = match obstacle.kind {
-            "sea" | "lake" => return f64::NEG_INFINITY,
-            "rock" | "sandbag" => 18.,
+            "sea" => return f64::NEG_INFINITY,
+            "rock" => 18.,
             "pine" => 100.,
+            "pier" | "cargo" | "lift" => 76.,
             "wall" => {
                 let h = self.houses.iter().find(|h| {
                     (h.x - obstacle.x).abs() <= h.width / 2.
@@ -57,6 +58,34 @@ impl World {
         self.houses
             .iter()
             .position(|h| h.contains(p.x, p.y) && h.supports(p.x, p.y) && p.z == h.roof_height)
+    }
+    // Underbrush disappears with the living pine. Firing blind still works.
+    pub(crate) fn concealed(&self, observer: &SimPlayer, target: &SimPlayer) -> bool {
+        target.vehicle_id.is_none()
+            && target.z <= 0.
+            && matches!(target.state, PlayerAnimState::Idle | PlayerAnimState::Walk)
+            && distance(observer.x, observer.y, target.x, target.y) > 225.
+            && self
+                .obstacles
+                .iter()
+                .any(|o| o.kind == "pine" && distance(target.x, target.y, o.x, o.y) < 95.)
+    }
+
+    pub(crate) fn clear_ground_fire(&self, (x, y): (f64, f64), (tx, ty): (f64, f64)) -> bool {
+        let height = |x, y| {
+            elevation(x, y)
+                - if crate::sim::map::trench(x, y) {
+                    32.
+                } else {
+                    0.
+                }
+        };
+        let z = height(x, y);
+        let dz = height(tx, ty) - z;
+        !self.obstacles.iter().any(|o| {
+            segment_rect_t(x, y, tx, ty, o, ARENA.bullet_radius)
+                .is_some_and(|t| self.blocks_shot(o, z + dz * t))
+        })
     }
     pub(crate) fn shot_clear(&self, source: &SimPlayer, target: &SimPlayer) -> bool {
         let base = source.z + elevation(source.x, source.y);

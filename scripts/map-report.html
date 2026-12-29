@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>球球乱斗 · 战场观察</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 1150px;
+      margin: 4vh auto;
+      background: #112730;
+      color: #eaf3ef;
+      font: 15px/1.6 system-ui;
+      padding: 0 3vw;
+    }
+    h1 {
+      font-size: 28px;
+      margin: 6px 0;
+    }
+    small,
+    p {
+      color: #adc8cc;
+    }
+    select {
+      padding: 10px 18px;
+      margin: 4px 10px 12px 0;
+      color: inherit;
+      background: #204552;
+      border: 1px solid #4c7078;
+      border-radius: 8px;
+      font: inherit;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      border-radius: 12px;
+    }
+    aside {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    article {
+      background: #1b3944;
+      padding: 12px;
+      border-radius: 10px;
+    }
+    b {
+      font-size: 20px;
+      color: #83eee2;
+      display: block;
+    }
+    table {
+      width: 100%;
+      text-align: left;
+    }
+    td,
+    th {
+      padding: 6px;
+      border-bottom: 1px solid #28515a;
+    }
+    output {
+      display: block;
+      color: #ffd798;
+      padding: 8px 0;
+    }
+    @media (max-width: 780px) {
+      main {
+        display: block;
+      }
+    }
+  </style>
+  <small>球球乱斗　/　AI 对局</small>
+  <h1>战场观察</h1>
+  <select aria-label="地图" id="area"></select>
+  <select aria-label="热力指标" id="metric"></select>
+  <main>
+    <div>
+      <svg id="scene" viewBox="-1600 -1050 3200 2100"></svg
+      ><output id="point"></output>
+      <p id="routes"></p>
+    </div>
+    <aside id="stats"></aside>
+  </main>
+  <section id="roles"></section>
+  <p>
+    热度按当前图层的峰值归一化，颜色越亮数值越高。停留时间按每秒 5
+    次采样折算为人秒。命中按玩家伤害事件统计，防守模式包含攻击丧尸。跨岸仅统计活着到达对岸的玩家，按出口从北到南归类。各策略会受到职业、出生位置和队友影响。
+  </p>
+  <script>
+    const { data, layers } = /*DATA*/ null;
+    const el = (id) => document.getElementById(id);
+    const area = el("area"),
+      metric = el("metric");
+    const roles = {
+      Guard: "护卫",
+      Drive: "驾车",
+      Flank: "侧翼",
+      Hunt: "外桥游击",
+      Raid: "争夺补给",
+      Push: "正面推进",
+      Scout: "登高侦察",
+      Loot: "搜屋",
+    };
+    data.forEach((r, i) => area.add(new Option(r.name, i)));
+    for (const [key, value] of Object.entries(layers))
+      metric.add(new Option(value, key));
+    function render() {
+      const {
+        map,
+        heat,
+        info,
+        cols,
+        rows,
+        lanes,
+        roles: results,
+      } = data[+area.value];
+      const key = metric.value,
+        peak = Math.max(1, ...heat.map((c) => c[key]));
+      const rect = (x, y, w, h, fill, alpha = 1) =>
+        `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" fill="${fill}" opacity="${alpha}"/>`;
+      let svg = rect(0, 0, map.width, map.height, "#45645c");
+      for (const r of [...map.roads, ...map.decks])
+        svg += rect(...r, "#67797e");
+      for (const o of map.obstacles)
+        svg += rect(
+          o.x,
+          o.y,
+          o.width,
+          o.height,
+          o.kind === "sea"
+            ? "#0d364e"
+            : o.kind === "pine"
+              ? "#224438"
+              : "#b8b8a5",
+        );
+      const w = map.width / cols,
+        h = map.height / rows;
+      heat.forEach((c, i) => {
+        const t = Math.sqrt(c[key] / peak);
+        svg += rect(
+          ((i % cols) + 0.5) * w - map.width / 2,
+          (Math.floor(i / cols) + 0.5) * h - map.height / 2,
+          w - 4,
+          h - 4,
+          `hsl(${10 + 45 * t} 100% 60%)`,
+          t * 0.96,
+        );
+      });
+      el("scene").innerHTML = svg;
+      el("point").textContent =
+        "点击地图查看各格数值　·　峰值 " + peak.toFixed(1);
+      el("scene").onpointermove = el("scene").onpointerdown = (e) => {
+        const r = el("scene").getBoundingClientRect(),
+          x = Math.floor(((e.clientX - r.left) * cols) / r.width),
+          y = Math.floor(((e.clientY - r.top) * rows) / r.height);
+        const c = heat[y * cols + x];
+        if (c)
+          el("point").textContent =
+            `第 ${y + 1} 行，第 ${x + 1} 列　·　${layers[key]} ${c[key].toFixed(1)}`;
+      };
+      el("stats").innerHTML = info
+        .map(([n, title]) => `<article><b>${n}</b>${title}</article>`)
+        .join("");
+      el("routes").textContent = "跨岸次数（北 → 南）　" + lanes.join("　 /　");
+      el("roles").innerHTML =
+        map.season === "bastion"
+          ? ""
+          : `<table><tr><th>初始意图</th><th>出场</th><th>场均击杀</th><th>场均阵亡</th></tr>${Object.entries(
+              results,
+            )
+              .map(
+                ([role, [n, k, d]]) =>
+                  `<tr><td>${roles[role]}</td><td>${n}</td><td>${(k / n).toFixed(2)}</td><td>${(d / n).toFixed(2)}</td></tr>`,
+              )
+              .join("")}</table>`;
+    }
+    area.onchange = metric.onchange = render;
+    render();
+  </script>
+</html>

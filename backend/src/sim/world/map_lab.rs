@@ -1,0 +1,212 @@
+// Offline instrumentation only. No clocks or counters in the room hot path.
+use super::*;
+use serde::Serialize;
+const COLS: usize = 16;
+const ROWS: usize = 11;
+fn cell(x: f64, y: f64) -> usize {
+    let col = (((x / ARENA.width + 0.5) * COLS as f64) as usize).min(COLS - 1);
+    let row = (((y / ARENA.height + 0.5) * ROWS as f64) as usize).min(ROWS - 1);
+    row * COLS + col
+}
+#[derive(Default, Serialize)]
+struct Cell {
+    presence: u64,
+    hits: u64,
+    deaths: u64,
+    range: f64,
+    driving: u64,
+    roof: u64,
+    roof_hits: u64,
+    grove: u64,
+    swings: u64,
+}
+#[derive(Serialize)]
+struct Round {
+    seed: u64,
+    seconds: f64,
+    first_contact: Option<f64>,
+    spawn_hits: Vec<u32>,
+    crossings: Vec<u32>,
+    lives: u32,
+    actions: std::collections::BTreeMap<String, u32>,
+    winners: Option<String>,
+    actors: Vec<(String, u8, u8, u32, u32)>,
+    wave: u8,
+    base: u8,
+    breaks: Vec<(f64, f64, f64, [u32; 2])>,
+    cells: Vec<Cell>,
+}
+fn observe(mode: GameMode, seed: u64) -> Round {
+    let n = if mode == GameMode::Team {
+        6
+    } else if mode == GameMode::Zombie {
+        4
+    } else {
+        8
+    };
+    let mut w = World::with_seed(n, seed);
+    w.mode = mode;
+    w.regenerate_map();
+    for i in 0..n {
+        let id = format!("p{i}");
+        w.add_player(AddPlayerOptions {
+            id: id.clone(),
+            name: id,
+            color: 0,
+            is_ai: true,
+            is_host: None,
+            connected: None,
+            spawn_index: None,
+        })
+        .unwrap();
+        w.players[i]
+            .set_skin(CLASSES[(i + seed as usize / 8 + 3 * (seed as usize % 8)) % CLASSES.len()]);
+    }
+    w.start_match();
+    let lanes = crate::sim::map::layout(mode).crossings;
+    let mut result = Round {
+        seed,
+        seconds: 0.,
+        first_contact: None,
+        spawn_hits: vec![],
+        lives: n as u32,
+        crossings: vec![0; lanes.len()],
+        actions: Default::default(),
+        winners: None,
+        actors: vec![],
+        wave: 0,
+        base: 0,
+        breaks: vec![],
+        cells: (0..COLS * ROWS).map(|_| Cell::default()).collect(),
+    };
+    let mut spawn = vec![Some(0.); n];
+    let mut bank = vec![0.; n];
+    while w.is_playing() {
+        w.step(1. / ARENA.tick_rate as f64);
+        let now = w.server_time;
+        for (i, p) in w.players.iter().enumerate() {
+            if p.is_dead {
+                bank[i] = 0.;
+                continue;
+            }
+            if p.x.abs() > 280. {
+                if bank[i] * p.x < 0. {
+                    let lane = lanes
+                        .iter()
+                        .enumerate()
+                        .min_by_key(|(_, c)| (p.y - c.0 as f64).abs() as i32)
+                        .unwrap()
+                        .0;
+                    result.crossings[lane] += 1;
+                }
+                bank[i] = p.x.signum();
+            }
+            if w.tick.is_multiple_of(12) {
+                let c = &mut result.cells[cell(p.x, p.y)];
+                c.presence += 1;
+                c.driving += u64::from(p.driving);
+                c.roof += u64::from(
+                    p.z > 0. && p.climb == 0 && p.flight.is_none() && p.vehicle_id.is_none(),
+                );
+            }
+        }
+        if w.tick.is_multiple_of(12) {
+            for m in &w.monsters {
+                if m.kind == MonsterKind::Grove {
+                    result.cells[cell(m.x, m.y)].grove += 1;
+                }
+            }
+        }
+        for e in &w.events {
+            let action = match e {
+                SimEvent::Damage {
+                    target_id,
+                    attacker_id,
+                    x,
+                    y,
+                    ..
+                } => {
+                    let victim = w.get_player_index(target_id);
+                    if victim.is_none()
+                        && (mode != GameMode::Zombie || !target_id.starts_with("zombie-"))
+                    {
+                        continue;
+                    }
+                    if let Some(t) = victim.and_then(|i| spawn[i].take()) {
+                        result.spawn_hits.push((now - t) as u32);
+                    }
+                    if let Some(p) = w.get_player(attacker_id) {
+                        result.first_contact.get_or_insert(now / 1000.);
+                        let c = &mut result.cells[cell(*x, *y)];
+                        c.hits += 1;
+                        c.range += distance(p.x, p.y, *x, *y);
+                        if p.z > 0. && p.vehicle_id.is_none() && p.flight.is_none() {
+                            result.cells[cell(p.x, p.y)].roof_hits += 1;
+                        }
+                    }
+                    continue;
+                }
+                SimEvent::Respawn { player_id, .. } => {
+                    result.lives += 1;
+                    spawn[w.get_player_index(player_id).unwrap()] = Some(now);
+                    continue;
+                }
+                SimEvent::Death { x, y, .. } => {
+                    result.cells[cell(*x, *y)].deaths += 1;
+                    continue;
+                }
+                SimEvent::Melee { player_id, .. } if player_id.starts_with("grove-") => {
+                    if let Some(m) = w.monsters.iter().find(|m| m.id == *player_id) {
+                        result.cells[cell(m.x, m.y)].swings += 1;
+                    }
+                    "swing"
+                }
+                SimEvent::CoverDestroyed { x, y, .. } => {
+                    result.breaks.push((now, *x, *y, w.team_scores));
+                    "break"
+                }
+                SimEvent::BuildingDamaged { house, section } if house.integrity[*section] == 0 => {
+                    result.breaks.push((now, house.x, house.y, w.team_scores));
+                    "collapse"
+                }
+                SimEvent::FieldChanged { reason, .. } => reason,
+                SimEvent::HouseSearched { .. } => "loot",
+                _ => continue,
+            };
+            *result.actions.entry(action.to_string()).or_default() += 1;
+        }
+        w.events.clear();
+    }
+    result.seconds = w.server_time / 1000.;
+    result.winners = w.winner_id.clone();
+    result.wave = w.defense.wave;
+    result.base = w.defense.health;
+    result.actors = w
+        .players
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            (
+                format!("{:?}", w.role(i)),
+                p.skin,
+                p.team,
+                p.kills,
+                p.deaths,
+            )
+        })
+        .collect();
+    result
+}
+
+#[test]
+#[ignore = "bun run ai:maps"]
+fn survey() {
+    let count = training::count("AI_MAP_SEEDS", 16) as usize;
+    let reports = [GameMode::Ffa, GameMode::Team, GameMode::Zombie].map(|mode| {
+        let rounds = class_league::batch(count, |i| observe(mode, 1 + i as u64));
+        let map = crate::sim::map::island(mode);
+        serde_json::json!({"map":map,"rounds":rounds,"cols":COLS,"rows":ROWS})
+    });
+    let target = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/map-survey.json");
+    std::fs::write(target, serde_json::to_vec(&reports).unwrap()).unwrap();
+}

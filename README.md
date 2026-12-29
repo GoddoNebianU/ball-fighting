@@ -85,7 +85,15 @@ The machine gun spreads from ±3.2° to ±6° during a burst. The pistol spreads
 
 Rotate with Q/C, right-drag or swipe horizontally outside the sticks. The minimap stays visible until disabled in Settings. Each building has four damage zones. Destroying one opens the walls and drops anyone standing above it.
 
-Ember Strait measures 3200 × 2100 units. A wide central bridge connects the shops. Narrow crossings flank it in the northern woods and southern rocks. Outer roads connect all three lanes. Each bank has trenches, an apartment building and a market. Press E at the yellow ladder to climb to the roof or descend. The two roof heights are 240 and 120 units. Press E inside each building to loot its chest once per match for 10–18 gold. Health packs rotate through eight stations, skipping occupied spots. The minimap shows allies, vehicles and three shops (yellow diamonds). In Zombie Survival it also marks the base and approaching zombies.
+Each mode has its own 3200 × 2100 battlefield. On touchscreens, tap the nearby action button for E.
+
+- **Free-for-all · Tideway Market** has five crossings linked by a central walkway. Every other drop has a guardian. Kill it before collecting the crate.
+- **Team deathmatch · Ember Strait** has three fixed crossings and two drawbridges. Press E on a yellow pad to lower the span for 12 seconds. The light turns orange for the last three seconds. The bridge waits for the central section to clear.
+- **Zombie Survival · Stormwatch** has three routes to the eastern base. A charged coil stuns nearby zombies for 2.6 seconds. Press E to recharge it between waves. Picking up a drop also restores 10 base health.
+
+Drops are announced five seconds in advance. Approach on foot to claim one within 14 seconds of landing. Supplies restore up to 35 HP and 32 shield. The team arsenal gives Classic a barrage charge and other classes a lightning charge. Walk or stand in brush around a pine to hide from distant enemies. Attacking or taking a hit reveals you. Blind shots can still hit.
+
+Press E at a yellow ladder to climb or descend, at an apartment roof anchor to ride the one-way cable to the warehouse, or inside a building to loot its chest once for 10–18 gold. Destroying either anchor section cuts the cable. Health packs rotate through eight stations, skipping occupied spots. The minimap shows allies, vehicles, shops and objectives. In Zombie Survival it also marks the base and approaching zombies.
 
 At a trading post, press F and select Vehicles. Filter the [ten vehicles](VEHICLES.zh-CN.md) by type. The driver uses Fire to operate the equipment. Passengers keep their own weapons. Cargo and cooldowns stay with the vehicle.
 
@@ -277,6 +285,8 @@ Run `bun run ai:evaluate` for duels, pairs and eight-player free-for-all matches
 Run `bun run ai:arena` for 3,780 duels with seeds 1–10. Increase the sample with `ARENA_SEEDS=50 bun run ai:arena`. Policy comparisons give both sides the same weapon across all six weapons. Weapon comparisons give both sides the same policy across Rush, Kite and Strafe. Each pairing starts 100, 350 and 750 units apart and swaps sides with the same seed.
 
 Scores average 1 for a win, 0 for a loss and 0.5 for simultaneous deaths or a 15-second timeout. Check timeout counts and scores by distance before interpreting the rankings. These controllers share predictive aim and fight without cover or supplies. Use results to flag matchups for investigation in live play. Extend `Policy` and `POLICIES` in `backend/src/sim/world/arena.rs` to enter another controller.
+
+Run `AI_MAP_SEEDS=128 bun run ai:maps` to play 128 matches per mode and open `backend/target/map-survey.html` for interactive heatmaps. Raw rounds are in `map-survey.json` beside it. The default is 16 seeds per mode. Set `AI_THREADS` to limit CPU use. Deploy client and server together for the new map and field events.
 
 Run `bun run ai:balance` on Ember Strait at all three difficulties. For each of 10 seeds per tier, each fixed loadout faces a free-switching team on both sides. A separate game lets both teams switch freely. Games last 24 seconds. The fixed team's cumulative score differential appears as `margin`. Set `AI_TEST_SEEDS` to vary the sample size and `AI_BALANCE_SECONDS=180` for full games up to the score or time limit.
 

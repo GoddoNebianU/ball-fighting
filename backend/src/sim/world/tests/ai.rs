@@ -139,7 +139,6 @@ fn ai_does_not_fire_through_walls() {
 fn ai_navigates_around_a_wall_to_a_health_pack() {
     let mut world = World::with_seed(2, 11);
     let bot = add_bot(&mut world, "bot", AiDifficulty::Normal);
-    world.regenerate_map();
     world.obstacles = vec![Obstacle {
         kind: "rock",
         x: 0.0,
@@ -152,7 +151,7 @@ fn ai_navigates_around_a_wall_to_a_health_pack() {
     world.packs.clear();
     world.players[bot].x = -300.0;
     world.players[bot].y = 0.0;
-    world.players[bot].health = 100.0;
+    world.players[bot].health = 60.0;
     world.packs.push(SimPack {
         id: "goal".to_string(),
         x: 300.0,
@@ -162,7 +161,7 @@ fn ai_navigates_around_a_wall_to_a_health_pack() {
     });
     step_for(&mut world, 6.0);
     assert!(
-        world.players[bot].x > 50.0,
+        world.players[bot].health > 60. && !world.packs.iter().any(|p| p.id == "goal"),
         "bot did not get around the wall: ({}, {})",
         world.players[bot].x,
         world.players[bot].y
