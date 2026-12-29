@@ -1,11 +1,45 @@
-// Reduce overlay bandwidth only on large, GPU-bound high-refresh displays.
-// Keep small text at native CSS resolution on mobile and smaller windows.
+const TOUCH_PIXEL_BUDGET = 1_800_000;
+
+export function battleResolutionLimits(
+  native: number,
+  pixels: number,
+  target: number,
+  touch: boolean,
+) {
+  const budget = touch ? TOUCH_PIXEL_BUDGET : 2_100_000;
+  const ceiling = Math.min(native, Math.max(0.7, Math.sqrt(budget / pixels)));
+  if (touch) {
+    // Keep detail on phones under load without forcing 1.5x on large tablets.
+    const floor = Math.min(
+      ceiling,
+      1.5,
+      Math.max(0.7, Math.sqrt(900_000 / pixels)),
+    );
+    return { ceiling, floor };
+  }
+  // Allow an extra step on large 120 Hz displays while retaining 720p.
+  const floor =
+    target === 120
+      ? Math.min(0.7, Math.max(0.6, Math.sqrt((1280 * 720) / pixels)))
+      : 0.7;
+  return { ceiling, floor };
+}
+
 export function overlayResolution(
   native: number,
   ratio: number,
   pixels: number,
   target: number,
+  touch = false,
 ) {
+  // Keep phone text sharp even when the 3D scene misses its frame target.
+  if (touch) {
+    const minimum = target === 120 ? 1 : 1.5;
+    return Math.min(
+      native,
+      Math.max(minimum, Math.sqrt(TOUCH_PIXEL_BUDGET / pixels)),
+    );
+  }
   if (target < 120) return native;
   const minimum = Math.min(1, Math.max(0.75, Math.sqrt((1440 * 810) / pixels)));
   return Math.min(native, Math.max(minimum, ratio * 1.125));

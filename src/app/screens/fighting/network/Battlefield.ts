@@ -5,7 +5,11 @@ import type { Shape } from "./BattleParts";
 import { zombieRole } from "@shared/sim/zombies";
 import { BattleModels } from "./BattleModels";
 import { MatchTiming, BulletPlayback } from "./MatchTiming";
-import { BattleResolution, overlayResolution } from "./BattleResolution";
+import {
+  BattleResolution,
+  battleResolutionLimits,
+  overlayResolution,
+} from "./BattleResolution";
 import { engine } from "../../../getEngine";
 import { isTouchDevice } from "../../../utils/device";
 import { refreshTarget } from "../../../../engine/utils/refreshRate";
@@ -205,19 +209,14 @@ export class Battlefield {
     }
   }
   resize(w: number, h: number) {
-    const budget = this.touch ? 900_000 : 2_100_000;
-    const ratio = Math.min(
-      getResolution(this.touch ? 1.25 : 2),
-      Math.max(0.7, Math.sqrt(budget / (w * h))),
+    const { ceiling, floor } = battleResolutionLimits(
+      getResolution(),
+      w * h,
+      refreshTarget,
+      this.touch,
     );
-    // Allow an extra step on large high-refresh displays, keeping at least
-    // 720p worth of pixels before going below the usual 70% floor.
-    const floor =
-      refreshTarget === 120
-        ? Math.min(0.7, Math.max(0.6, Math.sqrt((1280 * 720) / (w * h))))
-        : 0.7;
-    this.resolution = new BattleResolution(ratio, refreshTarget, floor);
-    this.setResolution(w, h, ratio);
+    this.resolution = new BattleResolution(ceiling, refreshTarget, floor);
+    this.setResolution(w, h, ceiling);
   }
   private setResolution(w: number, h: number, ratio: number) {
     this.renderer.setDrawingBufferSize(w, h, ratio);
@@ -227,6 +226,7 @@ export class Battlefield {
       ratio,
       w * h,
       refreshTarget,
+      this.touch,
     );
     if (hud.resolution !== next) hud.resolution = next;
   }
