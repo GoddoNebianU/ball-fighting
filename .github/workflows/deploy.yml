@@ -260,14 +260,23 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           set -euo pipefail
-          npx --yes vercel@69.10.0 deploy --prebuilt --prod --archive=tgz --json > "$RUNNER_TEMP/vercel-deploy.json"
-          deployment_url="$(jq -r '.deployment.url' "$RUNNER_TEMP/vercel-deploy.json")"
+          out="$RUNNER_TEMP/vercel-deploy.json"
+          err="$RUNNER_TEMP/vercel-deploy.err"
+          if ! npx --yes vercel@69.10.0 deploy --prebuilt --prod --archive=tgz --json > "$out" 2>"$err"; then
+            cat "$err" >&2
+            exit 1
+          fi
+          deployment_url="$(jq -r '.deployment.url // .url // .deploymentUrl // empty' "$out" 2>/dev/null || true)"
+          if [ -z "$deployment_url" ]; then
+            host="$(sed -n 's/.*Deployment \([a-zA-Z0-9.-]*\.vercel\.app\).*/\1/p' "$out" "$err" | tail -1)"
+            deployment_url="https://$host"
+          fi
           case "$deployment_url" in
-            http://*|https://*) ;;
-            *) deployment_url="https://$deployment_url" ;;
+            https://*.vercel.app|http://*.vercel.app) ;;
+            *) echo "Unexpected Vercel deployment URL: $deployment_url" >&2; cat "$out" "$err" >&2; exit 1 ;;
           esac
           echo "VERCEL_DEPLOYMENT_URL=$deployment_url" >> "$GITHUB_ENV"
-          rm -f "$RUNNER_TEMP/vercel-deploy.json"
+          rm -f "$out" "$err"
 
       - name: Verify frontend on Vercel and public domain
         env:
