@@ -13,6 +13,7 @@ type WaitingState = Pick<
   | "mode"
   | "mapId"
   | "aiDifficulty"
+  | "aiDifficulties"
   | "allowAiTakeover"
   | "maxPlayers"
   | "status"
@@ -53,7 +54,10 @@ export class WaitingRoom {
       [
         t(`mode.${net.mode}`),
         t(`map.${net.mapId}`),
-        "AI " + aiDifficultyLabel(net.aiDifficulty),
+        "AI " +
+          (new Set(net.aiDifficulties).size > 1
+            ? t("ai.mixed")
+            : aiDifficultyLabel(net.aiDifficulties[0] ?? net.aiDifficulty)),
         t(net.allowAiTakeover ? "waiting.takeoverOn" : "waiting.takeoverOff"),
       ].join(" · "),
     );

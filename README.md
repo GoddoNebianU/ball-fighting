@@ -104,7 +104,9 @@ Press F at a striped stall. Damage upgrades add 20% per level for 10, 20 and 30 
 
 Every vehicle has its own durability shown in the HUD while riding. The vehicle absorbs hits for both occupants. At zero durability it ejects them safely without blast damage. Ground vehicles at ramming speed knock down trees. Direct explosive hits clear trees and rocks until the next round. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Moving vehicles ram players and wild monsters on contact; faster impacts launch targets farther along the vehicle's actual direction of travel, and sustained contact keeps pushing an overlapping target ahead of the bumper instead of passing through it. Ram damage to monsters scales with impact speed, shoggoths take less knockback, and kills still drop coins and respawn the monster. Each kind has its own damage, knockback and cooldown, and ram impacts cost some vehicle speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
 
-When creating a room you can pick the AI difficulty (Easy / Normal / Hard). AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty adjusts reaction, perception, aim, prediction, judgment and defense without changing weapon damage or movement speed. Bots rotate through five styles by seed and team slot. Assault pushes forward, marksmen maintain distance, brawlers close in, support favors sustained fire and area damage, and skirmishers change direction more often. Weapon choice considers cover, visible enemy groups, motion and the time lost to misses and reloads.
+Each bot rolls one of eight classes independently at kickoff and on mid-match refill. Duplicates are allowed. Respawns keep the class and restarts reroll it. Hosts can set all bots to Easy, Normal or Hard, choose Mixed to cycle through the three tiers, or adjust individual AI numbers in [Create room](screenshots/ai-mixed.jpg) and [Room settings](screenshots/ai-settings.jpg). Vacancies fill in AI number order. Reserve numbers keep their settings for future refills.
+
+AI picks targets by line of sight and memory, switches to a suitable weapon, pathfinds around walls, uses cover, leads shots and dodges bullets. Difficulty adjusts reaction, perception, aim, prediction, judgment and defense without changing weapon damage or movement speed. Bots rotate through five styles by seed and team slot. Assault pushes forward, marksmen maintain distance, brawlers close in, support favors sustained fire and area damage, and skirmishers change direction more often. Weapon choice considers cover, visible enemy groups, motion and the time lost to misses and reloads.
 
 With AI takeover enabled, AI inherits a departing player’s slot during play after explicit leave or reconnect expiry. The lobby uses /, the list /rooms and live games `/rooms/<id>/play`. Legacy ?room= links still work.
 
@@ -264,6 +266,10 @@ bun run format         # Prettier
 
 The smoke test covers: create room with mode → second player joins → host starts → AI fills seats and distinct vehicle kinds spawn → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
 
+### Class training and balance
+
+Run `bun run ai:cycle` to measure all 28 class pairings before and after evolving skill preferences and engagement distances. The default run uses eight generations with nine training seeds each, 60 duel seeds per difficulty and 24 mixed-tier team seeds per pairing. Validation uses separate seeds. Run `bun run ai:retrain` to save a winning candidate for the next server build. See the [balance report and reproduction command](AI-BALANCE.md). The six-weapon and team experiments below run separately.
+
 ### Offline AI duels
 
 Run `bun run ai:arena` for 3,780 duels with seeds 1–10. Increase the sample with `ARENA_SEEDS=50 bun run ai:arena`. Policy comparisons give both sides the same weapon across all six weapons. Weapon comparisons give both sides the same policy across Rush, Kite and Strafe. Each pairing starts 100, 350 and 750 units apart and swaps sides with the same seed.
@@ -348,7 +354,7 @@ Room management, chat, match start and results, and session resume stay on WebSo
 ## Known limitations
 
 - Snapshots are still full-state broadcasts (compact binary, about 1.1KB for six players at 30Hz); very large player or bullet counts would benefit from delta encoding.
-- AI is rule-based, does not learn player habits, and difficulty is a fixed tier rather than dynamic matchmaking.
+- AI combines combat rules with offline-trained class weights. It does not learn player habits. Hosts set the difficulty of each bot.
 - Players have no physical collision and may overlap (bullets only hit the nearest target).
 - Characters are frozen and damage-immune during the disconnect grace period.
 

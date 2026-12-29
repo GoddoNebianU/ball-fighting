@@ -1,6 +1,10 @@
 import * as v from "valibot";
 
+const tier = v.picklist(["easy", "normal", "hard"]);
 const player = v.object({
+  aiSlot: v.optional(
+    v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(8)),
+  ),
   id: v.string(),
   name: v.string(),
   team: v.number(),
@@ -33,15 +37,30 @@ const roomMessages = {
       v.transform((items) => items.filter((item) => item !== null)),
     ),
   }),
-  "room:state": v.object({
-    ...room,
-    roomId: v.string(),
-    roomName: v.string(),
-    players: v.array(player),
-    aiDifficulty: v.picklist(["easy", "normal", "hard"]),
-    allowAiTakeover: v.boolean(),
-    hostId: v.nullable(v.string()),
-  }),
+  "room:state": v.pipe(
+    v.object({
+      ...room,
+      roomId: v.string(),
+      roomName: v.string(),
+      players: v.array(player),
+      aiDifficulty: tier,
+      aiDifficulties: v.optional(
+        v.pipe(v.array(tier), v.maxLength(9)),
+        () => [],
+      ),
+      allowAiTakeover: v.boolean(),
+      hostId: v.nullable(v.string()),
+    }),
+    v.check(
+      (s) =>
+        (s.aiDifficulties.length === 0 ||
+          s.aiDifficulties.length === s.maxPlayers - 1) &&
+        s.players.every(
+          (p) =>
+            p.aiSlot === undefined || (p.isAI && p.aiSlot < s.maxPlayers - 1),
+        ),
+    ),
+  ),
   "room:player_joined": v.object({ playerId: v.string(), player }),
   "room:player_left": v.object({
     playerId: v.string(),

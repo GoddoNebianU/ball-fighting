@@ -94,6 +94,7 @@ export class NetworkClient {
   public mapId: RoomStatePayload["mapId"] = "strait";
   public maxPlayers = 6;
   public aiDifficulty: AiDifficulty = "normal";
+  public aiDifficulties: AiDifficulty[] = [];
   public allowAiTakeover = true;
   public hostId: string | null = null;
   public playerId: string | null = null;
@@ -342,6 +343,7 @@ export class NetworkClient {
         this.roomName = payload.roomName;
         this.maxPlayers = payload.maxPlayers;
         this.aiDifficulty = payload.aiDifficulty;
+        this.aiDifficulties = payload.aiDifficulties;
         this.allowAiTakeover = payload.allowAiTakeover;
         this.hostId = payload.hostId;
         this.status = payload.status;
@@ -547,6 +549,7 @@ export class NetworkClient {
     this.roomId = null;
     this.roomName = "";
     this.aiDifficulty = "normal";
+    this.aiDifficulties = [];
     this.allowAiTakeover = true;
     this.playerId = null;
     this.isHost = false;

@@ -103,6 +103,12 @@ impl World {
             })
     }
 
+    pub(super) fn burning(&self, owner: &str, target: &str) -> bool {
+        self.links.iter().any(|l| {
+            l.owner == owner && l.target == target && l.kind >= BURN && l.due > self.server_time
+        })
+    }
+
     pub(super) fn attach(&mut self, owner: &str, target: String, mut kind: u8) {
         let now = self.server_time;
         if let Some(i) = self.links.iter().position(|l| {

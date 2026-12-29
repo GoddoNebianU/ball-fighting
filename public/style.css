@@ -734,9 +734,6 @@ html.bf-has-fullscreen {
   .bf-modal-card:has(#bf-room-name) > * {
     grid-column: 1/-1;
   }
-  .bf-modal-card:has(#bf-room-name) .bf-room-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .bf-modal-card:has(#bf-room-name) :is([for="bf-room-name"], #bf-room-name) {
     grid-column: 1;
   }

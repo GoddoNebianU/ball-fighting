@@ -42,6 +42,7 @@ pub struct GameRoom {
     host_id: Option<String>,
     loop_running: bool,
     ai_difficulty: AiDifficulty,
+    ai_difficulties: Vec<AiDifficulty>,
     allow_ai_takeover: bool,
     countdown_generation: u64,
     last_tick_at: Instant,
@@ -50,6 +51,11 @@ pub struct GameRoom {
     rate_since: Instant,
     rate_steps: u64,
     pub tick_hz: Option<u64>,
+}
+
+// AI IDs end in their zero-based refill slot. Human IDs never enter this lookup.
+fn bot_slot(id: &str) -> Option<usize> {
+    id.strip_prefix("ai_")?.rsplit_once('_')?.1.parse().ok()
 }
 
 impl GameRoom {
@@ -70,6 +76,7 @@ impl GameRoom {
             host_id: None,
             loop_running: false,
             ai_difficulty,
+            ai_difficulties: vec![],
             allow_ai_takeover,
             countdown_generation: 0,
             last_tick_at: Instant::now(),
@@ -106,6 +113,25 @@ impl GameRoom {
         self.ai_difficulty
     }
 
+    pub fn ai_difficulties(&self) -> &[AiDifficulty] {
+        &self.ai_difficulties
+    }
+
+    fn tier(&self, slot: usize) -> AiDifficulty {
+        self.ai_difficulties
+            .get(slot)
+            .copied()
+            .unwrap_or(self.ai_difficulty)
+    }
+
+    pub fn set_ai_difficulties(&mut self, tiers: Vec<AiDifficulty>) -> bool {
+        if !tiers.is_empty() && tiers.len() != self.max_players - 1 {
+            return false;
+        }
+        self.ai_difficulties = tiers;
+        true
+    }
+
     pub fn allow_ai_takeover(&self) -> bool {
         self.allow_ai_takeover
     }
@@ -116,6 +142,7 @@ impl GameRoom {
         if settings.teams.is_empty()
             && settings.allow_ai_takeover.is_none()
             && settings.ai_difficulty.is_none()
+            && settings.ai_difficulties.is_none()
         {
             return false;
         }
@@ -142,13 +169,25 @@ impl GameRoom {
                 }
             }
         }
+        let edit_ai = settings.ai_difficulty.is_some() || settings.ai_difficulties.is_some();
+        if edit_ai && !self.set_ai_difficulties(settings.ai_difficulties.unwrap_or_default()) {
+            return false;
+        }
         if let Some(allow) = settings.allow_ai_takeover {
             self.allow_ai_takeover = allow;
         }
-        let difficulty = settings.ai_difficulty.unwrap_or(self.ai_difficulty);
-        if difficulty != self.ai_difficulty || !settings.teams.is_empty() {
-            self.ai_difficulty = difficulty;
-            self.world.update_roster(difficulty, &settings.teams);
+        if edit_ai || !settings.teams.is_empty() {
+            self.ai_difficulty = settings.ai_difficulty.unwrap_or(self.ai_difficulty);
+            let tiers = &self.ai_difficulties;
+            self.world.update_roster(
+                |id| {
+                    bot_slot(id)
+                        .and_then(|i| tiers.get(i))
+                        .copied()
+                        .unwrap_or(self.ai_difficulty)
+                },
+                &settings.teams,
+            );
         }
         true
     }
@@ -253,7 +292,8 @@ impl GameRoom {
                 .map(|i| (i, format!("ai_{}_{}", self.id, i)))
                 .find(|(_, id)| self.world.get_player(id).is_none())
             {
-                let name = format!("AI {}·{}", i + 1, self.ai_difficulty.label());
+                let tier = self.tier(i);
+                let name = format!("AI {}·{}", i + 1, tier.label());
                 replaced = self
                     .world
                     .transfer_slot(
@@ -261,7 +301,7 @@ impl GameRoom {
                         id,
                         name,
                         AI_COLORS[i % AI_COLORS.len()],
-                        Some(self.ai_difficulty),
+                        Some(tier),
                     )
                     .is_some();
             }
@@ -334,6 +374,7 @@ impl GameRoom {
     fn player_info_from(&self, player_id: &str) -> RoomPlayerInfo {
         let Some(player) = self.world.get_player(player_id) else {
             return RoomPlayerInfo {
+                ai_slot: None,
                 team: 0,
                 id: player_id.to_string(),
                 name: "Unknown".to_string(),
@@ -347,6 +388,7 @@ impl GameRoom {
             };
         };
         RoomPlayerInfo {
+            ai_slot: bot_slot(player_id),
             team: player.team,
             id: player.id.clone(),
             name: player.name.clone(),
@@ -380,6 +422,11 @@ impl GameRoom {
         self.rate_steps = 0;
         self.tick_hz = None;
 
+        for i in 0..self.world.players.len() {
+            if self.world.players[i].is_ai {
+                self.world.roll_bot_class(i);
+            }
+        }
         self.fill_with_ai();
         self.world.reset_to_waiting();
         self.world.regenerate_map();
@@ -415,7 +462,8 @@ impl GameRoom {
             if self.world.get_player(&id).is_some() {
                 continue;
             }
-            let name = format!("AI {}·{}", i + 1, self.ai_difficulty.label());
+            let tier = self.tier(i);
+            let name = format!("AI {}·{}", i + 1, tier.label());
             let added = self.world.add_player(AddPlayerOptions {
                 id,
                 name,
@@ -426,7 +474,8 @@ impl GameRoom {
                 spawn_index: None,
             });
             if let Some(index) = added {
-                self.world.players[index].ai.difficulty = self.ai_difficulty;
+                self.world.players[index].ai.difficulty = tier;
+                self.world.roll_bot_class(index);
             }
         }
     }
@@ -628,6 +677,40 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn mixed_slots_survive_refills_edits_and_restarts() {
+        use crate::sim::weapons::{starting_weapon, CLASSES};
+        use AiDifficulty::*;
+        let mut r = room(GameMode::Team, 5);
+        r.world.rng = crate::rng::Rng::new(91);
+        assert!(r.set_ai_difficulties(vec![Easy, Hard, Normal, Hard]));
+        let patch = |data| serde_json::from_value(data).unwrap();
+        assert!(!r.update_settings(patch(
+            json!({"aiDifficulties":["hard"],"allowAiTakeover":false})
+        )));
+        assert!(r.allow_ai_takeover());
+        r.start_game().unwrap();
+        r.begin_match().unwrap();
+        assert!(r.update_settings(patch(json!({"teams":{"a":2,"b":1}}))));
+        r.remove_player("b");
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..32 {
+            for b in r.world.players.iter().filter(|p| p.is_ai) {
+                let slot = bot_slot(&b.id).unwrap();
+                assert_eq!(b.ai.difficulty, [Easy, Hard, Normal, Hard][slot]);
+                assert_eq!(b.weapon_index, starting_weapon(b.skin));
+                seen.insert(b.skin);
+            }
+            r.world.status = GameStatus::Finished;
+            r.start_game().unwrap();
+            r.begin_match().unwrap();
+        }
+        assert!(CLASSES.iter().all(|k| seen.contains(k)));
+        assert!(r.update_settings(patch(json!({"aiDifficulty":"normal"}))));
+        assert!(r.ai_difficulties().is_empty());
+        assert!(r.world.players.iter().all(|p| p.ai.difficulty == Normal));
     }
 
     #[test]

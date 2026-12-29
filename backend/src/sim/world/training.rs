@@ -24,6 +24,7 @@ pub(crate) struct Tactic {
     pub genes: Option<Genes>,
     pub action: Action,
     pub lock: Option<i32>,
+    pub guns_only: bool,
 }
 
 impl World {
@@ -135,6 +136,7 @@ fn play(
                 genes: models[side].genes,
                 action: ACTIONS[a],
                 lock: None,
+                guns_only: true,
             };
         }
         let before = value(&w);
@@ -231,7 +233,7 @@ fn evolve(rng: &mut Rng, rounds: u64) -> Model {
     elite
 }
 
-fn count(key: &str, default: u64) -> u64 {
+pub(super) fn count(key: &str, default: u64) -> u64 {
     let n = std::env::var(key).map_or(default, |v| v.parse().expect("expected integer"));
     assert!((1..=1000).contains(&n), "{key} must be 1..1000");
     n
@@ -368,6 +370,9 @@ fn weapon_match(
             ..Default::default()
         }; 2],
     );
+    for t in &mut w.tactics {
+        t.guns_only = true;
+    }
     if weapon != 0 {
         w.tactics[side].lock = Some(weapon as i32);
         for p in &mut w.players {

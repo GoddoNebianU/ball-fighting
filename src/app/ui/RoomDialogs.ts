@@ -5,19 +5,10 @@ import type {
 } from "@shared/net/protocol";
 import type { NetworkClient } from "../multiplayer/NetworkClient";
 
-import {
-  aiDifficultyLabel,
-  localizedPlayerName,
-  t,
-  type TranslationKey,
-} from "../i18n";
+import { localizedPlayerName, t, type TranslationKey } from "../i18n";
 
-import {
-  openDialog,
-  buildFieldLabel,
-  buildHint,
-  buildActions,
-} from "./DomModal";
+import { openDialog, buildFieldLabel, buildActions } from "./DomModal";
+import { aiLineup } from "./AiLineup";
 import "./roomSettings.css";
 export interface CreateRoomDialogResult {
   mode: RoomListEntry["mode"];
@@ -25,6 +16,7 @@ export interface CreateRoomDialogResult {
   roomName: string;
   maxPlayers: number;
   aiDifficulty: AiDifficulty;
+  aiDifficulties: AiDifficulty[];
   allowAiTakeover: boolean;
   password?: string;
 }
@@ -77,12 +69,9 @@ export function createRoomDialog(
         );
       const safeDefault = Math.min(10, Math.max(2, Math.round(defaultPlayers)));
       maxSelect.value = String(safeDefault);
-      const aiSelect = choice("createRoom.aiDifficulty", "bf-room-ai", [
-        ["easy", "ai.easy"],
-        ["normal", "ai.normal"],
-        ["hard", "ai.hard"],
-      ]);
-      aiSelect.value = "normal";
+      card.classList.add("bf-room-settings");
+      const lineup = aiLineup(card, safeDefault, "normal", []);
+      maxSelect.onchange = () => lineup.resize(Number(maxSelect.value));
       const takeoverRow = document.createElement("label");
       takeoverRow.className = "bf-modal-check";
       const takeoverInput = document.createElement("input");
@@ -106,7 +95,6 @@ export function createRoomDialog(
       passwordInput.autocomplete = "new-password";
       card.appendChild(passwordInput);
 
-      card.appendChild(buildHint(t("createRoom.hint")));
       card.appendChild(
         buildActions(t("createRoom.create"), t("common.cancel"), api),
       );
@@ -127,10 +115,6 @@ export function createRoomDialog(
             ? Math.min(10, Math.max(2, parsedPlayers))
             : safeDefault;
 
-          const aiDifficulty =
-            aiSelect.value === "easy" || aiSelect.value === "hard"
-              ? aiSelect.value
-              : "normal";
           const result: CreateRoomDialogResult = {
             mode:
               mode.value === "zombie" || mode.value === "team"
@@ -139,7 +123,7 @@ export function createRoomDialog(
             mapId: "strait",
             roomName: (rawName || fallback).slice(0, 24),
             maxPlayers,
-            aiDifficulty,
+            ...lineup.value(),
             allowAiTakeover: takeoverInput.checked,
           };
           if (passwordInput.value.length > 0) {
@@ -163,15 +147,12 @@ export async function roomSettingsDialog(net: NetworkClient): Promise<void> {
       t("roomSettings.title"),
       (card, api) => {
         card.classList.add("bf-room-settings");
-        const difficulty = document.createElement("select");
-        difficulty.className = "bf-modal-select";
-        difficulty.id = "bf-room-setting-difficulty";
-        for (const tier of ["easy", "normal", "hard"] as const)
-          difficulty.add(new Option(aiDifficultyLabel(tier), tier));
-        difficulty.value = net.aiDifficulty;
-        card.append(
-          buildFieldLabel(t("createRoom.aiDifficulty"), difficulty.id),
-          difficulty,
+        const lineup = aiLineup(
+          card,
+          net.maxPlayers,
+          net.aiDifficulty,
+          net.aiDifficulties,
+          net.players,
         );
 
         const row = document.createElement("label");
@@ -196,6 +177,7 @@ export async function roomSettingsDialog(net: NetworkClient): Promise<void> {
         // unsaved assignment to a different identity.
         function refreshRoster() {
           if (!net.isHost || net.roomId !== roomId) return api.close();
+          lineup.refresh(net.players);
           if (net.mode !== "team") return;
           const previous = new Map(selections);
           selections.clear();
@@ -226,13 +208,17 @@ export async function roomSettingsDialog(net: NetworkClient): Promise<void> {
         card.append(buildActions(t("common.save"), t("common.cancel"), api));
 
         return {
-          initialFocus: difficulty,
+          initialFocus: lineup.focus,
           submit: () => {
             const changes: RoomSettingsPayload = {};
             if (checkbox.checked !== net.allowAiTakeover)
               changes.allowAiTakeover = checkbox.checked;
-            if (difficulty.value !== net.aiDifficulty)
-              changes.aiDifficulty = difficulty.value as AiDifficulty;
+            const tiers = lineup.value();
+            if (
+              tiers.aiDifficulty !== net.aiDifficulty ||
+              tiers.aiDifficulties.join() !== net.aiDifficulties.join()
+            )
+              Object.assign(changes, tiers);
             const teams: Record<string, 1 | 2> = {};
             const sides = new Set<number>();
             for (const player of net.players) {

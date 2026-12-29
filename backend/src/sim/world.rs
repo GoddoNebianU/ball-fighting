@@ -5,7 +5,10 @@ mod roster;
 use super::terrain::elevation;
 #[cfg(test)]
 mod arena;
+mod bot_skills;
 mod channels;
+#[cfg(test)]
+mod class_league;
 mod classes;
 mod collision;
 mod combat;

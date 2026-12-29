@@ -61,6 +61,8 @@ pub fn wire<T: Serialize>(event: &str, data: &T) -> String {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomPlayerInfo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_slot: Option<usize>,
     pub team: u8,
     pub id: String,
     pub name: String,
@@ -83,6 +85,7 @@ pub struct RoomStatePayload {
     pub room_name: String,
     pub max_players: usize,
     pub ai_difficulty: AiDifficulty,
+    pub ai_difficulties: Vec<AiDifficulty>,
     pub allow_ai_takeover: bool,
     pub host_id: Option<String>,
     pub status: GameStatus,
@@ -225,6 +228,7 @@ pub struct GameOverPayload {
 pub struct RoomSettings {
     pub allow_ai_takeover: Option<bool>,
     pub ai_difficulty: Option<AiDifficulty>,
+    pub ai_difficulties: Option<Vec<AiDifficulty>>,
     #[serde(default)]
     pub teams: std::collections::HashMap<String, u8>,
 }

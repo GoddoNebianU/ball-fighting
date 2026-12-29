@@ -8,6 +8,12 @@ fn create_ai_state(difficulty: AiDifficulty) -> AiState {
 }
 
 impl World {
+    pub(crate) fn roll_bot_class(&mut self, i: usize) {
+        debug_assert!(self.players[i].is_ai);
+        let skin = CLASSES[(self.rng.random() * CLASSES.len() as f64) as usize];
+        self.players[i].set_skin(skin);
+    }
+
     pub fn add_player(&mut self, options: AddPlayerOptions) -> Option<usize> {
         if self.players.iter().any(|p| p.id == options.id) {
             return None;
@@ -161,15 +167,20 @@ impl World {
         player.name = name;
         player.color = color;
         player.is_ai = bot.is_some();
-        if player.skin != 0 {
-            player.set_skin(0);
-        }
+        player.swing = None;
+        player.set_skin(0);
         player.connected = true;
         player.is_host = false;
-        player.input = MoveInput::default();
+        player.input = MoveInput {
+            weapon_index: player.weapon_index,
+            ..Default::default()
+        };
         player.last_processed_seq = -1;
         player.last_input_at = server_time;
         player.ai = create_ai_state(difficulty);
+        if bot.is_some() {
+            self.roll_bot_class(index);
+        }
         Some(index)
     }
 
@@ -221,7 +232,7 @@ impl World {
 
     pub fn update_roster(
         &mut self,
-        difficulty: AiDifficulty,
+        tier: impl Fn(&str) -> AiDifficulty,
         teams: &std::collections::HashMap<String, u8>,
     ) {
         for player in &mut self.players {
@@ -231,6 +242,10 @@ impl World {
                 self.bullets.retain(|b| b.owner_id != player.id);
             }
             if player.is_ai {
+                let difficulty = tier(&player.id);
+                if teams.is_empty() && player.ai.difficulty == difficulty {
+                    continue;
+                }
                 if let Some((name, _)) = player.name.split_once('·') {
                     player.name = format!("{}·{}", name, difficulty.label());
                 }

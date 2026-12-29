@@ -17,6 +17,22 @@ test("invalid roster updates cannot replace an existing room", () => {
     players: [],
   };
   expect(parseRoomMessage("room:state", state)?.mode).toBe("ffa");
+  expect(parseRoomMessage("room:state", state)?.aiDifficulties).toEqual([]);
+  const mixed = {
+    ...state,
+    maxPlayers: 4,
+    aiDifficulties: ["easy", "normal", "hard"],
+  };
+  expect(parseRoomMessage("room:state", mixed)?.aiDifficulties).toEqual([
+    "easy",
+    "normal",
+    "hard",
+  ]);
+  for (const bad of [["easy"], ["easy", "nightmare", "hard"], "hard", null]) {
+    expect(
+      parseRoomMessage("room:state", { ...mixed, aiDifficulties: bad }),
+    ).toBeNull();
+  }
   expect(
     parseRoomMessage("room:state", { ...state, players: [{}] }),
   ).toBeNull();

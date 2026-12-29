@@ -103,7 +103,8 @@ fn ai_switches_off_an_empty_weapon() {
     world.players[bot].ammo[6] = 0.0;
     world.server_time = 1_000.0;
     world.update_ai(0.1);
-    assert_eq!(world.players[bot].input.weapon_index, 3);
+    // Both the loaded machine gun and the ammo-free wingmen can reach.
+    assert!(matches!(world.players[bot].input.weapon_index, 3 | WINGMEN));
 }
 
 #[test]
@@ -301,4 +302,51 @@ fn ai_match_benchmark() {
         total_hits as f64 / total_shots.max(1) as f64 * 100.0
     );
     assert!(total_shots > 0, "AI never fired");
+}
+
+#[test]
+fn all_bot_classes_attack_with_legal_inputs_and_keep_their_class() {
+    for skin in CLASSES {
+        let mut world = World::with_seed(2, 42);
+        let i = add_bot(&mut world, "bot", AiDifficulty::Normal);
+        add_human(&mut world, "enemy");
+        world.players[i].set_skin(skin);
+        world.start_match();
+        place_duel(&mut world);
+        world.packs.clear();
+        for p in &mut world.players {
+            p.protected_until = 0.;
+        }
+        let mut fired = false;
+        for _ in 0..180 {
+            world.step(STEP);
+            let bot = &world.players[i];
+            assert!(bot.can_equip(bot.input.weapon_index), "class {skin}");
+            assert!(bot.mana >= 0.);
+            fired |= bot.next_attack_at > world.server_time + SWITCH_LOCK_MS;
+        }
+        assert!(fired, "class {skin}");
+        world.respawn_player(i);
+        assert_eq!(world.players[i].skin, skin);
+    }
+}
+
+#[test]
+fn class_bots_use_their_own_skills_against_zombies() {
+    for skin in CLASSES {
+        let mut w = World::with_seed(2, 100);
+        w.mode = GameMode::Zombie;
+        let i = add_bot(&mut w, "bot", AiDifficulty::Normal);
+        w.players[i].set_skin(skin);
+        w.regenerate_map();
+        w.start_match();
+        let mut attacked = false;
+        for _ in 0..18 * ARENA.tick_rate {
+            w.step(STEP);
+            let bot = &w.players[i];
+            assert!(bot.can_equip(bot.input.weapon_index));
+            attacked |= bot.next_attack_at > w.server_time + SWITCH_LOCK_MS;
+        }
+        assert!(attacked, "class {skin}");
+    }
 }

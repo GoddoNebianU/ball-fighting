@@ -203,10 +203,14 @@ impl World {
         };
         let mut best_index = player.weapon_index;
         let mut best_score = f64::NEG_INFINITY;
-        for (weapon_index, weapon) in WEAPONS.iter().enumerate() {
-            if weapon_index == 0 || weapon_index > crate::sim::weapons::PLAYER_WEAPON_COUNT {
+        let policy = player.policy();
+        for (slot, &k) in skills(0).iter().enumerate() {
+            #[cfg(test)]
+            if k == WINGMEN && self.tactic(index).guns_only {
                 continue;
             }
+            let weapon_index = k as usize;
+            let weapon = &WEAPONS[weapon_index];
             let ammo = player.ammo.get(weapon_index).copied().unwrap_or(0.0);
             let mut score = weapon_score(
                 *weapon,
@@ -219,7 +223,7 @@ impl World {
             if player.weapon_index == weapon_index as i32 {
                 score *= 1.05;
             }
-            score *= style.preference(weapon.index);
+            score *= style.preference(weapon.index) * f64::from(policy.weights[slot]) / 100.;
             // A brief misjudgment persists until the next weapon decision.
             score *= 1. + (self.rng.random() * 2. - 1.) * profile.target_noise;
             #[cfg(test)]

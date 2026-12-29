@@ -179,6 +179,14 @@ export const lobby = {
   "createRoom.maxPlayers": ["Max players", "人数上限"],
   "createRoom.playersOption": ["{count} players", "{count} 人"],
   "createRoom.aiDifficulty": ["AI difficulty", "AI 难度"],
+  "ai.mixed": ["Mixed", "混合"],
+  "ai.customize": ["Edit each bot", "逐个设置"],
+  "ai.collapse": ["Collapse", "收起"],
+  "ai.reserve": ["Reserve", "候补"],
+  "ai.hint": [
+    "Each bot rolls a random class at kickoff. Empty seats fill in AI number order.",
+    "开局时 AI 各自随机选职业，按编号依次补足空位。",
+  ],
   "createRoom.takeover": [
     "Allow mid-match AI takeover and refill vacated slots with AI",
     "允许中途替换 AI，离场后由 AI 补位",
@@ -187,10 +195,6 @@ export const lobby = {
   "createRoom.passwordPlaceholder": [
     "Leave blank for no password",
     "留空表示无密码",
-  ],
-  "createRoom.hint": [
-    "Empty seats are filled by AI at kickoff.",
-    "开局时由 AI 自动补足空位。",
   ],
   "createRoom.create": ["Create room", "创建房间"],
   "roomSettings.title": ["Room settings", "房间设置"],

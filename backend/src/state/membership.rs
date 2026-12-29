@@ -45,6 +45,14 @@ impl AppState {
             Some("zombie") => GameMode::Zombie,
             _ => GameMode::Ffa,
         };
+        if let Some(value) = data.get("aiDifficulties") {
+            if !serde_json::from_value(value.clone())
+                .is_ok_and(|tiers| room.set_ai_difficulties(tiers))
+            {
+                st.emit_error(socket_id, "invalid_request");
+                return;
+            }
+        }
         room.configure(mode);
         if !room.add_player(player_id.clone(), player_config(data, player_name), true) {
             st.emit_error(socket_id, "room_full");

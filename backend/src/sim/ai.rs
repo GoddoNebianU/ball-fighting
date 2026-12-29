@@ -3,12 +3,13 @@ use super::world::training::Action;
 mod defense;
 mod navigation;
 mod perception;
+pub(crate) mod policy;
 mod style;
 mod weapons;
 use super::config::ARENA;
 use super::geometry::{angle_difference, distance, distance_sq, normalize_angle};
 use super::types::{AiDifficulty, AiState, MoveInput};
-use super::weapons::{get_weapon, WeaponDef, WeaponKind, WEAPONS};
+use super::weapons::*;
 use super::world::World;
 use style::Style;
 use weapons::{fire_tolerance, intercept_time};
@@ -228,6 +229,7 @@ impl World {
             ai_state.path = path;
             clear_action_input(&mut input);
             input.slope = 0.;
+            input.throw_range = 0.;
             if ai_state.stuck_since == 0.0 {
                 ai_state.stuck_x = ai_x;
                 ai_state.stuck_y = ai_y;
@@ -330,7 +332,30 @@ impl World {
             }
             let lead = (profile.lead_accuracy + ai_state.lead_error).clamp(0., 1.15);
             // ---- Weapon choice ----
-            if let Some(current_target) = target.as_ref() {
+            let bot = &self.players[index];
+            let skin = bot.skin;
+            let policy = bot.policy();
+            let trigger = target
+                .as_ref()
+                .is_some_and(|t| t.visible && self.bot_trigger(index, t.index));
+            if trigger {
+                input.weapon_index = DISCHARGE;
+            } else if skin != 0 {
+                if let Some(t) = target.as_ref().filter(|t| t.visible) {
+                    let channel = matches!(bot.channel, Some((MAGIC_MISSILE, _)) if t.distance < 210.)
+                        || matches!(bot.channel, Some((BLOOD_RITE, _)) if t.distance < 165. && health > 30.);
+                    if !channel
+                        && bot.draw_start.is_none()
+                        && bot.swing.is_none()
+                        && now >= ai_state.weapon_switch_at
+                        && now + 160. >= bot.next_attack_at
+                    {
+                        input.weapon_index =
+                            self.bot_skill(index, t.index, t.distance, profile.target_noise);
+                        ai_state.weapon_switch_at = now + 260.;
+                    }
+                }
+            } else if let Some(current_target) = target.as_ref() {
                 let current_weapon_index = self.players[index].weapon_index;
                 let current_weapon = get_weapon(current_weapon_index);
                 let current_ammo = self.players[index]
@@ -403,6 +428,17 @@ impl World {
                     }
                 }
 
+                if matches!(
+                    weapon.index,
+                    FIREBALL | FIRE_WALL | STORM_RING | SNARE | COMMAND | METEOR
+                ) {
+                    if weapon.index == SNARE {
+                        aim_x += current_target.vx * 0.4 * lead;
+                        aim_y += current_target.vy * 0.4 * lead;
+                    }
+                    input.throw_range =
+                        distance(ai_x, ai_y, aim_x, aim_y) * (1. + ai_state.range_error);
+                }
                 input.aim =
                     normalize_angle((aim_y - ai_y).atan2(aim_x - ai_x) + ai_state.aim_jitter);
             }
@@ -464,7 +500,13 @@ impl World {
                     if !current_target.visible {
                         goal = Some((ai_state.last_seen_x, ai_state.last_seen_y));
                     } else {
-                        let preferred = weapon.preferred_range * style.reach();
+                        let preferred = match skin {
+                            NINJA | BERSERKER | WARDEN => 50.,
+                            DRUID => 195.,
+                            TEMPEST => 265.,
+                            _ => weapon.preferred_range * style.reach(),
+                        } * f64::from(policy.reach)
+                            / 100.;
                         #[cfg(test)]
                         let preferred = preferred * tactic.genes.map_or(1., |g| g[1]);
                         let pressure = if behind {
@@ -566,22 +608,51 @@ impl World {
 
             // ---- Fire control ----
             if let Some(current_target) = target.as_ref() {
-                let angle_to_target = (current_target.y - ai_y).atan2(current_target.x - ai_x);
-                let aim_error = angle_difference(input.aim, angle_to_target);
+                // Measure error relative to the predicted intercept. A deliberate
+                // lead on a strafing enemy isn't an aiming mistake.
+                let aim_error = ai_state.aim_jitter.abs();
                 let tolerance = fire_tolerance(weapon, current_target.distance, &profile);
-                let in_range = current_target.distance <= weapon.range + ARENA.player_radius
+                let reach = match weapon.index {
+                    HEW => 320.,
+                    EXECUTE => 240.,
+                    COMMAND | BLOOM => 460.,
+                    DISCHARGE if trigger => profile.sight_range,
+                    _ => weapon.range + ARENA.player_radius,
+                };
+                let in_range = current_target.distance <= reach
                     && current_target.distance <= profile.sight_range;
                 let has_sight = current_target.visible;
                 if in_range
                     && has_sight
-                    && (aim_error < tolerance || weapon.index == 6)
+                    && (aim_error < tolerance || matches!(weapon.index, 6 | FIREBALL))
                     && now >= ai_state.reaction_until
                     && !input.block
                     && !current_target.protected
                     && current_ammo > 0.0
                     && !reloading
                 {
-                    input.attack = true;
+                    input.attack = match weapon.index {
+                        HEW => bot_charge(
+                            &self.players[index],
+                            now,
+                            ((current_target.distance - 120.) / 0.19).clamp(90., 1000.),
+                        ),
+                        DRAW => bot_charge(
+                            &self.players[index],
+                            now,
+                            if current_target.health <= 22. {
+                                50.
+                            } else {
+                                1000.
+                            },
+                        ),
+                        AEGIS => bot_charge(&self.players[index], now, 350.),
+                        MAGIC_MISSILE => {
+                            current_target.distance < 210. || self.players[index].channel.is_none()
+                        }
+                        BLOOD_RITE => health > 30.,
+                        _ => true,
+                    };
                 }
             }
 
@@ -622,10 +693,16 @@ impl World {
                     .min_by_key(|m| distance(ai_x, ai_y, m.x, m.y) as u32)
                 {
                     input.aim = (m.y - ai_y).atan2(m.x - ai_x);
-                    input.weapon_index = if distance(ai_x, ai_y, m.x, m.y) < 110. {
-                        5
-                    } else {
-                        2
+                    let d = distance(ai_x, ai_y, m.x, m.y);
+                    input.throw_range = d;
+                    input.weapon_index = match skin {
+                        FIRE_MAGE => FIRE_BOLT,
+                        NINJA if d < 150. => SHADOW_THRUST,
+                        BERSERKER => HURL_AXE,
+                        WARDEN if d > 130. => SEAL,
+                        DRUID if d < 310. => DRAIN,
+                        0 if d < 110. => 5,
+                        _ => starting_weapon(skin),
                     };
                     input.reload = false;
                     input.attack = true;
@@ -654,4 +731,8 @@ fn share_risk(target: &TargetInfo, outnumbered: bool, health_ratio: f64, safe_mo
         return true;
     }
     safe_mode && target.visible && target.distance > 260.0
+}
+
+fn bot_charge(p: &super::types::SimPlayer, now: f64, hold: f64) -> bool {
+    p.draw_start.is_none_or(|start| now - start < hold)
 }

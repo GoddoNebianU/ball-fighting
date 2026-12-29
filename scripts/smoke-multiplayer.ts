@@ -257,6 +257,7 @@ try {
     skin: 4,
     maxPlayers: 4,
     aiDifficulty: "hard",
+    aiDifficulties: ["easy", "hard", "normal"],
     playerName: "SmokeA",
     color: 0x4488ff,
   });
@@ -401,12 +402,12 @@ try {
     2,
     "expected 2 AI players",
   );
-  assert.ok(
-    started.snapshot.players
-      .filter((p) => p.isAI)
-      .every((p) => (p as { name?: string }).name?.includes("困难")),
-    "room AI difficulty was not applied",
+  const bots = started.snapshot.players.filter((p) => p.isAI);
+  assert.deepEqual(
+    bots.map((p) => (p as { name?: string }).name),
+    ["AI 1·简单", "AI 2·困难"],
   );
+  assert.ok(bots.every((p) => [0, 4, 5, 6, 7, 8, 9, 10].includes(p.skin)));
 
   const before = started.snapshot.players.find(
     (p) => p.id === joined.yourPlayerId,
@@ -471,6 +472,30 @@ try {
   const notHost = await clientB.waitFor<{ error: string }>("room:error");
   assert.equal(notHost.error, "not_host", "non-host changed room settings");
 
+  await clientA.send("room:settings", {
+    allowAiTakeover: false,
+    aiDifficulties: ["easy"],
+  });
+  assert.equal(
+    (await clientA.waitFor<{ error: string }>("room:error")).error,
+    "invalid_request",
+  );
+  await clientA.send("room:settings", {
+    aiDifficulties: ["normal", "easy", "hard"],
+  });
+  await clientB.waitFor("room:state", (data) => {
+    const s = data as {
+      aiDifficulties: string[];
+      allowAiTakeover: boolean;
+      players: { aiSlot?: number; name: string }[];
+    };
+    return (
+      s.aiDifficulties.join() === "normal,easy,hard" &&
+      s.allowAiTakeover &&
+      s.players.some((p) => p.aiSlot === 0 && p.name === "AI 1·普通") &&
+      s.players.some((p) => p.aiSlot === 1 && p.name === "AI 2·简单")
+    );
+  });
   // Turn AI takeover off, then back on, observing room state.
   await clientA.send("room:settings", { allowAiTakeover: false });
   await clientA.waitFor(
@@ -515,11 +540,16 @@ try {
     const state = data as {
       allowAiTakeover: boolean;
       aiDifficulty: string;
-      players: { id: string; team: number }[];
+      aiDifficulties: string[];
+      players: { id: string; team: number; isAI: boolean; name: string }[];
     };
     return (
       state.allowAiTakeover &&
       state.aiDifficulty === "easy" &&
+      state.aiDifficulties.length === 0 &&
+      state.players
+        .filter((p) => p.isAI)
+        .every((p) => p.name.endsWith("简单")) &&
       state.players.find((p) => p.id === created.yourPlayerId)?.team === 2 &&
       state.players.find((p) => p.id === joined.yourPlayerId)?.team === 1
     );

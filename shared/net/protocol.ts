@@ -67,6 +67,7 @@ export interface CreateRoomPayload {
   password?: string;
   maxPlayers: number;
   aiDifficulty?: AiDifficulty;
+  aiDifficulties?: AiDifficulty[];
   allowAiTakeover?: boolean;
   playerName: string;
   color: number;
@@ -75,6 +76,7 @@ export interface CreateRoomPayload {
 export interface RoomSettingsPayload {
   allowAiTakeover?: boolean;
   aiDifficulty?: AiDifficulty;
+  aiDifficulties?: AiDifficulty[];
   teams?: Record<string, 1 | 2>;
 }
 

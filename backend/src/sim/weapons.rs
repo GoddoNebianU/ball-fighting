@@ -89,16 +89,35 @@ pub const SHURIKEN: i32 = 12;
 pub const SHADOW_THRUST: i32 = 13;
 pub const WHIRLWIND: i32 = 14;
 
-pub fn starting_weapon(skin: u8) -> i32 {
+pub const CLASSES: [u8; 8] = [
+    0, FIRE_MAGE, NINJA, RANGER, BERSERKER, WARDEN, DRUID, TEMPEST,
+];
+
+pub fn skills(skin: u8) -> &'static [i32] {
     match skin {
-        RANGER => LONG_BOW,
-        BERSERKER => HEW,
-        WARDEN => MAUL,
-        DRUID => THORN,
-        TEMPEST => SPARK,
-        NINJA => SHURIKEN,
-        FIRE_MAGE => FIREBALL,
-        _ => DEFAULT_WEAPON_INDEX,
+        FIRE_MAGE => &[
+            FIREBALL,
+            MAGIC_MISSILE,
+            FIRE_BOLT,
+            FIRE_WALL,
+            BURNOUT,
+            METEOR,
+        ],
+        NINJA => &[SHURIKEN, SHADOW_THRUST, WHIRLWIND, BLINK, RECALL],
+        RANGER => &[LONG_BOW, FAN_BOW, VAULT_BOW, DRAW, SNARE],
+        BERSERKER => &[HEW, HURL_AXE, BLOOD_RITE, EXECUTE, BREACH],
+        WARDEN => &[MAUL, SEAL, OATH, PIN, AEGIS],
+        DRUID => &[THORN, VINE, BLOOM, COMMAND, DRAIN],
+        TEMPEST => &[SPARK, STORM_LINE, STORM_RING, CHAIN, DISCHARGE],
+        _ => &[1, 2, 3, 4, 5, 6, WINGMEN],
+    }
+}
+
+pub fn starting_weapon(skin: u8) -> i32 {
+    if skin == 0 {
+        DEFAULT_WEAPON_INDEX
+    } else {
+        skills(skin)[0]
     }
 }
 

@@ -4,23 +4,7 @@ use pathfinding::prelude::astar;
 
 impl SimPlayer {
     pub(super) fn can_equip(&self, index: i32) -> bool {
-        if self.skin == 0 {
-            return index == WINGMEN || (1..=PLAYER_WEAPON_COUNT as i32).contains(&index);
-        }
-        if index >= FIRE_WALL {
-            return match self.skin {
-                FIRE_MAGE => matches!(index, FIRE_WALL | BURNOUT | METEOR),
-                NINJA => matches!(index, BLINK | RECALL),
-                RANGER => matches!(index, DRAW | SNARE),
-                BERSERKER => matches!(index, EXECUTE | BREACH),
-                WARDEN => matches!(index, PIN | AEGIS),
-                DRUID => matches!(index, COMMAND | DRAIN),
-                TEMPEST => matches!(index, CHAIN | DISCHARGE),
-                _ => false,
-            };
-        }
-        let first = starting_weapon(self.skin);
-        (first..first + 3).contains(&index)
+        skills(self.skin).contains(&index)
     }
 
     pub(super) fn uses_mana(&self) -> bool {

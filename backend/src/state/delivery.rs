@@ -125,6 +125,7 @@ impl ServerState {
             room_name: room.name().to_string(),
             max_players: room.max_players(),
             ai_difficulty: room.ai_difficulty(),
+            ai_difficulties: room.ai_difficulties().to_vec(),
             allow_ai_takeover: room.allow_ai_takeover(),
             host_id: room.host_id().map(str::to_string),
             status: room.status(),

@@ -72,6 +72,8 @@ impl AiDifficulty {
 
 #[derive(Clone, Debug, Default)]
 pub struct AiState {
+    #[cfg(test)]
+    pub policy: Option<crate::sim::ai::policy::Policy>,
     pub difficulty: AiDifficulty,
     pub target_id: Option<String>,
     pub target_score: f64,

@@ -66,7 +66,9 @@ impl Metrics {
         let Some((x, y, hit)) = self.shots.get_mut(&(shooter, time.to_bits())) else {
             return;
         };
-        let t = &mut self.totals[weapon as usize];
+        let Some(t) = self.totals.get_mut(weapon as usize) else {
+            return;
+        };
         t.hits += u64::from(!*hit);
         *hit = true;
         t.contacts += 1;
