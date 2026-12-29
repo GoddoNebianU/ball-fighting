@@ -176,7 +176,7 @@ Open `http://localhost:8080` and press "Quick match" to join a joinable public r
 | Language        | TypeScript 7                                             |
 | Backend         | Rust 1.93+, Axum, Tokio, native WebSocket                |
 | Shared logic    | `shared/sim` movement constants, weapons, protocol types |
-| Deployment      | Caddy, systemd, GitHub Actions                           |
+| Deployment      | Vercel (static frontend), Caddy, systemd, GitHub Actions |
 | Package manager | Bun (frontend), Cargo (backend)                          |
 
 ## Project structure
@@ -294,9 +294,11 @@ Production uses two port numbers.
 
 | Listener  | Purpose                                                                                           |
 | --------- | ------------------------------------------------------------------------------------------------- |
-| TCP 43223 | Cloudflare Tunnel origin for Caddy, serving the frontend and proxying the admin API               |
+| TCP 43223 | Cloudflare Tunnel origin for Caddy (VPS warm-standby frontend and local admin proxy)              |
 | TCP 43224 | Rust serves HTTPS, WSS and health checks directly. Caddy reaches the admin API via loopback HTTPS |
 | UDP 43224 | Browsers connect directly to Rust WebTransport on the backend hostname                            |
+
+Vercel serves the static frontend (`vercel.json` rewrites SPA deep links to `/index.html` and proxies `/admin/api/*` to the Rust listener on TCP 43224). `bf.lernu.cc` uses a DNS Only CNAME in Cloudflare pointing at Vercel's recommended target, so browsers load assets from Vercel and open WebSocket / WebTransport directly to `ws.bf.lernu.cc`. CI also uploads the same `dist/` to the VPS so Caddy on TCP 43223 keeps a matching warm standby; rolling back is repointing the `bf.lernu.cc` CNAME to its original `<tunnel-id>.cfargotunnel.com` record with proxy enabled.
 
 Use DNS Only for the backend and allow both TCP and UDP on 43224. Deployment installs the DNS-01 certificate, releases the legacy Caddy backend listener and restarts Rust. Certificate renewal triggers a live reload via SIGHUP.
 
@@ -341,7 +343,7 @@ bun run dev                             # Terminal B: pages, /admin/api proxied 
 - It skips stale runs already superseded by a newer green commit.
 - Build, upload, restart and health checks must all pass before a deployment counts as successful.
 
-Required repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`, `PUBLIC_FRONTEND`, `PUBLIC_BACKEND`, `PUBLIC_ZONE`, `ORIGIN_IP`, plus optional `ADMIN_PASSWORD` (blank leaves the console disabled). Concrete values live only in repository settings; `deploy/render-config.sh` renders them into the ignored `deploy/generated/` at build time.
+Deployment runs the VPS backend update first and deploys the prebuilt frontend (`vercel build` then `vercel deploy --prebuilt --prod`) only after the VPS health checks pass, keeping client and server on the same revision. Required repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`, `PUBLIC_FRONTEND`, `PUBLIC_BACKEND`, `PUBLIC_ZONE`, `ORIGIN_IP`, `VERCEL_TOKEN` (a team- or project-scoped token created on Vercel's Account Tokens page, not a `vercel login` OAuth session token), `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, plus optional `ADMIN_PASSWORD` (blank leaves the console disabled). Concrete values live only in repository settings; `deploy/render-config.sh` renders them into the ignored `deploy/generated/` at build time.
 
 ## Match transport
 

@@ -71,7 +71,7 @@ jobs:
 
           if ! changed=$(gh api \
             "repos/${GITHUB_REPOSITORY}/compare/${last}...${HEAD_SHA}" \
-            --jq '[.files[].filename] | map(select(test("^(backend/|deploy/|src/|shared/|public/|index\\.html$|package\\.json$|bun\\.lock$|vite\\.config\\.ts$|\\.github/workflows/deploy\\.yml$)"))) | length'); then
+              --jq '[.files[].filename] | map(select(test("^(backend/|deploy/|src/|shared/|public/|index\\.html$|package\\.json$|bun\\.lock$|vite\\.config\\.ts$|vercel\\.json$|\\.github/workflows/deploy\\.yml$)"))) | length'); then
             echo "::warning::Could not compare $last...$HEAD_SHA; deploying to be safe"
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -99,6 +99,11 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -108,14 +113,20 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build frontend
+      - name: Build frontend for Vercel and VPS standby
         env:
           VITE_SERVER_URL: https://${{ secrets.PUBLIC_BACKEND }}:${{ env.TLS_PORT }}
-        run: bun run build
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes vercel@69.10.0 pull --yes --environment=production
+          npx --yes vercel@69.10.0 build --prod --yes
 
       - name: Stamp tested revision
         run: |
           git rev-parse HEAD > dist/revision.txt
+          cp dist/revision.txt .vercel/output/static/revision.txt
           echo "BALL_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Build Rust release
@@ -230,17 +241,7 @@ jobs:
           ss -H -lun "sport = :$PORT" | grep -q . || { echo "UDP listener missing" >&2; exit 1; }
           curl -fsS http://127.0.0.1:43223/ | grep -q 'id="pixi-container"'
 
-          for _ in $(seq 1 60); do
-            if curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'; then
-              echo "frontend tunnel healthy"
-              break
-            fi
-            sleep 1
-          done
-          if ! curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'; then
-            echo "frontend check failed; restore the route for $PUBLIC_FRONTEND -> http://localhost:43223" >&2
-            exit 1
-          fi
+          echo "VPS frontend warm standby healthy on :43223"
 
           # Runtime only needs bin/, dist/, deploy/. Remove old Bun backend and sources.
           rm -rf /opt/ball-fighting/backend /opt/ball-fighting/shared /opt/ball-fighting/src \
@@ -252,12 +253,31 @@ jobs:
           systemctl status ball-fighting.service --no-pager >&2
           REMOTE
 
-      - name: Verify public frontend
+      - name: Deploy prebuilt frontend to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          npx --yes vercel@69.10.0 deploy --prebuilt --prod --archive=tgz --json > "$RUNNER_TEMP/vercel-deploy.json"
+          deployment_url="$(jq -r '.deployment.url' "$RUNNER_TEMP/vercel-deploy.json")"
+          case "$deployment_url" in
+            http://*|https://*) ;;
+            *) deployment_url="https://$deployment_url" ;;
+          esac
+          echo "VERCEL_DEPLOYMENT_URL=$deployment_url" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/vercel-deploy.json"
+
+      - name: Verify frontend on Vercel and public domain
         env:
           PUBLIC_FRONTEND: ${{ secrets.PUBLIC_FRONTEND }}
         run: |
+          test "$(curl -fsS "$VERCEL_DEPLOYMENT_URL/revision.txt?v=$BALL_REVISION")" = "$BALL_REVISION"
+          curl -fsS "$VERCEL_DEPLOYMENT_URL/rooms" | grep -q 'id="pixi-container"'
           curl -fsS "https://$PUBLIC_FRONTEND/" | grep -q 'id="pixi-container"'
           test "$(curl -fsS "https://$PUBLIC_FRONTEND/revision.txt?v=$BALL_REVISION")" = "$BALL_REVISION"
+          curl -fsS "https://$PUBLIC_FRONTEND/rooms" | grep -q 'id="pixi-container"'
 
       - name: Verify running backend revision
         env:

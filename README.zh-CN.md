@@ -168,15 +168,15 @@ bun run dev
 
 ## 技术栈
 
-| 层       | 技术                                    |
-| -------- | --------------------------------------- |
-| 前端渲染 | Three.js（WebGL 2）+ PixiJS 8 HUD       |
-| 前端构建 | Vite 8                                  |
-| 前端语言 | TypeScript 7                            |
-| 后端     | Rust 1.93+、Axum、Tokio、原生 WebSocket |
-| 共享逻辑 | `shared/sim` 移动常量、武器表、协议类型 |
-| 部署     | Caddy、systemd、GitHub Actions          |
-| 包管理   | Bun（前端）、Cargo（后端）              |
+| 层       | 技术                                                   |
+| -------- | ------------------------------------------------------ |
+| 前端渲染 | Three.js（WebGL 2）+ PixiJS 8 HUD                      |
+| 前端构建 | Vite 8                                                 |
+| 前端语言 | TypeScript 7                                           |
+| 后端     | Rust 1.93+、Axum、Tokio、原生 WebSocket                |
+| 共享逻辑 | `shared/sim` 移动常量、武器表、协议类型                |
+| 部署     | Vercel（前端静态托管）、Caddy、systemd、GitHub Actions |
+| 包管理   | Bun（前端）、Cargo（后端）                             |
 
 ## 项目结构
 
@@ -293,9 +293,11 @@ bun run format         # Prettier
 
 | 入口      | 用途                                                                  |
 | --------- | --------------------------------------------------------------------- |
-| TCP 43223 | Cloudflare Tunnel 回源到 Caddy，提供前端页面和管理 API 代理           |
+| TCP 43223 | Cloudflare Tunnel 回源到 Caddy（VPS 前端热备与本地管理 API 代理）     |
 | TCP 43224 | Rust 直接处理 HTTPS、WSS 和健康检查，管理 API 代理通过本机 HTTPS 回源 |
 | UDP 43224 | 浏览器通过后端域名直连 Rust WebTransport                              |
+
+前端静态文件由 Vercel 托管：`vercel.json` 把 SPA 深链重写回 `/index.html`，并将 `/admin/api/*` 反代到 TCP 43224 的 Rust 服务。Cloudflare 里 `bf.lernu.cc` 使用 DNS Only（灰云）CNAME 指向 Vercel 给出的目标，浏览器从 Vercel 拉取静态资源，并直连 `ws.bf.lernu.cc` 的 WSS 与 WebTransport。CI 会把同一份 `dist/` 同步到 VPS，Caddy 在 TCP 43223 保留同版本热备；回滚只需把 `bf.lernu.cc` 的 CNAME 改回原来的 `<tunnel-id>.cfargotunnel.com` 并开启橙云代理。
 
 后端域名使用 DNS Only。安全组需同时允许 TCP 和 UDP 43224。部署脚本先安装 DNS-01 证书，再移除 Caddy 的旧后端监听并重启 Rust。续期后通过 SIGHUP 热加载证书。
 
@@ -340,7 +342,7 @@ bun run dev                             # 终端 B：页面，/admin/api 代理�
 - 已被更新的绿色提交取代的过期运行会跳过；
 - 构建、上传、重启与健康检查全部通过才算部署成功。
 
-需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`，以及可选的 `ADMIN_PASSWORD`（留空则不开启后台）。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
+流水线先更新 VPS 后端并通过健康检查，再用 `vercel build` 和 `vercel deploy --prebuilt --prod` 发布预构建前端，确保前后端 revision 一致。需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`、`VERCEL_TOKEN`（在 Vercel Account Tokens 页面创建的 team 或 project 级 token，不是 `vercel login` 的 OAuth 会话 token）、`VERCEL_ORG_ID` 和 `VERCEL_PROJECT_ID`，以及可选的 `ADMIN_PASSWORD`（留空则不开启后台）。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
 
 ## 对局网络
 

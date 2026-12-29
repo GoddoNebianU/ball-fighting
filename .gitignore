@@ -9,6 +9,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.vercel
 *.local
 
 # Editor directories and files
@@ -31,3 +32,4 @@ backend/target/
 
 # Rendered deployment config (contains environment-specific hosts)
 deploy/generated/
+.env*
