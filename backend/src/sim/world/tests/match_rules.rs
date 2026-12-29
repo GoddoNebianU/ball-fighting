@@ -61,7 +61,10 @@ fn spawn_protection_blocks_damage() {
     );
     world.players[0].next_attack_at = 0.0;
     step_for(&mut world, 0.35);
-    assert_eq!(world.players[1].health, ARENA.max_health - 18.0);
+    assert_eq!(
+        world.players[1].health,
+        ARENA.max_health - get_weapon(2).damage
+    );
 }
 
 #[test]
@@ -149,18 +152,18 @@ fn concentration_replaces_expires_and_breaks_on_health_loss() {
     assert!(w.buy_shop_item("attacker", "bless"));
     assert!(!w.buy_shop_item("attacker", "bless"));
     w.try_attack(0, get_weapon(2));
-    assert!((w.bullets[0].damage - 21.6).abs() < 0.001);
+    assert!((w.bullets[0].damage - get_weapon(2).damage * 1.2).abs() < 0.001);
     assert!(w.buy_shop_item("attacker", "haste"));
     w.players[0].next_attack_at = 0.;
     w.try_attack(0, get_weapon(2));
-    assert_eq!(w.bullets[1].damage, 18.);
+    assert_eq!(w.bullets[1].damage, get_weapon(2).damage);
     assert_eq!(
         w.players[0].next_attack_at,
         get_weapon(2).cooldown_ms * 0.75
     );
     assert!(w.buy_shop_item("attacker", "stoneskin"));
     w.apply_damage("target", "Target", 0, get_weapon(2), 40., 1., 0.);
-    assert_eq!(w.players[0].health, 72.);
+    assert_eq!(w.players[0].health, ARENA.max_health - 28.);
     assert_eq!(w.players[0].buff, Buff::Stoneskin);
     w.apply_damage("target", "Target", 0, get_weapon(2), 50., 1., 0.);
     assert_eq!(w.players[0].buff, Buff::None);

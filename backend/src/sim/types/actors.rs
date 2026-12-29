@@ -224,6 +224,8 @@ pub struct SimPlayer {
 
 #[derive(Clone, Debug)]
 pub struct SimBullet {
+    /// Petals from one seed share a hit list even after time in stasis.
+    pub burst_hits: Option<std::sync::Arc<std::sync::Mutex<Vec<String>>>>,
     pub transformed: bool,
     pub frozen: bool,
     pub route: Vec<glam::DVec3>,

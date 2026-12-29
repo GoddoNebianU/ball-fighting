@@ -3,12 +3,21 @@
  * 索引即协议中的 weaponIndex。
  */
 
+import catalog from "./weaponCatalog.json";
+import { ARENA } from "./config";
+
 export type WeaponKind = "melee" | "projectile";
 
 export interface WeaponDef {
   readonly index: number;
   readonly name: string;
-  readonly shortName: string;
+  readonly targeting?: "lob" | "field";
+  readonly chargeMs?: number;
+  readonly autoRelease?: boolean;
+  readonly impulse?: number;
+  readonly teleport?: boolean;
+  readonly placementRange?: number;
+  readonly cursorPlacement?: boolean;
   readonly kind: WeaponKind;
   readonly damage: number;
   /** 近战：攻击距离；远程：子弹最大飞行距离 */
@@ -91,576 +100,22 @@ const SPELLS = [
   METEOR,
 ] as const;
 const MAX_MANA = 100;
-function technique(
-  index: number,
-  name: string,
-  damage: number,
-  range: number,
-  cooldownMs: number,
-  knockback: number,
-  projectileColor: number,
-  manaCost: number,
-): WeaponDef {
+export const WEAPONS: readonly WeaponDef[] = catalog.map((row, index) => {
+  if (
+    row.index !== index ||
+    (row.kind !== "melee" && row.kind !== "projectile") ||
+    (row.targeting !== undefined &&
+      row.targeting !== "field" &&
+      row.targeting !== "lob")
+  )
+    throw new Error("Invalid weapon definition at " + index);
   return {
-    index,
-    name,
-    shortName: name,
-    kind: "melee",
-    damage,
-    range,
-    cooldownMs,
-    durationMs: 230,
-    knockback,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor,
-    maxAmmo: manaCost ? MAX_MANA : Infinity,
-    manaCost: manaCost || undefined,
-    reloadMs: 0,
-    preferredRange: range * 0.6,
+    ...row,
+    kind: row.kind,
+    targeting: row.targeting,
+    maxAmmo: row.manaCost ? MAX_MANA : (row.maxAmmo ?? Infinity),
   };
-}
-export const WEAPONS: readonly WeaponDef[] = [
-  {
-    index: 0,
-    name: "Monster",
-    shortName: "Monster",
-    kind: "melee",
-    damage: 12,
-    range: 82,
-    cooldownMs: 420,
-    durationMs: 260,
-    knockback: 450,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xffe066,
-    maxAmmo: Number.POSITIVE_INFINITY,
-    reloadMs: 0,
-    preferredRange: 55,
-  },
-  {
-    index: 1,
-    name: "Shotgun",
-    shortName: "Shotgun",
-    kind: "projectile",
-    damage: 9,
-    range: 390,
-    cooldownMs: 900,
-    durationMs: 180,
-    knockback: 144,
-    projectileSpeed: 575,
-    spreadDeg: 13,
-    projectileColor: 0xff9955,
-    maxAmmo: 5,
-    reloadMs: 2150,
-    preferredRange: 115,
-  },
-  {
-    index: 2,
-    name: "Pistol",
-    shortName: "Pistol",
-    kind: "projectile",
-    damage: 18,
-    range: 640,
-    cooldownMs: 360,
-    durationMs: 150,
-    knockback: 495,
-    projectileSpeed: 525,
-    spreadDeg: 3.25,
-    projectileColor: 0xfff2a8,
-    maxAmmo: 12,
-    reloadMs: 1250,
-    preferredRange: 280,
-  },
-  {
-    index: 3,
-    name: "Machine gun",
-    shortName: "MG",
-    kind: "projectile",
-    damage: 5,
-    range: 620,
-    cooldownMs: 105,
-    durationMs: 60,
-    knockback: 165,
-    projectileSpeed: 700,
-    spreadDeg: 6,
-    projectileColor: 0xffd166,
-    maxAmmo: 30,
-    reloadMs: 1900,
-    preferredRange: 300,
-  },
-  {
-    index: 4,
-    name: "Sniper",
-    shortName: "Sniper",
-    kind: "projectile",
-    damage: 72,
-    range: 1100,
-    cooldownMs: 2350,
-    durationMs: 700,
-    knockback: 1680,
-    projectileSpeed: 1300,
-    spreadDeg: 0.55,
-    projectileColor: 0x9fe8ff,
-    maxAmmo: 3,
-    reloadMs: 3600,
-    preferredRange: 360,
-  },
-  {
-    index: 5,
-    name: "Katana",
-    shortName: "Katana",
-    kind: "melee",
-    damage: 34,
-    range: 130,
-    cooldownMs: 490,
-    durationMs: 300,
-    knockback: 270,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xe0f0ff,
-    maxAmmo: Number.POSITIVE_INFINITY,
-    reloadMs: 0,
-    preferredRange: 95,
-  },
-  {
-    index: 6,
-    name: "Grenade launcher",
-    shortName: "GL",
-    kind: "projectile",
-    damage: 82,
-    range: 800,
-    cooldownMs: 1800,
-    durationMs: 300,
-    knockback: 1080,
-    projectileSpeed: 1000,
-    spreadDeg: 0,
-    projectileColor: 0xff8b33,
-    maxAmmo: 2,
-    reloadMs: 3000,
-    preferredRange: 380,
-  },
-  {
-    index: 7,
-    name: "Tank cannon",
-    shortName: "Cannon",
-    kind: "projectile",
-    damage: 80,
-    range: 960,
-    cooldownMs: 2300,
-    durationMs: 420,
-    knockback: 1620,
-    projectileSpeed: 900,
-    spreadDeg: 1.1,
-    projectileColor: 0xff5a33,
-    maxAmmo: Number.POSITIVE_INFINITY,
-    reloadMs: 0,
-    preferredRange: 400,
-    vehicleOnly: true,
-  },
-  {
-    index: 8,
-    name: "Vehicle ram",
-    shortName: "Ram",
-    kind: "projectile",
-    damage: 26,
-    range: 0,
-    cooldownMs: 750,
-    durationMs: 180,
-    knockback: 1260,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xffb347,
-    maxAmmo: Number.POSITIVE_INFINITY,
-    reloadMs: 0,
-    preferredRange: 0,
-    vehicleOnly: true,
-  },
-  {
-    index: 9,
-    name: "Fireball",
-    shortName: "Fireball",
-    kind: "projectile",
-    damage: 85,
-    range: 760,
-    cooldownMs: 1500,
-    durationMs: 180,
-    knockback: 960,
-    projectileSpeed: 500,
-    spreadDeg: 0,
-    projectileColor: 0xff5c24,
-    maxAmmo: MAX_MANA,
-    reloadMs: 0,
-    preferredRange: 400,
-    manaCost: 35,
-  },
-  {
-    index: 10,
-    name: "Magic Missile",
-    shortName: "Magic Missile",
-    kind: "projectile",
-    damage: 15,
-    range: 700,
-    cooldownMs: 1100,
-    durationMs: 180,
-    knockback: 114,
-    projectileSpeed: 650,
-    spreadDeg: 0,
-    projectileColor: 0xba83ff,
-    maxAmmo: MAX_MANA,
-    reloadMs: 0,
-    preferredRange: 400,
-    manaCost: 24,
-  },
-  {
-    index: 11,
-    name: "Cinder",
-    shortName: "Cinder",
-    kind: "projectile",
-    damage: 21,
-    range: 780,
-    cooldownMs: 360,
-    durationMs: 180,
-    knockback: 225,
-    projectileSpeed: 790,
-    spreadDeg: 0,
-    projectileColor: 0xff962e,
-    maxAmmo: MAX_MANA,
-    reloadMs: 0,
-    preferredRange: 400,
-    manaCost: 6,
-  },
-  {
-    index: SHURIKEN,
-    name: "手里剑",
-    shortName: "手里剑",
-    kind: "projectile",
-    damage: 16,
-    range: 560,
-    cooldownMs: 470,
-    durationMs: 165,
-    knockback: 105,
-    projectileSpeed: 870,
-    spreadDeg: 12,
-    projectileColor: 0x85e8ff,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 310,
-  },
-  {
-    index: SHADOW_THRUST,
-    name: "影刺",
-    shortName: "影刺",
-    kind: "melee",
-    damage: 58,
-    range: 175,
-    cooldownMs: 700,
-    durationMs: 235,
-    knockback: 325,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xb69aff,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 88,
-  },
-  {
-    index: WHIRLWIND,
-    name: "回旋刃",
-    shortName: "回旋刃",
-    kind: "melee",
-    damage: 44,
-    range: 122,
-    cooldownMs: 1050,
-    durationMs: 380,
-    knockback: 1340,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0x59ffe2,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 88,
-  },
-  {
-    index: LONG_BOW,
-    name: "Longbow",
-    shortName: "Longbow",
-    kind: "projectile",
-    damage: 35,
-    range: 1080,
-    cooldownMs: 630,
-    durationMs: 185,
-    knockback: 351,
-    projectileSpeed: 1020,
-    spreadDeg: 0,
-    projectileColor: 0xa6ef94,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 540,
-  },
-  {
-    index: FAN_BOW,
-    name: "Splitshot",
-    shortName: "Splitshot",
-    kind: "projectile",
-    damage: 14,
-    range: 465,
-    cooldownMs: 860,
-    durationMs: 200,
-    knockback: 109,
-    projectileSpeed: 820,
-    spreadDeg: 21,
-    projectileColor: 0xa6ef94,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 232,
-  },
-  {
-    index: VAULT_BOW,
-    name: "Backstep",
-    shortName: "Backstep",
-    kind: "projectile",
-    damage: 28,
-    range: 680,
-    cooldownMs: 1120,
-    durationMs: 240,
-    knockback: 422,
-    projectileSpeed: 900,
-    spreadDeg: 0,
-    projectileColor: 0xa6ef94,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 340,
-  },
-  {
-    index: HEW,
-    name: "Cleave",
-    shortName: "Cleave",
-    kind: "melee",
-    damage: 41,
-    range: 141,
-    cooldownMs: 550,
-    durationMs: 265,
-    knockback: 364,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xff895e,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 70,
-  },
-  {
-    index: HURL_AXE,
-    name: "Grapnel Axe",
-    shortName: "Grapnel Axe",
-    kind: "projectile",
-    damage: 31,
-    range: 565,
-    cooldownMs: 650,
-    durationMs: 195,
-    knockback: 434,
-    projectileSpeed: 740,
-    spreadDeg: 0,
-    projectileColor: 0xff895e,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 282,
-  },
-  {
-    index: BLOOD_RITE,
-    name: "Blood Rite",
-    shortName: "Blood Rite",
-    kind: "melee",
-    damage: 57,
-    range: 168,
-    cooldownMs: 1100,
-    durationMs: 385,
-    knockback: 756,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xff895e,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 84,
-  },
-  {
-    index: MAUL,
-    name: "Maul",
-    shortName: "Maul",
-    kind: "melee",
-    damage: 34,
-    range: 135,
-    cooldownMs: 595,
-    durationMs: 240,
-    knockback: 618,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xffda78,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 67,
-  },
-  {
-    index: SEAL,
-    name: "Atonement",
-    shortName: "Atonement",
-    kind: "melee",
-    damage: 12,
-    range: 640,
-    cooldownMs: 390,
-    durationMs: 220,
-    knockback: 703,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xffda78,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 320,
-  },
-  {
-    index: OATH,
-    name: "Oath",
-    shortName: "Oath",
-    kind: "melee",
-    damage: 24,
-    range: 270,
-    cooldownMs: 580,
-    durationMs: 350,
-    knockback: 111,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xffda78,
-    maxAmmo: MAX_MANA,
-    reloadMs: 0,
-    preferredRange: 135,
-    manaCost: 65,
-  },
-  {
-    index: THORN,
-    name: "Seedthorn",
-    shortName: "Seedthorn",
-    kind: "projectile",
-    damage: 18,
-    range: 670,
-    cooldownMs: 310,
-    durationMs: 150,
-    knockback: 126,
-    projectileSpeed: 835,
-    spreadDeg: 0,
-    projectileColor: 0x78ffae,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 335,
-  },
-  {
-    index: VINE,
-    name: "Vine Lash",
-    shortName: "Vine Lash",
-    kind: "melee",
-    damage: 32,
-    range: 248,
-    cooldownMs: 740,
-    durationMs: 230,
-    knockback: 940,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0x78ffae,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 124,
-  },
-  {
-    index: BLOOM,
-    name: "Bloom",
-    shortName: "Bloom",
-    kind: "melee",
-    damage: 0,
-    range: 300,
-    cooldownMs: 600,
-    durationMs: 400,
-    knockback: 112,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0x78ffae,
-    maxAmmo: MAX_MANA,
-    reloadMs: 0,
-    preferredRange: 150,
-    manaCost: 70,
-  },
-  {
-    index: SPARK,
-    name: "Bank Shot",
-    shortName: "Bank Shot",
-    kind: "projectile",
-    damage: 22,
-    range: 665,
-    cooldownMs: 410,
-    durationMs: 170,
-    knockback: 252,
-    projectileSpeed: 920,
-    spreadDeg: 0,
-    projectileColor: 0xada3ff,
-    maxAmmo: Infinity,
-    reloadMs: 0,
-    preferredRange: 332,
-  },
-  {
-    index: STORM_LINE,
-    name: "Storm Line",
-    shortName: "Storm Line",
-    kind: "melee",
-    damage: 66,
-    range: 540,
-    cooldownMs: 900,
-    durationMs: 250,
-    knockback: 541,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xada3ff,
-    maxAmmo: MAX_MANA,
-    reloadMs: 0,
-    preferredRange: 270,
-    manaCost: 32,
-  },
-  {
-    index: STORM_RING,
-    name: "Frost Lock",
-    shortName: "Frost Lock",
-    kind: "melee",
-    damage: 82,
-    range: 182,
-    cooldownMs: 920,
-    durationMs: 390,
-    knockback: 826,
-    projectileSpeed: 0,
-    spreadDeg: 0,
-    projectileColor: 0xada3ff,
-    maxAmmo: MAX_MANA,
-    reloadMs: 0,
-    preferredRange: 91,
-    manaCost: 60,
-  },
-  technique(FIRE_WALL, "Fire Wall", 6, 420, 1050, 85, 0xff8944, 40),
-  technique(BURNOUT, "Burnout", 22, 580, 1350, 383.5, 0xff8944, 15),
-  technique(BLINK, "Shadow Cut", 48, 240, 1150, 386.5, 0x8aeaff, 0),
-  technique(RECALL, "Recall", 29, 700, 520, 389.5, 0x8aeaff, 0),
-  technique(DRAW, "Pierce", 22, 950, 720, 392.5, 0xbbee62, 0),
-  technique(SNARE, "Trip Mine", 71, 235, 1400, 395.5, 0xbbee62, 0),
-  technique(EXECUTE, "Reap", 26, 128, 1250, 398.5, 0xff6153, 0),
-  technique(BREACH, "Breach", 32, 160, 1070, 401.5, 0xff6153, 0),
-  technique(PIN, "Rebuke", 26, 148, 920, 1425, 0xffdf74, 0),
-  technique(AEGIS, "Intercept", 20, 195, 1120, 793, 0xffdf74, 20),
-  technique(COMMAND, "Trample", 50, 176, 860, 842, 0x86e253, 0),
-  technique(DRAIN, "Leech", 23, 340, 750, 413.5, 0x86e253, 0),
-  technique(CHAIN, "Chain", 38, 390, 970, 416.5, 0xa987ff, 30),
-  technique(DISCHARGE, "Discharge", 19, 325, 320, 419.5, 0xa987ff, 0),
-  {
-    ...technique(WINGMEN, "Wingmen", 14, 725, 515, 205.5, 0x6ff4ff, 0),
-    kind: "projectile",
-    projectileSpeed: 860,
-  },
-  technique(METEOR, "Meteor", 112, 540, 480, 1201.5, 0xff6718, 55),
-];
+});
 
 /** Standard weapons selectable by players (excludes the vehicle-mounted cannon). */
 const STANDARD = [1, 2, 3, 4, 5, 6, WINGMEN] as const;
@@ -681,34 +136,46 @@ export function weaponOwner(index: number) {
     if (ids.includes(index)) return Number(key);
   return 0;
 }
-// Only sustained attacks and immediate follow-ups fire as soon as the stick moves.
-const continuous = new Set([
-  2,
-  3,
-  5,
-  FIRE_BOLT,
-  SHURIKEN,
-  MAGIC_MISSILE,
-  BLOOD_RITE,
-  MAUL,
-  RECALL,
-  DISCHARGE,
-  WINGMEN,
-]);
-export function releaseWeapon(index: number) {
-  return index > 0 && !continuous.has(index);
-}
-export function placesField(index: number) {
+// Budget for a missed shot. Use base stats only: temporary buffs, remaining
+// ammo and current HP must never change the gesture during a fight.
+const LONG_RECOVERY_MS = 1500;
+const COSTLY_FRACTION = 1 / 3;
+
+export function requiresRelease(w: WeaponDef): boolean {
+  // The first stick movement cannot specify a point or a hold duration.
+  if (w.targeting || w.chargeMs || w.teleport) return true;
+  // Push velocity decays at 9/s. Confirm a dash that takes more than
+  // half a second of walking to undo.
+  if (Math.abs(w.impulse ?? 0) / 9 > ARENA.playerSpeed * 0.5) return true;
+
+  // Count only the initial commitment, not optional channel ticks.
+  if ((w.manaCost ?? 0) / MAX_MANA >= COSTLY_FRACTION) return true;
+  if (w.cooldownMs >= LONG_RECOVERY_MS) return true;
+  if (!w.manaCost && Number.isFinite(w.maxAmmo)) {
+    if (!w.reloadMs) return true;
+    if (w.reloadMs / w.maxAmmo >= LONG_RECOVERY_MS / 2) return true;
+  }
+
+  // Compare lateral spread to a player's radius at the intended distance.
+  // A fast shot can be corrected and close-range swings tolerate aim error.
+  const deviation = Math.tan((w.spreadDeg * Math.PI) / 180) * w.preferredRange;
   return (
-    index === FIRE_WALL ||
-    index === COMMAND ||
-    index === METEOR ||
-    index === STORM_RING ||
-    index === SNARE
+    w.cooldownMs >= 900 &&
+    w.damage >= ARENA.maxHealth * COSTLY_FRACTION &&
+    w.preferredRange > ARENA.playerRadius * 10 &&
+    deviation <= ARENA.playerRadius
   );
 }
+
+export function releaseWeapon(index: number) {
+  const weapon = WEAPONS[index];
+  return !!weapon && requiresRelease(weapon);
+}
+export function placesField(index: number) {
+  return WEAPONS[index]?.targeting === "field";
+}
 export function isLob(index: number) {
-  return index === 6 || index === FIREBALL;
+  return WEAPONS[index]?.targeting === "lob";
 }
 export const VEHICLE_RAM_WEAPON_INDEX = 8;
 const WEAPON_COUNT = WEAPONS.length;

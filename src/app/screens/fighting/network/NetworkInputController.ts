@@ -11,11 +11,6 @@ import {
   type MoveInput,
 } from "@shared/sim/types";
 import {
-  DRAW,
-  HEW,
-  AEGIS,
-  COMMAND,
-  FIRE_WALL,
   releaseWeapon,
   placesField,
   getWeapon,
@@ -87,23 +82,21 @@ export class NetworkInputController {
   private touchMoveY = 0;
   private tankDriver = false;
   private get charging(): boolean {
-    return this.activeWeapon === HEW || this.activeWeapon === AEGIS;
+    const w = getWeapon(this.activeWeapon);
+    return !!w.chargeMs && !w.autoRelease;
   }
   private get aimedBlast(): boolean {
     return (
       !this.tankDriver &&
-      (isLob(this.weaponIndex) ||
-        this.weaponIndex === FIRE_WALL ||
-        this.weaponIndex === COMMAND)
+      (isLob(this.weaponIndex) || !!getWeapon(this.weaponIndex).cursorPlacement)
     );
   }
   public get activeWeapon() {
     return this.tankDriver ? 7 : this.weaponIndex;
   }
   private get throwLimit() {
-    return this.activeWeapon === COMMAND
-      ? 460
-      : getWeapon(this.activeWeapon).range;
+    const w = getWeapon(this.activeWeapon);
+    return w.placementRange ?? w.range;
   }
   public throwPreview = 0;
   private stickRange = 0;
@@ -536,7 +529,7 @@ export class NetworkInputController {
           ? this.releaseRange
           : 0,
       touchDraw:
-        this.charging || (touch && this.activeWeapon === DRAW)
+        this.charging || (touch && getWeapon(this.activeWeapon).chargeMs)
           ? touch
             ? this.throwPreview > 0
             : this.attackKey || this.attackMouse

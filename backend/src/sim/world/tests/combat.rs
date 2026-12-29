@@ -70,7 +70,10 @@ fn projectile_hit_applies_weapon_damage() {
     place_duel(&mut world);
     fire_pistol(&mut world);
     step_for(&mut world, 0.3);
-    assert_eq!(world.players[1].health, ARENA.max_health - 18.0);
+    assert_eq!(
+        world.players[1].health,
+        ARENA.max_health - get_weapon(2).damage
+    );
     assert!(world.bullets.is_empty());
 }
 
@@ -88,7 +91,10 @@ fn blocking_halves_projectile_damage() {
     );
     fire_pistol(&mut world);
     step_for(&mut world, 0.3);
-    assert_eq!(world.players[1].health, ARENA.max_health - 9.0);
+    assert_eq!(
+        world.players[1].health,
+        ARENA.max_health - (get_weapon(2).damage * 0.5).round()
+    );
 }
 
 #[test]
@@ -211,7 +217,7 @@ fn aimed_barrage_has_one_ammo_cost_five_delayed_hits_and_resets() {
     w.server_time = 1200.;
     w.resolve_strikes();
     assert_eq!(w.strikes.len(), 4);
-    assert_eq!(w.players[1].health, ARENA.max_health - 82.);
+    assert_eq!(w.players[1].health, ARENA.max_health - get_weapon(6).damage);
     w.start_match();
     assert!(w.strikes.is_empty());
     assert_eq!(w.players[0].frenzy, 0);
@@ -324,9 +330,9 @@ fn sphere_uses_terrain_and_vertical_distance_for_falloff() {
     p.z = 80.;
     // 100 horizontal and 120 vertical puts the target outside a 155 sphere.
     w.blast_at("attacker", 6, 80., 1200., 0., 0.);
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     w.blast_at("attacker", 6, 80., 1200., 0., 120.);
-    assert_eq!(w.players[1].health, 72.);
+    assert_eq!(w.players[1].health, ARENA.max_health - 28.);
 }
 
 #[test]
@@ -338,7 +344,7 @@ fn meteor_stays_on_warned_ground_and_can_be_dodged() {
     w.players[1].x = 500.;
     w.server_time = 1451.;
     w.resolve_strikes();
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     assert_eq!(w.strikes.len(), 1);
     assert_eq!(w.strikes[0].kind, FLAME);
     assert_eq!(w.strikes[0].target.x, 200.);
@@ -351,11 +357,14 @@ fn meteor_stays_on_warned_ground_and_can_be_dodged() {
 fn bow_charge_releases_once_and_mines_wait_for_an_enemy() {
     let mut w = class_duel(RANGER, DRAW);
     w.try_attack(0, get_weapon(DRAW));
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     w.server_time = 800.;
     w.players[0].input.attack = false;
     w.try_attack(0, get_weapon(DRAW));
-    assert!(w.players[1].health < 40.);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - (get_weapon(DRAW).damage * 2.88).round()
+    );
     let mut w = class_duel(RANGER, SNARE);
     w.try_attack(0, get_weapon(SNARE));
     w.server_time = 350.;
@@ -367,7 +376,10 @@ fn bow_charge_releases_once_and_mines_wait_for_an_enemy() {
     assert_eq!(w.strikes.len(), 1);
     w.players[1].x = 235.;
     w.resolve_strikes();
-    assert_eq!(w.players[1].health, 29.);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - get_weapon(SNARE).damage
+    );
 }
 
 #[test]
@@ -411,14 +423,14 @@ fn touch_pierce_waits_after_full_charge_and_cancel_discards_power() {
     w.try_attack(0, get_weapon(DRAW));
     w.server_time = 1600.;
     w.try_attack(0, get_weapon(DRAW));
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     w.players[0].input.touch_draw = Some(false);
     w.try_attack(0, get_weapon(DRAW));
     assert!(w.players[0].draw_start.is_none());
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     w.players[0].input.attack = true;
     w.try_attack(0, get_weapon(DRAW));
-    assert!(w.players[1].health > 50. && w.players[1].health < 100.);
+    assert!(w.players[1].health > ARENA.max_health - 50. && w.players[1].health < ARENA.max_health);
 }
 
 #[test]

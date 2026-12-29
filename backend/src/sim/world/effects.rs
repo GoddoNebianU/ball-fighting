@@ -27,7 +27,6 @@ impl World {
         let (cap, life) = match kind {
             FLAME => (12, 3500.),
             NODE => (4, 8000.),
-            ORDER => (1, 3000.),
             SEED => (5, 7000.),
             _ => unreachable!(),
         };
@@ -157,6 +156,13 @@ impl World {
         }
     }
 
+    pub(super) fn leech_target(&self, owner: &str) -> Option<&str> {
+        self.links
+            .iter()
+            .find(|l| l.owner == owner && l.kind == LEECH && l.due > self.server_time)
+            .map(|l| l.target.as_str())
+    }
+
     fn linked(&self, l: &Link) -> Option<(usize, Target, f64)> {
         let i = self.get_player_index(&l.owner)?;
         let p = &self.players[i];
@@ -164,6 +170,13 @@ impl World {
             return None;
         }
         let (t, z) = self.locate(&l.target)?;
+        if l.kind == LEECH
+            && (distance(p.x, p.y, t.pos.x, t.pos.y) > get_weapon(DRAIN).range
+                || (p.z - z).abs() > 40.
+                || !self.path_clear(p.x, p.y, t.pos.x, t.pos.y, 0.))
+        {
+            return None;
+        }
         if l.kind == BOND
             && (t.monster
                 || !self.friendly(&p.id, &self.players[t.index])
@@ -221,10 +234,12 @@ impl World {
             if let Some(start) = p.draw_start.filter(|start| {
                 matches!(p.weapon_index, AEGIS | HEW)
                     && !p.is_dead
-                    && self.server_time < start + 1000.
+                    && self.server_time < start + get_weapon(p.weapon_index).charge_ms
             }) {
+                let weapon = get_weapon(p.weapon_index);
                 let reach = if p.weapon_index == HEW {
-                    141. + 190. * ((self.server_time - start) / 1000.).clamp(0., 1.)
+                    weapon.range
+                        + 190. * ((self.server_time - start) / weapon.charge_ms).clamp(0., 1.)
                 } else {
                     80.
                 };
@@ -237,7 +252,7 @@ impl World {
                     owner: p.id.clone(),
                     kind: if p.weapon_index == HEW { WINDUP } else { GUARD },
                     start,
-                    due: start + 1000.,
+                    due: start + weapon.charge_ms,
                     damage: 0.,
                 });
             }
@@ -325,7 +340,7 @@ impl World {
 
     pub(super) fn heal_grove(&mut self, i: usize, heal: f64) {
         let p = &mut self.players[i];
-        p.health = (p.health + heal).min(p.max_health);
+        p.health = (p.health + heal * 0.5).min(p.max_health);
         for m in &mut self.monsters {
             if m.owner_id.as_ref() == Some(&p.id) && m.health > 0. {
                 m.health = (m.health + heal).min(m.max_health);

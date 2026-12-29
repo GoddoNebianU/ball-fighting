@@ -33,7 +33,7 @@ description: 球球乱斗职业、武器、战斗反馈和跨端开发。用于�
 
 ## 联机验收
 
-测试中重新调用 `start_match()` 会重置出生保护。玩家初始生命为 100。测伤害和载具爆炸前设置 `protected_until = 0.0`，清除无关野怪和树。
+测试中重新调用 `start_match()` 会重置出生保护。玩家初始生命读取 `ARENA.max_health`。测伤害和载具爆炸前设置 `protected_until = 0.0`，清除无关野怪和树。
 
 默认命令见 [AGENTS.md](../../../AGENTS.md#testing)。需要独立端口时，在两个终端分别运行以下命令。
 

@@ -55,7 +55,7 @@ fn shield_absorbs_first_and_damage_upgrade_costs_escalate() {
 
 #[test]
 fn sniper_damage_depends_on_travel_and_katana_boosts_stride() {
-    for (x, damage) in [(180., 46.), (350., 72.)] {
+    for (x, damage) in [(180., 46.), (350., get_weapon(4).damage)] {
         let mut w = make_fixture();
         place_duel(&mut w);
         w.players[1].x = x;
@@ -200,22 +200,35 @@ fn ninja_thrust_advances_and_spin_hits_behind() {
     w.try_attack(0, get_weapon(SHADOW_THRUST));
     complete_swing(&mut w);
     assert!(w.players[0].push_vx > 0.);
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     w.players[0].next_attack_at = 0.;
     w.players[0].weapon_index = WHIRLWIND;
     w.try_attack(0, get_weapon(WHIRLWIND));
     complete_swing(&mut w);
-    assert_eq!(w.players[1].health, 56.);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - get_weapon(WHIRLWIND).damage
+    );
     assert!(w.players[1].push_vx < 0.);
 }
 
 #[test]
 fn blade_guard_reflects_then_absorbs_but_back_and_magic_still_hurt() {
     for (id, front, late, expected) in [
-        (2, true, false, 100.),
-        (2, true, true, 100.),
-        (2, false, false, 91.),
-        (FIRE_BOLT, true, false, 89.),
+        (2, true, false, ARENA.max_health),
+        (2, true, true, ARENA.max_health),
+        (
+            2,
+            false,
+            false,
+            ARENA.max_health - (get_weapon(2).damage * 0.5).round(),
+        ),
+        (
+            FIRE_BOLT,
+            true,
+            false,
+            ARENA.max_health - (get_weapon(FIRE_BOLT).damage * 0.5).round(),
+        ),
     ] {
         let mut w = make_fixture();
         place_duel(&mut w);
@@ -242,7 +255,11 @@ fn blade_guard_reflects_then_absorbs_but_back_and_magic_still_hurt() {
         assert_eq!(w.players[1].health, expected);
         assert_eq!(
             w.players[0].health,
-            if front && !late && id == 2 { 82. } else { 100. }
+            if front && !late && id == 2 {
+                ARENA.max_health - get_weapon(2).damage
+            } else {
+                ARENA.max_health
+            }
         );
     }
 }
@@ -256,7 +273,10 @@ fn spin_guards_rear_only_during_animation() {
     p.weapon_index = WHIRLWIND;
     p.aim = 0.;
     w.try_attack(1, get_weapon(WHIRLWIND));
-    for (time, hp) in [(0., 100.), (400., 82.)] {
+    for (time, hp) in [
+        (0., ARENA.max_health),
+        (400., ARENA.max_health - get_weapon(2).damage),
+    ] {
         w.server_time = time;
         w.spawn_bullet(0, get_weapon(2));
         for _ in 0..30 {
@@ -288,11 +308,14 @@ fn ranger_distance_volley_and_escape() {
 fn berserker_trades_life_for_area_damage() {
     let mut w = class_duel(BERSERKER, BLOOD_RITE);
     w.players[1].x = -110.;
-    w.players[0].health = 50.;
+    w.players[0].health = ARENA.max_health / 2.;
     w.try_attack(0, get_weapon(BLOOD_RITE));
     complete_swing(&mut w);
-    assert_eq!(w.players[0].health, 40.);
-    assert_eq!(w.players[1].health, 26.);
+    assert_eq!(w.players[0].health, ARENA.max_health / 2. - 10.);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - (get_weapon(BLOOD_RITE).damage * 1.3).round()
+    );
 }
 #[test]
 fn paladin_seal_needs_the_marked_target_and_a_hammer_hit() {
@@ -317,10 +340,10 @@ fn stormcaller_marks_then_strikes() {
         let mut w = class_duel(TEMPEST, id);
         w.try_attack(0, get_weapon(id));
         assert_eq!(w.strikes.len(), count);
-        assert_eq!(w.players[1].health, 100.);
+        assert_eq!(w.players[1].health, ARENA.max_health);
         w.server_time = 2300.;
         w.resolve_strikes();
-        assert!(w.players[1].health < 100.);
+        assert!(w.players[1].health < ARENA.max_health);
         if id == STORM_RING {
             assert_eq!(w.strikes[0].kind, ICE);
             w.server_time += 4001.;
@@ -340,15 +363,15 @@ fn grove_is_mortal_follows_and_respects_teams() {
     let start = snap.monsters[0].x;
     step_for(&mut w, 0.65);
     assert!(w.monsters[0].x > start);
-    assert!(w.players[1].health < 100.);
+    assert!(w.players[1].health < ARENA.max_health);
     w.summon_grove(0);
     assert_eq!(w.monsters.len(), 1);
     w.players[1].team = 1;
     w.players[0].team = 1;
-    w.hurt_monster(0, "target", 2, 100.);
-    assert_eq!(w.monsters[0].health, 72.);
+    w.hurt_monster(0, "target", 2, MonsterKind::Grove.max_health());
+    assert_eq!(w.monsters[0].health, MonsterKind::Grove.max_health());
     w.players[1].team = 2;
-    w.hurt_monster(0, "target", 2, 100.);
+    w.hurt_monster(0, "target", 2, MonsterKind::Grove.max_health());
     w.update_monsters(STEP);
     assert!(w.monsters.is_empty());
     assert!(w.coins.is_empty());
@@ -390,7 +413,10 @@ fn guardian_orders_use_the_companions_position_and_leech_repairs_it() {
     w.monsters[m].health = 30.;
     w.players[0].next_attack_at = 0.;
     w.try_attack(0, get_weapon(COMMAND));
-    assert_eq!(w.players[1].health, 50.);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - get_weapon(COMMAND).damage
+    );
     w.players[0].next_attack_at = 0.;
     w.try_attack(0, get_weapon(DRAIN));
     assert!(w.monsters[m].health > 30.);

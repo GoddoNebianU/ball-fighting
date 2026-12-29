@@ -78,8 +78,8 @@ export const common = {
     "控制行驶方向，向车尾方向推可倒车。",
   ],
   "help.touchHint": [
-    "Rotate with Q/C, drag with the right mouse button or swipe on open space. Move with the left stick and aim with the right. Precision and costly skills fire on release. Drag farther to place ground attacks. Hold Pierce to charge. Drag to × to cancel. Use E at the yellow ladder to climb or descend.",
-    "按 Q/C、按住鼠标右键拖动或横滑屏幕空白处旋转视角。左摇杆移动，右摇杆瞄准。高消耗和精准技能拖动瞄准，松手施放。拖远可调整落点，贯日按住蓄力，拖到 × 取消。在黄色梯子旁按 E 上下楼。",
+    "Rotate with Q/C, drag with the right mouse button or swipe on open space. Move with the left stick and aim with the right. Push to attack. When the stick says Release, aim first and lift to fire. Drag farther to place ground attacks. Hold Pierce to charge. Drag to × to cancel. Use E at the yellow ladder to climb or descend.",
+    "按 Q/C、按住鼠标右键拖动或横滑屏幕空白处旋转视角。左摇杆移动，右摇杆瞄准。通常推杆即攻击。显示「松手开火」时，拖动瞄准后松手施放。拖远可调整落点，贯日按住蓄力，拖到 × 取消。在黄色梯子旁按 E 上下楼。",
   ],
   "help.done": ["Got it", "关闭"],
   "settings.minimap": ["Show minimap", "显示小地图"],

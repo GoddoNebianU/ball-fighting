@@ -126,8 +126,12 @@ impl World {
                 .players
                 .iter()
                 .filter(|ally| {
-                    ally.is_ai
-                        && ally.id != other.id
+                    ai.team != 0
+                        && ally.team == ai.team
+                        && ally.id != ai.id
+                        && ally.connected
+                        && !ally.is_dead
+                        && ally.is_ai
                         && ally.ai.target_id.as_deref() == Some(other.id.as_str())
                 })
                 .count() as f64;
@@ -155,7 +159,9 @@ impl World {
             if leader_id == Some(other.id.as_str()) {
                 score += 0.15;
             }
-            score -= focus * 0.12;
+            // Coordinate on wounded opponents; other combatants in FFA
+            // are not teammates and their private targets are not observable.
+            score += focus.min(1.) * (0.5 - health_ratio) * 0.24;
             if ai_state.target_id.as_deref() == Some(other.id.as_str()) {
                 score += 0.18;
             }

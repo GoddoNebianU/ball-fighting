@@ -102,7 +102,7 @@ impl World {
         let cost = if guard && self.players[index].caught > 0 {
             Some(0.)
         } else {
-            mana_cost(weapon.index)
+            weapon.mana_cost
         };
         if guard {
             let p = &self.players[index];
@@ -112,7 +112,9 @@ impl World {
                 self.players[index].caught = 0;
                 return;
             }
-            if holding && now - *self.players[index].draw_start.get_or_insert(now) < 1000. {
+            if holding
+                && now - *self.players[index].draw_start.get_or_insert(now) < weapon.charge_ms
+            {
                 self.catch_rounds(index);
                 // Absorbed projectiles cannot be restored on cancel. Pay once on first contact.
                 if self.players[index].caught > 0 {
@@ -140,7 +142,7 @@ impl World {
                 if s.owner == self.players[index].id
                     && matches!(s.kind, 5 | 6 | NODE)
                     && s.due > now
-                    && now >= s.start + 120.
+                    && now >= s.start + ARM_MS
                 {
                     self.events.push(SimEvent::CastPath {
                         weapon_index: DISCHARGE,
@@ -154,7 +156,7 @@ impl World {
                     });
                     if s.kind == NODE {
                         s.kind = 5;
-                        s.damage = 40.;
+                        s.damage = get_weapon(SPARK).damage;
                     }
                     s.due = now;
                     triggered = true;
@@ -165,7 +167,7 @@ impl World {
             }
         }
         let p = &mut self.players[index];
-        let charged = matches!(weapon.index, DRAW | HEW | AEGIS)
+        let charged = weapon.charge_ms > 0.
             && p.can_equip(weapon.index)
             && !p.input.block
             && now >= p.next_attack_at;
@@ -180,13 +182,13 @@ impl World {
                     return;
                 }
                 p.draw_start.get_or_insert(now);
-            } else if p.input.attack && now - *p.draw_start.get_or_insert(now) < 1000. {
+            } else if p.input.attack && now - *p.draw_start.get_or_insert(now) < weapon.charge_ms {
                 return;
             }
             let Some(start) = p.draw_start.take() else {
                 return;
             };
-            let charge = ((now - start) / 1000.).clamp(0., 1.);
+            let charge = ((now - start) / weapon.charge_ms).clamp(0., 1.);
             if weapon.index == HEW {
                 weapon.damage *= 1. + charge;
                 weapon.range += 190. * charge;
@@ -228,6 +230,22 @@ impl World {
         let caster = &self.players[index];
         if matches!(weapon.index, STORM_RING | SNARE | FIRE_WALL) && caster.input.throw_range > 0. {
             weapon.range = caster.input.throw_range.clamp(50., weapon.range);
+        }
+        if weapon.index == COMMAND && caster.input.throw_range > 0. {
+            let d = caster
+                .input
+                .throw_range
+                .clamp(50., weapon.placement_range.unwrap());
+            let (x, y) = (
+                caster.x + d * caster.aim.cos(),
+                caster.y + d * caster.aim.sin(),
+            );
+            if x.abs() > ARENA.width / 2.
+                || y.abs() > ARENA.height / 2.
+                || self.houses.iter().any(|h| h.contains(x, y))
+            {
+                return;
+            }
         }
         if (matches!(weapon.index, STORM_RING | SNARE | FIRE_WALL)
             && !self.valid_field(caster, weapon))
@@ -291,8 +309,8 @@ impl World {
             if weapon.index == SHADOW_THRUST {
                 let p = &mut self.players[index];
                 if p.vehicle_id.is_none() {
-                    p.push_vx += p.aim.cos() * 1150.;
-                    p.push_vy += p.aim.sin() * 1150.;
+                    p.push_vx += p.aim.cos() * weapon.impulse;
+                    p.push_vy += p.aim.sin() * weapon.impulse;
                 }
             }
             self.begin_swing(index, weapon, self.players[index].aim);
@@ -365,6 +383,7 @@ impl World {
                 shooter.aim + (unit * 2. - 1.) * spread
             };
             let bullet = SimBullet {
+                burst_hits: None,
                 transformed: false,
                 frozen: false,
                 route: Vec::new(),

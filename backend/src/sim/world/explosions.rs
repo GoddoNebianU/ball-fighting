@@ -38,7 +38,7 @@ impl World {
         let radius = if weapon_index == VEHICLE_WEAPON_INDEX {
             175.0
         } else {
-            155.0
+            FIELD_RADIUS
         };
         let weapon = get_weapon(weapon_index);
         let center_height = z + elevation(x, y);

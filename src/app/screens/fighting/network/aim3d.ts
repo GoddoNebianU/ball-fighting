@@ -6,7 +6,7 @@ import type {
   PlayerSnapshot,
   Vec2,
 } from "@shared/sim/types";
-import { COMMAND, getWeapon, isLob, placesField } from "@shared/sim/weapons";
+import { getWeapon, isLob, placesField } from "@shared/sim/weapons";
 import { rayRectDistance } from "@shared/sim/geometry";
 
 // Camera looks down along (0, .8, .6). Screen Y is the orthogonal axis.
@@ -123,7 +123,7 @@ export function resolveAim(
   stickRange = 0,
 ) {
   const weapon = getWeapon(index),
-    range = index === COMMAND ? 460 : weapon.range,
+    range = weapon.placementRange ?? weapon.range,
     z = me.z + elevation(p.x, p.y),
     lob = isLob(index),
     height = lob || placesField(index) ? 0 : 32;

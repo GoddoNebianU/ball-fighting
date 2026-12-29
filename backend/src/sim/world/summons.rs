@@ -20,6 +20,7 @@ impl World {
             p.y + 60. * p.aim.sin(),
             kind.radius(),
         );
+        self.strikes.retain(|s| s.kind != ORDER || s.owner != p.id);
         self.monsters.retain(|m| m.owner_id.as_ref() != Some(&p.id));
         self.monsters.push(Monster {
             id: format!("grove-{}", p.id),
@@ -44,6 +45,7 @@ impl World {
         let (x, y, kind) = (m.x, m.y, m.kind);
         let now = self.server_time;
         // Stay tethered to the summoner instead of chasing enemies across the map.
+        let focus = self.leech_target(&owner.id);
         let target = self
             .players
             .iter()
@@ -65,14 +67,30 @@ impl World {
                     .map(|(j, q)| (j, true, q.x, q.y)),
             )
             .filter(|&(_, _, tx, ty)| distance(owner.x, owner.y, tx, ty) <= 510.)
-            .min_by_key(|&(_, _, tx, ty)| distance(x, y, tx, ty) as u32);
+            .min_by_key(|&(j, monster, tx, ty)| {
+                let id = if monster {
+                    &self.monsters[j].id
+                } else {
+                    &self.players[j].id
+                };
+                (focus != Some(id.as_str()), distance(x, y, tx, ty) as u32)
+            });
         let order = self.strikes.iter().find(|s| {
             s.kind == ORDER
                 && s.owner == owner.id
                 && s.due > now
-                && distance(x, y, s.target.x, s.target.y) > 25.
                 && distance(owner.x, owner.y, s.target.x, s.target.y) < 510.
         });
+        if let Some(mark) = order.filter(|s| {
+            distance(x, y, s.target.x, s.target.y) <= kind.radius()
+                && self.path_clear(x, y, s.target.x, s.target.y, 0.)
+        }) {
+            let mut w = get_weapon(COMMAND);
+            w.damage = mark.damage;
+            let actor = self.get_player_index(&owner.id).unwrap();
+            self.resolve_technique(actor, w, 0.);
+            return;
+        }
         let (_, _, tx, ty) = order
             .map(|s| (0, false, s.target.x, s.target.y))
             .or(target)
@@ -130,7 +148,12 @@ impl World {
         let m = &mut self.monsters[i];
         m.waypoint = waypoint;
         m.aim = (waypoint.y - y).atan2(waypoint.x - x);
-        let step = (kind.speed() * dt).min(distance(x, y, waypoint.x, waypoint.y));
+        let speed = if order.is_some() {
+            kind.speed() * 2.
+        } else {
+            kind.speed()
+        };
+        let step = (speed * dt).min(distance(x, y, waypoint.x, waypoint.y));
         (m.x, m.y) = resolve_obstacles(
             x,
             y,
@@ -162,11 +185,32 @@ impl World {
                 || s.owner != id
                 || !seeds.iter().any(|q| q.x == s.target.x && q.y == s.target.y)
         });
+        let covered = |world: &World, x, y| {
+            seeds.iter().any(|q| {
+                distance(q.x, q.y, x, y) < FIELD_RADIUS && world.path_clear(q.x, q.y, x, y, 0.)
+            })
+        };
+        // Shelter allies in the stomp itself or in any germinated seed.
+        // Overlap does not grant additional shields.
+        for j in 0..self.players.len() {
+            let ally = &self.players[j];
+            if i != j
+                && ally.connected
+                && !ally.is_dead
+                && ally.z == 0.
+                && self.friendly(&id, ally)
+                && (covered(self, ally.x, ally.y)
+                    || (distance(ally.x, ally.y, center.x, center.y) < FIELD_RADIUS
+                        && self.path_clear(ally.x, ally.y, center.x, center.y, 0.)))
+            {
+                self.players[j].shield = (ally.shield + 18).min(50);
+            }
+        }
+        if seeds.is_empty() {
+            return;
+        }
         for t in self.targets(i, 0.) {
-            if seeds.iter().any(|q| {
-                distance(q.x, q.y, t.pos.x, t.pos.y) < FIELD_RADIUS
-                    && self.path_clear(q.x, q.y, t.pos.x, t.pos.y, 0.)
-            }) {
+            if covered(self, t.pos.x, t.pos.y) {
                 self.pulse_hit(i, t, COMMAND, 18.);
                 if self.is_finished() {
                     return;

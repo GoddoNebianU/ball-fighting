@@ -162,7 +162,7 @@ export function projectAimGuide(
     spread: weapon.spreadDeg,
     blast: groundTarget
       ? (weapon.index === COMMAND
-          ? 25
+          ? weapon.range
           : weapon.index === FIRE_WALL
             ? 70
             : weapon.index === SNARE

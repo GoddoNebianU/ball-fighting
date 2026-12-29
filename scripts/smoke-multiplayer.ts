@@ -1,3 +1,4 @@
+import { ARENA } from "../shared/sim/config";
 import { strict as assert } from "node:assert";
 
 import { FLAME } from "../shared/sim/fields";
@@ -390,8 +391,10 @@ try {
   assert.equal(started.snapshot.shops.length, 3);
   assert.equal(started.snapshot.monsters.length, 3);
   assert.deepEqual(started.snapshot.strikes, []);
-  for (const player of started.snapshot.players)
+  for (const player of started.snapshot.players) {
     assert.equal(Reflect.get(player, "gold"), 10);
+    assert.equal(Reflect.get(player, "maxHealth"), ARENA.maxHealth);
+  }
   for (const player of started.snapshot.players)
     for (const key of ["shield", "frenzy", "barrage", "storm"])
       assert.equal(Reflect.get(player, key), 0);

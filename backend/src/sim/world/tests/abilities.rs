@@ -22,7 +22,10 @@ fn wall_hits_once_per_pulse_and_burnout_chains_only_in_sight() {
         w.server_time = f64::from(n) * 500.;
         w.tick_effects(w.server_time - 20.);
     }
-    assert_eq!(w.players[1].health, 76.);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - 4. * get_weapon(FIRE_WALL).damage
+    );
     assert!(w.get_snapshot().strikes.iter().any(|s| s.kind == BURN + 2));
     for (id, x) in [("near", 285.), ("behind", 340.)] {
         let j = add_human(&mut w, id);
@@ -34,8 +37,8 @@ fn wall_hits_once_per_pulse_and_burnout_chains_only_in_sight() {
     wall(&mut w, 315.);
     w.try_attack(0, get_weapon(BURNOUT));
     assert_eq!(w.players[0].mana, 45.);
-    assert_eq!(w.players[2].health, 52.);
-    assert_eq!(w.players[3].health, 100.);
+    assert_eq!(w.players[2].health, ARENA.max_health - 48.);
+    assert_eq!(w.players[3].health, ARENA.max_health);
     assert_eq!(w.links.len(), 1);
 }
 
@@ -46,11 +49,11 @@ fn holding_missiles_sweeps_with_current_aim_then_stops() {
     w.server_time = 351.;
     w.players[0].aim = 1.5;
     w.try_attack(0, get_weapon(MAGIC_MISSILE));
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     w.server_time += 201.;
     w.players[0].aim = 0.;
     w.try_attack(0, get_weapon(MAGIC_MISSILE));
-    assert_eq!(w.players[1].health, 91.);
+    assert_eq!(w.players[1].health, ARENA.max_health - 9.);
     w.players[0].input.attack = false;
     w.server_time += 201.;
     w.try_attack(0, get_weapon(MAGIC_MISSILE));
@@ -70,7 +73,15 @@ fn charged_axe_extends_and_leap_hits_on_landing() {
         w.players[0].input.attack = false;
         w.try_attack(0, get_weapon(HEW));
         complete_swing(&mut w);
-        assert_eq!(w.players[1].health, if blocked { 100. } else { 26. });
+        assert_eq!(
+            w.players[1].health,
+            ARENA.max_health
+                - if blocked {
+                    0.
+                } else {
+                    (get_weapon(HEW).damage * 1.8).round()
+                }
+        );
     }
     let mut w = class_duel(BERSERKER, EXECUTE);
     w.players[1].health = 30.;
@@ -91,13 +102,13 @@ fn blood_channel_charges_only_for_completed_inputs() {
     complete_swing(&mut w);
     w.server_time = 421.;
     w.try_attack(0, get_weapon(BLOOD_RITE));
-    assert_eq!(w.players[0].health, 80.);
+    assert_eq!(w.players[0].health, ARENA.max_health - 20.);
     complete_swing(&mut w);
     w.players[0].input.attack = false;
     w.server_time = 842.;
     w.try_attack(0, get_weapon(BLOOD_RITE));
     assert!(w.players[0].channel.is_none());
-    assert_eq!(w.players[0].health, 80.);
+    assert_eq!(w.players[0].health, ARENA.max_health - 20.);
 }
 
 #[test]
@@ -111,7 +122,10 @@ fn reciprocal_oaths_redirect_once_then_break_on_cover() {
     w.link_ally(1);
     assert_eq!(w.links.len(), 2);
     w.apply_damage("foe", "F", 1, get_weapon(2), 50., 1., 0.);
-    assert_eq!((w.players[0].health, w.players[1].health), (80., 70.));
+    assert_eq!(
+        (w.players[0].health, w.players[1].health),
+        (ARENA.max_health - 20., ARENA.max_health - 30.)
+    );
     wall(&mut w, 100.);
     w.tick_effects(0.);
     assert!(w.links.is_empty());
@@ -136,18 +150,25 @@ fn intercept_spends_once_even_if_touch_is_cancelled() {
 }
 
 #[test]
-fn stomp_grows_seeds_and_dispatches_guardian_after_impact() {
+fn stomp_grows_seeds_only_after_guardian_reaches_marker() {
     let mut w = class_duel(DRUID, COMMAND);
     w.summon_grove(0);
     w.patch("attacker", SEED, Point { x: 215., y: 0. });
-    w.players[0].input.throw_range = 380.;
+    w.players[0].input.throw_range = 310.;
     w.try_attack(0, get_weapon(COMMAND));
-    assert_eq!(w.players[1].health, 32.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
+    for _ in 0..32 {
+        w.server_time += STEP * 1000.;
+        w.step_grove(0, STEP);
+    }
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - get_weapon(COMMAND).damage - 18.
+    );
     assert_eq!(w.strikes.iter().filter(|s| s.kind == VINES).count(), 2);
     assert!(!w.strikes.iter().any(|s| s.kind == SEED));
-    let start = w.monsters[0].x;
-    w.step_grove(0, STEP);
-    assert!(w.monsters[0].x > start);
+    assert!(w.monsters[0].x > 250.);
+    assert!(!w.strikes.iter().any(|s| s.kind == ORDER));
 }
 
 #[test]
@@ -160,14 +181,17 @@ fn nodes_relay_around_a_corner_and_discharge_only_for_owner() {
     w.patch("target", NODE, Point { x: 50., y: 0. });
     assert_eq!(w.storm_points(0, 540.)[1].y, 160.);
     w.try_attack(0, get_weapon(CHAIN));
-    assert_eq!(w.players[1].health, 62.);
-    w.server_time = 130.;
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - get_weapon(CHAIN).damage
+    );
+    w.server_time = ARM_MS;
     w.try_attack(0, get_weapon(DISCHARGE));
     assert_eq!(w.strikes.iter().filter(|s| s.kind == NODE).count(), 1);
     assert_eq!(
         w.strikes
             .iter()
-            .filter(|s| s.kind == 5 && s.due == 130.)
+            .filter(|s| s.kind == 5 && s.due == ARM_MS)
             .count(),
         2
     );
@@ -206,7 +230,7 @@ fn flame_spread_and_ground_effects_are_bounded() {
     w.server_time = 3501.;
     w.resolve_strikes();
     assert!(w.strikes.is_empty());
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
 }
 
 #[test]
@@ -235,4 +259,101 @@ fn charge_cancel_after_timeout_never_releases_a_swing() {
     w.step(STEP);
     assert!(w.players[0].draw_start.is_none());
     assert!(w.players[0].swing.is_none());
+}
+
+#[test]
+fn guardian_prioritizes_leech_until_cover_breaks_contact() {
+    let mut w = class_duel(DRUID, DRAIN);
+    w.summon_grove(0);
+    w.try_attack(0, get_weapon(DRAIN));
+    let other = add_human(&mut w, "closer");
+    w.players[other].x = 20.;
+    w.players[other].y = 0.;
+    w.players[other].protected_until = 0.;
+    let start = w.monsters[0].x;
+    w.step_grove(0, STEP);
+    assert!(w.monsters[0].x > start);
+    wall(&mut w, 125.);
+    w.server_time = 501.;
+    w.tick_effects(490.);
+    assert!(w.links.is_empty());
+    w.step_grove(0, STEP);
+    assert!(w.players[other].health < ARENA.max_health);
+}
+
+#[test]
+fn seeds_protect_each_ally_once_and_never_through_walls() {
+    let mut w = class_duel(DRUID, COMMAND);
+    w.players[0].team = 1;
+    w.players[1].team = 1;
+    w.players[1].x = 110.;
+    let i = add_human(&mut w, "behind");
+    w.players[i].team = 1;
+    w.players[i].x = 210.;
+    w.players[i].y = 0.;
+    wall(&mut w, 160.);
+    w.summon_grove(0);
+    for x in [80., 120.] {
+        w.patch("attacker", SEED, Point { x, y: 0. });
+    }
+    w.try_attack(0, get_weapon(COMMAND));
+    assert_eq!(w.players[0].shield, 0);
+    assert_eq!(w.players[1].shield, 18);
+    assert_eq!(w.players[i].shield, 0);
+}
+
+#[test]
+fn one_thorn_burst_can_hit_multiple_foes_but_not_stack_at_point_blank() {
+    let mut w = class_duel(DRUID, THORN);
+    w.summon_grove(0);
+    w.players[1].x = w.monsters[0].x;
+    let other = add_human(&mut w, "other");
+    w.players[other].x = w.monsters[0].x;
+    w.players[other].y = 90.;
+    w.players[other].protected_until = 0.;
+    w.spawn_bullet(0, get_weapon(THORN));
+    w.bullets[0].x = w.monsters[0].x;
+    w.update_bullets(STEP);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - (get_weapon(THORN).damage * 0.65).round()
+    );
+    w.players[1].y = 90.;
+    w.players[other].y = -90.;
+    w.spawn_bullet(0, get_weapon(THORN));
+    w.bullets[0].x = w.monsters[0].x;
+    for _ in 0..10 {
+        w.update_bullets(STEP);
+    }
+    assert!(w.players[other].health < ARENA.max_health);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - 2. * (get_weapon(THORN).damage * 0.65).round()
+    );
+}
+
+#[test]
+fn killing_a_guardian_cancels_its_pending_order() {
+    let mut w = class_duel(DRUID, COMMAND);
+    w.summon_grove(0);
+    w.players[0].input.throw_range = 300.;
+    w.try_attack(0, get_weapon(COMMAND));
+    assert!(w.strikes.iter().any(|s| s.kind == ORDER));
+    w.hurt_monster(0, "target", 2, MonsterKind::Grove.max_health());
+    w.update_monsters(STEP);
+    assert!(w.strikes.is_empty());
+    assert_eq!(w.players[1].health, ARENA.max_health);
+}
+
+#[test]
+fn full_health_survives_unbuffed_meteor_and_flat_ground_landing() {
+    let mut w = class_duel(FIRE_MAGE, METEOR);
+    w.players[0].input.throw_range = 200.;
+    w.try_attack(0, get_weapon(METEOR));
+    w.players[0].input.attack = false;
+    step_for(&mut w, 3.5);
+    assert!(!w.players[1].is_dead);
+    assert_eq!(w.players[1].deaths, 0);
+    assert!(w.players[1].flight.is_none());
+    assert!(w.players[1].health < ARENA.max_health - get_weapon(METEOR).damage);
 }

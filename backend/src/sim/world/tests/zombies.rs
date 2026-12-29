@@ -111,7 +111,7 @@ fn zombie_specialists_attack_at_range_and_do_not_hit_their_own_line() {
     w.hurt_monster(0, "attacker", 2, 100.);
     assert!(w.strikes.is_empty());
     step_for(&mut w, 0.5);
-    assert!(w.players[0].health < 100.);
+    assert!(w.players[0].health < ARENA.max_health);
 }
 
 #[test]

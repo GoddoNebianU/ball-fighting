@@ -27,7 +27,7 @@ pub const ARENA: ArenaConfig = ArenaConfig {
     height: 2100.0,
     player_radius: 20.0,
     player_speed: 210.0,
-    max_health: 100.0,
+    max_health: 180.0,
     max_players: 10,
     default_players: 6,
     tick_rate: 60,

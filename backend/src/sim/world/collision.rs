@@ -1,4 +1,17 @@
 use super::*;
+impl SimBullet {
+    fn first_contact(&self, id: &str) -> bool {
+        let Some(burst) = &self.burst_hits else {
+            return true;
+        };
+        let mut hit = burst.lock().unwrap();
+        if hit.iter().any(|v| v == id) {
+            return false;
+        }
+        hit.push(id.to_owned());
+        true
+    }
+}
 impl World {
     fn projectile_push(&self, k: i32, owner: &str) -> f64 {
         if k == HURL_AXE && self.get_player(owner).is_some_and(|p| p.input.block) {
@@ -183,6 +196,10 @@ impl World {
             }
             if let Some((m, t)) = monster_hit {
                 if t < obstacle_t && t < player_t && t < tree_t {
+                    if !b.first_contact(&self.monsters[m].id) {
+                        self.bullets.remove(index);
+                        continue;
+                    }
                     self.contact_skill(index, t * dt, true);
                     let b = self.bullets.remove(index);
                     let speed = b.vx.hypot(b.vy).max(f64::EPSILON);
@@ -247,6 +264,10 @@ impl World {
             }
 
             if let Some((target_index, t)) = hit {
+                if !b.first_contact(&self.players[target_index].id) {
+                    self.bullets.remove(index);
+                    continue;
+                }
                 if let Some(reflected) = self.deflect(index, target_index, t, dt) {
                     if reflected {
                         index += 1;

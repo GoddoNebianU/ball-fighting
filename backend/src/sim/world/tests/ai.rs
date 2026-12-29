@@ -181,6 +181,7 @@ fn ai_dodges_a_collision_course_bullet() {
     world.players[bot].x = 0.0;
     world.players[bot].y = 0.0;
     world.bullets.push(SimBullet {
+        burst_hits: None,
         transformed: false,
         frozen: false,
         route: Vec::new(),
@@ -349,4 +350,23 @@ fn class_bots_use_their_own_skills_against_zombies() {
         }
         assert!(attacked, "class {skin}");
     }
+}
+
+#[test]
+fn support_can_heal_between_fights_without_wasting_a_live_guardian() {
+    let mut w = class_duel(DRUID, THORN);
+    w.players[0].is_ai = true;
+    for p in &mut w.players {
+        p.team = 1;
+    }
+    w.update_ai(STEP);
+    assert!(!w.players[0].input.attack);
+    w.players[1].health = 60.;
+    w.update_ai(STEP);
+    assert!(w.players[0].ai.target_id.is_none());
+    assert!(w.players[0].input.attack);
+    assert_eq!(w.players[0].input.weapon_index, BLOOM);
+    w.summon_grove(0);
+    w.update_ai(STEP);
+    assert!(!w.players[0].input.attack);
 }

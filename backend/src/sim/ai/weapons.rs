@@ -210,10 +210,10 @@ impl World {
                 continue;
             }
             let weapon_index = k as usize;
-            let weapon = &WEAPONS[weapon_index];
+            let weapon = get_weapon(k);
             let ammo = player.ammo.get(weapon_index).copied().unwrap_or(0.0);
             let mut score = weapon_score(
-                *weapon,
+                weapon,
                 ammo,
                 target.distance,
                 target.health.max(1.0),

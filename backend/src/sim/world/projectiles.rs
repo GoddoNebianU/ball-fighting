@@ -51,6 +51,7 @@ impl World {
         seed.transformed = true;
         if seed.weapon_index == THORN {
             seed.damage *= 0.65;
+            seed.burst_hits = Some(Default::default());
         }
         self.events.push(SimEvent::Impact {
             weapon_index: seed.weapon_index,

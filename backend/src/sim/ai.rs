@@ -509,6 +509,16 @@ impl World {
                             / 100.;
                         #[cfg(test)]
                         let preferred = preferred * tactic.genes.map_or(1., |g| g[1]);
+                        // Learned distances must remain inside perception and
+                        // effective reach. Otherwise a ranged bot repeatedly
+                        // backs out of sight and pays reaction time again.
+                        let pursuit = if current_target.health <= 2. * weapon.damage {
+                            0.65
+                        } else {
+                            1.
+                        };
+                        let preferred =
+                            preferred.min(profile.sight_range * 0.8).min(weapon.range) * pursuit;
                         let pressure = if behind {
                             60.0 * profile.aggression
                         } else {
@@ -517,7 +527,10 @@ impl World {
                         let engage_range = (preferred + 80.0 + (1.0 - profile.aggression) * 70.0
                             - pressure)
                             .min(weapon.range);
-                        let engage_range = if style == Style::Brawler && health_ratio > 0.5 {
+                        let engage_range = if matches!(skin, BERSERKER | NINJA | WARDEN) {
+                            // A ranged opener must not strand a brawler just beyond melee reach.
+                            preferred.min(weapon.range)
+                        } else if style == Style::Brawler && health_ratio > 0.5 {
                             engage_range.min(120.)
                         } else {
                             engage_range
@@ -550,7 +563,7 @@ impl World {
                 }
             }
             if goal.is_none() && !strafe {
-                goal = Some(self.patrol_goal(index));
+                goal = Some(self.patrol_goal(index, &profile));
             }
 
             if self.mode == super::types::GameMode::Zombie {
@@ -615,7 +628,7 @@ impl World {
                 let reach = match weapon.index {
                     HEW => 320.,
                     EXECUTE => 240.,
-                    COMMAND | BLOOM => 460.,
+                    COMMAND | BLOOM => get_weapon(COMMAND).placement_range.unwrap(),
                     DISCHARGE if trigger => profile.sight_range,
                     _ => weapon.range + ARENA.player_radius,
                 };
@@ -640,7 +653,7 @@ impl World {
                         DRAW => bot_charge(
                             &self.players[index],
                             now,
-                            if current_target.health <= 22. {
+                            if current_target.health <= weapon.damage {
                                 50.
                             } else {
                                 1000.
@@ -681,7 +694,10 @@ impl World {
 
             // Engage nearby wildlife when no enemy player is in sight.
             if target.as_ref().is_none_or(|t| !t.visible) {
-                if let Some(m) = self
+                if !input.block && self.bot_can_heal_ally(index) {
+                    input.weapon_index = BLOOM;
+                    input.attack = true;
+                } else if let Some(m) = self
                     .monsters
                     .iter()
                     .filter(|m| {

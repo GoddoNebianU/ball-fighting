@@ -39,7 +39,7 @@ Hosts select the game mode when creating a room. The base time limit is three mi
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
 - **Zombie Survival** puts all players and bots on one team. Hold the east bridgehead for 15 waves within eight minutes. Zombies advance from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
 
-All characters start with 100 HP. During the respawn countdown, click or tap a character card or use 1–8 to change class. Classic has seven slots, Fire Mage has six and the others have five.
+All characters start with 180 HP. During the respawn countdown, click or tap a character card or use 1–8 to change class. Classic has seven slots, Fire Mage has six and the others have five.
 
 | Class       | Attacks 1–5                                                | Tactics                                                                                                                           |
 | ----------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,7 +47,7 @@ All characters start with 100 HP. During the respawn countdown, click or tap a c
 | Ranger      | Longbow / Splitshot / Backstep / Pierce / Trip Mine        | Charge up to a second to pierce lines. Mine a retreat route and jump away.                                                        |
 | Berserker   | Cleave / Grapnel Axe / Blood Rite / Reap / Breach          | Charge a shockwave. Block on grapple impact to reel foes in. Hold to spin, leap to execute and rush through cover.                |
 | Paladin     | Maul / Atonement / Oath / Rebuke / Intercept               | Maul consumes seals in a ring. Oath redirects 40% for 5s until cover or 360 range breaks it. Hold Intercept then release to bash. |
-| Druid       | Seedthorn / Vine Lash / Bloom / Trample / Leech            | Grapple to seeds. Order a stomp to sprout them and move the guardian near a host to accelerate Leech.                             |
+| Druid       | Seedthorn / Vine Lash / Bloom / Trample / Leech            | Grapple to seeds. Your guardian pursues Leech targets. Mark a spot to rush there, stomp, sprout seeds and shield nearby allies.   |
 | Stormcaller | Bank Shot / Storm Line / Frost Lock / Chain / Discharge    | Bank shots plant up to four nodes. Route Storm Line and Chain through them or detonate them with Discharge.                       |
 
 Frost Lock suspends hostile projectiles for 2.2 seconds, then leaves slippery ice for four seconds. Trample grows vines for four seconds, reducing walking speed to 35%. Both sides are affected. The newest patch takes priority. Fireball and Meteor can clear the patches.
@@ -73,12 +73,12 @@ Classic starts with a pistol. Keys 1–6 select standard weapons. Key 7 deploys 
 
 | Weapon           | Damage | Rate / cooldown | Ammo | Notes                                                              |
 | ---------------- | -----: | --------------: | ---: | ------------------------------------------------------------------ |
-| Shotgun          |  7 × 9 |           0.90s |    5 | 2.15s reload, seven pellets across a 26° fan                       |
-| Pistol           |     18 |           0.36s |   12 | 1.25s reload, reliable mid-range, 495 knockback                    |
-| Machine gun      |      5 |          0.105s |   30 | 1.9s reload, sustained pressure, 165 push per shot                 |
-| Sniper           |     72 |           2.35s |    3 | 46 damage below 200 units of bullet travel, 3.6s reload, 1680 push |
-| Katana           |     34 |           0.49s |    ∞ | 15% faster movement while equipped, 270 push                       |
-| Grenade launcher |     82 |            1.8s |    2 | 3s reload, 430ms delay plus travel time, radial 1080 push          |
+| Shotgun          | 7 × 12 |           0.90s |    5 | 2.15s reload, seven pellets across a 26° fan                       |
+| Pistol           |     25 |           0.36s |   12 | 1.25s reload, reliable mid-range, 495 knockback                    |
+| Machine gun      |      7 |          0.105s |   30 | 1.9s reload, sustained pressure, 165 push per shot                 |
+| Sniper           |     90 |           2.35s |    3 | 46 damage below 200 units of bullet travel, 3.6s reload, 1680 push |
+| Katana           |     45 |           0.49s |    ∞ | 15% faster movement while equipped, 270 push                       |
+| Grenade launcher |    102 |            1.8s |    2 | 3s reload, 860ms delay plus travel time, radial 1080 push          |
 | Tank cannon      |     80 |           2.30s |    ∞ | Tank only; explosive 1620 knockback shell                          |
 
 The machine gun spreads from ±3.2° to ±6° during a burst. The pistol spreads ±3.25° and the sniper ±0.55°.
@@ -137,13 +137,13 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 
 ### Touch
 
-| Input              | Action                                                                                                                                                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering                                                               |
-| Right stick        | Aim toward the nearest enemy in a weapon-specific cone. Costly and precision skills fire on release. Drag farther to adjust placement. Hold Pierce to charge. Drag to × to cancel. |
-| "Block" / "Reload" | Hold to activate                                                                                                                                                                   |
-| Swap               | Open the available choices for your character. Tap a slot to select it                                                                                                             |
-| Top-right menu     | Standings, chat, settings, fullscreen and host controls                                                                                                                            |
+| Input              | Action                                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Left stick         | Desired movement direction (analogue); while driving, projected onto chassis heading to derive throttle and steering                                                                                   |
+| Right stick        | Aim toward the nearest enemy in a weapon-specific cone. Push to fire. When the stick says Release, aim and lift to fire. Drag farther to adjust placement. Hold Pierce to charge. Drag to × to cancel. |
+| "Block" / "Reload" | Hold to activate                                                                                                                                                                                       |
+| Swap               | Open the available choices for your character. Tap a slot to select it                                                                                                                                 |
+| Top-right menu     | Standings, chat, settings, fullscreen and host controls                                                                                                                                                |
 
 On a rooftop, point the right stick toward an enemy on screen. A gold ring marks the lock. Without a target, guns aim down toward the ground. Occupants directly below the roof remain protected.
 
@@ -269,6 +269,8 @@ The smoke test covers: create room with mode → second player joins → host st
 ### Class training and balance
 
 Run `bun run ai:cycle` to measure all 28 class pairings before and after evolving skill preferences and engagement distances. The default run uses eight generations with nine training seeds each, 60 duel seeds per difficulty and 24 mixed-tier team seeds per pairing. Validation uses separate seeds. Run `bun run ai:retrain` to save a winning candidate for the next server build. See the [balance report and reproduction command](AI-BALANCE.md). The six-weapon and team experiments below run separately.
+
+Run `bun run ai:evaluate` for duels, pairs and eight-player free-for-all matches. Use `bun run ai:autobalance` to write a proposed catalog to `backend/target/autobalance.json` without changing live rules. Run `bun run ai:bench` to measure throughput and set `AI_THREADS` to limit concurrency.
 
 ### Offline AI duels
 

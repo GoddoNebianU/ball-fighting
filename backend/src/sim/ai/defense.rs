@@ -7,7 +7,7 @@ impl World {
         let mut best_time = f64::INFINITY;
 
         for bullet in &self.bullets {
-            if bullet.owner_id == ai.id {
+            if bullet.owner_id == ai.id || bullet.frozen || self.friendly(&bullet.owner_id, ai) {
                 continue;
             }
             let speed = (bullet.vx * bullet.vx + bullet.vy * bullet.vy).sqrt();
@@ -100,6 +100,42 @@ impl World {
             ai_state.dodge_threat_id = None;
         }
 
+        if !dodging {
+            let ai = &self.players[index];
+            let radius = crate::sim::world::FIELD_RADIUS;
+            // React only to visible blast warnings. A mine is a proximity
+            // trigger, and persistent patches are not incoming explosions.
+            if let Some(s) = self
+                .strikes
+                .iter()
+                .filter(|s| {
+                    matches!(s.kind, 0..=6 | 8)
+                        && s.owner != ai.id
+                        && !self.friendly(&s.owner, ai)
+                        && now >= s.start + profile.reaction_min_ms
+                        // One perception roll per warning, not once per tick.
+                        && hash_unit(&ai.id, s.start.to_bits().rotate_right(32)) < 2. * profile.dodge_chance - 1.
+                        && s.due > now
+                        && s.due - now < 1000. * radius / ARENA.player_speed
+                        && distance(ai_x, ai_y, s.target.x, s.target.y) < radius
+                        && self.path_clear(ai_x, ai_y, s.target.x, s.target.y, 0.)
+                })
+                .min_by(|a, b| a.due.total_cmp(&b.due))
+            {
+                let (dx, dy) = (ai_x - s.target.x, ai_y - s.target.y);
+                let (dx, dy) = if dx.hypot(dy) < 1. {
+                    (ai.aim.cos(), ai.aim.sin())
+                } else {
+                    (dx, dy)
+                };
+                let (sx, sy) = self.steer_around_obstacles(ai_x, ai_y, dx, dy);
+                set_move(input, sx, sy);
+                if s.due - now <= profile.reaction_min_ms && dx.hypot(dy) < radius / 2. {
+                    input.block = true;
+                }
+                return true;
+            }
+        }
         dodging
     }
 }

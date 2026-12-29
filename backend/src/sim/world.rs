@@ -33,6 +33,7 @@ mod metrics;
 mod shop;
 mod snapshot;
 mod strikes;
+pub(crate) use fields::FIELD_RADIUS;
 use fields::*;
 mod structures;
 mod summons;
@@ -128,7 +129,7 @@ pub struct World {
     pub(crate) houses: Vec<House>,
     pub(crate) searched_houses: Vec<String>,
     coins: Vec<Point>,
-    strikes: Vec<Strike>,
+    pub(crate) strikes: Vec<Strike>,
     links: Vec<Link>,
     pub(crate) vehicles: Vec<Vehicle>,
     team_scores: [u32; 2],

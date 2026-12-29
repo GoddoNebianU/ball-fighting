@@ -555,7 +555,15 @@ fn ninja_thrust_respects_cover_for_hits_and_movement() {
             },
         );
         step_for(&mut w, 0.55);
-        assert_eq!(w.players[1].health, if blocked { 100. } else { 42. });
+        assert_eq!(
+            w.players[1].health,
+            ARENA.max_health
+                - if blocked {
+                    0.
+                } else {
+                    get_weapon(SHADOW_THRUST).damage
+                }
+        );
         assert!(w.players[0].x > 0.);
         if blocked {
             assert!(w.players[0].x <= 72. - ARENA.player_radius + 0.01);
@@ -591,16 +599,19 @@ fn support_checks_teams_cover_and_resource() {
             assert_eq!(
                 w.players[1].health,
                 if helped && id == BLOOM {
-                    77.
+                    93.
                 } else if team == 2 && id == OATH && !wall {
-                    21.
+                    45. - get_weapon(OATH).damage
                 } else {
                     45.
                 }
             );
             w.players[0].next_attack_at = 0.;
             w.try_attack(0, get_weapon(id));
-            assert_eq!(w.players[0].mana, 100. - mana_cost(id).unwrap());
+            assert_eq!(
+                w.players[0].mana,
+                MAX_MANA - get_weapon(id).mana_cost.unwrap()
+            );
         }
     }
     let mut w = class_duel(DRUID, VINE);
@@ -621,13 +632,17 @@ fn missiles_cannot_pass_a_sealed_wall() {
     w.try_attack(0, get_weapon(MAGIC_MISSILE));
     w.players[0].input.attack = false;
     step_for(&mut w, 1.5);
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     assert!(w.bullets.is_empty());
 }
 
 #[test]
 fn swing_checks_visible_edge_at_contact_only_and_stops_at_cover() {
-    for (x, wall, expected) in [(154., false, 66.), (156., false, 100.), (100., true, 100.)] {
+    for (x, wall, expected) in [
+        (154., false, ARENA.max_health - get_weapon(5).damage),
+        (156., false, ARENA.max_health),
+        (100., true, ARENA.max_health),
+    ] {
         let mut w = class_duel(0, 5);
         w.players[1].x = x;
         if wall {
@@ -640,7 +655,7 @@ fn swing_checks_visible_edge_at_contact_only_and_stops_at_cover() {
             });
         }
         w.try_attack(0, get_weapon(5));
-        assert_eq!(w.players[1].health, 100.);
+        assert_eq!(w.players[1].health, ARENA.max_health);
         w.server_time = 150.;
         w.advance_swing(0);
         let pose = w.get_snapshot().players[0].swing.unwrap();
@@ -681,12 +696,15 @@ fn orbiting_wingmen_have_separate_muzzles_and_cover() {
 fn discharge_detonates_own_field_during_cast_recovery() {
     let mut w = class_duel(TEMPEST, STORM_LINE);
     w.try_attack(0, get_weapon(STORM_LINE));
-    w.server_time = 150.;
+    w.server_time = ARM_MS - 1.;
+    w.try_attack(0, get_weapon(DISCHARGE));
+    assert!(w.strikes.iter().all(|s| s.due > w.server_time));
+    w.server_time = ARM_MS;
     assert!(w.players[0].next_attack_at > w.server_time);
     w.try_attack(0, get_weapon(DISCHARGE));
     w.resolve_strikes();
     assert!(w.strikes.is_empty());
-    assert!(w.players[1].health < 100.);
+    assert!(w.players[1].health < ARENA.max_health);
 }
 
 #[test]
@@ -696,13 +714,13 @@ fn short_drops_and_approved_landings_do_not_damage() {
     w.players[1].lift(75., "attacker");
     step_for(&mut w, 1.);
     assert_eq!(w.players[1].z, 0.);
-    assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
     w.players[1].z = 200.;
     w.players[1].lift(0., "");
     step_for(&mut w, 1.);
-    assert_eq!(w.players[1].health, 74.);
+    assert_eq!(w.players[1].health, ARENA.max_health - 26.);
     step_for(&mut w, 0.5);
-    assert_eq!(w.players[1].health, 74.);
+    assert_eq!(w.players[1].health, ARENA.max_health - 26.);
 }
 
 #[test]
@@ -731,7 +749,10 @@ fn homing_climbs_above_low_cover_and_obeys_jerk_limit() {
         }
     }
     assert!(top > 100., "peak {top}");
-    assert_eq!(w.players[1].health, 85.);
+    assert_eq!(
+        w.players[1].health,
+        ARENA.max_health - get_weapon(MAGIC_MISSILE).damage
+    );
 }
 
 #[test]
@@ -771,7 +792,7 @@ fn missed_lightning_ends_at_nearest_cover() {
             height: 200.,
         });
         w.try_attack(0, get_weapon(k));
-        assert_eq!(w.players[1].health, 100.);
+        assert_eq!(w.players[1].health, ARENA.max_health);
         assert!(w
             .events
             .iter()

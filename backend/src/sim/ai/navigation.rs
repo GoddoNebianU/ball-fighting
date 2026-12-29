@@ -32,8 +32,42 @@ impl World {
         (nx, ny)
     }
 
-    pub(super) fn patrol_goal(&self, index: usize) -> (f64, f64) {
+    pub(super) fn patrol_goal(&self, index: usize, profile: &AiProfile) -> (f64, f64) {
         let player = &self.players[index];
+        // Follow an engaged teammate, otherwise form up behind the
+        // nearest leader. A stable order prevents two idle bots chasing
+        // each other. Support stays within casting distance.
+        if player.team != 0 {
+            let rank = |p: &super::super::types::SimPlayer| {
+                (matches!(p.skin, DRUID | WARDEN), p.spawn_index)
+            };
+            let spacing = match player.skin {
+                DRUID => get_weapon(BLOOM).range * 0.75,
+                WARDEN => get_weapon(OATH).range * 0.75,
+                _ => profile.sight_range * 0.6,
+            };
+            if let Some(ally) = self
+                .players
+                .iter()
+                .filter(|p| {
+                    p.team == player.team
+                        && p.id != player.id
+                        && p.connected
+                        && !p.is_dead
+                        && (p.ai.target_visible || rank(p) < rank(player))
+                })
+                .min_by_key(|p| {
+                    (
+                        !p.ai.target_visible,
+                        distance(player.x, player.y, p.x, p.y) as u32,
+                    )
+                })
+            {
+                if distance(player.x, player.y, ally.x, ally.y) > spacing {
+                    return (ally.x, ally.y);
+                }
+            }
+        }
         let phase = index as f64 * 2.399_963_229_728_653;
         let radius = 260.0 + (index % 4) as f64 * 70.0;
         let target = (phase.cos() * radius, phase.sin() * radius);

@@ -46,7 +46,7 @@ impl MonsterKind {
             Self::Shoggoth => 540.0,
             Self::Nightgaunt => 36.0,
             Self::ElderThing => 95.0,
-            Self::Grove => 72.,
+            Self::Grove => 120.,
         }
     }
 
@@ -57,7 +57,7 @@ impl MonsterKind {
             Self::Shoggoth => 76.0,
             Self::Nightgaunt => 215.0,
             Self::ElderThing => 78.0,
-            Self::Grove => 235.,
+            Self::Grove => 255.,
         }
     }
 

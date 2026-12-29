@@ -10,7 +10,7 @@ export const ARENA = {
   height: 2100,
   playerRadius: 20,
   playerSpeed: 210,
-  maxHealth: 100,
+  maxHealth: 180,
   maxPlayers: 10,
   defaultPlayers: 6,
 

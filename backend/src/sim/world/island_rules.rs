@@ -104,7 +104,7 @@ impl World {
         }
     }
 
-    pub(super) fn friendly(&self, attacker: &str, target: &SimPlayer) -> bool {
+    pub(crate) fn friendly(&self, attacker: &str, target: &SimPlayer) -> bool {
         target.team != 0
             && self
                 .get_player(attacker)

@@ -3,6 +3,7 @@ use super::*;
 impl World {
     pub(super) fn update_monsters(&mut self, dt: f64) {
         let now = self.server_time;
+        let before = self.monsters.len();
         self.monsters.retain(|m| {
             m.kind != MonsterKind::Grove
                 || (m.health > 0.
@@ -14,6 +15,15 @@ impl World {
                             && p.skin == DRUID
                     }))
         });
+        if self.monsters.len() != before {
+            self.strikes.retain(|s| {
+                s.kind != ORDER
+                    || self
+                        .monsters
+                        .iter()
+                        .any(|m| m.owner_id.as_ref() == Some(&s.owner))
+            });
+        }
         for i in 0..self.monsters.len() {
             let kind = self.monsters[i].kind;
             if self.monsters[i].health <= 0. {
@@ -186,6 +196,7 @@ impl World {
                             aim,
                         });
                         self.bullets.push(SimBullet {
+                            burst_hits: None,
                             transformed: false,
                             frozen: false,
                             route: Vec::new(),

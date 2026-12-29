@@ -2,7 +2,7 @@ use super::*;
 use crate::sim::movement::Surface;
 
 // Wire kinds shared with shared/sim/fields.ts. Last field wins in overlapping areas.
-pub(super) const FIELD_RADIUS: f64 = 155.;
+pub(crate) const FIELD_RADIUS: f64 = 155.;
 pub(super) const ICE: u8 = 9;
 pub(super) const VINES: u8 = 10;
 

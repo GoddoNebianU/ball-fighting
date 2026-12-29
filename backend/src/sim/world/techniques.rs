@@ -31,6 +31,7 @@ impl World {
             }
             let aim = (p.y + 410. * p.aim.sin() - y).atan2(p.x + 410. * p.aim.cos() - x);
             self.bullets.push(SimBullet {
+                burst_hits: None,
                 transformed: false,
                 frozen: false,
                 route: vec![],
@@ -120,9 +121,12 @@ impl World {
         }
     }
 
-    pub(super) fn technique(&mut self, actor: usize, mut w: WeaponDef) {
+    pub(super) fn technique(&mut self, actor: usize, w: WeaponDef) {
+        self.resolve_technique(actor, w, self.players[actor].input.throw_range);
+    }
+
+    pub(super) fn resolve_technique(&mut self, actor: usize, mut w: WeaponDef, throw_range: f64) {
         let p = &self.players[actor];
-        let throw_range = p.input.throw_range;
         let (id, name, aim, z) = (p.id.clone(), p.name.clone(), p.aim, p.z);
         let mut origin = Point { x: p.x, y: p.y };
         let (dx, dy) = (aim.cos(), aim.sin());
@@ -133,12 +137,27 @@ impl World {
                 return;
             };
             origin = Point { x: m.x, y: m.y };
-            let order = Point {
-                x: p.x + dx * throw_range.clamp(50., 460.),
-                y: p.y + dy * throw_range.clamp(50., 460.),
-            };
+            // Resolve at the guardian, not at the cursor. Save cast-time
+            // damage so changing weapons or losing a buff cannot alter it.
+            self.strikes.retain(|s| s.kind != ORDER || s.owner != id);
             if throw_range > 0. {
-                self.patch(&id, ORDER, order);
+                let range = throw_range.clamp(50., w.placement_range.unwrap());
+                let mark = Point {
+                    x: p.x + dx * range,
+                    y: p.y + dy * range,
+                };
+                if distance(mark.x, mark.y, origin.x, origin.y) > MonsterKind::Grove.radius() {
+                    self.strikes.push(Strike {
+                        owner: id,
+                        origin,
+                        target: mark,
+                        start: now,
+                        due: now + 3000.,
+                        kind: ORDER,
+                        damage: w.damage,
+                    });
+                    return;
+                }
             }
             self.lay_ground(id.clone(), origin, VINES);
             self.germinate(actor, origin);
