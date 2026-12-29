@@ -73,7 +73,7 @@ test("staff slots select spells, release fireball and ignore gun keys", () => {
   });
   input.setWeaponIndex(2);
   expect(frame(input)).toMatchObject({ weaponIndex: 10, attack: false });
-  input.setThrow(0.8, true);
+  input.setTouchAttack(true);
   expect(frame(input)).toMatchObject({ weaponIndex: 10, attack: true });
   input.setWeaponIndex(3);
   input.setWeaponIndex(5);
@@ -142,6 +142,8 @@ test("touch placements carry the intended distance and charging is cancellable",
   input.setTouchAim(0.6);
   for (const [skin, weapon, range] of [
     [4, 45, 540],
+    [9, 40, 460],
+    [4, 30, 420],
     [6, 35, 235],
     [10, 29, 182],
   ]) {
@@ -155,9 +157,15 @@ test("touch placements carry the intended distance and charging is cancellable",
       weaponIndex: weapon,
     });
   }
-  input.setCharacter(6, 34);
-  input.setThrow(0.7, false);
-  expect(frame(input)).toMatchObject({ attack: false, touchDraw: true });
-  input.setThrow(0, false);
-  expect(frame(input)).toMatchObject({ attack: false, touchDraw: false });
+  for (const [skin, weapon] of [
+    [6, 34],
+    [7, 18],
+    [8, 39],
+  ]) {
+    input.setCharacter(skin, weapon);
+    input.setThrow(0.7, false);
+    expect(frame(input)).toMatchObject({ attack: false, touchDraw: true });
+    input.setThrow(0, false);
+    expect(frame(input)).toMatchObject({ attack: false, touchDraw: false });
+  }
 });

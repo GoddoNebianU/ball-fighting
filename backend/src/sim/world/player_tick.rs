@@ -45,6 +45,9 @@ impl World {
                 && player.input.weapon_index != player.weapon_index
                 && player.can_equip(player.input.weapon_index)
             {
+                player.draw_start = None;
+                player.caught = 0;
+                player.channel = None;
                 player.weapon_index = player.input.weapon_index;
                 player.reload_end_at = 0.0;
                 player.next_attack_at = player.next_attack_at.max(now + SWITCH_LOCK_MS);
@@ -293,6 +296,9 @@ impl World {
         player.parry_ready = 0.;
         player.spin_until = 0.;
         player.draw_start = None;
+        player.caught = 0;
+        player.channel = None;
+        player.leap = None;
         player.swing = None;
         player.seal = None;
         player.ammo = WEAPONS.iter().map(|w| w.max_ammo).collect();

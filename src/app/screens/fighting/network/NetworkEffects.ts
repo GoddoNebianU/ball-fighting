@@ -6,6 +6,7 @@
 import { Container, Graphics } from "pixi.js";
 import {
   WEAPONS,
+  MAGIC_MISSILE,
   LONG_BOW,
   VAULT_BOW,
   FAN_BOW,
@@ -31,7 +32,7 @@ import {
   DRAW,
   BURNOUT,
   SEAL,
-  WELL,
+  FIRE_WALL,
   CHAIN,
   DISCHARGE,
   DRAIN,
@@ -75,6 +76,23 @@ export class NetworkEffects extends Container {
     const dx = end[0] - start[0],
       dy = end[1] - start[1],
       len = Math.max(1, Math.hypot(dx, dy));
+    if (weapon === MAGIC_MISSILE) {
+      for (let i = 0; i < 12; i++) {
+        const t = (i + 1) / 12;
+        g.circle(dx * t, dy * t, 6 + t * 24).fill({
+          color: 0xff5217,
+          alpha: 0.45,
+        });
+        g.circle(dx * t, dy * t, 5 + t * 11).fill({
+          color: 0xffcf4a,
+          alpha: 0.6,
+        });
+      }
+      g.position.set(...start);
+      this.addChild(g);
+      this.pushParticle(g, 0, 0, 0.22, 0.22, 0, 0);
+      return;
+    }
     const count = Math.max(4, Math.ceil(len / 22));
     const points: number[] = [];
     for (let i = 0; i <= count; i++) {
@@ -254,7 +272,7 @@ export class NetworkEffects extends Container {
     if (weaponIndex >= LONG_BOW) {
       const tint = def.projectileColor;
       if (
-        [DRAW, BURNOUT, SEAL, WELL, CHAIN, DISCHARGE, DRAIN].includes(
+        [DRAW, BURNOUT, SEAL, FIRE_WALL, CHAIN, DISCHARGE, DRAIN].includes(
           weaponIndex,
         )
       ) {

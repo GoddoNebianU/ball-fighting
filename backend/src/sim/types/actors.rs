@@ -1,4 +1,4 @@
-use super::{VehicleKind, VehicleSeat};
+use super::{Point, VehicleKind, VehicleSeat};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +127,7 @@ pub struct Flight {
 }
 #[derive(Clone, Debug)]
 pub struct Swing {
+    pub origin: Point,
     pub weapon: crate::sim::weapons::WeaponDef,
     pub start: f64,
     pub last: f64,
@@ -211,6 +212,9 @@ pub struct SimPlayer {
     pub parry_until: f64,
     pub parry_ready: f64,
     pub spin_until: f64,
+    pub caught: u8,
+    pub channel: Option<(i32, f64)>,
+    pub leap: Option<crate::sim::weapons::WeaponDef>,
     pub draw_start: Option<f64>,
     pub last_processed_seq: i64,
     pub ai: AiState,

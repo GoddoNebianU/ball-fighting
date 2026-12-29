@@ -95,6 +95,40 @@ impl World {
         if self.players[index].swing.is_some() {
             return;
         }
+        if self.sustain(index, weapon.index) {
+            return;
+        }
+        let guard = weapon.index == AEGIS && self.players[index].can_equip(AEGIS);
+        let cost = if guard && self.players[index].caught > 0 {
+            Some(0.)
+        } else {
+            mana_cost(weapon.index)
+        };
+        if guard {
+            let p = &self.players[index];
+            let holding = p.input.touch_draw.unwrap_or(p.input.attack);
+            if p.mana < cost.unwrap_or_default() || p.input.block || now < p.next_attack_at {
+                self.players[index].draw_start = None;
+                self.players[index].caught = 0;
+                return;
+            }
+            if holding && now - *self.players[index].draw_start.get_or_insert(now) < 1000. {
+                self.catch_rounds(index);
+                // Absorbed projectiles cannot be restored on cancel. Pay once on first contact.
+                if self.players[index].caught > 0 {
+                    self.players[index].mana -= cost.unwrap_or_default();
+                    self.players[index].protected_until = 0.;
+                }
+                return;
+            }
+            if self.players[index].input.touch_draw.is_some() && !self.players[index].input.attack {
+                self.players[index].draw_start = None;
+                self.players[index].caught = 0;
+                return;
+            }
+        } else {
+            self.players[index].caught = 0;
+        }
         // Triggering a field is part of the original cast, not a second attack.
         if weapon.index == DISCHARGE
             && self.players[index].skin == TEMPEST
@@ -104,7 +138,8 @@ impl World {
             let mut triggered = false;
             for s in &mut self.strikes {
                 if s.owner == self.players[index].id
-                    && matches!(s.kind, 5 | 6)
+                    && matches!(s.kind, 5 | 6 | NODE)
+                    && s.due > now
                     && now >= s.start + 120.
                 {
                     self.events.push(SimEvent::CastPath {
@@ -117,6 +152,10 @@ impl World {
                         to: [s.target.x, s.target.y, 12.],
                         hop: 0,
                     });
+                    if s.kind == NODE {
+                        s.kind = 5;
+                        s.damage = 40.;
+                    }
                     s.due = now;
                     triggered = true;
                 }
@@ -126,8 +165,10 @@ impl World {
             }
         }
         let p = &mut self.players[index];
-        let charged =
-            weapon.index == DRAW && p.can_equip(DRAW) && !p.input.block && now >= p.next_attack_at;
+        let charged = matches!(weapon.index, DRAW | HEW | AEGIS)
+            && p.can_equip(weapon.index)
+            && !p.input.block
+            && now >= p.next_attack_at;
         if charged {
             if let Some(holding) = p.input.touch_draw {
                 if holding {
@@ -145,7 +186,13 @@ impl World {
             let Some(start) = p.draw_start.take() else {
                 return;
             };
-            weapon.damage *= 1. + 2.35 * ((now - start) / 1000.).clamp(0., 1.);
+            let charge = ((now - start) / 1000.).clamp(0., 1.);
+            if weapon.index == HEW {
+                weapon.damage *= 1. + charge;
+                weapon.range += 190. * charge;
+            } else if weapon.index == DRAW {
+                weapon.damage *= 1. + 2.35 * charge;
+            }
         } else {
             p.draw_start = None;
         }
@@ -160,7 +207,7 @@ impl World {
             if !vehicle_only && !player.can_equip(weapon.index) {
                 return;
             }
-            if let Some(cost) = mana_cost(weapon.index) {
+            if let Some(cost) = cost {
                 if player.mana < cost {
                     return;
                 }
@@ -179,10 +226,11 @@ impl World {
         }
 
         let caster = &self.players[index];
-        if matches!(weapon.index, STORM_RING | SNARE) && caster.input.throw_range > 0. {
+        if matches!(weapon.index, STORM_RING | SNARE | FIRE_WALL) && caster.input.throw_range > 0. {
             weapon.range = caster.input.throw_range.clamp(50., weapon.range);
         }
-        if (matches!(weapon.index, STORM_RING | SNARE) && !self.valid_field(caster, weapon))
+        if (matches!(weapon.index, STORM_RING | SNARE | FIRE_WALL)
+            && !self.valid_field(caster, weapon))
             || (weapon.index == COMMAND && self.guardian(&caster.id).is_none())
         {
             return;
@@ -215,7 +263,7 @@ impl World {
                 .unwrap_or(&0.0)
         };
 
-        if let Some(cost) = mana_cost(weapon.index) {
+        if let Some(cost) = cost {
             self.players[index].mana -= cost;
         }
         if !vehicle_only && self.class_attack(index, &mut weapon) {
@@ -224,6 +272,7 @@ impl World {
         if (FIREBALL..=FIRE_BOLT).contains(&weapon.index) {
             let p = &mut self.players[index];
             if weapon.index == MAGIC_MISSILE {
+                p.channel = Some((MAGIC_MISSILE, now + 350.));
                 p.missiles_left = 2;
                 p.next_missile_at = now + 120.;
             }

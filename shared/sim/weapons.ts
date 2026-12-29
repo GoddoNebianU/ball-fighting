@@ -50,7 +50,7 @@ export const VINE = 25;
 export const BLOOM = 26;
 export const SPARK = 27;
 export const STORM_LINE = 28;
-export const WELL = 30;
+export const FIRE_WALL = 30;
 export const BURNOUT = 31;
 export const BLINK = 32;
 export const RECALL = 33;
@@ -86,7 +86,7 @@ const SPELLS = [
   FIREBALL,
   MAGIC_MISSILE,
   FIRE_BOLT,
-  WELL,
+  FIRE_WALL,
   BURNOUT,
   METEOR,
 ] as const;
@@ -640,8 +640,8 @@ export const WEAPONS: readonly WeaponDef[] = [
     preferredRange: 91,
     manaCost: 60,
   },
-  technique(WELL, "Gravity Well", 24, 420, 1050, 1051, 0xff8944, 40),
-  technique(BURNOUT, "Burnout", 18, 580, 1350, 383.5, 0xff8944, 15),
+  technique(FIRE_WALL, "Fire Wall", 6, 420, 1050, 85, 0xff8944, 40),
+  technique(BURNOUT, "Burnout", 22, 580, 1350, 383.5, 0xff8944, 15),
   technique(BLINK, "Shadow Cut", 48, 240, 1150, 386.5, 0x8aeaff, 0),
   technique(RECALL, "Recall", 29, 700, 520, 389.5, 0x8aeaff, 0),
   technique(DRAW, "Pierce", 22, 950, 720, 392.5, 0xbbee62, 0),
@@ -688,7 +688,8 @@ const continuous = new Set([
   5,
   FIRE_BOLT,
   SHURIKEN,
-  HEW,
+  MAGIC_MISSILE,
+  BLOOD_RITE,
   MAUL,
   RECALL,
   DISCHARGE,
@@ -698,7 +699,13 @@ export function releaseWeapon(index: number) {
   return index > 0 && !continuous.has(index);
 }
 export function placesField(index: number) {
-  return index === METEOR || index === STORM_RING || index === SNARE;
+  return (
+    index === FIRE_WALL ||
+    index === COMMAND ||
+    index === METEOR ||
+    index === STORM_RING ||
+    index === SNARE
+  );
 }
 export function isLob(index: number) {
   return index === 6 || index === FIREBALL;

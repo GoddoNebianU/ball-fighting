@@ -1,3 +1,4 @@
+import type { GameMap } from "@shared/sim/types";
 import { test, expect } from "bun:test";
 import { ARENA } from "@shared/sim/config";
 import { projectAimGuide } from "./aimGuide";
@@ -33,4 +34,22 @@ test("a barrage previews five impact points only while aiming", () => {
   );
   expect(guide?.blasts).toHaveLength(5);
   expect(guide?.blasts[0]).toEqual({ x: guide!.x1, y: guide!.y1 });
+});
+test("a fire wall spans the aim line and stops at cover", () => {
+  const wall = { ...input, activeWeapon: 30, throwPreview: 200 };
+  const origin = { x: 0, y: 0 };
+  const open = projectAimGuide(null, origin, 0, player, wall, 1, offset);
+  expect(open?.blasts).toHaveLength(5);
+  expect(open?.blast).toBe(70);
+  const map: GameMap = {
+    roads: [],
+    season: "strait",
+    width: ARENA.width,
+    height: ARENA.height,
+    houses: [],
+    obstacles: [{ x: 200, y: 130, width: 50, height: 10, kind: "wall" }],
+  };
+  expect(
+    projectAimGuide(map, origin, 0, player, wall, 1, offset)?.blasts,
+  ).toHaveLength(4);
 });

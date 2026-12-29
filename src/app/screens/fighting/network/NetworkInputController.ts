@@ -12,6 +12,10 @@ import {
 } from "@shared/sim/types";
 import {
   DRAW,
+  HEW,
+  AEGIS,
+  COMMAND,
+  FIRE_WALL,
   releaseWeapon,
   placesField,
   getWeapon,
@@ -82,14 +86,24 @@ export class NetworkInputController {
   private touchMoveX = 0;
   private touchMoveY = 0;
   private tankDriver = false;
+  private get charging(): boolean {
+    return this.activeWeapon === HEW || this.activeWeapon === AEGIS;
+  }
   private get aimedBlast(): boolean {
-    return !this.tankDriver && isLob(this.weaponIndex);
+    return (
+      !this.tankDriver &&
+      (isLob(this.weaponIndex) ||
+        this.weaponIndex === FIRE_WALL ||
+        this.weaponIndex === COMMAND)
+    );
   }
   public get activeWeapon() {
     return this.tankDriver ? 7 : this.weaponIndex;
   }
   private get throwLimit() {
-    return getWeapon(this.activeWeapon).range;
+    return this.activeWeapon === COMMAND
+      ? 460
+      : getWeapon(this.activeWeapon).range;
   }
   public throwPreview = 0;
   private stickRange = 0;
@@ -522,9 +536,15 @@ export class NetworkInputController {
           ? this.releaseRange
           : 0,
       touchDraw:
-        touch && this.activeWeapon === DRAW ? this.throwPreview > 0 : undefined,
+        this.charging || (touch && this.activeWeapon === DRAW)
+          ? touch
+            ? this.throwPreview > 0
+            : this.attackKey || this.attackMouse
+          : undefined,
       attack:
-        this.aimedBlast || (touch && releaseWeapon(this.activeWeapon))
+        this.charging ||
+        this.aimedBlast ||
+        (touch && releaseWeapon(this.activeWeapon))
           ? released
           : this.attackKey ||
             this.attackMouse ||
@@ -612,7 +632,7 @@ export class NetworkInputController {
     if (this.destroyed) return;
 
     if (event.code === "KeyJ" && this.attackKey) {
-      if (this.aimedBlast) this.releaseThrow(null);
+      if (this.aimedBlast || this.charging) this.releaseThrow(null);
       this.attackKey = false;
       this.markChanged();
     } else if (event.code === "Space" && this.blockKey) {
@@ -672,7 +692,7 @@ export class NetworkInputController {
     if (this.destroyed || event.pointerType === "touch") return;
     if (event.button !== 0) return;
     if (this.attackMouse) {
-      if (this.aimedBlast) {
+      if (this.aimedBlast || this.charging) {
         this.touchAim = null;
         this.updatePointer(event);
         this.releaseThrow(null);

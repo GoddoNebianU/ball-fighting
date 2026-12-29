@@ -45,6 +45,11 @@ impl World {
         let amount = (damage * armor * if blocked { 0.5 } else { 1.0 } * vehicle_damage)
             .round()
             .max(1.0);
+        let amount = if target_vehicle_id.is_none() {
+            self.share_hit(&target_id, amount)
+        } else {
+            amount
+        };
         let push = weapon.knockback
             * if blocked { 0.5 } else { 1.0 }
             * target_vehicle.map_or(1.0, VehicleKind::knockback_multiplier);
@@ -113,6 +118,10 @@ impl World {
             return;
         }
 
+        self.links
+            .retain(|l| l.owner != target_id && l.target != target_id);
+        self.strikes
+            .retain(|s| s.owner != target_id || s.kind < FLAME);
         self.leave_vehicle(target_index);
         {
             let target = &mut self.players[target_index];

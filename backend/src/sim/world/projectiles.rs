@@ -93,13 +93,19 @@ impl World {
             x: b.x,
             y: b.y,
         });
+        let (owner, q) = (b.owner_id.clone(), Point { x: b.x, y: b.y });
+        if (b.z - elevation(q.x, q.y)).abs() < 48. {
+            self.patch(&owner, NODE, q);
+        }
         true
     }
 
     pub(super) fn contact_skill(&mut self, index: usize, t: f64, body: bool) {
         let b = &self.bullets[index];
         let (x, y, z) = (b.x + b.vx * t, b.y + b.vy * t, b.z + b.vz * t);
-        if body && b.weapon_index == FIRE_BOLT {
+        if b.weapon_index == THORN && !b.transformed && (z - elevation(x, y)).abs() < 48. {
+            self.patch(&b.owner_id.clone(), SEED, Point { x, y });
+        } else if body && b.weapon_index == FIRE_BOLT {
             self.spawn_fragment(SimBullet {
                 x,
                 y,
@@ -117,6 +123,9 @@ impl World {
                 return;
             };
             let p = &mut self.players[i];
+            if body && p.input.block {
+                return;
+            }
             let gap = distance(x, y, p.x, p.y);
             if gap <= 60. || p.is_dead || p.skin != BERSERKER || p.vehicle_id.is_some() || p.z > 0.
             {

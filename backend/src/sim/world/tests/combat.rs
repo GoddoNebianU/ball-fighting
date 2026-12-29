@@ -339,6 +339,11 @@ fn meteor_stays_on_warned_ground_and_can_be_dodged() {
     w.server_time = 1451.;
     w.resolve_strikes();
     assert_eq!(w.players[1].health, 100.);
+    assert_eq!(w.strikes.len(), 1);
+    assert_eq!(w.strikes[0].kind, FLAME);
+    assert_eq!(w.strikes[0].target.x, 200.);
+    w.server_time += 3500.;
+    w.resolve_strikes();
     assert!(w.strikes.is_empty());
 }
 

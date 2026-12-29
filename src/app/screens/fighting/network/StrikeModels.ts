@@ -1,5 +1,14 @@
 import type { GameMap } from "@shared/sim/types";
 import {
+  WINDUP,
+  FLAME,
+  SEED,
+  NODE,
+  ORDER,
+  BOND,
+  LEECH,
+  BURN,
+  GUARD,
   FIELD_RADIUS,
   ICE,
   VINES,
@@ -59,6 +68,10 @@ export function drawStrikes(
     const t = Math.min(1, Math.max(0, (time - v.start) / (v.due - v.start)));
     const end = landingHeight(map, v.target);
     at(v.target.x, v.target.y, 0, end, 0);
+    if (v.kind >= FLAME) {
+      drawEffect(b, v, t, time);
+      continue;
+    }
     if (v.kind === ICE || v.kind === VINES || v.kind === FROST_LOCK) {
       drawField(b, v.kind, t, time);
       continue;
@@ -103,4 +116,105 @@ export function drawStrikes(
       b(0xffe5a8, x, y, z + 7, 23, 23, 23, "ball");
     } else b(0x495259, x, y, z, 18, 18, 18, "ball");
   }
+}
+
+function drawEffect(b: DrawPart, v: Fields[number], t: number, time: number) {
+  const { kind, origin, target } = v;
+  const beat = Math.sin(time * 0.008);
+  if (kind === WINDUP) {
+    const x = origin.x - target.x,
+      y = origin.y - target.y,
+      a = Math.atan2(y, x);
+    const length = Math.hypot(x, y);
+    for (let i = 1; i <= 5; i++) {
+      const d = i / 6;
+      b(0xff9046, x * d, y * d, 6, length / 9, 6 + t * 9, 6, "panel", a);
+    }
+    b(0xffdb62, 0, 0, 6, 42, 42, 6, "ring");
+    return;
+  }
+  if (kind === FLAME) {
+    b(0xff4d19, 0, 0, 3, 140, 140, 8, "ring");
+    b(0xffb822, 0, 0, 4, 140 * (1 - t), 140 * (1 - t), 5, "ring");
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + target.x * 0.08,
+        x = Math.cos(a) * 41,
+        y = Math.sin(a) * 41;
+      const phase = time * 0.014 + i * 4 + target.y;
+      const h = 32 + 15 * Math.sin(phase);
+      b(0xe64611, x, y, 8, 33, 29, 14, "ball");
+      b(0xff8123, x, y, h / 2 + 3, 24, 24, h, "cone", a, 0.38);
+      b(0xffe169, x + 5, y + 7, h / 3 + 5, 18, 16, h * 0.67, "cone", a, -0.32);
+      const u = (phase / (2 * Math.PI)) % 1;
+      const rise = u < 0 ? u + 1 : u;
+      b(
+        0xffcd47,
+        x + 8 * beat,
+        y,
+        22 + rise * 43,
+        6 - 4 * rise,
+        6 - 4 * rise,
+        8 - 4 * rise,
+        "rock",
+      );
+    }
+    return;
+  }
+  if (kind === BOND || kind === GUARD) {
+    const x = origin.x - target.x,
+      y = origin.y - target.y,
+      a = Math.atan2(y, x);
+    if (kind === GUARD) {
+      b(0x3765ae, 0, 0, 39, 15, 112, 72, "panel", a);
+      b(0xffca54, 0, 0, 39, 18, 15, 74, "panel", a);
+      b(0xffca54, 0, 0, 45, 18, 106, 11, "panel", a);
+    } else {
+      b(0xffbc38, x / 2, y / 2, 26, Math.hypot(x, y), 6, 6, "panel", a);
+      const u = (time % 700) / 700;
+      b(0xfffaaf, x * u, y * u, 26, 15, 15, 15, "ball");
+    }
+  } else if (kind === NODE) {
+    b(0x44368e, 0, 0, 17, 22, 22, 38, "rock");
+    b(0x66edff, 0, 0, 42 + beat * 6, 16, 16, 24, "rock", 0, 0.5);
+    b(0xd6ffff, 0, 0, 30, 42, 42, 5, "ring");
+  } else if (kind === SEED || kind === ORDER || kind === LEECH) {
+    const z = kind === LEECH ? 60 : 10;
+    for (const side of [-1, 1])
+      b(
+        0x5cbf45,
+        side * 10,
+        0,
+        z + 6,
+        27,
+        12,
+        12,
+        "ball",
+        side * 0.45,
+        side * 0.6,
+      );
+    b(
+      kind === ORDER ? 0xffcc32 : 0xdcff76,
+      0,
+      0,
+      z + 13 + beat * 2,
+      13,
+      13,
+      18,
+      "ball",
+    );
+  } else if (kind >= BURN && kind < BURN + 3) {
+    for (let i = 0; i <= kind - BURN; i++) {
+      const x = (i - (kind - BURN) / 2) * 16;
+      b(0xff5416, x, 0, 70, 16, 16, 28 + beat * 6, "cone");
+      b(0xffce52, x, 0, 66, 10, 10, 18, "ball");
+    }
+  }
+  const color =
+    kind === NODE
+      ? 0x77ecff
+      : kind >= BURN || kind === BOND
+        ? 0xffb53e
+        : 0x91ec5c;
+  const d = (kind === SEED || kind === ORDER ? 50 : 78) * (1 - t);
+  b(color, 0, 0, 5, d, d, 6, "ring");
 }

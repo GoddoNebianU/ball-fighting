@@ -42,7 +42,7 @@ pub const VINE: i32 = 25;
 pub const BLOOM: i32 = 26;
 pub const SPARK: i32 = 27;
 pub const STORM_LINE: i32 = 28;
-pub const WELL: i32 = 30;
+pub const FIRE_WALL: i32 = 30;
 pub const BURNOUT: i32 = 31;
 pub const BLINK: i32 = 32;
 pub const RECALL: i32 = 33;
@@ -77,7 +77,7 @@ pub fn mana_cost(index: i32) -> Option<f64> {
         BLOOM => Some(70.),
         STORM_LINE => Some(32.),
         STORM_RING => Some(60.),
-        WELL => Some(40.),
+        FIRE_WALL => Some(40.),
         BURNOUT => Some(15.),
         AEGIS => Some(20.),
         CHAIN => Some(30.),
@@ -608,8 +608,8 @@ pub const WEAPONS: [WeaponDef; 46] = [
         preferred_range: 91.,
         vehicle_only: false,
     },
-    technique(WELL, "重力井", 24.0, 420.0, 1050.0, 1051.0),
-    technique(BURNOUT, "焚心", 18.0, 580.0, 1350.0, 383.5),
+    technique(FIRE_WALL, "火墙", 6.0, 420.0, 1050.0, 85.0),
+    technique(BURNOUT, "焚心", 22.0, 580.0, 1350.0, 383.5),
     technique(BLINK, "越影斩", 48.0, 240.0, 1150.0, 386.5),
     technique(RECALL, "回镖", 29.0, 700.0, 520.0, 389.5),
     technique(DRAW, "贯日", 22.0, 950.0, 720.0, 392.5),

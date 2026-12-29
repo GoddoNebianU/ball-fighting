@@ -139,6 +139,7 @@ fn class_duel(skin: u8, weapon: i32) -> World {
     w
 }
 
+mod abilities;
 mod ai;
 mod classes;
 mod combat;

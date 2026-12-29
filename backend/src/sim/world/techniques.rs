@@ -1,11 +1,11 @@
 use super::*;
 
 #[derive(Clone, Copy)]
-struct Target {
-    pos: Point,
-    index: usize,
-    monster: bool,
-    health: f64,
+pub(super) struct Target {
+    pub(super) pos: Point,
+    pub(super) index: usize,
+    pub(super) monster: bool,
+    pub(super) health: f64,
 }
 
 impl World {
@@ -63,7 +63,7 @@ impl World {
             });
         }
     }
-    fn targets(&self, actor: usize, z: f64) -> Vec<Target> {
+    pub(super) fn targets(&self, actor: usize, z: f64) -> Vec<Target> {
         let owner = &self.players[actor].id;
         self.players
             .iter()
@@ -133,7 +133,18 @@ impl World {
                 return;
             };
             origin = Point { x: m.x, y: m.y };
+            let order = Point {
+                x: p.x + dx * throw_range.clamp(50., 460.),
+                y: p.y + dy * throw_range.clamp(50., 460.),
+            };
+            if throw_range > 0. {
+                self.patch(&id, ORDER, order);
+            }
             self.lay_ground(id.clone(), origin, VINES);
+            self.germinate(actor, origin);
+            if self.is_finished() {
+                return;
+            }
         }
         self.events.push(SimEvent::Melee {
             player_id: id.clone(),
@@ -143,6 +154,10 @@ impl World {
             aim,
         });
         let Point { x, y } = origin;
+        if k == FIRE_WALL {
+            self.fire_wall(actor, w.range);
+            return;
+        }
         if k == METEOR {
             let target = if throw_range > 0. {
                 let r = throw_range.clamp(50., w.range);
@@ -210,10 +225,6 @@ impl World {
                 }
                 return;
             }
-            BURNOUT => {
-                w.damage += self.players[actor].mana * 0.75;
-                self.players[actor].mana = 0.;
-            }
             BREACH => {
                 let end = (x + dx * w.range, y + dy * w.range);
                 if let Some((i, _)) = self
@@ -235,23 +246,8 @@ impl World {
                 }
             }
             AEGIS => {
-                let mut caught = 0;
-                for i in (0..self.bullets.len()).rev() {
-                    let b = &self.bullets[i];
-                    if b.owner_id == id
-                        || matches!(b.weapon_index, 6 | 7 | FIREBALL)
-                        || (b.z - z - elevation(x, y)).abs() > 45.
-                        || self.friendly(&b.owner_id, &self.players[actor])
-                        || distance(x, y, b.x, b.y) > w.range
-                        || angle_difference(aim, (b.y - y).atan2(b.x - x)) > 1.1
-                        || !self.path_clear(x, y, b.x, b.y, 0.)
-                    {
-                        continue;
-                    }
-                    self.bullets.remove(i);
-                    caught += 1;
-                }
-                let n = caught.min(4);
+                self.catch_rounds(actor);
+                let n = std::mem::take(&mut self.players[actor].caught);
                 w.damage += 14. * f64::from(n);
                 let p = &mut self.players[actor];
                 p.shield = (p.shield + 6 * n).min(50);
@@ -263,16 +259,22 @@ impl World {
             return;
         }
         let mut pool = self.targets(actor, if k == COMMAND { 0. } else { z });
+        let mut nodes = if k == CHAIN && z <= 0. {
+            self.nodes(actor)
+        } else {
+            vec![]
+        };
+        let mut relayed = false;
         let mut hits = 0;
         let mut from = origin;
         let mut from_z = z;
         loop {
             let radius = match k {
-                CHAIN if hits > 0 => 235.,
-                WELL if hits > 0 => 190.,
+                CHAIN if hits > 0 || relayed => 235.,
+
                 _ => w.range,
             };
-            let Some((i, _)) = pool
+            let hit = pool
                 .iter()
                 .enumerate()
                 .filter_map(|(i, t)| {
@@ -280,7 +282,7 @@ impl World {
                     let dist = a.hypot(b);
                     let valid = match k {
                         OATH | COMMAND => true,
-                        CHAIN | WELL if hits > 0 => true,
+                        CHAIN if hits > 0 || relayed => true,
                         DRAW => a * dx + b * dy > 0. && (a * dy - b * dx).abs() <= 29.,
 
                         _ => angle_difference(aim, b.atan2(a)) < 0.32,
@@ -290,13 +292,37 @@ impl World {
                         && self.path_clear(from.x, from.y, t.pos.x, t.pos.y, 0.))
                     .then_some((i, dist))
                 })
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-            else {
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((j, _)) = nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, q)| {
+                    let d = distance(from.x, from.y, q.x, q.y);
+                    d <= radius
+                        && hit.is_none_or(|(_, best)| d < best)
+                        && (hits > 0
+                            || relayed
+                            || angle_difference(aim, (q.y - from.y).atan2(q.x - from.x)) < 0.32)
+                        && self.path_clear(from.x, from.y, q.x, q.y, 0.)
+                })
+                .min_by_key(|(_, q)| distance(from.x, from.y, q.x, q.y) as u32)
+            {
+                let q = nodes.swap_remove(j);
+                self.events.push(SimEvent::CastPath {
+                    weapon_index: k,
+                    from: [from.x, from.y, from_z + 25.],
+                    to: [q.x, q.y, 25.],
+                    hop: hits,
+                });
+                from = q;
+                from_z = 0.;
+                relayed = true;
+                continue;
+            }
+            let Some((i, _)) = hit else {
                 if hits == 0
-                    && matches!(
-                        k,
-                        CHAIN | DISCHARGE | SEAL | WELL | DRAIN | BURNOUT | DRAW | BLINK
-                    )
+                    && !relayed
+                    && matches!(k, CHAIN | DISCHARGE | SEAL | DRAIN | BURNOUT | DRAW | BLINK)
                 {
                     let reach = self
                         .obstacles
@@ -322,10 +348,7 @@ impl World {
             } else {
                 self.players[t.index].z
             };
-            if matches!(
-                k,
-                CHAIN | DISCHARGE | SEAL | WELL | DRAIN | BURNOUT | BLINK | DRAW
-            ) {
+            if matches!(k, CHAIN | DISCHARGE | SEAL | DRAIN | BURNOUT | BLINK | DRAW) {
                 self.events.push(SimEvent::CastPath {
                     weapon_index: k,
                     from: [from.x, from.y, from_z + 25.],
@@ -333,7 +356,7 @@ impl World {
                     hop: if k == CHAIN { hits } else { 0 },
                 });
             }
-            if k == CHAIN || (k == WELL && hits == 0) {
+            if k == CHAIN {
                 from_z = target_z;
             }
             let angle = (pos.y - from.y).atan2(pos.x - from.x);
@@ -364,19 +387,16 @@ impl World {
                     };
                     self.players[actor].seal = Some((target, now + 5000.));
                 }
-                WELL if hits == 0 => from = pos,
+                BURNOUT => {
+                    self.burn_chain(actor, t);
+                    if self.is_finished() {
+                        return;
+                    }
+                }
+                DRAIN => self.attach(&id, self.target_id(t), LEECH),
                 _ => {}
             }
-            let sign = if k == WELL {
-                if hits == 0 {
-                    0.
-                } else {
-                    -1.
-                }
-            } else {
-                1.
-            };
-            let (vx, vy) = (sign * angle.cos(), sign * angle.sin());
+            let (vx, vy) = (angle.cos(), angle.sin());
             let remaining = if t.monster {
                 self.hurt_monster_with_push(t.index, &id, k, damage, vx, vy, w.knockback);
                 self.monsters[t.index].health
@@ -399,16 +419,10 @@ impl World {
                     w.damage *= 0.8;
                 }
                 DRAW => w.damage *= 0.82,
-                WELL | COMMAND | OATH => {}
+                COMMAND | OATH => {}
                 DRAIN => {
                     let heal = (t.health - remaining.max(0.)).max(0.) * 0.65;
-                    let p = &mut self.players[actor];
-                    p.health = (p.health + heal).min(p.max_health);
-                    for m in &mut self.monsters {
-                        if m.owner_id.as_ref() == Some(&id) && m.health > 0. {
-                            m.health = (m.health + heal).min(m.max_health);
-                        }
-                    }
+                    self.heal_grove(actor, heal);
                     break;
                 }
                 _ => break,

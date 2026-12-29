@@ -5,9 +5,11 @@ mod roster;
 use super::terrain::elevation;
 #[cfg(test)]
 mod arena;
+mod channels;
 mod classes;
 mod collision;
 mod combat;
+mod conduction;
 mod damage;
 mod defense;
 mod fleet;
@@ -18,6 +20,8 @@ mod projectiles;
 mod supplies;
 mod techniques;
 use super::types::{Buff, Equipment, Rig};
+mod effects;
+use effects::*;
 mod fields;
 mod island_rules;
 mod magic;
@@ -122,6 +126,7 @@ pub struct World {
     pub(crate) searched_houses: Vec<String>,
     coins: Vec<Point>,
     strikes: Vec<Strike>,
+    links: Vec<Link>,
     pub(crate) vehicles: Vec<Vehicle>,
     team_scores: [u32; 2],
     pub players: Vec<SimPlayer>,
@@ -174,6 +179,7 @@ impl World {
             searched_houses: Vec::new(),
             coins: vec![],
             strikes: vec![],
+            links: vec![],
             vehicles: Vec::new(),
             team_scores: [0, 0],
             players: Vec::new(),
@@ -311,6 +317,7 @@ impl World {
         self.pack_serial = 0;
         self.coins.clear();
         self.strikes.clear();
+        self.links.clear();
         self.monsters.clear();
         self.trees.clear();
         self.searched_houses.clear();
@@ -380,6 +387,8 @@ impl World {
                 && self.server_time - self.players[index].last_input_at > ARENA.input_timeout_ms
             {
                 let weapon_index = self.players[index].weapon_index;
+                self.players[index].draw_start = None;
+                self.players[index].caught = 0;
                 self.players[index].input = MoveInput {
                     weapon_index,
                     ..MoveInput::default()
@@ -407,6 +416,10 @@ impl World {
             index += 1;
         }
         if self.status != GameStatus::Playing {
+            return;
+        }
+        self.tick_effects(previous);
+        if self.is_finished() {
             return;
         }
         self.resolve_strikes();

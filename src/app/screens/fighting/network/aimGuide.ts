@@ -1,3 +1,4 @@
+import { rayRectDistance } from "@shared/sim/geometry";
 import { elevation } from "@shared/sim/terrain";
 import { ARENA } from "@shared/sim/config";
 import { screenPoint, coverRange, landingHeight, arcHeight } from "./aim3d";
@@ -5,7 +6,9 @@ import type { GameMap, PlayerSnapshot } from "@shared/sim/types";
 import {
   WHIRLWIND,
   BLOOD_RITE,
-  OATH,
+  FIRE_WALL,
+  COMMAND,
+  MAUL,
   BLOOM,
   placesField,
   SNARE,
@@ -45,7 +48,7 @@ export function projectAimGuide(
   { x: offsetX, y: offsetY }: { x: number; y: number },
 ): AimGuide | null {
   const weapon = getWeapon(input.activeWeapon);
-  if ([WHIRLWIND, BLOOD_RITE, OATH, BLOOM].includes(weapon.index)) return null;
+  if ([WHIRLWIND, BLOOD_RITE, MAUL, BLOOM].includes(weapon.index)) return null;
   const dirX = Math.cos(aim);
   const dirY = Math.sin(aim);
   const halfW = ARENA.width / 2;
@@ -95,16 +98,44 @@ export function projectAimGuide(
   const blasts = [];
   if (groundTarget) {
     const offsets =
-      weapon.index === 6 && localSnapshot.barrage > 0
-        ? [
-            [0, 0],
-            [175, 0],
-            [-175, 0],
-            [0, 175],
-            [0, -175],
-          ]
-        : [[0, 0]];
+      weapon.index === FIRE_WALL
+        ? [-2, -1, 0, 1, 2].map((i) => [-dirY * i * 88, dirX * i * 88])
+        : weapon.index === 6 && localSnapshot.barrage > 0
+          ? [
+              [0, 0],
+              [175, 0],
+              [-175, 0],
+              [0, 175],
+              [0, -175],
+            ]
+          : [[0, 0]];
+    const clear = (x: number, y: number, dx: number, dy: number) =>
+      !map?.obstacles.some((o) => {
+        const hit = rayRectDistance(x, y, dx, dy, o);
+        return hit !== null && hit <= 1;
+      });
+    const insideHouse = (x: number, y: number) =>
+      map?.houses.some(
+        (h) =>
+          Math.abs(x - h.x) <= h.width / 2 && Math.abs(y - h.y) <= h.height / 2,
+      );
+    if (
+      weapon.index === FIRE_WALL &&
+      (insideHouse(target.x, target.y) ||
+        !clear(focus.x, focus.y, dirX * distance, dirY * distance) ||
+        Math.abs(focus.x + dirX * distance) > halfW ||
+        Math.abs(focus.y + dirY * distance) > halfH)
+    )
+      return null;
     for (const [dx, dy] of offsets) {
+      if (
+        weapon.index === FIRE_WALL &&
+        (insideHouse(target.x + dx, target.y + dy) ||
+          Math.abs(target.x + dx) > halfW ||
+          Math.abs(target.y + dy) > halfH ||
+          !clear(target.x, target.y, dx, dy))
+      )
+        continue;
       const point = {
         x: Math.max(-halfW, Math.min(halfW, focus.x + dirX * distance + dx)),
         y: Math.max(-halfH, Math.min(halfH, focus.y + dirY * distance + dy)),
@@ -129,7 +160,15 @@ export function projectAimGuide(
     locked:
       input.lockDistance > 0 && Math.abs(distance - input.lockDistance) < 1,
     spread: weapon.spreadDeg,
-    blast: groundTarget ? (weapon.index === SNARE ? 85 : 155) * scale : 0,
+    blast: groundTarget
+      ? (weapon.index === COMMAND
+          ? 25
+          : weapon.index === FIRE_WALL
+            ? 70
+            : weapon.index === SNARE
+              ? 85
+              : 155) * scale
+      : 0,
     blasts,
     arc: lob ? arcHeight(map, focus, target) * 0.6 * scale : 0,
     color: weapon.projectileColor,

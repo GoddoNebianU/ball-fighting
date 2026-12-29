@@ -41,14 +41,14 @@ Hosts select the game mode when creating a room. The base time limit is three mi
 
 All characters start with 100 HP. During the respawn countdown, click or tap a character card or use 1–8 to change class. Classic has seven slots, Fire Mage has six and the others have five.
 
-| Class       | Attacks 1–5                                                | Tactics                                                                                                               |
-| ----------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Ninja       | Shuriken / Shadow Thrust / Whirlwind / Shadow Cut / Recall | Guard with a blade and parry in the first 240 ms. Step behind a foe before recalling stars.                           |
-| Ranger      | Longbow / Splitshot / Backstep / Pierce / Trip Mine        | Charge up to a second to pierce lines. Mine a retreat route and jump away.                                            |
-| Berserker   | Cleave / Grapnel Axe / Blood Rite / Reap / Breach          | Missing health raises damage. Break cover into shards and chain kills with Reap.                                      |
-| Paladin     | Maul / Atonement / Oath / Rebuke / Intercept               | Mark an enemy for 5s. Hammer that target for 32 extra damage and heal nearby allies by 24.                            |
-| Druid       | Seedthorn / Vine Lash / Bloom / Trample / Leech            | Bloom heals for 32 and summons one 72 HP guardian for 12s. Order a stomp at its feet or drain health for both of you. |
-| Stormcaller | Bank Shot / Storm Line / Frost Lock / Chain / Discharge    | Chain jumps to four foes. Trigger your pending strikes during cast recovery.                                          |
+| Class       | Attacks 1–5                                                | Tactics                                                                                                                           |
+| ----------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Ninja       | Shuriken / Shadow Thrust / Whirlwind / Shadow Cut / Recall | Guard with a blade and parry in the first 240 ms. Step behind a foe before recalling stars.                                       |
+| Ranger      | Longbow / Splitshot / Backstep / Pierce / Trip Mine        | Charge up to a second to pierce lines. Mine a retreat route and jump away.                                                        |
+| Berserker   | Cleave / Grapnel Axe / Blood Rite / Reap / Breach          | Charge a shockwave. Block on grapple impact to reel foes in. Hold to spin, leap to execute and rush through cover.                |
+| Paladin     | Maul / Atonement / Oath / Rebuke / Intercept               | Maul consumes seals in a ring. Oath redirects 40% for 5s until cover or 360 range breaks it. Hold Intercept then release to bash. |
+| Druid       | Seedthorn / Vine Lash / Bloom / Trample / Leech            | Grapple to seeds. Order a stomp to sprout them and move the guardian near a host to accelerate Leech.                             |
+| Stormcaller | Bank Shot / Storm Line / Frost Lock / Chain / Discharge    | Bank shots plant up to four nodes. Route Storm Line and Chain through them or detonate them with Discharge.                       |
 
 Frost Lock suspends hostile projectiles for 2.2 seconds, then leaves slippery ice for four seconds. Trample grows vines for four seconds, reducing walking speed to 35%. Both sides are affected. The newest patch takes priority. Fireball and Meteor can clear the patches.
 
@@ -58,14 +58,14 @@ Concentration costs 10 gold at a shop and lasts 12 seconds. Bless raises persona
 
 Pick the **Fire Mage** in the lobby to use a staff with six spells. Press 1–6 or tap Swap to select. They share 100 mana and recover 10 per second. The mage respawns with full mana.
 
-| Key | Spell         | Mana | Effect                                                                                                                   |
-| --- | ------------- | ---: | ------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Fireball      |   35 | Aim and release. Arcs over cover and explodes at the selected point, dealing up to 85 damage within 155 units.           |
-| 2   | Magic Missile |   24 | Fires three homing missiles 120 ms apart, each dealing 15 damage. They route around cover but cannot pass through walls. |
-| 3   | Cinder        |    6 | Deals 21 damage and drops 18 mana for either side for 3s.                                                                |
-| 4   | Gravity Well  |   40 | Pull foes toward the initial target.                                                                                     |
-| 5   | Burnout       |  15+ | Spend remaining mana on a beam.                                                                                          |
-| 6   | Meteor        |   55 | Mark the ground for an impact 1.45s later.                                                                               |
+| Key | Spell         | Mana | Effect                                                                                     |
+| --- | ------------- | ---: | ------------------------------------------------------------------------------------------ |
+| 1   | Fireball      |   35 | Explodes and leaves ground fire for 3.5s.                                                  |
+| 2   | Magic Missile |   24 | Three guided shots. Hold for a steerable flame cone at 5 mana per 0.2s.                    |
+| 3   | Cinder        |    6 | Applies burn and drops 18 mana for either side for 3s.                                     |
+| 4   | Fire Wall     |   40 | Place a line of fire for 3.5s. Flames deal 6 damage and add a burn every half second.      |
+| 5   | Burnout       |   15 | Detonate nearby burning foes in sequence for 12 area damage per stack, up to three stacks. |
+| 6   | Meteor        |   55 | After 1.45s, strike and spread nearby flames you placed.                                   |
 
 Mages cannot buy grenade barrages. Chests give lightning or overflow gold, and the titan grants a shield and full mana. Tank drivers still operate the mounted cannon.
 

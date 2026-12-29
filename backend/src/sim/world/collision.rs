@@ -1,5 +1,13 @@
 use super::*;
 impl World {
+    fn projectile_push(&self, k: i32, owner: &str) -> f64 {
+        if k == HURL_AXE && self.get_player(owner).is_some_and(|p| p.input.block) {
+            -1600.
+        } else {
+            get_weapon(k).knockback
+        }
+    }
+
     fn deflect(&mut self, index: usize, target: usize, t: f64, dt: f64) -> Option<bool> {
         let p = &self.players[target];
         let b = &mut self.bullets[index];
@@ -63,6 +71,12 @@ impl World {
             }
             if self.server_time >= self.bullets[index].dies_at {
                 let b = self.bullets.remove(index);
+                if b.weapon_index == THORN
+                    && !b.transformed
+                    && (b.z - elevation(b.x, b.y)).abs() < 48.
+                {
+                    self.patch(&b.owner_id, SEED, Point { x: b.x, y: b.y });
+                }
                 if matches!(b.weapon_index, 6 | 7) {
                     self.explode(&b, b.x, b.y);
                 }
@@ -172,16 +186,19 @@ impl World {
                     self.contact_skill(index, t * dt, true);
                     let b = self.bullets.remove(index);
                     let speed = b.vx.hypot(b.vy).max(f64::EPSILON);
-                    let impulse = get_weapon(b.weapon_index).knockback
+                    let impulse = self.projectile_push(b.weapon_index, &owner_id)
                         * self.monsters[m].kind.ram_knockback_multiplier();
+                    if b.weapon_index == FIRE_BOLT {
+                        self.attach(&owner_id, self.monsters[m].id.clone(), BURN);
+                    }
                     self.hurt_monster_with_push(
                         m,
                         &owner_id,
                         b.weapon_index,
                         ranged_damage(b.weapon_index, b.damage, b.travel + t * dt * speed),
-                        b.vx / speed,
-                        b.vy / speed,
-                        impulse,
+                        b.vx / speed * impulse.signum(),
+                        b.vy / speed * impulse.signum(),
+                        impulse.abs(),
                     );
                     continue;
                 }
@@ -254,7 +271,8 @@ impl World {
                         ),
                     )
                 };
-                let weapon = get_weapon(weapon_index);
+                let mut weapon = get_weapon(weapon_index);
+                weapon.knockback = self.projectile_push(weapon_index, &owner_id);
                 let speed = (vx * vx + vy * vy).sqrt().max(f64::EPSILON);
                 let attacker_name = self
                     .get_player(&owner_id)
@@ -266,6 +284,9 @@ impl World {
                             "游猎者".into()
                         }
                     });
+                if weapon_index == FIRE_BOLT {
+                    self.attach(&owner_id, self.players[target_index].id.clone(), BURN);
+                }
                 self.apply_damage(
                     &owner_id,
                     &attacker_name,

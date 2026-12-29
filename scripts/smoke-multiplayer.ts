@@ -1,5 +1,7 @@
 import { strict as assert } from "node:assert";
 
+import { FLAME } from "../shared/sim/fields";
+import { FIRE_WALL } from "../shared/sim/weapons";
 import { decodeSnapshot } from "../shared/net/snapshotCodec";
 
 import type { GameSnapshot } from "../shared/sim/types";
@@ -329,6 +331,21 @@ try {
         p.id === created.yourPlayerId && p.weaponIndex === 11 && p.ammo < 100,
     ),
   );
+  // Let the opening salvo recover before placing a short wall near spawn.
+  await sleep(1100);
+  await clientA.send("player:input", {
+    seq: 3,
+    input: { weaponIndex: FIRE_WALL, attack: true, aim: 0, throwRange: 80 },
+  });
+  await clientB.waitFor("game:snapshot", (data) =>
+    (data as GameSnapshot).strikes.some(
+      (s) => s.kind === FLAME && s.due > s.start,
+    ),
+  );
+  await clientA.send("player:input", {
+    seq: 4,
+    input: { weaponIndex: 11, attack: false },
+  });
   assert.equal(started.map.season, "strait");
   assert.equal(started.map.width, 3200);
   assert.ok(started.map.obstacles.length);

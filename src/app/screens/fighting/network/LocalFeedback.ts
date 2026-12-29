@@ -1,7 +1,7 @@
 import type { PlayerSnapshot, Vec2 } from "@shared/sim/types";
 import { ARENA } from "@shared/sim/config";
 import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
-import { WELL, SEAL, getWeapon } from "@shared/sim/weapons";
+import { FIRE_WALL, SEAL, getWeapon } from "@shared/sim/weapons";
 import { gameAudio } from "../../../audio/gameAudio";
 import { effectPoint } from "./combatFeedback";
 import type { NetworkEffects } from "./NetworkEffects";
@@ -39,7 +39,7 @@ export class LocalFeedback {
     const weapon = getWeapon(
       tankDriver ? VEHICLE_WEAPON_INDEX : localSnapshot.weaponIndex,
     );
-    if (weapon.index >= WELL || weapon.index === SEAL) return;
+    if (weapon.index >= FIRE_WALL || weapon.index === SEAL) return;
     const hasAmmo =
       weapon.vehicleOnly ||
       localSnapshot.ammo === -1 ||

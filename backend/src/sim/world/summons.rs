@@ -66,10 +66,20 @@ impl World {
             )
             .filter(|&(_, _, tx, ty)| distance(owner.x, owner.y, tx, ty) <= 510.)
             .min_by_key(|&(_, _, tx, ty)| distance(x, y, tx, ty) as u32);
-        let (_, _, tx, ty) = target.unwrap_or((0, false, owner.x, owner.y));
+        let order = self.strikes.iter().find(|s| {
+            s.kind == ORDER
+                && s.owner == owner.id
+                && s.due > now
+                && distance(x, y, s.target.x, s.target.y) > 25.
+                && distance(owner.x, owner.y, s.target.x, s.target.y) < 510.
+        });
+        let (_, _, tx, ty) = order
+            .map(|s| (0, false, s.target.x, s.target.y))
+            .or(target)
+            .unwrap_or((0, false, owner.x, owner.y));
         let d = distance(x, y, tx, ty);
         let angle = (ty - y).atan2(tx - x);
-        if d <= kind.attack_range() && self.path_clear(x, y, tx, ty, 0.) {
+        if order.is_none() && d <= kind.attack_range() && self.path_clear(x, y, tx, ty, 0.) {
             let Some((j, monster, _, _)) = target else {
                 return;
             };
@@ -129,5 +139,92 @@ impl World {
             kind.radius(),
             &self.obstacles,
         );
+    }
+}
+
+impl World {
+    pub(super) fn germinate(&mut self, i: usize, center: Point) {
+        let id = self.players[i].id.clone();
+        let mut seeds = vec![];
+        for s in &self.strikes {
+            let q = s.target;
+            if s.kind == SEED
+                && s.owner == id
+                && s.due > self.server_time
+                && distance(center.x, center.y, q.x, q.y) < 360.
+                && self.path_clear(center.x, center.y, q.x, q.y, 0.)
+            {
+                seeds.push(q);
+            }
+        }
+        self.strikes.retain(|s| {
+            s.kind != SEED
+                || s.owner != id
+                || !seeds.iter().any(|q| q.x == s.target.x && q.y == s.target.y)
+        });
+        for t in self.targets(i, 0.) {
+            if seeds.iter().any(|q| {
+                distance(q.x, q.y, t.pos.x, t.pos.y) < FIELD_RADIUS
+                    && self.path_clear(q.x, q.y, t.pos.x, t.pos.y, 0.)
+            }) {
+                self.pulse_hit(i, t, COMMAND, 18.);
+                if self.is_finished() {
+                    return;
+                }
+            }
+        }
+        for q in seeds {
+            self.strikes.push(Strike {
+                owner: id.clone(),
+                kind: VINES,
+                origin: q,
+                target: q,
+                start: self.server_time,
+                due: self.server_time + 4000.,
+                damage: 0.,
+            });
+        }
+    }
+
+    pub(super) fn vine_anchor(&mut self, i: usize, w: WeaponDef) -> bool {
+        let p = &self.players[i];
+        if p.z != 0. || p.vehicle_id.is_some() {
+            return false;
+        }
+        let (x, y, id, aim) = (p.x, p.y, p.id.clone(), p.aim);
+        let aimed = |q: Point| {
+            distance(q.x, q.y, x, y) <= w.range
+                && angle_difference(aim, (q.y - y).atan2(q.x - x)) < 0.16
+                && self.path_clear(x, y, q.x, q.y, 0.)
+        };
+        let seed = self.strikes.iter().find(|s| {
+            s.owner == id && s.kind == SEED && s.due > self.server_time && aimed(s.target)
+        });
+        let guardian = self
+            .guardian(&id)
+            .map(|m| Point { x: m.x, y: m.y })
+            .filter(|q| aimed(*q));
+        let Some(q) = seed.map(|s| s.target).or(guardian) else {
+            return false;
+        };
+        let (vx, vy) = ((q.x - x) * 8., (q.y - y) * 8.);
+        if seed.is_some() {
+            self.players[i].push_vx += vx;
+            self.players[i].push_vy += vy;
+        } else if let Some(m) = self
+            .monsters
+            .iter_mut()
+            .find(|m| m.owner_id.as_ref() == Some(&id))
+        {
+            m.push_vx -= vx;
+            m.push_vy -= vy;
+        }
+        self.events.push(SimEvent::CastPath {
+            weapon_index: VINE,
+            from: [x, y, 25.],
+            to: [q.x, q.y, 20.],
+            hop: 0,
+        });
+        true
     }
 }

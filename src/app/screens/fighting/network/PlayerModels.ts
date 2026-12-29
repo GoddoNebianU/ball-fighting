@@ -286,6 +286,31 @@ export function drawPlayer(
     const { weapon, angle, reach, back, width: r } = p.swing;
     const axe = [HEW, BLOOD_RITE, BREACH, EXECUTE].includes(weapon);
     const hammer = weapon === MAUL || weapon === PIN;
+    if (weapon === MAUL || weapon === EXECUTE) {
+      const tint = weapon === MAUL ? 0xffdc5b : 0xff643f;
+      b(tint, 0, 0, 5, reach * 2, reach * 2, 9, "ring");
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        b(
+          tint,
+          reach * Math.cos(a),
+          reach * Math.sin(a),
+          10,
+          12,
+          8,
+          20,
+          "rock",
+          a,
+        );
+      }
+    }
+    if (weapon === PIN || weapon === AEGIS) {
+      brush.yaw = angle;
+      b(0x3856a4, reach, 0, 32, 14, 70, 57, "panel");
+      b(0xffcc66, reach + 8, 0, 32, 6, 14, 52, "panel");
+      b(0xffcc66, reach + 8, 0, 37, 6, 48, 10, "panel");
+      return;
+    }
     const draw = (a: number, len: number) => {
       if (len <= 22) return;
       brush.yaw = a;
@@ -298,7 +323,7 @@ export function drawPlayer(
         for (let j = 30; j < len; j += 18)
           b(0xbdea63, j, 0, z + 4, 10, 6, 5, "rock", j);
         b(0x94d746, len, 0, z, 2 * r, 2 * r, 10, "ball");
-      } else if (axe || hammer || weapon === AEGIS) {
+      } else if (axe || hammer) {
         b(0x683d24, center, 0, z, l, 8, 9, "panel");
         for (let k = 34; k < Math.min(64, len); k += 6)
           b(0xaa7846, k, 0, z, 3, 9, 10, "panel", 0.2);

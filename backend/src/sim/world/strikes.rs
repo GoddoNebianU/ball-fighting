@@ -101,7 +101,7 @@ impl World {
     pub(super) fn resolve_strikes(&mut self) {
         self.check_mines();
         self.strikes
-            .retain(|s| !matches!(s.kind, ICE | VINES) || s.due > self.server_time);
+            .retain(|s| s.kind < ICE || s.due > self.server_time);
         while let Some(i) = self.strikes.iter().position(|s| s.due <= self.server_time) {
             let s = self.strikes.remove(i);
             let Point { x, y } = s.target;
@@ -134,10 +134,13 @@ impl World {
             if z == 0. {
                 match s.kind {
                     6 => self.lay_ground(s.owner.clone(), s.target, ICE),
-                    4 | 8 => self.strikes.retain(|f| {
-                        !matches!(f.kind, ICE | VINES)
-                            || distance(f.target.x, f.target.y, x, y) > FIELD_RADIUS
-                    }),
+                    4 | 8 => {
+                        self.ignite_area(&s.owner, s.target, s.kind == 8);
+                        self.strikes.retain(|f| {
+                            !matches!(f.kind, ICE | VINES | SEED)
+                                || distance(f.target.x, f.target.y, x, y) > FIELD_RADIUS
+                        });
+                    }
                     _ => {}
                 }
             }

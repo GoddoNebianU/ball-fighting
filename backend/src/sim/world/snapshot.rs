@@ -156,7 +156,7 @@ impl World {
                 .cloned()
                 .collect(),
             shops: self.shops().to_vec(),
-            strikes: self.strikes.clone(),
+            strikes: self.effect_snapshot(),
             defense: self.defense.clone(),
             tick: self.tick,
             server_time: self.server_time,

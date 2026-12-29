@@ -18,3 +18,14 @@ export function surfaceAt(fields: Fields, x: number, y: number, time: number) {
   }
   return 0;
 }
+
+// Timed visuals and hazards use the strike envelope without affecting traction.
+export const FLAME = 11,
+  SEED = 12,
+  NODE = 13,
+  ORDER = 14,
+  BOND = 15,
+  LEECH = 16,
+  BURN = 17,
+  GUARD = 20,
+  WINDUP = 21;

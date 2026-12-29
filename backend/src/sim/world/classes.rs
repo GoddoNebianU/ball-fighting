@@ -3,9 +3,24 @@ use super::*;
 impl World {
     /// Called once per accepted personal attack, before the projectile or melee hit.
     pub(super) fn class_attack(&mut self, index: usize, weapon: &mut WeaponDef) -> bool {
+        if weapon.index == VINE && self.vine_anchor(index, *weapon) {
+            return true;
+        }
         let p = &mut self.players[index];
         if p.skin == BERSERKER {
             weapon.damage *= 1. + 0.6 * (1. - p.health / p.max_health);
+        }
+        if weapon.index == EXECUTE && p.vehicle_id.is_none() && p.z == 0. {
+            p.lift(48., "");
+            p.push_vx = 1110. * p.aim.cos();
+            p.push_vy = 1110. * p.aim.sin();
+            p.leap = Some(*weapon);
+            return true;
+        }
+        if matches!(weapon.index, BREACH | PIN) && p.vehicle_id.is_none() && p.z == 0. {
+            let speed = if weapon.index == BREACH { 1700. } else { 960. };
+            p.push_vx += speed * p.aim.cos();
+            p.push_vy += speed * p.aim.sin();
         }
         if matches!(weapon.index, EXECUTE | PIN) {
             return false;
@@ -14,11 +29,12 @@ impl World {
             self.fire_wingmen(index, *weapon);
             return true;
         }
-        if weapon.index >= WELL || weapon.index == SEAL {
+        if weapon.index >= FIRE_WALL || weapon.index == SEAL {
             self.technique(index, *weapon);
             return true;
         }
         if weapon.index == OATH {
+            self.link_ally(index);
             self.aid_nearby(index, weapon);
             self.technique(index, *weapon);
             return true;
@@ -28,7 +44,10 @@ impl World {
                 p.push_vx -= p.aim.cos() * 1280.;
                 p.push_vy -= p.aim.sin() * 1280.;
             }
-            BLOOD_RITE => p.health = (p.health - 10.).max(1.),
+            BLOOD_RITE => {
+                p.health = (p.health - 10.).max(1.);
+                p.channel = Some((BLOOD_RITE, self.server_time + 420.));
+            }
             BLOOM | STORM_LINE | STORM_RING => {
                 let origin = Point { x: p.x, y: p.y };
                 let aim = p.aim;
@@ -45,12 +64,15 @@ impl World {
                     self.summon_grove(index);
                 } else {
                     let stasis = weapon.index == STORM_RING;
-                    for i in 1..=if stasis { 1 } else { 3 } {
-                        let reach = weapon.range * if stasis { 1. } else { f64::from(i) / 3. };
-                        let target = Point {
-                            x: origin.x + reach * aim.cos(),
-                            y: origin.y + reach * aim.sin(),
-                        };
+                    let targets = if stasis {
+                        vec![Point {
+                            x: origin.x + weapon.range * aim.cos(),
+                            y: origin.y + weapon.range * aim.sin(),
+                        }]
+                    } else {
+                        self.storm_points(index, weapon.range).to_vec()
+                    };
+                    for (i, target) in targets.into_iter().enumerate() {
                         if target.x.abs() > ARENA.width / 2. || target.y.abs() > ARENA.height / 2. {
                             continue;
                         }
@@ -58,7 +80,7 @@ impl World {
                         let delay = if stasis {
                             2200.
                         } else {
-                            340. + f64::from(i - 1) * 140.
+                            340. + i as f64 * 140.
                         };
                         self.strikes.push(Strike {
                             origin,

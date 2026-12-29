@@ -7,8 +7,8 @@ impl World {
         let p = &self.players[i];
         let k = weapon.index;
         let width = match k {
-            HEW | BLOOD_RITE | BREACH | EXECUTE | MAUL | PIN => 12.,
-            AEGIS => 18.,
+            HEW | BLOOD_RITE | BREACH | EXECUTE | MAUL => 12.,
+            PIN | AEGIS => 32.,
             _ => 5.,
         };
         self.events.push(SimEvent::Melee {
@@ -19,6 +19,7 @@ impl World {
             aim,
         });
         self.players[i].swing = Some(Swing {
+            origin: Point { x: p.x, y: p.y },
             weapon,
             aim,
             start: self.server_time,
@@ -68,12 +69,15 @@ impl World {
             + match k {
                 WHIRLWIND => TAU * phase,
                 BLOOD_RITE => TAU * phase - PI / 2.,
-                SHADOW_THRUST | AEGIS | BLINK => 0.,
+                HEW | PIN | BREACH | MAUL | EXECUTE | SHADOW_THRUST | AEGIS | BLINK => 0.,
                 VINE => 0.72 * (2. * phase - 1.),
                 _ => 2.16 * phase - 1.08,
             };
         let extension = (PI * phase).sin();
+        let radial = matches!(k, MAUL | EXECUTE);
         let length = match k {
+            MAUL | EXECUTE | HEW => w.range * phase,
+            PIN | BREACH => w.range * 0.65,
             SHADOW_THRUST | VINE | AEGIS | BLINK => 40. + (w.range - 40.) * extension,
             _ => w.range * (0.72 + 0.28 * (PI * t).sin()),
         };
@@ -95,7 +99,7 @@ impl World {
                 * length
         };
         s.pose.angle = angle;
-        s.pose.reach = clip(1.);
+        s.pose.reach = if radial { length } else { clip(1.) };
         s.pose.back = if k == WHIRLWIND { clip(-1.) } else { 0. };
         if !(0.12..=0.88).contains(&t) {
             return;
@@ -108,6 +112,9 @@ impl World {
                 return false;
             }
             let radius = (rr * rr - dz * dz).sqrt();
+            if radial {
+                return distance(x, y, tx, ty) <= length + radius;
+            }
             [pose.reach, -pose.back].into_iter().any(|len| {
                 let sign = len.signum();
                 len.abs() > 22.
@@ -220,10 +227,12 @@ impl World {
                         if m {
                             self.monsters[j].next_attack = until.max(self.monsters[j].next_attack);
                         } else {
+                            self.players[j].channel = None;
                             self.players[j].next_attack_at =
                                 until.max(self.players[j].next_attack_at);
                         }
                     }
+                    BREACH => damage += distance(s.origin.x, s.origin.y, x, y).min(200.) * 0.15,
                     EXECUTE => damage += 42. * (1. - hp / max),
                     _ => {}
                 }

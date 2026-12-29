@@ -73,6 +73,9 @@ impl World {
             parry_until: 0.,
             parry_ready: 0.,
             spin_until: 0.,
+            caught: 0,
+            channel: None,
+            leap: None,
             draw_start: None,
             swing: None,
             seal: None,
@@ -140,6 +143,9 @@ impl World {
                 }
             }
         }
+        self.links
+            .retain(|l| l.owner != old_id && l.target != old_id);
+        self.strikes.retain(|s| s.owner != old_id || s.kind < FLAME);
         for s in &mut self.strikes {
             if s.owner == old_id {
                 s.owner = id.clone();
@@ -176,6 +182,8 @@ impl World {
         if self.players.len() == before {
             return;
         }
+        self.links
+            .retain(|l| l.owner != player_id && l.target != player_id);
         self.strikes.retain(|s| s.owner != player_id);
         self.bullets.retain(|b| b.owner_id != player_id);
     }
@@ -250,6 +258,9 @@ pub(super) fn reset_player(player: &mut SimPlayer) {
     player.parry_ready = 0.;
     player.spin_until = 0.;
     player.draw_start = None;
+    player.caught = 0;
+    player.channel = None;
+    player.leap = None;
     player.swing = None;
     player.seal = None;
     player.level = 0;

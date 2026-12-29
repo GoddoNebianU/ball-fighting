@@ -7,9 +7,9 @@ impl SimPlayer {
         if self.skin == 0 {
             return index == WINGMEN || (1..=PLAYER_WEAPON_COUNT as i32).contains(&index);
         }
-        if index >= WELL {
+        if index >= FIRE_WALL {
             return match self.skin {
-                FIRE_MAGE => matches!(index, WELL | BURNOUT | METEOR),
+                FIRE_MAGE => matches!(index, FIRE_WALL | BURNOUT | METEOR),
                 NINJA => matches!(index, BLINK | RECALL),
                 RANGER => matches!(index, DRAW | SNARE),
                 BERSERKER => matches!(index, EXECUTE | BREACH),
@@ -35,6 +35,10 @@ impl SimPlayer {
         let changed_class = skin != self.skin;
         self.skin = skin;
         if changed_class {
+            self.draw_start = None;
+            self.caught = 0;
+            self.leap = None;
+            self.channel = None;
             self.weapon_index = starting_weapon(skin);
             self.input.weapon_index = self.weapon_index;
             self.reload_end_at = 0.;

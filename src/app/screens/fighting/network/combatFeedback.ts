@@ -3,7 +3,7 @@ import type { SnapshotIndex } from "./SnapshotIndex";
 import type { Battlefield } from "./Battlefield";
 import type { GameMap, SimEvent } from "@shared/sim/types";
 import {
-  WELL,
+  FIRE_WALL,
   SEAL,
   CHAIN,
   DISCHARGE,
@@ -157,7 +157,7 @@ export function presentCombatEvents(
         // Local fire is previewed on the input frame; server confirmation only
         // fills in remote players so a shot never flashes twice.
         const localPreviewed =
-          event.weaponIndex < WELL &&
+          event.weaponIndex < FIRE_WALL &&
           event.weaponIndex !== SEAL &&
           event.playerId === localPlayerId &&
           performance.now() - lastLocalShotPreviewAt < 220;

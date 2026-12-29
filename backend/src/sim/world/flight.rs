@@ -51,6 +51,9 @@ impl SimPlayer {
         self.climb = 0;
         self.swing = None;
         self.draw_start = None;
+        self.caught = 0;
+        self.channel = None;
+        self.leap = None;
     }
 }
 impl World {
@@ -94,6 +97,11 @@ impl World {
             return true;
         }
         p.z = floor;
+        if let Some(w) = p.leap.take() {
+            let aim = p.aim;
+            self.begin_swing(index, w, aim);
+            return true;
+        }
         let damage = f.injury(ground + floor);
         if damage > 0. {
             let mut fall = get_weapon(0);

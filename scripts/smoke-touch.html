@@ -193,6 +193,22 @@
       );
       controls.setSuspended(true);
       check(shots.at(-1) === false, "suspend");
+      for (const [skin, weapon] of [
+        [4, 10],
+        [7, 20],
+      ]) {
+        input.setCharacter(skin, weapon);
+        controls.setSuspended(false);
+        controls.setWeaponIndex(weapon, skin, 100);
+        press(aim, "down", 21);
+        frame();
+        check(
+          packet.attack && packet.weaponIndex === weapon,
+          "channel start " + weapon,
+        );
+        press(aim, "up", 21);
+        controls.setSuspended(true);
+      }
       for (const { index } of WEAPONS.filter(
         (w) => !w.vehicleOnly && releaseWeapon(w.index),
       )) {
@@ -208,6 +224,8 @@
           !packet.attack && !shots.length && !throws.length,
           "fired on press " + index,
         );
+        if ([18, 34, 39].includes(index))
+          check(packet.touchDraw === true, "missing charge " + index);
         press(aim, "up", 11);
         frame();
         check(
