@@ -37,7 +37,7 @@ Hosts select the game mode when creating a room. The base time limit is three mi
 
 - **Free-for-all** rewards the first player to 15 kills or the leader at timeout.
 - **Team deathmatch** uses a shared target of 15 kills. Friendly fire is off. The leading team wins at timeout. In both deathmatch modes, players respawn after three seconds with 1.5 seconds of protection that ends on attack.
-- **Zombie Survival** puts all players and bots on one team. Hold the east bridgehead for 15 waves within eight minutes. Zombies advance from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
+- **Zombie Survival** puts all players and bots on one team. Hold the east bridgehead for 20 waves within ten minutes. Zombies advance from the west in three lanes. Each breach costs 10 of the base’s 100 HP. Clear the last wave before time runs out with the base still standing. Players respawn after three seconds. There are no starting vehicles or harvestable trees.
 
 All characters start with 180 HP. During the respawn countdown, click or tap a character card or use 1–8 to change class. Classic has seven slots, Fire Mage has six and the others have five.
 
@@ -89,7 +89,7 @@ Each mode has its own 3200 × 2100 battlefield. On touchscreens, tap the nearby 
 
 - **Free-for-all · Tideway Market** has five crossings linked by a central walkway. Every other drop has a guardian. Kill it before collecting the crate.
 - **Team deathmatch · Ember Strait** has three fixed crossings and two drawbridges. Press E on a yellow pad to lower the span for 12 seconds. The light turns orange for the last three seconds. The bridge waits for the central section to clear.
-- **Zombie Survival · Stormwatch** has three routes to the eastern base. A charged coil stuns nearby zombies for 2.6 seconds. Press E to recharge it between waves. Picking up a drop also restores 10 base health.
+- **Zombie Survival · Stormwatch** has three routes to the eastern base. A charged coil stuns nearby zombies for 2.6 seconds. Press E to recharge it between waves. Picking up a drop also restores 10 base health. Larger squads face denser waves and tougher late enemies. Watch for flank switches in waves 16 and 18, runners overtaking armored zombies in 17 and 19, and a three-lane assault with brutes on multiple bridges in wave 20.
 
 Drops are announced five seconds in advance. Approach on foot to claim one within 14 seconds of landing. Supplies restore up to 35 HP and 32 shield. The team arsenal gives Classic a barrage charge and other classes a lightning charge. Walk or stand in brush around a pine to hide from distant enemies. Attacking or taking a hit reveals you. Blind shots can still hit.
 
@@ -302,6 +302,8 @@ Run `bun run ai:evaluate` for duels, pairs and eight-player free-for-all matches
 Run `bun run ai:arena` for 3,780 duels with seeds 1–10. Increase the sample with `ARENA_SEEDS=50 bun run ai:arena`. Policy comparisons give both sides the same weapon across all six weapons. Weapon comparisons give both sides the same policy across Rush, Kite and Strafe. Each pairing starts 100, 350 and 750 units apart and swaps sides with the same seed.
 
 Scores average 1 for a win, 0 for a loss and 0.5 for simultaneous deaths or a 15-second timeout. Check timeout counts and scores by distance before interpreting the rankings. These controllers share predictive aim and fight without cover or supplies. Use results to flag matchups for investigation in live play. Extend `Policy` and `POLICIES` in `backend/src/sim/world/arena.rs` to enter another controller.
+
+Run `bun run ai:survival` to simulate Zombie Survival for each room size from 2 to 10 with random bot classes. It reports wins, average winning time and remaining base HP, timeouts and losses by wave. Set `AI_MAP_SEEDS` to change the default of 32 matches per size.
 
 Run `AI_MAP_SEEDS=128 bun run ai:maps` to play 128 matches per mode and open `backend/target/map-survey.html` for interactive heatmaps. Raw rounds are in `map-survey.json` beside it. The default is 16 seeds per mode. Set `AI_THREADS` to limit CPU use. Deploy client and server together for the new map and field events.
 

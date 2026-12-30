@@ -145,11 +145,17 @@ export class MatchTimer extends Container {
       const seconds = Math.ceil((nextWaveAt - snapshot.serverTime) / 1000);
       const status =
         seconds > 0
-          ? t("hud.nextWave", { time: seconds })
+          ? t(wave + 1 === waves ? "hud.finalWave" : "hud.nextWave", {
+              wave: wave + 1,
+              time: seconds,
+            })
           : t("hud.wave", {
               wave,
               waves,
-              left: pending + snapshot.monsters.length,
+              left: snapshot.monsters.reduce(
+                (count, m) => count + Number(m.kind === "zombie"),
+                pending,
+              ),
             });
       this.setTimer(
         formatTime(snapshot.timeLeftMs),

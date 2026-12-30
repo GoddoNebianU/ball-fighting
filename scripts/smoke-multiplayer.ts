@@ -210,6 +210,8 @@ async function smokeZombieDefense(): Promise<void> {
     assert.ok(snapshot.players.every((p) => p.team === 1));
     assert.equal(snapshot.defense.health, 100);
     assert.equal(snapshot.defense.wave, 0);
+    assert.equal(snapshot.defense.waves, 20);
+    assert.equal(snapshot.timeLeftMs + snapshot.serverTime, 600_000);
     assert.ok(snapshot.defense.nextWaveAt > snapshot.serverTime);
     assert.equal(snapshot.monsters.length, 0);
 
@@ -245,7 +247,7 @@ async function smokeZombieDefense(): Promise<void> {
     });
     assert.equal(equipped.defense.rank, 0);
     assert.equal(wave.mode, "zombie");
-    assert.equal(wave.defense.waves, 15);
+    assert.equal(wave.defense.waves, 20);
     assert.deepEqual(wave.defense.base, snapshot.defense.base);
     assert.equal(wave.defense.nextWaveAt, 0);
     assert.ok(wave.defense.pending > 0);

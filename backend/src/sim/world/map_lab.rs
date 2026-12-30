@@ -39,14 +39,7 @@ struct Round {
     breaks: Vec<(f64, f64, f64, [u32; 2])>,
     cells: Vec<Cell>,
 }
-fn observe(mode: GameMode, seed: u64) -> Round {
-    let n = if mode == GameMode::Team {
-        6
-    } else if mode == GameMode::Zombie {
-        4
-    } else {
-        8
-    };
+fn bot_match(mode: GameMode, seed: u64, n: usize, pick: impl Fn(&mut World, usize)) -> World {
     let mut w = World::with_seed(n, seed);
     w.mode = mode;
     w.regenerate_map();
@@ -62,10 +55,17 @@ fn observe(mode: GameMode, seed: u64) -> Round {
             spawn_index: None,
         })
         .unwrap();
-        w.players[i]
-            .set_skin(CLASSES[(i + seed as usize / 8 + 3 * (seed as usize % 8)) % CLASSES.len()]);
+        pick(&mut w, i);
     }
     w.start_match();
+    w
+}
+
+fn observe(mode: GameMode, seed: u64, n: usize) -> Round {
+    let mut w = bot_match(mode, seed, n, |w, i| {
+        w.players[i]
+            .set_skin(CLASSES[(i + seed as usize / 8 + 3 * (seed as usize % 8)) % CLASSES.len()]);
+    });
     let lanes = crate::sim::map::layout(mode).crossings;
     let mut result = Round {
         seed,
@@ -238,11 +238,49 @@ fn observe(mode: GameMode, seed: u64) -> Round {
 #[ignore = "bun run ai:maps"]
 fn survey() {
     let count = training::count("AI_MAP_SEEDS", 16) as usize;
-    let reports = [GameMode::Ffa, GameMode::Team, GameMode::Zombie].map(|mode| {
-        let rounds = class_league::batch(count, |i| observe(mode, 1 + i as u64));
+    let reports = [
+        (GameMode::Ffa, 8),
+        (GameMode::Team, 6),
+        (GameMode::Zombie, 4),
+    ]
+    .map(|(mode, n)| {
+        let rounds = class_league::batch(count, |i| observe(mode, 1 + i as u64, n));
         let map = crate::sim::map::island(mode);
         serde_json::json!({"map":map,"rounds":rounds,"cols":COLS,"rows":ROWS})
     });
     let target = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/map-survey.json");
     std::fs::write(target, serde_json::to_vec(&reports).unwrap()).unwrap();
+}
+
+#[test]
+#[ignore = "bun run ai:survival"]
+fn survival() {
+    let count = training::count("AI_MAP_SEEDS", 32) as usize;
+    for n in 2..=ARENA.max_players {
+        let rounds = class_league::batch(count, |i| {
+            let mut w = bot_match(GameMode::Zombie, 1 + i as u64, n, World::roll_bot_class);
+            while w.is_playing() {
+                w.step(1. / ARENA.tick_rate as f64);
+                w.events.clear();
+            }
+            (w.winner_id, w.server_time / 1000., w.defense)
+        });
+        let mut losses = std::collections::BTreeMap::new();
+        let mut wins = 0;
+        let mut time = 0.;
+        let mut base = 0;
+        let mut timeouts = 0;
+        for (winner, seconds, defense) in rounds {
+            if winner.as_deref() == Some("survivors") {
+                wins += 1;
+                time += seconds;
+                base += u32::from(defense.health);
+            } else {
+                *losses.entry(defense.wave).or_insert(0) += 1;
+                timeouts += usize::from(defense.health > 0);
+            }
+        }
+        let divisor = wins.max(1) as f64;
+        println!("{n} players: {wins}/{count} survived, mean {:.1}s and {:.1} base HP on wins, {timeouts} timeouts, losses by wave {losses:?}", time / divisor, base as f64 / divisor);
+    }
 }

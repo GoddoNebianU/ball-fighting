@@ -12,7 +12,9 @@ fn zombie_waves_and_restart() {
         assert!(w.near_shop(p.x, p.y));
     }
     assert!(w.monsters.is_empty());
-    for wave in 1..=15 {
+    assert_eq!(w.defense.waves, 20);
+    assert_eq!(w.match_duration_ms(), 600_000.);
+    for wave in 1..=w.defense.waves {
         w.server_time = w.defense.next_wave_at;
         w.step(STEP);
         assert_eq!(w.defense.wave, wave);
@@ -21,7 +23,7 @@ fn zombie_waves_and_restart() {
             for i in 0..w.monsters.len() {
                 w.hurt_monster(i, "attacker", 2, 1000.);
             }
-            w.server_time += 1200.;
+            w.server_time = w.next_spawn_at;
             w.step(STEP);
         }
     }
@@ -153,4 +155,60 @@ fn defenders_recharge_only_between_waves_and_all_three_routes_reach_base() {
     w.tick_defense(false);
     assert!(w.repair_coil(0));
     assert!(!w.repair_coil(0));
+}
+
+#[test]
+fn late_waves_switch_flanks_then_rush_all_bridges() {
+    let mut w = World::with_seed(4, 8);
+    w.mode = GameMode::Zombie;
+    for i in 0..4 {
+        add_human(&mut w, &format!("p{i}"));
+    }
+    w.regenerate_map();
+    w.start_match();
+    w.defense.wave = 15;
+    for wave in 16..=20 {
+        w.server_time = w.defense.next_wave_at;
+        loop {
+            let radar = w.radar_contacts();
+            w.tick_defense(false);
+            assert_eq!(w.defense.wave, wave);
+            let trio = w.monsters.last_chunk::<3>().unwrap();
+            if radar == 222 {
+                assert!(trio.iter().all(|m| m.id.ends_with("-runner")));
+            }
+            if w.defense.pending == 0 {
+                break;
+            }
+            w.server_time = w.next_spawn_at;
+        }
+        let mut trios = w.monsters.as_chunks::<3>().0.iter();
+        if matches!(wave, 16 | 18) {
+            assert!(trios
+                .clone()
+                .any(|t| t.iter().filter(|m| m.y < -500.).count() == 2));
+            assert!(trios.any(|t| t.iter().filter(|m| m.y > 500.).count() == 2));
+        } else {
+            assert!(trios.all(|t| t.iter().any(|m| m.y < -500.)
+                && t.iter().any(|m| m.y == 0.)
+                && t.iter().any(|m| m.y > 500.)));
+            if wave == 20 {
+                let lanes = w
+                    .monsters
+                    .iter()
+                    .filter(|m| m.id.ends_with("-brute"))
+                    .map(|m| m.y as i32)
+                    .collect::<std::collections::HashSet<_>>();
+                assert_eq!(lanes.len(), 3);
+            } else {
+                assert!(w.monsters.windows(6).any(|pack| {
+                    pack[..3].iter().all(|m| m.id.ends_with("-cop"))
+                        && pack[3..].iter().all(|m| m.id.ends_with("-runner"))
+                }));
+            }
+        }
+        w.monsters.clear();
+        w.tick_defense(false);
+    }
+    assert_eq!(w.radar_contacts(), 0);
 }

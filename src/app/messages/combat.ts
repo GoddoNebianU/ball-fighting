@@ -22,8 +22,8 @@ export const combat = {
     "全队累计击杀 {kills} 人即可获胜，队友间无伤害。在黄色踏板处可放下侧桥。",
   ],
   "rules.zombie": [
-    "Hold the east bank for 15 waves within 8 min. Each breach costs 10% of base health. Respawn in 3s. Repair coils between waves.",
-    "合作守住东桥头，八分钟内消灭 15 波丧尸。每只突破防线的丧尸会扣除基地 10% 耐久。阵亡后 3 秒复活。波间可修复电网。",
+    "Hold the east bank for 20 waves within 10 min. Each breach costs 10% of base health. Respawn in 3s. Repair coils between waves.",
+    "合作守住东桥头，十分钟内消灭 20 波丧尸。每只突破防线的丧尸会扣除基地 10% 耐久。阵亡后 3 秒复活。波间可修复电网。",
   ],
   "vehicle.buggy": ["Buggy", "越野车"],
   "vehicle.tank": ["Tank", "坦克"],
@@ -107,7 +107,8 @@ export const combat = {
     "Wave {wave}/{waves} · {left} left",
     "第 {wave}/{waves} 波 · 余 {left}",
   ],
-  "hud.nextWave": ["Next wave in {time}s", "下波 {time} 秒"],
+  "hud.nextWave": ["Wave {wave} in {time}s", "第 {wave} 波 · {time} 秒后"],
+  "hud.finalWave": ["Final wave in {time}s", "最终波 · {time} 秒后"],
   "hud.base": ["Base {health}%", "基地 {health}%"],
   "monster.zombie": ["Zombie", "丧尸"],
   "hud.performance": [
