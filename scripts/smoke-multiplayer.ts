@@ -1,3 +1,4 @@
+import { campType } from "../shared/sim/wildlife";
 import { ARENA } from "../shared/sim/config";
 import { strict as assert } from "node:assert";
 
@@ -422,12 +423,13 @@ try {
     ),
     "fresh vehicles should start empty, stationary and at full durability",
   );
-  assert.ok(started.snapshot.monsters.some((m) => m.ranged));
-  assert.ok(started.snapshot.monsters.some((m) => !m.ranged));
-  for (const kind of ["star_spawn", "deep_one", "shoggoth"]) {
-    assert.ok(
-      started.snapshot.monsters.some((monster) => monster.kind === kind),
-      `missing monster kind ${kind}`,
+  for (const [i, m] of started.snapshot.monsters.entries()) {
+    assert.equal(campType(m.kind), i);
+    assert.equal(m.health, m.maxHealth);
+    assert.equal(m.cast, undefined);
+    assert.equal(
+      m.ranged,
+      i === 0 || m.kind === "dredger" || m.kind === "hydra",
     );
   }
   assert.ok(started.snapshot.trees.length > 0, "harvest trees missing");

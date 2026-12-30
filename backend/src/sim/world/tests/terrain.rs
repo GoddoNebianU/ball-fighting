@@ -6,12 +6,8 @@ fn compact_map_population() {
     w.regenerate_map();
     w.start_match();
     assert_eq!(w.monsters.len(), 3, "monster count {}", w.monsters.len());
-    for kind in [
-        MonsterKind::StarSpawn,
-        MonsterKind::DeepOne,
-        MonsterKind::Shoggoth,
-    ] {
-        assert!(w.monsters.iter().any(|m| m.kind == kind), "{kind:?}");
+    for (m, camp) in w.monsters.iter().zip(crate::sim::types::CAMPS) {
+        assert!(camp.contains(&m.kind));
     }
     assert_eq!(w.trees.len(), 4, "tree count {}", w.trees.len());
 }

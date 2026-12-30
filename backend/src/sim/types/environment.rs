@@ -3,137 +3,219 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[repr(u8)]
 pub enum MonsterKind {
     #[default]
-    StarSpawn,
-    DeepOne,
+    Pallmoth = 1,
+    Splitjaw,
+    Knell,
+    Widow,
+    Dredger,
+    Bonecrab,
+    Lantern,
+    Lamprey,
+    Puffcap,
+    Hydra,
     Zombie,
-    Shoggoth,
-    Nightgaunt,
-    ElderThing,
     Grove,
 }
 
+// Each side cycles independently. The offset is stable across rematches.
+pub const CAMPS: [&[MonsterKind]; 3] = {
+    use MonsterKind::*;
+    [
+        &[Pallmoth, Widow, Lantern, Puffcap],
+        &[Splitjaw, Dredger, Bonecrab, Lamprey],
+        &[Knell, Hydra],
+    ]
+};
+
 impl MonsterKind {
     pub fn ranged(self) -> bool {
-        matches!(self, Self::StarSpawn | Self::ElderThing)
+        matches!(
+            self,
+            Self::Pallmoth
+                | Self::Widow
+                | Self::Lantern
+                | Self::Puffcap
+                | Self::Dredger
+                | Self::Hydra
+        )
+    }
+
+    pub fn elite(self) -> bool {
+        matches!(self, Self::Hydra | Self::Knell)
+    }
+
+    pub fn successor(self) -> Self {
+        for camp in CAMPS {
+            if let Some(i) = camp.iter().position(|&kind| kind == self) {
+                return camp[(i + 1) % camp.len()];
+            }
+        }
+        self
     }
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::StarSpawn => "星之精",
-            Self::DeepOne => "深潜者",
+            Self::Pallmoth => "丧眼蛾",
+            Self::Splitjaw => "裂颚兽",
+            Self::Knell => "丧钟",
+            Self::Widow => "缝尸蛛",
+            Self::Dredger => "捞尸棺",
+            Self::Bonecrab => "骨盾蟹",
+            Self::Lantern => "窥灯鬼",
+            Self::Lamprey => "吸髓鳗",
+            Self::Puffcap => "肺孢菌",
+            Self::Hydra => "三首溺龙",
             Self::Zombie => "丧尸",
-            Self::Shoggoth => "修格斯",
-            Self::Nightgaunt => "夜魇",
-            Self::ElderThing => "古老者",
             Self::Grove => "树灵",
         }
     }
 
     pub fn radius(self) -> f64 {
         match self {
-            Self::Shoggoth => 86.0,
-            Self::ElderThing => 31.0,
-            _ => 25.0,
+            Self::Knell | Self::Hydra => 76.,
+            Self::Bonecrab | Self::Splitjaw => 38.,
+            Self::Zombie | Self::Grove => 25.,
+            _ => 31.,
         }
     }
 
     pub fn max_health(self) -> f64 {
         match self {
-            Self::StarSpawn => 60.0,
-            Self::DeepOne | Self::Zombie => 48.0,
-            Self::Shoggoth => 540.0,
-            Self::Nightgaunt => 36.0,
-            Self::ElderThing => 95.0,
+            Self::Knell | Self::Hydra => 540.,
+            Self::Splitjaw => 108.,
+            Self::Bonecrab => 118.,
+            Self::Zombie => 48.,
             Self::Grove => 120.,
+            Self::Pallmoth => 84.,
+            Self::Lamprey | Self::Lantern => 125.,
+            _ => 96.,
         }
     }
 
     pub fn speed(self) -> f64 {
         match self {
-            Self::StarSpawn => 105.0,
-            Self::DeepOne | Self::Zombie => 175.0,
-            Self::Shoggoth => 76.0,
-            Self::Nightgaunt => 215.0,
-            Self::ElderThing => 78.0,
+            Self::Splitjaw | Self::Zombie => 175.,
+            Self::Lamprey => 192.,
+            Self::Knell | Self::Hydra => 68.,
+            Self::Puffcap | Self::Dredger => 54.,
             Self::Grove => 255.,
+            _ => 110.,
         }
     }
 
     pub fn damage(self) -> f64 {
         match self {
-            Self::StarSpawn => 12.0,
-            Self::DeepOne | Self::Zombie => 14.0,
-            Self::Shoggoth => 64.0,
-            Self::Nightgaunt => 11.0,
-            Self::ElderThing => 16.0,
+            Self::Pallmoth => 18.,
+            Self::Splitjaw => 28.,
+            Self::Knell => 42.,
+            Self::Widow => 23.,
+            Self::Dredger => 16.,
+            Self::Bonecrab => 32.,
+            Self::Lantern => 25.,
+            Self::Lamprey => 6.,
+            Self::Puffcap => 7.,
+            Self::Hydra => 30.,
+            Self::Zombie => 14.,
             Self::Grove => 15.,
         }
     }
 
     pub fn attack_range(self) -> f64 {
         match self {
-            Self::StarSpawn => 380.0,
-            Self::DeepOne | Self::Zombie => 62.0,
-            Self::Shoggoth => 310.0,
-            Self::Nightgaunt => 58.0,
-            Self::ElderThing => 360.0,
+            Self::Pallmoth | Self::Hydra => 360.,
+            Self::Splitjaw => 235.,
+            Self::Knell | Self::Dredger | Self::Puffcap => 310.,
+            Self::Bonecrab => 155.,
+            Self::Widow => 280.,
+            Self::Lantern => 350.,
+            Self::Lamprey => 245.,
+            Self::Zombie => 62.,
             Self::Grove => 76.,
         }
     }
 
     pub fn attack_cooldown(self) -> f64 {
         match self {
-            Self::StarSpawn => 1700.0,
-            Self::DeepOne | Self::Zombie => 850.0,
-            Self::Shoggoth => 2400.0,
-            Self::Nightgaunt => 700.0,
-            Self::ElderThing => 2300.0,
+            Self::Zombie => 850.,
             Self::Grove => 790.,
+            Self::Knell | Self::Hydra => 1650.,
+            _ => 1200.,
         }
     }
 
     pub fn respawn_ms(self) -> f64 {
-        match self {
-            Self::StarSpawn => 18000.0,
-            Self::DeepOne | Self::Zombie => 16000.0,
-            Self::Shoggoth => 45000.0,
-            Self::Nightgaunt => 15000.0,
-            Self::ElderThing => 20000.0,
-            Self::Grove => 0.,
-        }
-    }
-
-    pub fn projectile_speed(self) -> f64 {
-        match self {
-            Self::ElderThing => 360.0,
-            _ => 410.0,
+        if self.elite() {
+            38000.
+        } else {
+            14000.
         }
     }
 
     pub fn coin_drops(self) -> usize {
         match self {
-            Self::StarSpawn => 2,
-            Self::DeepOne | Self::Zombie => 1,
-            Self::Shoggoth => 6,
-            Self::Nightgaunt => 1,
-            Self::ElderThing => 3,
-            Self::Grove => 0,
+            Self::Knell | Self::Hydra => 6,
+            Self::Zombie | Self::Grove => 0,
+            Self::Dredger => 3,
+            _ => 2,
         }
     }
 
-    /// Heavier creatures take less launch velocity from a vehicle ram.
     pub fn ram_knockback_multiplier(self) -> f64 {
         match self {
-            Self::StarSpawn => 1.0,
-            Self::DeepOne | Self::Zombie => 1.05,
-            Self::Shoggoth => 0.15,
-            Self::Nightgaunt => 1.2,
-            Self::ElderThing => 0.7,
+            Self::Knell | Self::Hydra => 0.15,
+            Self::Bonecrab => 0.45,
+            Self::Zombie => 1.05,
             Self::Grove => 0.85,
+            _ => 1.,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum WildMove {
+    Volley = 1,
+    Charge,
+    Rush,
+    Weave,
+    Wire,
+    Gaze,
+    Siphon,
+    Drain,
+    Hook,
+    Cleave,
+    Sow,
+    Cloud,
+    Toll,
+    Echo,
+    Maul,
+    Exposed,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct WildCast {
+    pub kind: WildMove,
+    pub origin: Point,
+    pub target: Point,
+    pub start: f64,
+    pub due: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct WildMind {
+    pub focus: String,
+    pub seen: Point,
+    pub memory_until: f64,
+    pub attacker: String,
+    pub angry_until: f64,
+    pub next_scan: f64,
+    pub pulse_at: f64,
+    pub beat: u8,
+    pub returning: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,6 +295,10 @@ pub struct Point {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Monster {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cast: Option<WildCast>,
+    #[serde(skip)]
+    pub mind: Option<Box<WildMind>>,
     pub z: f64,
     #[serde(skip)]
     pub flight: Option<Flight>,

@@ -216,6 +216,22 @@ impl World {
 
     pub(super) fn effect_snapshot(&self) -> Vec<Strike> {
         let mut out = self.strikes.clone();
+        for m in &self.monsters {
+            if m.health <= 0.
+                && !matches!(m.kind, MonsterKind::Zombie | MonsterKind::Grove)
+                && m.id != "wild-guard"
+            {
+                out.push(Strike {
+                    origin: m.home,
+                    target: m.home,
+                    owner: m.id.clone(),
+                    kind: if m.kind.elite() { 23 } else { 22 },
+                    start: m.respawn_at - m.kind.respawn_ms(),
+                    due: m.respawn_at,
+                    damage: 0.,
+                });
+            }
+        }
         for l in &self.links {
             if let Some((i, t, _)) = self.linked(l) {
                 let p = &self.players[i];

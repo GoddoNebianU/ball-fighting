@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn vehicles_drop_on_exit_and_monsters_reward_once() {
     let mut w = make_fixture();
+    w.camp_seed = 0;
     w.regenerate_map();
     w.start_match();
     let v = w.vehicles[0].clone();
@@ -22,7 +23,7 @@ fn vehicles_drop_on_exit_and_monsters_reward_once() {
     let index = w
         .monsters
         .iter()
-        .position(|m| !m.kind.ranged() && m.max_health <= 60.0)
+        .position(|m| m.kind == MonsterKind::Splitjaw)
         .expect("melee monster");
     let mkind = w.monsters[index].kind;
     let mx = w.monsters[index].x;
@@ -31,6 +32,10 @@ fn vehicles_drop_on_exit_and_monsters_reward_once() {
     w.players[0].x = mx - 20.;
     w.players[0].y = my;
     w.server_time = 2000.;
+    w.update_monsters(STEP);
+    assert_eq!(w.players[0].health, ARENA.max_health);
+    w.server_time += 650.;
+    w.update_monsters(STEP);
     w.update_monsters(STEP);
     assert!(w.players[0].health < ARENA.max_health);
     for _ in 0..3 {
@@ -287,7 +292,7 @@ fn moving_vehicles_ram_and_launch_monsters() {
     world.monsters.clear();
     world.monsters.push(Monster {
         id: "wild-test".to_string(),
-        kind: MonsterKind::DeepOne,
+        kind: MonsterKind::Splitjaw,
         ranged: false,
         x: 58.0,
         y: 0.0,

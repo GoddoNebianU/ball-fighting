@@ -1,6 +1,6 @@
 use super::*;
 
-// Shared warning types on the wire: grenade, barrage, lightning, elite slam, fireball.
+// Shared warning types on the wire: grenade, barrage, lightning, chef slam, fireball.
 impl World {
     pub(super) fn throw_lob(&mut self, index: usize, weapon: WeaponDef) {
         let p = &mut self.players[index];

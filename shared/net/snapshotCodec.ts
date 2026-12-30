@@ -1,3 +1,4 @@
+import { MONSTER_KINDS, WILD_MOVES, campType } from "../sim/wildlife";
 import { VEHICLE_KINDS } from "../sim/vehicles";
 import { zombieRole } from "../sim/zombies";
 /**
@@ -15,7 +16,6 @@ import type {
   KillFeedEntry,
   MonsterSnapshot,
   PackSnapshot,
-  MonsterKind,
   PlayerAnimState,
   PlayerSnapshot,
   TreeKind,
@@ -27,7 +27,7 @@ import type {
 
 import { FLEET } from "../sim/fleet";
 import { OFFENSE, DEFENSE, type ModSocket } from "../sim/types";
-export const SNAPSHOT_CODEC_VERSION = 13;
+export const SNAPSHOT_CODEC_VERSION = 14;
 function readSocket(
   reader: SnapshotReader,
   slot: "offense" | "defense",
@@ -44,15 +44,6 @@ function readSocket(
 }
 
 const MODES: readonly GameMode[] = ["ffa", "team", "zombie"];
-const MONSTER_KINDS: readonly MonsterKind[] = [
-  "star_spawn",
-  "deep_one",
-  "shoggoth",
-  "nightgaunt",
-  "elder_thing",
-  "zombie",
-  "grove",
-];
 const TREE_KINDS: readonly TreeKind[] = ["eye_tree", "tentacle_tree"];
 const VEHICLE_SEATS: readonly VehicleSeat[] = ["driver", "passenger"];
 const STATUSES: readonly GameStatus[] = [
@@ -233,8 +224,19 @@ function readMonster(reader: SnapshotReader): MonsterSnapshot {
   const kind = readEnum(MONSTER_KINDS, reader.u8() - 1, "monster kind");
   const ranged =
     (kind === "zombie" && zombieRole(id) === "bloater") ||
-    kind === "star_spawn" ||
-    kind === "elder_thing";
+    campType(kind) === 0 ||
+    kind === "dredger" ||
+    kind === "hydra";
+  const code = kind === "grove" || kind === "zombie" ? 0 : reader.u8();
+  const cast = code
+    ? {
+        kind: readEnum(WILD_MOVES, code - 1, "wild move"),
+        origin: reader.point(),
+        target: reader.point(),
+        start: reader.f32(),
+        due: reader.f32(),
+      }
+    : undefined;
   return {
     id,
     x,
@@ -243,6 +245,7 @@ function readMonster(reader: SnapshotReader): MonsterSnapshot {
     z,
     kind,
     ranged,
+    ...(cast ? { cast } : {}),
     health,
     maxHealth,
     ...(kind === "grove" ? { ownerId: reader.string() } : {}),

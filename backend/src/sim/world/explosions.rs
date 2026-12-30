@@ -23,13 +23,7 @@ impl World {
         z: f64,
     ) {
         let name = if weapon_index == 0 {
-            if owner_id.starts_with("zombie-") {
-                MonsterKind::Zombie
-            } else {
-                MonsterKind::Shoggoth
-            }
-            .name()
-            .to_string()
+            MonsterKind::Zombie.name().to_string()
         } else if let Some(owner) = self.get_player(owner_id) {
             owner.name.clone()
         } else {

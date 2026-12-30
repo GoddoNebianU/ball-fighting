@@ -132,11 +132,16 @@ export function aiDifficultyLabel(value: "easy" | "normal" | "hard"): string {
 const AI_NAME_PATTERN = /^AI (\d+)·(简单|普通|困难|Easy|Normal|Hard)$/;
 const MONSTER_NAME_KEYS: Record<string, TranslationKey> = {
   丧尸: "monster.zombie",
-  星之精: "monster.starSpawn",
-  深潜者: "monster.deepOne",
-  修格斯: "monster.shoggoth",
-  夜魇: "monster.nightgaunt",
-  古老者: "monster.elderThing",
+  丧眼蛾: "monster.pallmoth",
+  裂颚兽: "monster.splitjaw",
+  丧钟: "monster.knell",
+  缝尸蛛: "monster.widow",
+  捞尸棺: "monster.dredger",
+  骨盾蟹: "monster.bonecrab",
+  窥灯鬼: "monster.lantern",
+  吸髓鳗: "monster.lamprey",
+  肺孢菌: "monster.puffcap",
+  三首溺龙: "monster.hydra",
 };
 
 /** Server-generated AI names carry the difficulty tier; rebuild them locally. */

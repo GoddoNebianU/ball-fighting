@@ -61,10 +61,14 @@ impl World {
     }
     // Underbrush disappears with the living pine. Firing blind still works.
     pub(crate) fn concealed(&self, observer: &SimPlayer, target: &SimPlayer) -> bool {
+        self.concealed_from(observer.x, observer.y, target)
+    }
+
+    pub(super) fn concealed_from(&self, x: f64, y: f64, target: &SimPlayer) -> bool {
         target.vehicle_id.is_none()
             && target.z <= 0.
             && matches!(target.state, PlayerAnimState::Idle | PlayerAnimState::Walk)
-            && distance(observer.x, observer.y, target.x, target.y) > 225.
+            && distance(x, y, target.x, target.y) > 225.
             && self
                 .obstacles
                 .iter()

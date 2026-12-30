@@ -1,12 +1,7 @@
 use super::*;
 use crate::sim::config::{spawn_points, SpawnPoint};
 use crate::sim::map::layout;
-const MONSTER_KINDS: [MonsterKind; 3] = [
-    MonsterKind::StarSpawn,
-    MonsterKind::DeepOne,
-    MonsterKind::Shoggoth,
-];
-
+use crate::sim::types::CAMPS;
 pub(super) fn pads(mode: GameMode, team: u8) -> [SpawnPoint; 10] {
     if mode == GameMode::Ffa {
         return spawn_points();
@@ -61,7 +56,8 @@ impl World {
         self.restock_depots();
         let plan = layout(self.mode);
         for (placed_monsters, (x, y)) in plan.monsters.into_iter().enumerate() {
-            let kind = MONSTER_KINDS[placed_monsters % MONSTER_KINDS.len()];
+            let camp = CAMPS[placed_monsters];
+            let kind = camp[(self.camp_seed >> (placed_monsters * 2)) as usize % camp.len()];
             let (x, y) = (x.into(), y.into());
             self.monsters.push(Monster {
                 id: format!("wild-{placed_monsters}"),

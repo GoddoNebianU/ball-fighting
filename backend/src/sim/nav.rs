@@ -18,6 +18,7 @@ const DIAGONAL_COST: u32 = 1_414;
 const WALK_MARGIN: f64 = 3.0;
 
 pub struct NavGrid {
+    padding: f64,
     cell: f64,
     half_w: f64,
     half_h: f64,
@@ -32,6 +33,10 @@ impl NavGrid {
     }
 
     pub fn build(obstacles: &[Obstacle]) -> Self {
+        Self::for_radius(obstacles, ARENA.player_radius)
+    }
+
+    pub(super) fn for_radius(obstacles: &[Obstacle], radius: f64) -> Self {
         let cell = CELL_SIZE;
         let half_w = ARENA.width / 2.0;
         let half_h = ARENA.height / 2.0;
@@ -40,7 +45,7 @@ impl NavGrid {
         let mut blocked = vec![false; cols * rows];
 
         // Rasterize only the cells touched by each expanded footprint.
-        let margin = ARENA.player_radius + WALK_MARGIN;
+        let margin = radius + WALK_MARGIN;
         for o in obstacles {
             let span = |center: f64, half: f64, count: usize| {
                 let lo = ((center - half - margin) / cell).floor() as usize;
@@ -58,6 +63,7 @@ impl NavGrid {
             }
         }
         Self {
+            padding: (radius - 1.).max(1.),
             cell,
             half_w,
             half_h,
@@ -81,7 +87,7 @@ impl NavGrid {
             return Vec::new();
         }
 
-        let walk_padding = (ARENA.player_radius - 1.0).max(1.0);
+        let walk_padding = self.padding;
         if line_clear(start, goal, obstacles, walk_padding) {
             return vec![goal];
         }

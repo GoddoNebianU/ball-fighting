@@ -33,6 +33,31 @@ Hold Block to brake and pivot. Aim independently. Press E to enter or exit. See 
 
 Tap coins to reserve one item. Follow the arrow to buy it at a stall. Tap again to cancel. Death clears the reservation. Equip one attack and one defense module. Swaps keep rank and cooldown. Shopping leaves the match running.
 
+## Wild camps
+
+Free-for-all and team deathmatch each have three camps. The room seed picks the opening creatures. Each kill advances that camp through its own rotation. Gold arcs on the minimap show respawn progress. Anyone can collect dropped coins. Wild kills give no match points.
+
+| Marker      | Rotation                                | Last-hit reward                                                                          | Respawn |
+| ----------- | --------------------------------------- | ---------------------------------------------------------------------------------------- | ------- |
+| Blue shield | Pallmoth → Widow → Lantern → Puffcap    | +16 shield, capped at 50                                                                 | 14s     |
+| Green cross | Splitjaw → Dredger → Bonecrab → Lamprey | +22 HP, capped at full health                                                            | 14s     |
+| Purple dot  | Knell ↔ Hydra                           | 50 shield plus barrage for Classic, full mana for casters or lightning for other classes | 38s     |
+
+[All ten creatures](screenshots/wildlife.jpg) · [Hydra in a live match](screenshots/wild-hydra.jpg)
+
+Watch the ground warnings. When the mint ring appears, hit the exposed creature for 35% extra damage. Disengaged monsters return to camp and gradually heal.
+
+- **Pallmoth** leads a three-shot fan. Reverse after the lanes appear. Only one shot per volley can hurt you.
+- **Widow** alternates between fencing off the approach and laying silk at your feet. Walk around the ends. The first crossing triggers a knockback.
+- **Lantern** hurts anyone facing its flash. Aim away or take cover.
+- **Puffcap** seeds a fixed patch of spores. Leave the circle for two seconds before picking up coins.
+- **Splitjaw** rushes in a straight line. Sidestep or bait it into a wall for a 1.25s opening.
+- **Dredger** reels in the first player in its hook lane. It also guards some free-for-all drops. Defeat the guard and claim the crate in person. The guard grants no direct heal.
+- **Bonecrab** deflects 65% of damage from the front. Get behind its pincer arc or hit it during recovery.
+- **Lamprey** heals from actual HP drained. Break the link with distance or cover. Shields deny healing.
+- **Knell** strikes a ring. Step inside or outside it. At half health or below, it hits the center next.
+- **Hydra** bites three times down a line, 0.38s apart. Move sideways to clear all three markers.
+
 ## Quick start
 
 ```sh
@@ -65,7 +90,7 @@ Start the backend before smoke tests. Use `bun run ai:cycle` for class matchups 
 
 ## Match transport
 
-The server simulates at 60 Hz and sends binary snapshots at 30 Hz. Clients replay unacknowledged inputs after lastProcessedSeq. Rooms and chat use WebSocket. Matches use WebTransport for inputs, snapshots and events with WebSocket fallback. Deploy matching client and server builds.
+The server simulates at 60 Hz and sends binary snapshots at 30 Hz. Clients replay unacknowledged inputs after lastProcessedSeq. Rooms and chat use WebSocket. Matches use WebTransport for inputs, snapshots and events with WebSocket fallback. Snapshot v14 carries wild attack origins, targets and timing. Deploy matching client and server builds.
 
 ## Deployment
 

@@ -168,8 +168,8 @@ export const characters = {
     "格挡起手可弹反，回旋刃能全向挡弹。换位后召回手里剑可改变回镖路线。",
   ],
   "ninja.elite": [
-    "{name} defeated the titan · Shield + lightning",
-    "{name} 击倒巨型修格斯，获得护盾和雷暴",
+    "{name} defeated the boss · Shield + lightning",
+    "{name} 击倒中央首领，获得护盾和雷暴",
   ],
   "weapon.12.name": ["Shuriken", "手里剑"],
   "weapon.12.short": ["Shuriken", "手里剑"],
@@ -185,8 +185,8 @@ export const characters = {
   "ninja.spin": ["Knock back foes on all sides", "旋转双刃，击退四周敌人"],
   "skin.mage": ["Fire Mage", "火焰法师"],
   "mage.elite": [
-    "{name} defeated the titan · Shield + full mana",
-    "{name} 击倒巨型修格斯，获得护盾并回满法力",
+    "{name} defeated the boss · Shield + full mana",
+    "{name} 击倒中央首领，获得护盾并回满法力",
   ],
   "mage.help": [
     "Hold Magic Missile to breathe fire. Stack up to three burns, then use Burnout to ignite nearby targets.",

@@ -1,3 +1,4 @@
+import { wildRadius } from "@shared/sim/wildlife";
 import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { concealed, elevation, sectionAt } from "@shared/sim/terrain";
 import type {
@@ -263,7 +264,8 @@ export function resolveAim(
               ) <= spec.bodyRadius
             );
           })
-        : Math.hypot(x - point.x, screenY - point.y) < 26;
+        : Math.hypot(x - point.x, screenY - point.y) <
+          ("team" in enemy ? 26 : wildRadius(enemy.kind));
       if (inside) {
         const q = lob ? enemy : groundPoint(x, screenY, ez + height, yaw);
         aim = Math.atan2(q.y - p.y, q.x - p.x);

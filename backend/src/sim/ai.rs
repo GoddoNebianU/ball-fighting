@@ -726,6 +726,9 @@ impl World {
             }
             input.interact = false;
             self.operate(index, &mut ai_state, &mut input);
+            if !dodging && !evading_melee && self.mode != super::types::GameMode::Zombie {
+                self.evade_camp(index, &profile, &mut input);
+            }
             #[cfg(test)]
             if let Some(lock) = tactic.lock {
                 input.weapon_index = lock;

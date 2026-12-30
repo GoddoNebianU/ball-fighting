@@ -187,7 +187,7 @@ impl World {
         if site.kind == DropKind::Guarded {
             match self.monsters.iter().find(|m| m.id == "wild-guard") {
                 None => {
-                    let kind = MonsterKind::ElderThing;
+                    let kind = MonsterKind::Dredger;
                     self.monsters.push(Monster {
                         id: "wild-guard".into(),
                         kind,

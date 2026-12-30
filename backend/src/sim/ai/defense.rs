@@ -139,3 +139,81 @@ impl World {
         dodging
     }
 }
+
+impl World {
+    // Respond to the same windups as humans. One decision per warning, with
+    // the room's reaction delay. Player projectiles and swings take priority.
+    pub(super) fn evade_camp(&self, index: usize, profile: &AiProfile, input: &mut MoveInput) {
+        use crate::sim::types::WildMove::*;
+        let p = &self.players[index];
+        if p.z > 0. || p.vehicle_id.is_some() {
+            return;
+        }
+        for m in &self.monsters {
+            let Some(c) = m.cast else {
+                continue;
+            };
+            if self.server_time < c.start + profile.reaction_min_ms
+                || hash_unit(&p.id, c.start.to_bits().rotate_right(32))
+                    >= 2. * profile.dodge_chance - 1.
+                || distance(p.x, p.y, m.x, m.y) > profile.sight_range
+                || !self.path_clear(m.x, m.y, p.x, p.y, 0.)
+            {
+                continue;
+            }
+            let (dx, dy) = (p.x - c.origin.x, p.y - c.origin.y);
+            let d = dx.hypot(dy);
+            let side = |x: f64, y: f64| {
+                let (u, v) = (m.aim.cos(), m.aim.sin());
+                let cross = y * u - x * v;
+                let sign = if cross < 0. { -1. } else { 1. };
+                (cross.abs(), (-v * sign, u * sign))
+            };
+            let away = if d < 1. { (1., 0.) } else { (dx, dy) };
+            let (x, y) = match c.kind {
+                Gaze if d <= m.kind.attack_range() => {
+                    if self.server_time > c.due - 360. {
+                        input.aim = dy.atan2(dx);
+                        input.attack = false;
+                    }
+                    continue;
+                }
+                Toll if (102. ..=320.).contains(&d) => {
+                    if d < 210. {
+                        (-dx, -dy)
+                    } else {
+                        away
+                    }
+                }
+                Echo if d < 125. => away,
+                Cleave if d < 175. => away,
+                Charge | Hook
+                    if crate::sim::geometry::segment_circle_hit(
+                        c.origin.x, c.origin.y, c.target.x, c.target.y, p.x, p.y, 72.,
+                    ) =>
+                {
+                    side(dx, dy).1
+                }
+                Maul if distance(p.x, p.y, c.target.x, c.target.y) < 204.
+                    && side(dx, dy).0 < 100. =>
+                {
+                    side(dx, dy).1
+                }
+                Siphon | Drain if distance(p.x, p.y, c.target.x, c.target.y) < 20. => away,
+                Sow | Cloud if distance(p.x, p.y, c.target.x, c.target.y) < 110. => {
+                    let (x, y) = (p.x - c.target.x, p.y - c.target.y);
+                    if x.hypot(y) < 1. {
+                        away
+                    } else {
+                        (x, y)
+                    }
+                }
+                _ => continue,
+            };
+            let (x, y) = self.steer_around_obstacles(p.x, p.y, x, y);
+            set_move(input, x, y);
+            input.block = false;
+            return;
+        }
+    }
+}

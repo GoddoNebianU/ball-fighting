@@ -301,7 +301,7 @@ impl World {
                         if owner_id.starts_with("zombie-") {
                             MonsterKind::Zombie.name().into()
                         } else {
-                            "游猎者".into()
+                            MonsterKind::Pallmoth.name().into()
                         }
                     });
                 if weapon_index == FIRE_BOLT {

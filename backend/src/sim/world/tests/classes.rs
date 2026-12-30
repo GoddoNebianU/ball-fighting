@@ -140,11 +140,7 @@ fn mage_loot_and_restarts_respect_the_staff_loadout() {
         w.players[0].gold = 100;
         assert!(!w.buy_shop_item("attacker", "barrage"));
         w.players[0].mana = 7.;
-        let elite = w
-            .monsters
-            .iter()
-            .position(|m| m.kind == MonsterKind::Shoggoth)
-            .unwrap();
+        let elite = w.monsters.iter().position(|m| m.kind.elite()).unwrap();
         w.hurt_monster(elite, "attacker", FIREBALL, 1000.);
         assert_eq!(
             (w.players[0].shield, w.players[0].barrage, w.players[0].mana),

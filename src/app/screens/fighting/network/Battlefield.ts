@@ -1,3 +1,6 @@
+import { drawWild } from "./WildModels";
+import { drawWildWarning } from "./WildWarnings";
+import { campType } from "@shared/sim/wildlife";
 import { DistrictModels } from "./DistrictModels";
 import { drawProjectile, projectileYaw } from "./ProjectileModels";
 import { drawStrikes } from "./StrikeModels";
@@ -323,6 +326,24 @@ export class Battlefield {
     );
     b.setMatrixAt(b.count, this.pose);
     b.setColorAt(b.count++, this.tint.setHex(color));
+  }
+  private label(id: string) {
+    let label = this.labels.get(id);
+    if (!label) {
+      label = new Text({
+        style: {
+          fontFamily: FONT_FAMILY,
+          fontSize: 12,
+          fontWeight: "bold",
+          fill: 0xffffff,
+          stroke: { color: INK, width: 3 },
+        },
+      });
+      label.anchor.set(0.5, 1);
+      this.overlay.addChild(label);
+      this.labels.set(id, label);
+    }
+    return label;
   }
   private visible(p: Vec2, r = 140, height?: number) {
     const dx = p.x - this.cx,
@@ -670,21 +691,7 @@ export class Battlefield {
         z,
       );
       drawPlayer(this.brush, this.angle, p, local, time);
-      let label = this.labels.get(p.id);
-      if (!label) {
-        label = new Text({
-          style: {
-            fontFamily: FONT_FAMILY,
-            fontSize: 12,
-            fontWeight: "bold",
-            fill: 0xffffff,
-            stroke: { color: INK, width: 3 },
-          },
-        });
-        label.anchor.set(0.5, 1);
-        this.overlay.addChild(label);
-        this.labels.set(p.id, label);
-      }
+      const label = this.label(p.id);
       label.visible = !local || (s.mode !== "zombie" && inBrush(map, p));
       if (label.visible)
         label.text = local ? t("hud.brush") : combatName(p.name);
@@ -717,7 +724,7 @@ export class Battlefield {
       drawProjectile(v, time, b);
     }
     for (const v of s.monsters)
-      if (this.visible(v) && v.health > 0) {
+      if (this.visible(v, v.cast ? 530 : 155) && v.health > 0) {
         this.trail(v.id, v.x, v.y, 0);
         this.at(v.x, v.y, v.aim, v.z ?? 0);
         if (v.kind === "grove") {
@@ -787,26 +794,41 @@ export class Battlefield {
           }
           continue;
         }
-        const r = v.kind === "shoggoth" ? 52 : v.kind === "deep_one" ? 24 : 32;
-        condition(v, 2 * r + (v.z ?? 0));
-        const color = v.ranged ? 0x633947 : 0x344e49;
-        b(color, 0, 0, r, r * 2, r * 2, r * 2, "rock");
-        b(0xe7ae40, r * 0.6, 0, r * 1.6, r * 0.6, r * 0.88, r * 0.6, "ball");
-        for (let i = 0; i < 8; i++) {
-          this.brush.yaw = v.aim + i * 0.785;
-          b(
-            color,
-            r,
-            0,
-            15 + 6 * Math.sin(time * 0.006 + i),
-            r * 1.7,
-            13,
-            16,
-            "ball",
-            0.4,
-            -0.4,
-          );
-        }
+        drawWild(b, v, time);
+        drawWildWarning(v, time, this.setOrigin, b);
+        const camp = campType(v.kind);
+        const height =
+          (v.kind === "hydra"
+            ? 255
+            : v.kind === "knell"
+              ? 214
+              : v.kind === "pallmoth"
+                ? 165
+                : v.kind === "lantern" || v.kind === "dredger"
+                  ? 138
+                  : 106) + (v.z ?? 0);
+        condition(v, height);
+        const label = this.label(v.id);
+        const tip =
+          v.cast?.kind === "exposed"
+            ? t("wild.exposed")
+            : v.cast?.kind === "echo"
+              ? t("wild.echo")
+              : v.cast
+                ? t(`wild.${v.kind}`)
+                : camp === 2 || v.id === "wild-guard"
+                  ? ""
+                  : t(camp === 0 ? "wild.shield" : "wild.heal");
+        const name = t(`monster.${v.kind}`);
+        label.text = tip ? (this.touch ? tip : name + " · " + tip) : name;
+        label.visible = true;
+        label.tint =
+          v.cast?.kind === "exposed" ? 0x75ffdc : v.cast ? 0xffcc85 : 0xffeed3;
+        const point = screenPoint(v.x, v.y, height + elevation(v.x, v.y), yaw);
+        label.position.set(
+          point.x * scale + offset.x,
+          point.y * scale + offset.y - 18,
+        );
       }
     for (const v of s.trees)
       if (this.visible(v) && v.health > 0) {

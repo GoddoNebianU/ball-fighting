@@ -139,4 +139,5 @@ mod fleet;
 mod match_rules;
 mod terrain;
 mod vehicles;
+mod wildlife;
 mod zombies;

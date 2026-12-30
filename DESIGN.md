@@ -28,6 +28,12 @@
 - 切换面板替换右侧动作区。施放方式由[共享规则](shared/sim/weapons.ts)决定。需要落点或蓄力时提示松手，拖到 × 取消。
 - Three.js、Pixi 和小地图共用服务端地图。用逻辑视口与 cameraScaleForViewport 保持 WORLD_VIEW_AREA 恒定。像素密度只影响清晰度。
 
+### [野怪轮廓](screenshots/wildlife.jpg)与[实战预警](screenshots/wild-hydra.jpg)
+
+[WildModels](src/app/screens/fighting/network/WildModels.ts) 复用战场实例批次，按物种绘制关节、骨甲和口器。收钳、翼展、头颈探出等动作与服务器出招同步。[WildWarnings](src/app/screens/fighting/network/WildWarnings.ts) 以锁定点绘制冲锋通道、扇区、环带和连续落点。红色表示危险边界，金色表示出招进度，青绿色表示安全内圈或可追打的破绽。触屏优先显示反制动作。
+
+小地图用蓝盾、绿十字和紫点区分营地。野怪死亡后，标记改为从营地原点开始计时的金色圆弧。刷新前最后 3 秒在地面显示收缩环。丧尸和树灵沿用各自的标记。
+
 ## 验收
 
 检查中英文、长昵称、十人结算、刘海和底部安全区。覆盖 320 × 568、390 × 844、568 × 320、844 × 390 和桌面。验证双杆、两种开火、取消、换武器、商店、复活和返回大厅。

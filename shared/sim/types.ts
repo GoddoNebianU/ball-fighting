@@ -97,14 +97,15 @@ export interface GameMap {
 
 export type TreeKind = "eye_tree" | "tentacle_tree";
 
-export type MonsterKind =
-  | "zombie"
-  | "star_spawn"
-  | "deep_one"
-  | "shoggoth"
-  | "nightgaunt"
-  | "elder_thing"
-  | "grove";
+import type { MonsterKind, WILD_MOVES } from "./wildlife";
+export type { MonsterKind } from "./wildlife";
+export interface WildCast {
+  kind: (typeof WILD_MOVES)[number];
+  origin: Vec2;
+  target: Vec2;
+  start: number;
+  due: number;
+}
 
 export interface MoveInput {
   respawnSkin?: number;
@@ -235,6 +236,7 @@ export const MODE_MAP = {
 } as const;
 export type GameMode = keyof typeof MODE_MAP;
 export interface MonsterSnapshot extends Vec2 {
+  cast?: WildCast;
   z?: number;
   ownerId?: string;
   id: string;

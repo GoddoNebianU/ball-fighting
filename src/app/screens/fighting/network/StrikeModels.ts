@@ -1,3 +1,4 @@
+import { CAMP_RESPAWN, ELITE_RESPAWN } from "@shared/sim/wildlife";
 import type { GameMap } from "@shared/sim/types";
 import {
   WINDUP,
@@ -68,6 +69,15 @@ export function drawStrikes(
     const t = Math.min(1, Math.max(0, (time - v.start) / (v.due - v.start)));
     const end = landingHeight(map, v.target);
     at(v.target.x, v.target.y, 0, end, 0);
+    if (v.kind === CAMP_RESPAWN || v.kind === ELITE_RESPAWN) {
+      if (v.due - time < 3000) {
+        const size = v.kind === ELITE_RESPAWN ? 154 : 75;
+        b(0x9551cb, 0, 0, 4, size, size, 7, "ring");
+        const d = (size * (v.due - time)) / 3000;
+        if (d > 0) b(0xffcf73, 0, 0, 6, d, d, 6, "ring");
+      }
+      continue;
+    }
     if (v.kind >= FLAME) {
       drawEffect(b, v, t, time);
       continue;

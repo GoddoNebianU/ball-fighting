@@ -1,3 +1,4 @@
+import { campType, CAMP_RESPAWN, ELITE_RESPAWN } from "@shared/sim/wildlife";
 import { ARENA } from "@shared/sim/config";
 import type { HudLayout } from "./hudLayout";
 import { Container, Graphics } from "pixi.js";
@@ -185,8 +186,52 @@ export class IslandMinimap extends Container {
             )))
       )
         g.circle(x(m.x), y(m.y), 2.5).fill(0x80ff89).stroke(line);
-      else if (m.kind === "shoggoth")
-        g.circle(x(m.x), y(m.y), 5).fill(0xd44bfd).stroke(line);
+      else if (
+        m.kind !== "zombie" &&
+        m.kind !== "grove" &&
+        m.id !== "wild-guard"
+      ) {
+        const type = campType(m.kind);
+        const mx = x(m.x),
+          my = y(m.y);
+        if (type === 2) g.circle(mx, my, 5).fill(0xd44bfd).stroke(line);
+        else if (type === 0)
+          g.poly([
+            mx - 4,
+            my - 4,
+            mx + 4,
+            my - 4,
+            mx + 4,
+            my + 1,
+            mx,
+            my + 5,
+            mx - 4,
+            my + 1,
+          ])
+            .fill(0x64e6ff)
+            .stroke(line);
+        else
+          g.rect(mx - 4, my - 4, 8, 8)
+            .fill(0x8de980)
+            .stroke(line)
+            .rect(mx - 3, my - 1, 6, 2)
+            .rect(mx - 1, my - 3, 2, 6)
+            .fill(ink);
+      }
+    for (const c of snapshot.strikes) {
+      if (c.kind !== CAMP_RESPAWN && c.kind !== ELITE_RESPAWN) continue;
+      const r = c.kind === ELITE_RESPAWN ? 5 : 4,
+        mx = x(c.target.x),
+        my = y(c.target.y);
+      const t = Math.min(
+        1,
+        Math.max(0, (snapshot.serverTime - c.start) / (c.due - c.start)),
+      );
+      g.circle(mx, my, r)
+        .fill(ink)
+        .arc(mx, my, r, -Math.PI / 2, Math.PI * (2 * t - 0.5))
+        .stroke({ width: 1.8, color: 0xffdf90 });
+    }
     if (!me) return;
     for (const p of snapshot.players) {
       if (me.team && p.team === me.team && p !== me && !p.isDead)

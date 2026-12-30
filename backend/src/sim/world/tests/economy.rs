@@ -150,11 +150,7 @@ fn three_stalls_and_one_elite_are_clear_on_both_islands() {
         assert!(w.buy_shop_item("attacker", "shield"));
         assert_eq!(w.players[0].gold, 0);
     }
-    let bosses: Vec<_> = w
-        .monsters
-        .iter()
-        .filter(|m| m.kind == MonsterKind::Shoggoth)
-        .collect();
+    let bosses: Vec<_> = w.monsters.iter().filter(|m| m.kind.elite()).collect();
     assert_eq!(bosses.len(), 1);
     let boss = bosses[0];
     assert!(boss.kind.radius() > ARENA.player_radius * 2.);
@@ -170,23 +166,23 @@ fn three_stalls_and_one_elite_are_clear_on_both_islands() {
 }
 
 #[test]
-fn elite_warns_before_slam_and_drops_loot_once() {
+fn elite_warns_before_toll_and_drops_loot_once() {
     let mut w = make_fixture();
+    w.camp_seed = 0;
     w.regenerate_map();
     w.start_match();
-    w.monsters.retain(|m| m.kind == MonsterKind::Shoggoth);
+    w.monsters.retain(|m| m.kind.elite());
     let m = &w.monsters[0];
     w.players[0].x = m.x - 150.;
     w.players[0].y = m.y;
     w.players[0].protected_until = 0.;
     w.update_monsters(STEP);
-    assert_eq!(w.strikes.len(), 1);
-    assert_eq!(w.strikes[0].kind, 3);
-    w.resolve_strikes();
+    let cast = w.get_snapshot().monsters[0].cast.unwrap();
+    assert_eq!(cast.kind, crate::sim::types::WildMove::Toll);
     assert_eq!(w.players[0].health, ARENA.max_health);
-    w.server_time += 900.;
-    w.resolve_strikes();
-    assert_eq!(w.players[0].health, ARENA.max_health - 64.);
+    w.server_time = cast.due;
+    w.update_monsters(STEP);
+    assert_eq!(w.players[0].health, ARENA.max_health - 42.);
     for _ in 0..2 {
         w.hurt_monster(0, "attacker", 4, 600.);
     }

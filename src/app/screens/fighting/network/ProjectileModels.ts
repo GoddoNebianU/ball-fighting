@@ -34,6 +34,13 @@ export function drawProjectile(v: Shot, time: number, b: DrawPart) {
     }
     if (v.weaponIndex !== SHURIKEN) b(0x98eeff, 0, 0, 0, 43, 43, 14, "ring");
   }
+  if (v.ownerId.startsWith("wild-")) {
+    b(0x812541, -5, 0, 0, 29, 13, 13, "ball");
+    b(0xffb659, 4, 0, 0, 15, 10, 10, "rock");
+    for (const side of [-1, 1])
+      b(0xfde1a9, -8, side * 6, 0, 17, 4, 5, "ball", -side * 0.56);
+    return;
+  }
   const weapon = getWeapon(v.weaponIndex);
   if (v.weaponIndex >= LONG_BOW && v.weaponIndex <= VAULT_BOW) {
     b(0xffde98, 0, 0, 0, 42, 3, 3, "panel");

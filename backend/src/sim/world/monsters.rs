@@ -1,4 +1,5 @@
 use super::*;
+mod wild;
 
 impl World {
     pub(super) fn update_monsters(&mut self, dt: f64) {
@@ -28,11 +29,19 @@ impl World {
             let kind = self.monsters[i].kind;
             if self.monsters[i].health <= 0. {
                 if matches!(kind, MonsterKind::Zombie | MonsterKind::Grove)
+                    || self.monsters[i].id == "wild-guard"
                     || now < self.monsters[i].respawn_at
                 {
                     continue;
                 }
                 let m = &mut self.monsters[i];
+                m.kind = kind.successor();
+                m.ranged = m.kind.ranged();
+                m.max_health = m.kind.max_health();
+                m.mind = None;
+                m.cast = None;
+                m.disabled_until = 0.;
+                m.next_path_at = 0.;
                 m.x = m.home.x;
                 m.y = m.home.y;
                 m.health = m.max_health;
@@ -42,6 +51,7 @@ impl World {
                 m.push_vx = 0.0;
                 m.push_vy = 0.0;
             }
+            let kind = self.monsters[i].kind;
             let (push_vx, push_vy) = {
                 let m = &self.monsters[i];
                 (m.push_vx, m.push_vy)
@@ -68,182 +78,96 @@ impl World {
                     m.push_vy = 0.0;
                 }
             }
-            if self.monster_flight(i, dt) {
-                continue;
+            if self.monsters[i].flight.is_some() || self.monsters[i].disabled_until > now {
+                self.monsters[i].cast = None;
             }
-            let (x, y, home, id) = {
-                let m = &self.monsters[i];
-                (m.x, m.y, m.home, m.id.clone())
-            };
-            if kind == MonsterKind::Zombie
-                && distance(x, y, self.defense.base.x, self.defense.base.y) <= 45.
-            {
-                self.defense.health = self.defense.health.saturating_sub(10);
-                self.monsters[i].health = 0.;
+            if self.monster_flight(i, dt) {
                 continue;
             }
             if self.monsters[i].disabled_until > now {
                 continue;
             }
-            if kind == MonsterKind::Grove {
-                self.step_grove(i, dt);
-                continue;
+            match kind {
+                MonsterKind::Grove => self.step_grove(i, dt),
+                MonsterKind::Zombie => self.step_zombie(i, dt),
+                _ => self.step_wild(i, dt),
             }
-            let role = if kind == MonsterKind::Zombie {
-                id.rsplit('-').next().unwrap_or_default()
+            if self.is_finished() {
+                return;
+            }
+        }
+    }
+
+    fn step_zombie(&mut self, i: usize, dt: f64) {
+        let kind = MonsterKind::Zombie;
+        let now = self.server_time;
+        let (x, y, home, id) = {
+            let m = &self.monsters[i];
+            (m.x, m.y, m.home, m.id.clone())
+        };
+        if distance(x, y, self.defense.base.x, self.defense.base.y) <= 45. {
+            self.defense.health = self.defense.health.saturating_sub(10);
+            self.monsters[i].health = 0.;
+            return;
+        }
+        let role = id.rsplit('-').next().unwrap_or_default();
+        // Movement, engagement distance, recovery and damage.
+        let (pace, range, cooldown, damage) = match role {
+            "runner" => (1.65, 62., 520., 9.),
+            "cop" => (0.8, 62., 1000., 18.),
+            "chef" => (0.92, 180., 2200., 24.),
+            "bloater" => (0.75, 330., 1750., 12.),
+            "brute" => (0.72, 78., 1450., 34.),
+            _ => (
+                1.,
+                kind.attack_range(),
+                kind.attack_cooldown(),
+                kind.damage(),
+            ),
+        };
+        let prey = self
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                !p.is_dead
+                    && p.connected
+                    && p.z <= 0.
+                    && distance(x, y, p.x, p.y) <= range
+                    && self.path_clear(x, y, p.x, p.y, 5.)
+            })
+            .min_by_key(|(_, p)| distance(x, y, p.x, p.y) as u32)
+            .map(|(i, p)| (i, p.x, p.y));
+
+        let Some((target, gx, gy)) = prey else {
+            let base = &self.defense.base;
+            let goal = if x < 320. && home.y.abs() > 180. {
+                (332., home.y)
             } else {
-                ""
+                (base.x, base.y)
             };
-            // Movement, engagement distance, recovery and damage.
-            let (pace, range, cooldown, damage) = match role {
-                "runner" => (1.65, 62., 520., 9.),
-                "cop" => (0.8, 62., 1000., 18.),
-                "chef" => (0.92, 180., 2200., 24.),
-                "bloater" => (0.75, 330., 1750., 12.),
-                "brute" => (0.72, 78., 1450., 34.),
-                _ => (
-                    1.,
-                    kind.attack_range(),
-                    kind.attack_cooldown(),
-                    kind.damage(),
-                ),
-            };
-            let prey = self
-                .players
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| {
-                    !p.is_dead
-                        && p.connected
-                        && p.z <= 0.
-                        && (if kind == MonsterKind::Zombie {
-                            distance(x, y, p.x, p.y) <= range
-                        } else {
-                            distance(home.x, home.y, p.x, p.y) < 550.
-                        })
-                        && distance(x, y, p.x, p.y) < 460.
-                        && self.path_clear(x, y, p.x, p.y, 5.)
-                })
-                .min_by_key(|(_, p)| distance(x, y, p.x, p.y) as u32)
-                .map(|(i, p)| (i, p.x, p.y));
-            let phase = now / 2600. + i as f64;
-            let (_, gx, gy) = prey.unwrap_or_else(|| {
-                if kind == MonsterKind::Zombie {
-                    let base = &self.defense.base;
-                    let goal = if x < 320. && home.y.abs() > 180. {
-                        (332., home.y)
-                    } else {
-                        (base.x, base.y)
-                    };
-                    if self.path_clear(x, y, goal.0, goal.1, kind.radius()) {
-                        (0, goal.0, goal.1)
-                    } else {
-                        // Replan after knockback without running A* for every zombie every tick.
-                        let m = &self.monsters[i];
-                        if now >= m.next_path_at || distance(x, y, m.waypoint.x, m.waypoint.y) < 12.
-                        {
-                            let (wx, wy) = self
-                                .nav
-                                .path((x, y), goal, &self.obstacles)
-                                .first()
-                                .copied()
-                                .unwrap_or(goal);
-                            self.monsters[i].waypoint = Point { x: wx, y: wy };
-                            self.monsters[i].next_path_at = now + 500.;
-                        }
-                        let wp = self.monsters[i].waypoint;
-                        (0, wp.x, wp.y)
-                    }
-                } else {
-                    (0, home.x + 100. * phase.cos(), home.y + 80. * phase.sin())
+            let (gx, gy) = if self.path_clear(x, y, goal.0, goal.1, kind.radius()) {
+                goal
+            } else {
+                // Replan after knockback without running A* for every zombie every tick.
+                let m = &self.monsters[i];
+                if now >= m.next_path_at || distance(x, y, m.waypoint.x, m.waypoint.y) < 12. {
+                    let (wx, wy) = self
+                        .nav
+                        .path((x, y), goal, &self.obstacles)
+                        .first()
+                        .copied()
+                        .unwrap_or(goal);
+                    self.monsters[i].waypoint = Point { x: wx, y: wy };
+                    self.monsters[i].next_path_at = now + 500.;
                 }
-            });
+                let wp = self.monsters[i].waypoint;
+                (wp.x, wp.y)
+            };
             let aim = (gy - y).atan2(gx - x);
             self.monsters[i].aim = aim;
             let d = distance(x, y, gx, gy);
-            if let Some((target, _, _)) = prey {
-                if d <= range {
-                    if now < self.monsters[i].next_attack {
-                        continue;
-                    }
-                    self.monsters[i].next_attack = now + cooldown;
-                    if kind == MonsterKind::Shoggoth || role == "chef" {
-                        self.strikes.push(Strike {
-                            origin: Point { x, y },
-                            target: Point { x: gx, y: gy },
-                            owner: id,
-                            damage,
-                            start: now,
-                            due: now + 850.,
-                            kind: 3,
-                        });
-                    } else if self.monsters[i].ranged {
-                        self.events.push(SimEvent::Shot {
-                            player_id: id.clone(),
-                            weapon_index: 2,
-                            x,
-                            y,
-                            aim,
-                        });
-                        self.bullets.push(SimBullet {
-                            burst_hits: None,
-                            transformed: false,
-                            frozen: false,
-                            route: Vec::new(),
-                            acceleration: Default::default(),
-                            next_route_at: 0.,
-                            #[cfg(test)]
-                            fired_at: self.server_time,
-                            travel: 0.,
-                            launch_roof: None,
-                            z: elevation(x, y),
-                            vz: (elevation(gx, gy) - elevation(x, y)) * kind.projectile_speed()
-                                / d.max(1.),
-                            id: format!("b{}", self.bullet_serial),
-                            owner_id: id,
-                            weapon_index: 2,
-                            x,
-                            y,
-                            vx: aim.cos() * kind.projectile_speed(),
-                            vy: aim.sin() * kind.projectile_speed(),
-                            damage,
-                            radius: 5.,
-                            dies_at: now + 1500.,
-                        });
-                        self.bullet_serial += 1;
-                    } else {
-                        self.events.push(SimEvent::Melee {
-                            player_id: id.clone(),
-                            weapon_index: 0,
-                            x,
-                            y,
-                            aim,
-                        });
-                        self.apply_damage(
-                            &id,
-                            kind.name(),
-                            target,
-                            get_weapon(0),
-                            damage,
-                            aim.cos(),
-                            aim.sin(),
-                        );
-                        if self.status != GameStatus::Playing {
-                            return;
-                        }
-                    }
-                    continue;
-                }
-            }
-            let step = d.min(
-                dt * if kind == MonsterKind::Zombie {
-                    (102. + 4. * f64::from(self.defense.wave)) * pace
-                } else if prey.is_some() {
-                    kind.speed()
-                } else {
-                    kind.speed() * 0.45
-                },
-            );
+            let step = d.min(dt * (102. + 4. * f64::from(self.defense.wave)) * pace);
             let (mx, my) = resolve_obstacles(
                 x,
                 y,
@@ -254,9 +178,94 @@ impl World {
             );
             self.monsters[i].x = mx;
             self.monsters[i].y = my;
+            return;
+        };
+
+        let aim = (gy - y).atan2(gx - x);
+        self.monsters[i].aim = aim;
+        if now < self.monsters[i].next_attack {
+            return;
+        }
+        self.monsters[i].next_attack = now + cooldown;
+        if role == "chef" {
+            self.strikes.push(Strike {
+                origin: Point { x, y },
+                target: Point { x: gx, y: gy },
+                owner: id,
+                damage,
+                start: now,
+                due: now + 850.,
+                kind: 3,
+            });
+        } else if self.monsters[i].ranged {
+            self.monster_volley(i, Point { x: gx, y: gy }, damage, false);
+        } else {
+            self.events.push(SimEvent::Melee {
+                player_id: id.clone(),
+                weapon_index: 0,
+                x,
+                y,
+                aim,
+            });
+            self.apply_damage(
+                &id,
+                kind.name(),
+                target,
+                get_weapon(0),
+                damage,
+                aim.cos(),
+                aim.sin(),
+            );
         }
     }
 
+    fn monster_volley(&mut self, i: usize, target: Point, damage: f64, fan: bool) {
+        let m = &self.monsters[i];
+        let (x, y, aim, id) = (m.x, m.y, m.aim, m.id.clone());
+        let (gx, gy) = (target.x, target.y);
+        let d = distance(x, y, gx, gy);
+        let now = self.server_time;
+        self.events.push(SimEvent::Shot {
+            player_id: id.clone(),
+            weapon_index: 2,
+            x,
+            y,
+            aim,
+        });
+        let hits = fan.then(Default::default);
+        for &turn in if fan {
+            &[-0.31, 0., 0.31][..]
+        } else {
+            &[0.][..]
+        } {
+            let aim = aim + turn;
+            self.bullets.push(SimBullet {
+                burst_hits: hits.clone(),
+                transformed: false,
+                frozen: false,
+                route: Vec::new(),
+                acceleration: Default::default(),
+                next_route_at: 0.,
+                #[cfg(test)]
+                fired_at: self.server_time,
+                travel: 0.,
+                launch_roof: None,
+                z: elevation(x, y),
+                vz: (elevation(gx, gy) - elevation(x, y)) * 410. / d.max(1.),
+                id: format!("b{}", self.bullet_serial),
+                owner_id: id.clone(),
+                weapon_index: 2,
+                x,
+                y,
+                vx: aim.cos() * 410.,
+                vy: aim.sin() * 410.,
+                damage,
+                radius: 5.,
+                dies_at: now + 1500.,
+            });
+            self.bullet_serial += 1;
+        }
+    }
     pub(super) fn hurt_monster(&mut self, i: usize, owner: &str, weapon_index: i32, damage: f64) {
         self.hurt_monster_with_push(i, owner, weapon_index, damage, 0.0, 0.0, 0.0);
     }
@@ -280,6 +289,7 @@ impl World {
             (m.kind, m.id.clone(), m.x, m.y)
         };
         let attacker = self.get_player_index(owner);
+        let damage = self.wild_contact(i, attacker, damage);
         let (damage, extra_push) = if let Some(k) = attacker {
             let m = &self.monsters[i];
             self.players[k].on_contact(
@@ -323,14 +333,16 @@ impl World {
         });
         if self.monsters[i].health <= 0. {
             let m = &mut self.monsters[i];
+            m.cast = None;
+            m.mind = None;
             m.respawn_at = self.server_time + kind.respawn_ms();
             m.push_vx = 0.0;
             m.push_vy = 0.0;
-            if kind == MonsterKind::Shoggoth || id.ends_with("-chef") {
+            if id.ends_with("-chef") {
                 self.strikes.retain(|s| s.owner != id);
             }
-            if kind == MonsterKind::Shoggoth {
-                if let Some(k) = self.get_player_index(owner) {
+            if kind.elite() {
+                if let Some(k) = attacker {
                     let p = &mut self.players[k];
                     p.shield = 50;
                     let mage = p.uses_mana();
@@ -351,6 +363,15 @@ impl World {
                 }
             }
             if let Some(k) = attacker {
+                let p = &mut self.players[k];
+                if !p.is_dead && id != "wild-guard" {
+                    use crate::sim::types::CAMPS;
+                    if CAMPS[0].contains(&kind) {
+                        p.shield = p.shield.max(p.shield.saturating_add(16).min(50));
+                    } else if CAMPS[1].contains(&kind) {
+                        p.health = (p.health + 22.).min(p.max_health);
+                    }
+                }
                 self.relay(k);
             }
             if kind == MonsterKind::Zombie {
