@@ -289,7 +289,7 @@ jobs:
           curl -fsS "https://$PUBLIC_FRONTEND/rooms" | grep -q 'id="pixi-container"'
 
           # A 200 from the SPA fallback is not a working analytics script.
-          for host in "$PUBLIC_FRONTEND" ball-fighting.vercel.app; do
+          for host in "$PUBLIC_FRONTEND" analytics.bf.lernu.cc; do
             curl -fsS -o /dev/null -w '%{content_type}' "https://$host/_vercel/insights/script.js?v=2" | grep -Eq '^(application|text)/javascript'
           done
 

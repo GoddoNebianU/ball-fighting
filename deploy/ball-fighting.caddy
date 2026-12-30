@@ -2,8 +2,8 @@
 	# Serve analytics before the SPA fallback when traffic comes through the tunnel.
 	@analytics path /_vercel/insights/script.js /_vercel/insights/view /_vercel/insights/session
 	handle @analytics {
-		reverse_proxy https://ball-fighting.vercel.app {
-			header_up Host ball-fighting.vercel.app
+		reverse_proxy https://analytics.bf.lernu.cc {
+			header_up Host analytics.bf.lernu.cc
 			header_up -Cookie
 			header_up -Authorization
 			header_down -Set-Cookie

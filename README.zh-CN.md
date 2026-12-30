@@ -97,7 +97,7 @@ bun run smoke
 `bun run build` 输出静态目录 dist，`bun run server:build` 构建 Rust 服务。构建时指定 VITE_SERVER_URL，默认同源。[CrazyGames 构建](docs/crazygames/README.md) 输出 dist-cg。
 
 - Vercel 和经 Tunnel 接入的 Caddy（TCP 43223）提供相同的前端。两个前端域名均需列入 [ALLOWED_ORIGINS](deploy/ball-fighting.env.template)。
-- 部署前在 Vercel 项目中开启 [Web Analytics](https://vercel.com/docs/analytics/quickstart)。正式构建在两个站点和 Vercel 部署域名统计大厅、房间列表、等候室与对局的浏览量。上报路径移除房间号、查询参数和网址片段。本地开发和 CrazyGames 构建不启用统计。Caddy 将统计脚本与浏览量请求转发到 `ball-fighting.vercel.app`，经代理时[访客去重和地域可能不准确](https://vercel.com/docs/analytics/troubleshooting)。
+- 部署前在 Vercel 项目中开启 [Web Analytics](https://vercel.com/docs/analytics/quickstart)。正式构建在两个站点和 Vercel 部署域名统计大厅、房间列表、等候室与对局的浏览量。上报路径移除房间号、查询参数和网址片段。本地开发和 CrazyGames 构建不启用统计。Caddy 将统计脚本与浏览量请求转发到 `analytics.bf.lernu.cc`。该子域名须绑定到 [Vercel 项目](https://vercel.com/docs/domains/working-with-domains/add-a-domain)，用仅 DNS 模式的 CNAME 指向项目指定的地址。经代理时[访客去重和地域可能不准确](https://vercel.com/docs/analytics/troubleshooting)。
 - Rust 直连 TCP 和 UDP 43224。PORT 指定监听端口，TLS_CERT 和 TLS_KEY 成对配置。UDP_PORT 默认跟随 PORT，设为 0 可禁用。若域名经过代理，用 VITE_UDP_HOST 指定直连主机。
 
 ### 管理后台
