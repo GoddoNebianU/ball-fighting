@@ -50,6 +50,7 @@ pub struct PlayerSnapshot {
     pub defense: super::Socket,
     pub bounty: u8,
     pub shield_ready_at: f64,
+    pub vehicle_ready_at: f64,
     pub vitality_level: u8,
     pub vehicle_kind: Option<VehicleKind>,
     pub vehicle_seat: Option<VehicleSeat>,
@@ -83,6 +84,8 @@ pub struct EquipmentSnapshot {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VehicleSnapshot {
+    pub ram_ready_at: f64,
+    pub service: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub equipment: Option<EquipmentSnapshot>,
     pub id: String,

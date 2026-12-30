@@ -17,6 +17,7 @@ mod damage;
 mod defense;
 mod fleet;
 mod flight;
+mod garage;
 mod melee;
 mod objectives;
 mod player_tick;
@@ -40,6 +41,7 @@ mod snapshot;
 mod strikes;
 pub(crate) use fields::FIELD_RADIUS;
 use fields::*;
+mod ram;
 mod structures;
 mod summons;
 #[cfg(test)]
@@ -52,7 +54,9 @@ use super::geometry::{
     segment_rect_t,
 };
 use super::map::{island, pack_position};
-use super::movement::{resolve_obstacles, step_movement, step_vehicle_motion, MovementOptions};
+use super::movement::{
+    clear_hull, move_hull, resolve_obstacles, step_movement, step_vehicle_motion, MovementOptions,
+};
 use super::nav::NavGrid;
 use super::types::{
     AiDifficulty, AiState, BulletSnapshot, Defense, GameMap, GameMode, GameSnapshot, GameStatus,
@@ -156,6 +160,7 @@ pub struct World {
     bullet_serial: u64,
     pack_serial: u64,
     vehicle_serial: u64,
+    depot_ready: [f64; 4],
     next_pack_at: f64,
     next_drop_at: f64,
     drop_index: usize,
@@ -165,9 +170,7 @@ pub struct World {
 
 impl World {
     pub(crate) fn near_shop(&self, x: f64, y: f64) -> bool {
-        self.shops()
-            .iter()
-            .any(|s| distance(x, y, s.x, s.y) <= 100.)
+        shop::in_range(&self.shops(), x, y)
     }
 
     pub fn new(max_players: usize) -> Self {
@@ -212,6 +215,7 @@ impl World {
             bullet_serial: 0,
             pack_serial: 0,
             vehicle_serial: 0,
+            depot_ready: [0.; 4],
             next_pack_at: 0.0,
             next_drop_at: 8000.,
             drop_index: 0,
@@ -351,6 +355,7 @@ impl World {
         self.vehicles.clear();
         self.team_scores = [0, 0];
         self.vehicle_serial = 0;
+        self.depot_ready = [0.; 4];
 
         for player in &mut self.players {
             roster::reset_player(player);
@@ -453,7 +458,6 @@ impl World {
         if self.is_finished() {
             return;
         }
-        self.tick_equipment();
         self.tick_vehicles(dt);
         self.update_vehicle_rams();
         if self.status != GameStatus::Playing {

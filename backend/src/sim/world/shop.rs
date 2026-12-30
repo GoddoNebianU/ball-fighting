@@ -5,6 +5,10 @@ const SHOPS: [Point; 3] = [
     Point { x: -875., y: 145. },
     Point { x: 875., y: -145. },
 ];
+pub(super) fn in_range(stalls: &[Point], x: f64, y: f64) -> bool {
+    stalls.iter().any(|s| distance(x, y, s.x, s.y) <= 100.)
+}
+
 impl Module {
     fn offer(item: &str) -> Option<Self> {
         Some(match item {
@@ -74,7 +78,13 @@ impl World {
         {
             return false;
         }
-        let stall = self.near_shop(p.x, p.y);
+        // A reserved refit travels back after the snapshot showing entry.
+        // Only this driver on this chassis can use the short return window.
+        let stall = self.near_shop(p.x, p.y)
+            || (item.starts_with("fit:")
+                && self
+                    .vehicle_index_for_player(index)
+                    .is_some_and(|vi| self.server_time - self.vehicles[vi].last_stall_at <= 250.));
         let before = p.gold;
         if (!stall && !self.field_shop()) || !self.fulfill(index, item, stall) {
             return false;
@@ -82,7 +92,7 @@ impl World {
         let p = &self.players[index];
         self.events.push(SimEvent::Trade {
             player_id: p.id.clone(),
-            item: item.to_owned(),
+            item: item.strip_prefix("fit:").unwrap_or(item).to_owned(),
             cost: before - p.gold,
         });
         true
@@ -155,40 +165,7 @@ impl World {
                 p.gold -= price;
                 true
             }
-            _ => {
-                if !stall {
-                    return false;
-                }
-                let (rig, cost) = Rig::offer(item).unwrap_or((Rig::Stock, 0));
-                let (kind, price) = match item {
-                    "buggy" => (VehicleKind::Buggy, 20),
-                    "horse" => (VehicleKind::Horse, 15),
-                    "tank" => (VehicleKind::Tank, 40),
-                    "heli" => (VehicleKind::Heli, 30),
-                    _ if rig != Rig::Stock => (VehicleKind::Buggy, cost),
-                    _ => return false,
-                };
-                let (x, y, aim) = {
-                    let player = &self.players[index];
-                    if player.gold < price || player.driving || player.vehicle_id.is_some() {
-                        return false;
-                    }
-                    (player.x, player.y, player.aim)
-                };
-                let vehicle = self.spawn_vehicle(kind, x, y, aim, 1.0);
-                let v = &mut self.vehicles[vehicle];
-                v.equipment.rig = rig;
-                if matches!(rig, Rig::Shield | Rig::Hammer) {
-                    v.health = 360.;
-                    v.max_health = 360.;
-                }
-                self.assign_seat(index, vehicle, VehicleSeat::Driver);
-                let player = &mut self.players[index];
-                player.gold -= price;
-                player.push_vx = 0.0;
-                player.push_vy = 0.0;
-                true
-            }
+            _ => stall && self.order_vehicle(index, item),
         }
     }
 }

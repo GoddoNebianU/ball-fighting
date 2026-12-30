@@ -236,6 +236,7 @@ pub struct SimPlayer {
     pub buff: Buff,
     pub buff_until: f64,
     pub shield_ready_at: f64,
+    pub vehicle_ready_at: f64,
     pub vitality_level: u8,
     pub vehicle_id: Option<String>,
     pub vehicle_kind: Option<VehicleKind>,

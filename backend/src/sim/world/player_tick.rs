@@ -25,23 +25,20 @@ impl World {
             }
         }
 
-        if is_driver
-            && self
-                .vehicle_index_for_player(index)
-                .is_some_and(|vi| self.vehicles[vi].equipment.transit.is_some())
-        {
-            self.update_player_state(index);
-            return;
-        }
         if is_driver {
             self.ram_scenery(index, dt);
         }
+        let mounted_weapon = is_driver
+            && self.vehicle_index_for_player(index).is_some_and(|vi| {
+                kind == Some(VehicleKind::Tank) || self.vehicles[vi].equipment.rig != Rig::Stock
+            });
         let obstacles: &[Obstacle] = &self.obstacles;
         let weapon = {
             let player = &mut self.players[index];
             player.aim = normalize_angle(player.input.aim);
 
-            if player.swing.is_none()
+            if !mounted_weapon
+                && player.swing.is_none()
                 && player.input.weapon_index != player.weapon_index
                 && player.can_equip(player.input.weapon_index)
             {
@@ -62,7 +59,8 @@ impl World {
             }
 
             let current_ammo = *player.ammo.get(ammo_index).unwrap_or(&0.0);
-            if weapon.reload_ms > 0.0
+            if !mounted_weapon
+                && weapon.reload_ms > 0.0
                 && player.reload_end_at == 0.0
                 && (current_ammo <= 0.0 || (player.input.reload && current_ammo < weapon.max_ammo))
             {
@@ -140,8 +138,8 @@ impl World {
                 let (motion, fuel_after, vehicle_kind, passenger_id, vehicle_id) = {
                     let v = &self.vehicles[vi];
                     let input = &self.players[index].input;
-                    let fuel = if v.kind.flying() && v.kind.flight_seconds() > 0.0 {
-                        (v.fuel - dt / v.kind.flight_seconds()).max(0.0)
+                    let fuel = if v.kind.spec().flying && v.kind.spec().flight_seconds > 0.0 {
+                        (v.fuel - dt / v.kind.spec().flight_seconds).max(0.0)
                     } else {
                         v.fuel
                     };
@@ -164,17 +162,12 @@ impl World {
                     (p.push_vx, p.push_vy)
                 };
                 let (px, py) = if dt > 0.0 && (push_vx != 0.0 || push_vy != 0.0) {
-                    resolve_obstacles(
-                        motion.x,
-                        motion.y,
-                        push_vx * dt,
-                        push_vy * dt,
-                        vehicle_kind.body_radius(),
-                        if vehicle_kind.flying() {
-                            &[]
-                        } else {
-                            obstacles
-                        },
+                    move_hull(
+                        vehicle_kind,
+                        (motion.x, motion.y),
+                        motion.heading,
+                        (push_vx * dt, push_vy * dt),
+                        obstacles,
                     )
                 } else {
                     (motion.x, motion.y)
@@ -224,7 +217,7 @@ impl World {
             }
         }
 
-        if is_driver && self.operate_rig(index, dt) {
+        if is_driver && self.operate_rig(index) {
             self.update_player_state(index);
             return;
         }
@@ -232,7 +225,9 @@ impl World {
         if is_driver && kind == Some(VehicleKind::Tank) {
             weapon = get_weapon(VEHICLE_WEAPON_INDEX);
         }
-        weapon.damage *= self.players[index].firepower();
+        if !weapon.vehicle_only {
+            weapon.damage *= self.players[index].firepower();
+        }
         self.try_attack(index, weapon);
         self.update_player_state(index);
     }
@@ -265,20 +260,7 @@ impl World {
                 )
             })
             .unwrap();
-        let mut pad = (spawn.x, spawn.y);
-        for v in &mut self.vehicles {
-            if v.equipment.rig == Rig::Rescue && v.equipment.link == self.players[index].id {
-                v.equipment.link.clear();
-                v.equipment.cargo = 0;
-                if v.driver_id.as_ref().is_some_and(|id| {
-                    self.players
-                        .iter()
-                        .any(|p| &p.id == id && team != 0 && p.team == team)
-                }) {
-                    pad = (v.x, v.y);
-                }
-            }
-        }
+        let pad = (spawn.x, spawn.y);
         let player = &mut self.players[index];
         player.z = 0.;
         player.climb = 0;

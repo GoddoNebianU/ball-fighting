@@ -46,10 +46,26 @@ impl World {
         } else {
             (damage, 0.)
         };
-        let blocked = self.players[target_index].input.block && weapon.name != "摔落";
+        let blocked = self.players[target_index].vehicle_id.is_none()
+            && self.players[target_index].input.block
+            && weapon.name != "摔落";
         let target_vehicle = self.players[target_index].vehicle_kind;
         let target_vehicle_id = self.players[target_index].vehicle_id.clone();
-        let vehicle_damage = target_vehicle.map_or(1.0, VehicleKind::damage_taken_multiplier);
+        // Armor follows the chassis, independently of the turret and rider aim.
+        let vehicle_damage = self
+            .vehicle_index_for_player(target_index)
+            .map_or(1., |vi| {
+                let v = &self.vehicles[vi];
+                let base = v.kind.spec().damage_taken;
+                let dot =
+                    (dir_x * v.aim.cos() + dir_y * v.aim.sin()) / dir_x.hypot(dir_y).max(1e-6);
+                match v.kind {
+                    VehicleKind::Tank if dot < -0.65 => 0.55,
+                    VehicleKind::Tank if dot > 0.65 => 1.25,
+                    VehicleKind::Buggy if dot > 0.65 => 1.3,
+                    _ => base,
+                }
+            });
         let armor =
             if target_vehicle_id.is_none() && self.players[target_index].buff == Buff::Stoneskin {
                 0.7
@@ -66,7 +82,7 @@ impl World {
         };
         let mut push = (weapon.knockback + extra_push)
             * if blocked { 0.5 } else { 1.0 }
-            * target_vehicle.map_or(1.0, VehicleKind::knockback_multiplier);
+            * target_vehicle.map_or(1.0, |k| k.spec().knockback);
         let length = (dir_x * dir_x + dir_y * dir_y).sqrt().max(f64::EPSILON);
 
         {

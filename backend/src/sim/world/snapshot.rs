@@ -68,6 +68,7 @@ impl World {
                     defense: player.defense,
                     bounty: player.bounty(),
                     shield_ready_at: player.shield_ready_at,
+                    vehicle_ready_at: player.vehicle_ready_at,
                     vitality_level: player.vitality_level,
                     vehicle_kind: player.vehicle_kind,
                     vehicle_seat: player.vehicle_seat,
@@ -107,6 +108,15 @@ impl World {
             .vehicles
             .iter()
             .map(|vehicle| VehicleSnapshot {
+                ram_ready_at: vehicle.ram_ready_at,
+                service: if vehicle.driver_id.is_some()
+                    && vehicle.health < vehicle.max_health * 0.6
+                    && !vehicle.kind.spec().flying
+                {
+                    ((self.server_time - vehicle.service_since) / 30.).clamp(0., 100.) as u8
+                } else {
+                    0
+                },
                 equipment: (vehicle.equipment.rig != Rig::Stock).then(|| {
                     crate::sim::types::EquipmentSnapshot {
                         id: vehicle.equipment.rig,

@@ -1,3 +1,4 @@
+import { rayRectDistance } from "@shared/sim/geometry";
 import { screenPoint } from "./aim3d";
 import { roofCable } from "@shared/sim/terrain";
 import { avatar, skins, character } from "../../../ui/Characters";
@@ -181,7 +182,9 @@ export class MatchPanel {
       this.touch ||
       p.isDead ||
       this.open ||
-      (p.vehicleKind === "tank" && p.vehicleSeat === "driver");
+      (p.vehicleSeat === "driver" &&
+        (p.vehicleKind === "tank" ||
+          s.vehicles.some((v) => v.driverId === p.id && v.equipment)));
     if (!this.slots.hidden) {
       const mage = p.skin === FIRE_MAGE;
       const ids = loadout(p.skin);
@@ -226,25 +229,43 @@ export class MatchPanel {
     const inVehicle = p.vehicleKind !== null;
     const usableVehicle =
       p.z <= 0 && !inVehicle
-        ? s.vehicles.find(
-            (v) =>
-              near(v, 80) &&
-              (v.driverId === null ||
-                (VEHICLE_SPECS[v.kind].seats > 1 &&
-                  (!v.equipment ||
-                    [
-                      "rigTow",
-                      "rigRescue",
-                      "rigCable",
-                      "rigHover",
-                      "rigBroadside",
-                      "rigShield",
-                      "rigMedic",
-                    ].includes(v.equipment.id)) &&
-                  v.passengerId === null &&
-                  v.driverId !== p.id)) &&
-              (v.kind !== "heli" || v.fuel >= 0.999),
-          )
+        ? s.vehicles
+            .filter(
+              (v) =>
+                near(v, 80) &&
+                !map?.obstacles.some((o) => {
+                  const d = Math.hypot(v.x - p.x, v.y - p.y);
+                  return (
+                    d > 0 &&
+                    (rayRectDistance(
+                      p.x,
+                      p.y,
+                      (v.x - p.x) / d,
+                      (v.y - p.y) / d,
+                      o,
+                      1,
+                    ) ?? Infinity) <= d
+                  );
+                }) &&
+                (v.driverId === null ||
+                  (VEHICLE_SPECS[v.kind].seats > 1 &&
+                    (!v.equipment || v.equipment.id === "rigShield") &&
+                    (!p.team ||
+                      s.players.some(
+                        (q) => q.id === v.driverId && q.team === p.team,
+                      )) &&
+                    v.passengerId === null &&
+                    v.driverId !== p.id)) &&
+                (v.kind !== "heli" ||
+                  (v.driverId
+                    ? Math.abs(v.speed) <= 20 && v.fuel > 0
+                    : v.fuel >= 0.999)),
+            )
+            .sort(
+              (a, b) =>
+                Math.hypot(p.x - a.x, p.y - a.y) -
+                Math.hypot(p.x - b.x, p.y - b.y),
+            )[0]
         : undefined;
     const car = inVehicle || usableVehicle !== undefined;
     const ladder =
@@ -313,10 +334,18 @@ export class MatchPanel {
     const ready = nearShop || (trading && !planned?.vehicle);
     this.bearing.hidden = true;
     if (!planned) {
-      set(this.caption, key + t(trading ? "shop.title" : "shop.reserve"));
+      const stock =
+        p.vehicleSeat === "driver" &&
+        s.vehicles.some(
+          (v) => v.driverId === p.id && v.kind === "buggy" && !v.equipment,
+        );
+      set(
+        this.caption,
+        key + t(stock ? "shop.refit" : trading ? "shop.title" : "shop.reserve"),
+      );
       return;
     }
-    const missing = quote(planned, p).cost - p.gold;
+    const missing = quote(planned, p, s).cost - p.gold;
     const name = t(`shop.${planned.id}.name`);
     set(
       this.caption,

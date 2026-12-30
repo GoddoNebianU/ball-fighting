@@ -8,7 +8,7 @@ const W = 160,
 const sea = 0x25495a;
 const ink = 0x172f3d;
 
-/** Show public objectives and allies only. Never reveal enemy positions. */
+/** Vehicles broadcast their heading. Enemy infantry stay off the map. */
 export class IslandMinimap extends Container {
   private readonly terrain = new Graphics();
   private readonly markers = new Graphics();
@@ -116,8 +116,31 @@ export class IslandMinimap extends Container {
       }
     }
     for (const p of snapshot.vehicles) {
-      g.roundRect(x(p.x) - 2, y(p.y) - 1.5, 4, 3, 1.5)
-        .fill(0xffffff)
+      const u = x(p.x),
+        v = y(p.y);
+      if (!p.driverId) {
+        g.roundRect(u - 3.5, v - 2.5, 7, 5, 1)
+          .fill(p.health < p.maxHealth * 0.3 ? 0xffae73 : 0xffffff)
+          .stroke(line);
+        continue;
+      }
+      const dx = Math.cos(p.aim),
+        dy = Math.sin(p.aim);
+      const ally =
+        p.driverId === localId ||
+        (me?.team &&
+          snapshot.players.some(
+            (q) => q.id === p.driverId && q.team === me.team,
+          ));
+      g.poly([
+        u + 5 * dx,
+        v + 5 * dy,
+        u - 3 * dx - 3 * dy,
+        v - 3 * dy + 3 * dx,
+        u - 3 * dx + 3 * dy,
+        v - 3 * dy - 3 * dx,
+      ])
+        .fill(ally ? 0x5af7fc : 0xff7254)
         .stroke(line);
     }
     if (snapshot.mode === "zombie") {

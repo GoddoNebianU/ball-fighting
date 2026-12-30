@@ -90,7 +90,10 @@ export function presentCombatEvents(
       }
       case "damage": {
         field.impact(event.targetId, event.x, event.y);
-        const ram = event.weaponIndex === VEHICLE_RAM_WEAPON_INDEX;
+        // Rigs and rams share a damage source. Scale by impact so repeated
+        // flame ticks and glancing contacts don't shake like a head-on hit.
+        const vehicleHit = event.weaponIndex === VEHICLE_RAM_WEAPON_INDEX;
+        const impact = Math.min(1, event.amount / 54);
         const color = getWeapon(event.weaponIndex).projectileColor;
         const hitLocal = event.targetId === localPlayerId;
         const hitByLocal = event.attackerId === localPlayerId;
@@ -112,12 +115,15 @@ export function presentCombatEvents(
               ? Math.atan2(attacker.y - local.y, attacker.x - local.x) - yaw
               : null;
           hud.flashDamage(angle);
-          applyShake(ram ? 12 : 7, ram ? 0.32 : 0.22);
+          applyShake(
+            vehicleHit ? 12 * impact : 7,
+            vehicleHit ? 0.1 + 0.22 * impact : 0.22,
+          );
           gameAudio.play("hurt", { volume: 0.8 });
         }
         if (hitByLocal) {
           hud.showHitmarker();
-          if (ram) applyShake(6, 0.2);
+          if (vehicleHit && impact >= 0.25) applyShake(6 * impact, 0.2);
           gameAudio.play("hit", {
             x: event.x,
             y: event.y,

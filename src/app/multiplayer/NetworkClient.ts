@@ -28,7 +28,7 @@ import {
   type ShopBuyPayload,
 } from "@shared/net/protocol";
 import { decodeSnapshot } from "@shared/net/snapshotCodec";
-import type { ShopItemId } from "@shared/sim/shop";
+import type { ShopOrderId } from "@shared/sim/shop";
 import type {
   GameMap,
   GameSnapshot,
@@ -265,7 +265,7 @@ export class NetworkClient {
     this.send(CLIENT_EVENTS.roomChat, { message: text });
   }
 
-  public buyShopItem(item: ShopItemId): void {
+  public buyShopItem(item: ShopOrderId): void {
     if (!this.connected) return;
     this.send(CLIENT_EVENTS.shopBuy, { item } satisfies ShopBuyPayload);
   }

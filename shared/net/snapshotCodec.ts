@@ -25,9 +25,9 @@ import type {
   VehicleSnapshot,
 } from "../sim/types";
 
-import { WIRE_RIGS } from "../sim/fleet";
+import { FLEET } from "../sim/fleet";
 import { OFFENSE, DEFENSE, type ModSocket } from "../sim/types";
-export const SNAPSHOT_CODEC_VERSION = 12;
+export const SNAPSHOT_CODEC_VERSION = 13;
 function readSocket(
   reader: SnapshotReader,
   slot: "offense" | "defense",
@@ -175,13 +175,15 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
   const fuel = reader.f32();
   const health = reader.f32();
   const maxHealth = reader.f32();
+  const ramReadyAt = reader.f32(),
+    service = reader.u8();
   const driverId = reader.optionalString() ?? null;
   const passengerId = reader.optionalString() ?? null;
   const rig = reader.u8();
-  if (rig > WIRE_RIGS.length) throw new Error("invalid vehicle equipment");
+  if (rig > FLEET.length) throw new Error("invalid vehicle equipment");
   const equipment = rig
     ? {
-        id: WIRE_RIGS[rig - 1].id,
+        id: FLEET[rig - 1].id,
         ready: reader.f32(),
         active: reader.f32(),
         target: { x: reader.f32(), y: reader.f32() },
@@ -202,6 +204,8 @@ function readVehicle(reader: SnapshotReader): VehicleSnapshot {
     fuel,
     health,
     maxHealth,
+    ramReadyAt,
+    service,
     driverId,
     passengerId,
     ...(equipment ? { equipment } : {}),
@@ -283,6 +287,7 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
   const vitalityLevel = reader.u8();
   const bounty = reader.u8();
   const shieldReadyAt = reader.f32();
+  const vehicleReadyAt = reader.f32();
   const offense = readSocket(reader, "offense");
   const defense = readSocket(reader, "defense");
   const shield = reader.u8(),
@@ -342,6 +347,7 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     offense,
     defense,
     shieldReadyAt,
+    vehicleReadyAt,
     shield,
     frenzy,
     barrage,

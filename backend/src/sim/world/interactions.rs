@@ -123,7 +123,7 @@ impl World {
         let p = &self.players[index];
         let (was_interacting, interact) = (p.interacting, p.input.interact);
         let block_start = p.input.block && !p.was_blocking;
-        if block_start && p.storm > 0 {
+        if block_start && p.vehicle_seat != Some(VehicleSeat::Driver) && p.storm > 0 {
             self.cast_storm(index);
         }
         let p = &mut self.players[index];

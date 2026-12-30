@@ -29,7 +29,7 @@ test("cancel and switching to the tank do not fire a pending throw", () => {
   input.setThrow(0, false);
   expect(frame(input).attack).toBe(false);
   input.setThrow(0.9, true);
-  input.setTankDriver(true);
+  input.setMountedWeapon(true);
   expect(frame(input).attack).toBe(false);
   input.setThrow(0.7, false);
   expect(frame(input).attack).toBe(false);

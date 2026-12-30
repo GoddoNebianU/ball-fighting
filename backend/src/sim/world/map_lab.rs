@@ -86,6 +86,7 @@ fn observe(mode: GameMode, seed: u64, n: usize) -> Round {
         cells: (0..COLS * ROWS).map(|_| Cell::default()).collect(),
     };
     let mut spawn = vec![Some(0.); n];
+    let mut rides = vec![None; n];
     let mut bank = vec![0.; n];
     let mut timers = vec![[0.; 2]; n];
     while w.is_playing() {
@@ -98,6 +99,15 @@ fn observe(mode: GameMode, seed: u64, n: usize) -> Round {
                     *result
                         .triggers
                         .entry(format!("{:?}", socket.module))
+                        .or_default() += 1;
+                }
+            }
+            if rides[i] != p.vehicle_id {
+                rides[i] = p.vehicle_id.clone();
+                if let Some(v) = w.vehicles.iter().find(|v| Some(&v.id) == rides[i].as_ref()) {
+                    *result
+                        .actions
+                        .entry(format!("board.{:?}.{:?}", v.kind, v.equipment.rig))
                         .or_default() += 1;
                 }
             }
@@ -140,6 +150,11 @@ fn observe(mode: GameMode, seed: u64, n: usize) -> Round {
                     item,
                     cost,
                 } => {
+                    if item.starts_with("rig")
+                        && Rig::offer(item).is_some_and(|(_, price)| *cost < price)
+                    {
+                        *result.actions.entry("refit".into()).or_default() += 1;
+                    }
                     result.trades.push((
                         now as u32,
                         w.get_player_index(player_id).unwrap(),
@@ -171,6 +186,9 @@ fn observe(mode: GameMode, seed: u64, n: usize) -> Round {
                         result.spawn_hits.push((now - t) as u32);
                     }
                     if let Some(p) = w.get_player(attacker_id) {
+                        if p.driving {
+                            *result.actions.entry("mountedHit".into()).or_default() += 1;
+                        }
                         result.first_contact.get_or_insert(now / 1000.);
                         let c = &mut result.cells[cell(*x, *y)];
                         c.hits += 1;
@@ -181,6 +199,7 @@ fn observe(mode: GameMode, seed: u64, n: usize) -> Round {
                     }
                     continue;
                 }
+                SimEvent::VehicleDestroyed { .. } => "wreck",
                 SimEvent::Respawn { player_id, .. } => {
                     result.lives += 1;
                     spawn[w.get_player_index(player_id).unwrap()] = Some(now);

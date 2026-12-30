@@ -73,6 +73,7 @@ impl World {
             buff: Buff::None,
             buff_until: 0.,
             shield_ready_at: 0.,
+            vehicle_ready_at: 0.,
             vitality_level: 0,
             vehicle_id: None,
             vehicle_kind: None,
@@ -260,6 +261,13 @@ impl World {
     }
 
     pub fn set_connected(&mut self, player_id: &str, connected: bool) {
+        if !connected {
+            if let Some(i) = self.get_player_index(player_id) {
+                if self.players[i].vehicle_id.is_some() {
+                    self.leave_vehicle(i);
+                }
+            }
+        }
         if let Some(player) = self.players.iter_mut().find(|p| p.id == player_id) {
             player.connected = connected;
         }
@@ -318,6 +326,7 @@ pub(super) fn reset_player(player: &mut SimPlayer) {
     player.kills = 0;
     player.deaths = 0;
     player.shield_ready_at = 0.;
+    player.vehicle_ready_at = 0.;
     player.vitality_level = 0;
     player.max_health = ARENA.max_health;
     player.health = ARENA.max_health;

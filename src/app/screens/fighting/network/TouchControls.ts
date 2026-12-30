@@ -9,6 +9,7 @@ import { element } from "../../../ui/dom";
  * DOM 覆盖层放在 canvas 之上，避免与鼠标 pointer 事件互相干扰。
  */
 
+import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import {
   weaponOwner,
   releaseWeapon,
@@ -216,6 +217,7 @@ export class TouchControls {
   private readonly root: HTMLDivElement;
   private readonly moveStick: StickHandle;
   private readonly aimStick: StickHandle;
+  private driving = false;
   private readonly blockButton: HoldHandle;
   private readonly reloadButton: HoldHandle;
   private readonly weaponToggle = element(
@@ -384,7 +386,7 @@ export class TouchControls {
     this.aimStick.setLabel(
       t(releaseWeapon(this.activeWeapon) ? "touch.release" : "touch.aim"),
     );
-    this.blockButton.setLabel(t("touch.block"));
+    this.blockButton.setLabel(t(this.driving ? "touch.brake" : "touch.block"));
     this.reloadButton.setLabel(t("touch.reload"));
     this.weaponToggle.textContent = t("help.weapons");
     this.weaponToggle.setAttribute("aria-label", t("help.weapons"));
@@ -458,7 +460,13 @@ export class TouchControls {
     for (const handle of this.holdHandles) handle.release();
   }
 
-  /** 根据服务器快照高亮当前武器。 */
+  public setDriving(driving: boolean) {
+    if (this.driving === driving) return;
+    this.driving = driving;
+    this.blockButton.release();
+    this.blockButton.setLabel(t(driving ? "touch.brake" : "touch.block"));
+  }
+
   public setWeaponIndex(
     index: number,
     skin = weaponOwner(index),
@@ -471,6 +479,12 @@ export class TouchControls {
         this.updatePicker();
       }
       return;
+    }
+    const mounted = index === VEHICLE_WEAPON_INDEX;
+    this.root.classList.toggle("mounted-weapon", mounted);
+    if (mounted) {
+      this.reloadButton.release();
+      this.setPickerOpen(false);
     }
     if (releaseWeapon(index) || releaseWeapon(this.activeWeapon)) {
       this.aimStick.reset();

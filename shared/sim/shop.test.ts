@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { decodeSnapshot } from "../net/snapshotCodec";
 import { fixtureBytes } from "../net/snapshotFixture";
 import { SHOP_ITEMS, getShopItem, quote, ShoppingPlan, canOrder } from "./shop";
-import { WIRE_RIGS } from "./fleet";
+import { FLEET } from "./fleet";
 
-test("ten active rides retain their original snapshot codes", () => {
+test("ten active rides share the snapshot catalog", () => {
   expect(
     SHOP_ITEMS.filter((item) => item.vehicle).map((item) => item.id),
   ).toEqual([
@@ -20,8 +20,8 @@ test("ten active rides retain their original snapshot codes", () => {
     "rigShield",
   ]);
   expect(
-    WIRE_RIGS.flatMap(({ id }, index) => (getShopItem(id) ? [index + 1] : [])),
-  ).toEqual([6, 13, 15, 16, 18, 19]);
+    FLEET.flatMap(({ id }, index) => (getShopItem(id) ? [index + 1] : [])),
+  ).toEqual([1, 2, 3, 4, 5, 6]);
 });
 
 function match() {
@@ -98,4 +98,51 @@ test("the wave break delivers supplies but never a remote vehicle", () => {
   expect(plan.take(p, s)).toBe("shield");
   s.serverTime = 2000;
   expect(canOrder(shield, p, s)).toBe(false);
+});
+
+test("reserving a conversion locks the quote and never buys a replacement chassis", () => {
+  for (const change of ["none", "exit", "passenger", "occupied"]) {
+    const { p, s, plan } = match();
+    const v = s.vehicles[0];
+    v.kind = "buggy";
+    v.driverId = p.id;
+    v.passengerId = null;
+    delete v.equipment;
+    p.vehicleKind = "buggy";
+    p.vehicleSeat = "driver";
+    p.vehicleReadyAt = s.serverTime + 24000;
+    const saw = getShopItem("rigSaw")!;
+    expect(quote(saw, p, s)).toMatchObject({
+      cost: 10,
+      refit: true,
+      waitUntil: 0,
+      blocked: false,
+    });
+    plan.toggle(saw, p, s);
+    expect(plan.take(p, s)).toBeNull();
+    p.x = 0;
+    if (change === "exit") p.vehicleKind = null;
+    if (change === "passenger") p.vehicleSeat = "passenger";
+    if (change === "occupied") {
+      v.passengerId = "friend";
+      expect(quote(getShopItem("rigShield")!, p, s)).toMatchObject({
+        blocked: false,
+        cost: 20,
+      });
+    }
+    p.gold = 100;
+    expect(plan.take(p, s)).toBe(change === "none" ? "fit:rigSaw" : null);
+    expect(plan.item).toBeNull();
+  }
+});
+
+test("a reserved new chassis waits out the personal delivery timer", () => {
+  const { p, s, plan } = match();
+  p.vehicleReadyAt = s.serverTime + 24000;
+  p.x = 0;
+  p.gold = 20;
+  plan.toggle(getShopItem("buggy")!, p, s);
+  expect(plan.take(p, s)).toBeNull();
+  s.serverTime = p.vehicleReadyAt;
+  expect(plan.take(p, s)).toBe("buggy");
 });

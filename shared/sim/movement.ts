@@ -132,8 +132,7 @@ function clampAxis(value: number): number {
 
 /**
  * Vehicle handling model shared by the server and local prediction.
- * Throttle is -moveY (forward positive), steer is moveX; movement is always
- * along the chassis heading, so vehicles cannot strafe sideways.
+ * Project world inputs onto the chassis, then slide the hull along obstacles.
  */
 export function stepVehicleMotion(
   x: number,
@@ -175,6 +174,7 @@ export function stepVehicleMotion(
   }
   let currentTurnRate = Number.isFinite(turnRate) ? turnRate : 0;
 
+  if (input.block) throttle = 0;
   if (throttle > 0) {
     if (currentSpeed < 0) {
       currentSpeed = Math.min(
@@ -200,7 +200,7 @@ export function stepVehicleMotion(
       );
     }
   } else {
-    const decel = spec.coastDecel * dt;
+    const decel = (input.block ? spec.brakeDecel * 1.4 : spec.coastDecel) * dt;
     if (currentSpeed > 0) {
       currentSpeed = Math.max(0, currentSpeed - decel);
     } else if (currentSpeed < 0) {
@@ -217,8 +217,9 @@ export function stepVehicleMotion(
     spec.minTurnSpeed > 0
       ? Math.min(1, Math.abs(currentSpeed) / spec.minTurnSpeed)
       : 1;
-  const steerFactor =
-    spec.minSteerFactor + (1 - spec.minSteerFactor) * speedRatio;
+  const steerFactor = input.block
+    ? 1
+    : spec.minSteerFactor + (1 - spec.minSteerFactor) * speedRatio;
   const directionSign = currentSpeed < 0 ? -1 : 1;
   const targetTurnRate = steer * spec.maxTurnRate * steerFactor * directionSign;
   const turnStep = spec.turnAccel * dt;
@@ -231,13 +232,42 @@ export function stepVehicleMotion(
     -spec.maxTurnRate,
     Math.min(spec.maxTurnRate, currentTurnRate),
   );
-  currentHeading = normalizeAngle(currentHeading + currentTurnRate * dt);
-
+  const clear = (px: number, py: number, a: number) => {
+    const rx = spec.axleOffset * Math.cos(a),
+      ry = spec.axleOffset * Math.sin(a);
+    for (let i = -1; i <= 1; i++) {
+      const x = px + i * rx,
+        y = py + i * ry,
+        r = spec.bodyRadius;
+      if (
+        Math.abs(x) + r > ARENA.width / 2 ||
+        Math.abs(y) + r > ARENA.height / 2 ||
+        collidesObstacles(x, y, r, obstacles)
+      )
+        return false;
+    }
+    return true;
+  };
+  const turned = normalizeAngle(currentHeading + currentTurnRate * dt);
+  if (spec.flying || clear(startX, startY, turned)) currentHeading = turned;
+  else currentTurnRate = 0;
   const dx = Math.cos(currentHeading) * currentSpeed * dt;
   const dy = Math.sin(currentHeading) * currentSpeed * dt;
   const resolved = spec.flying
     ? clampToArena(startX + dx, startY + dy, spec.bodyRadius)
-    : resolveObstacles(startX, startY, dx, dy, spec.bodyRadius, obstacles);
+    : { x: startX, y: startY };
+  if (!spec.flying) {
+    const steps = Math.max(
+      1,
+      Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / spec.bodyRadius),
+    );
+    for (let i = 0; i < steps; i++) {
+      const nx = resolved.x + dx / steps,
+        ny = resolved.y + dy / steps;
+      if (clear(nx, resolved.y, currentHeading)) resolved.x = nx;
+      if (clear(resolved.x, ny, currentHeading)) resolved.y = ny;
+    }
+  }
   const intended = Math.hypot(dx, dy);
   const actual = Math.hypot(resolved.x - startX, resolved.y - startY);
   if (intended > 1e-9 && actual < intended) {

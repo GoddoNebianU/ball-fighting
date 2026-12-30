@@ -5,6 +5,7 @@
  * - 60Hz 心跳 + 输入变化立即发送，seq 从 1 单调递增
  */
 
+import { VEHICLE_WEAPON_INDEX } from "@shared/sim/vehicles";
 import {
   createEmptyInput,
   type GameStatus,
@@ -80,19 +81,19 @@ export class NetworkInputController {
 
   private touchMoveX = 0;
   private touchMoveY = 0;
-  private tankDriver = false;
+  private mountedWeapon = false;
   private get charging(): boolean {
     const w = getWeapon(this.activeWeapon);
     return !!w.chargeMs && !w.autoRelease;
   }
   private get aimedBlast(): boolean {
     return (
-      !this.tankDriver &&
+      !this.mountedWeapon &&
       (isLob(this.weaponIndex) || !!getWeapon(this.weaponIndex).cursorPlacement)
     );
   }
   public get activeWeapon() {
-    return this.tankDriver ? 7 : this.weaponIndex;
+    return this.mountedWeapon ? VEHICLE_WEAPON_INDEX : this.weaponIndex;
   }
   private get throwLimit() {
     const w = getWeapon(this.activeWeapon);
@@ -103,10 +104,10 @@ export class NetworkInputController {
   private releaseUntil = 0;
   private releaseRange = 0;
   private releaseAngle: number | null = null;
-  public setTankDriver(active: boolean): void {
-    if (active !== this.tankDriver) {
+  public setMountedWeapon(active: boolean): void {
+    if (active !== this.mountedWeapon) {
       this.cancelThrow();
-      this.tankDriver = active;
+      this.mountedWeapon = active;
     }
   }
   private latchAttack() {
@@ -333,6 +334,7 @@ export class NetworkInputController {
   }
 
   public setWeaponIndex(index: number): void {
+    if (this.mountedWeapon) return;
     const next = loadout(this.skin)[index - 1];
     if (next === undefined) return;
     if (next === this.weaponIndex) return;

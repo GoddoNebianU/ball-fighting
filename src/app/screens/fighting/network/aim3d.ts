@@ -1,3 +1,4 @@
+import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { concealed, elevation, sectionAt } from "@shared/sim/terrain";
 import type {
   GameMap,
@@ -180,10 +181,11 @@ export function resolveAim(
         : index === 1
           ? 0.38
           : 0.24;
-  const rooftop = touch && me.z > 0 && !me.vehicleKind;
-  const home = rooftop
-    ? map?.houses.find((h) => h.roofHeight === me.z && onRoof(h, p))
-    : undefined;
+  const elevated = touch && me.z > 0;
+  const home =
+    elevated && !me.vehicleKind
+      ? map?.houses.find((h) => h.roofHeight === me.z && onRoof(h, p))
+      : undefined;
   const start = screenPoint(p.x, p.y, z, yaw);
   // At different heights the visible bearing can differ from the map bearing.
   function consider(target: Vec2, ez: number, halfAngle: number) {
@@ -244,7 +246,25 @@ export function resolveAim(
     if (!touch) {
       // Intersect the projected body at chest height without horizontal snapping.
       const point = screenPoint(enemy.x, enemy.y, ez + 28, yaw);
-      if (Math.hypot(x - point.x, screenY - point.y) < 26) {
+      const chassis =
+        "team" in enemy && enemy.vehicleKind
+          ? s.vehicles.find((v) => v.driverId === enemy.id)
+          : null;
+      const inside = chassis
+        ? [-1, 0, 1].some((i) => {
+            const spec = VEHICLE_SPECS[chassis.kind];
+            const dx = i * spec.axleOffset * Math.cos(chassis.aim),
+              dy = i * spec.axleOffset * Math.sin(chassis.aim);
+            const offset = screenPoint(dx, dy, 0, yaw);
+            return (
+              Math.hypot(
+                x - point.x - offset.x,
+                (screenY - point.y - offset.y) / 0.8,
+              ) <= spec.bodyRadius
+            );
+          })
+        : Math.hypot(x - point.x, screenY - point.y) < 26;
+      if (inside) {
         const q = lob ? enemy : groundPoint(x, screenY, ez + height, yaw);
         aim = Math.atan2(q.y - p.y, q.x - p.x);
         distance = Math.hypot(q.x - p.x, q.y - p.y);
@@ -255,7 +275,7 @@ export function resolveAim(
     }
     consider(enemy, ez, cone);
   }
-  const aimDown = rooftop && weapon.kind !== "melee" && !lob;
+  const aimDown = elevated && weapon.kind !== "melee" && !lob;
   if (aimDown && !locked) {
     for (const tree of s.trees ?? []) {
       if (tree.health > 0) consider(tree, elevation(tree.x, tree.y), 0.12);

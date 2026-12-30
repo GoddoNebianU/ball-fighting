@@ -50,6 +50,8 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         maxHealth: 360,
         driverId: null,
         passengerId: null,
+        ramReadyAt: 450,
+        service: 67,
         equipment: {
           id: "rigShield",
           ready: 2000,
@@ -133,6 +135,7 @@ test("decodes the encoder fixture shared with the Rust server", () => {
         vitalityLevel: 2,
         bounty: 8,
         shieldReadyAt: 1000,
+        vehicleReadyAt: 25000,
         offense: { module: "siege", rank: 2, readyAt: 1000 },
         defense: { module: "guard", rank: 1, readyAt: 0 },
         shield: 50,

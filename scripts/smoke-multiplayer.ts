@@ -139,6 +139,8 @@ interface Snapshot {
     equipment?: { id: string };
     kind: string;
     driverId: string | null;
+    ramReadyAt: number;
+    service: number;
     health: number;
     maxHealth: number;
     speed: number;
@@ -162,6 +164,7 @@ interface Snapshot {
     z: number;
     kills: number;
     lastProcessedSeq: number;
+    vehicleReadyAt: number;
   }>;
   bullets: Array<{ z: number; id: string; ownerId: string }>;
   packs: unknown[];
@@ -398,11 +401,12 @@ try {
   );
   assert.ok(started.snapshot.players.every((p) => Number.isFinite(p.z)));
   assert.equal(started.snapshot.mode, "team");
-  assert.equal(started.snapshot.vehicles.length, 8);
+  assert.ok(started.snapshot.players.every((p) => p.vehicleReadyAt === 0));
+  assert.equal(started.snapshot.vehicles.length, 4);
   const vehicleKinds = new Set(
     started.snapshot.vehicles.map((vehicle) => vehicle.kind),
   );
-  for (const kind of ["buggy", "tank", "horse", "heli"]) {
+  for (const kind of ["buggy", "horse"]) {
     assert.ok(vehicleKinds.has(kind), `missing vehicle kind ${kind}`);
   }
   assert.ok(
@@ -410,7 +414,9 @@ try {
       (vehicle) =>
         vehicle.driverId === null &&
         vehicle.equipment === undefined &&
-        vehicle.health > 0 &&
+        vehicle.health === vehicle.maxHealth &&
+        vehicle.ramReadyAt === 0 &&
+        vehicle.service === 0 &&
         vehicle.speed === 0 &&
         vehicle.turnRate === 0,
     ),

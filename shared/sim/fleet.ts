@@ -1,43 +1,17 @@
-// Wire order matches Rig in sim/types.rs. Append only within a protocol version.
-export const WIRE_RIGS = [
-  { id: "rigPlow", price: 25, vehicle: "buggy" },
-  { id: "rigRoller", price: 30, vehicle: "buggy" },
-  { id: "rigFork", price: 20, vehicle: "buggy" },
-  { id: "rigTow", price: 25, vehicle: "buggy" },
-  { id: "rigBrush", price: 20, vehicle: "buggy" },
-  { id: "rigHammer", price: 35, vehicle: "buggy" },
-  { id: "rigHopper", price: 20, vehicle: "buggy" },
-  { id: "rigDrifter", price: 15, vehicle: "buggy" },
-  { id: "rigJet", price: 25, vehicle: "buggy" },
-  { id: "rigRescue", price: 25, vehicle: "buggy" },
-  { id: "rigCable", price: 35, vehicle: "buggy" },
-  { id: "rigHover", price: 30, vehicle: "buggy" },
-  { id: "rigMortar", price: 35, vehicle: "buggy" },
-  { id: "rigBroadside", price: 30, vehicle: "buggy" },
-  { id: "rigRail", price: 40, vehicle: "buggy" },
-  { id: "rigFlame", price: 30, vehicle: "buggy" },
-  { id: "rigArc", price: 35, vehicle: "buggy" },
-  { id: "rigSaw", price: 25, vehicle: "buggy" },
-  { id: "rigShield", price: 35, vehicle: "buggy" },
-  { id: "rigNet", price: 20, vehicle: "buggy" },
-  { id: "rigWater", price: 25, vehicle: "buggy" },
-  { id: "rigMagnet", price: 30, vehicle: "buggy" },
-  { id: "rigBarrier", price: 25, vehicle: "buggy" },
-  { id: "rigHive", price: 40, vehicle: "buggy" },
-  { id: "rigMedic", price: 30, vehicle: "buggy" },
-  { id: "rigWeld", price: 25, vehicle: "buggy" },
-  { id: "rigSupply", price: 20, vehicle: "buggy" },
-  { id: "rigLure", price: 25, vehicle: "buggy" },
-  { id: "rigRadar", price: 20, vehicle: "buggy" },
-  { id: "rigSalvage", price: 15, vehicle: "buggy" },
-] as const;
-export type RigId = (typeof WIRE_RIGS)[number]["id"];
-const active = new Set<RigId>([
+import catalog from "./rigCatalog.json";
+export type RigId = keyof typeof catalog;
+
+// Binary order matches Rig in sim/types/vehicles.rs.
+const wireOrder: RigId[] = [
   "rigHammer",
   "rigMortar",
   "rigRail",
   "rigFlame",
   "rigSaw",
   "rigShield",
-]);
-export const FLEET = WIRE_RIGS.filter((rig) => active.has(rig.id));
+];
+export const FLEET = wireOrder.map((id) => ({
+  id,
+  vehicle: "buggy" as const,
+  ...catalog[id],
+}));

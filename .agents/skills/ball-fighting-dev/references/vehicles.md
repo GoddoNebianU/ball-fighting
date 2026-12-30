@@ -4,7 +4,7 @@
 
 ## 模型与协议
 
-- 载具类型在 backend/src/sim/types/vehicles.rs。舰队攻击与支援分别在 world/fleet/attack.rs 和 support.rs。改动后检查 world/tests/vehicles.rs 和 fleet.rs。
+- 载具类型在 backend/src/sim/types/vehicles.rs。车体和设备参数在 shared/sim/vehicleCatalog.json 和 rigCatalog.json。车位、改装与维修在 world/garage.rs，设备操作与攻击在 world/fleet.rs 和 world/fleet/attack.rs。改动后检查 world/tests/vehicles.rs 和 fleet.rs。
 
 - `VehicleModels.ts` 的 drawVehicle 绘制基础车体，drawRig 绘制设备。检查车头朝向与独立瞄准。
 - `shared/sim/vehicles.ts` 的 VEHICLE_KINDS 也是快照线序。调整顺序会改变解码结果，需与 Rust 编码器和字节测试一起更新。
@@ -18,6 +18,6 @@
 
 ## 撞击回归检查
 
-- 在 `backend/src/sim/world/vehicles.rs` 检查 `update_vehicle_rams`。达到最低速度后按车型对敌人和野怪造成伤害，队友与受保护目标免伤。
+- 在 `backend/src/sim/world/ram.rs` 检查 `update_vehicle_rams`。达到最低速度后按车型对敌人和野怪造成伤害，队友与受保护目标免伤。
 - 分别测前进和倒车。击退沿实际移动方向，力度和野怪所受伤害随车速增大。重型野怪通过 `MonsterKind::ram_knockback_multiplier` 减少击退。
 - 检查 `Monster.push_vx/push_vy` 写入及 `update_monsters` 中的阻尼位移。持续接触时每 tick 顶推车头前的敌人和野怪，伤害冷却期间也要测试。

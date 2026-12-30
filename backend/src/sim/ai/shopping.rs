@@ -89,6 +89,110 @@ impl World {
         None
     }
 
+    fn vehicle_order(&self, i: usize) -> Option<String> {
+        use crate::sim::types::{Rig, VehicleKind};
+        let p = &self.players[i];
+        if !self.near_shop(p.x, p.y) || self.server_time < p.ai.interaction_after {
+            return None;
+        }
+        let driving = p.vehicle_id.is_some();
+        let role = self.role(i);
+        let crew = if driving {
+            let v = self
+                .vehicles
+                .iter()
+                .find(|v| v.driver_id.as_ref() == Some(&p.id))?;
+            if v.kind != VehicleKind::Buggy
+                || v.equipment.rig != Rig::Stock
+                || v.health < v.max_health * 0.4
+            {
+                return None;
+            }
+            v.passenger_id.is_some()
+        } else {
+            if p.vehicle_ready_at > self.server_time
+                || p.offense.rank == 0
+                || p.defense.rank == 0
+                || !matches!(role, Role::Drive | Role::Guard | Role::Raid | Role::Flank)
+                || (role != Role::Drive && p.level == 0)
+                || (p.health < p.max_health * 0.4 && p.shield == 0)
+            {
+                return None;
+            }
+            false
+        };
+        // Use transport for a long crossing, but keep gold for a combat rig
+        // when already engaged or when a public ride is within reach.
+        if !driving
+            && self.mode != crate::sim::types::GameMode::Zombie
+            && matches!(role, Role::Raid | Role::Flank)
+            && !p.ai.target_visible
+            && p.x.abs() > 280.
+            && !self
+                .vehicles
+                .iter()
+                .any(|v| v.driver_id.is_none() && distance(p.x, p.y, v.x, v.y) < 300.)
+        {
+            let destination = (-p.x.signum() * 335., p.ai.route_y);
+            let obstructed =
+                !self.path_clear(p.x, p.y, destination.0, destination.1, ARENA.player_radius);
+            if obstructed && p.gold >= VehicleKind::Heli.spec().price {
+                return Some("heli".into());
+            }
+            if p.gold >= VehicleKind::Buggy.spec().price {
+                return Some("buggy".into());
+            }
+            if p.gold >= VehicleKind::Horse.spec().price {
+                return Some("horse".into());
+            }
+        }
+        let budget = p.gold + if driving { 15 } else { 0 };
+        // On defense, reserve the post for the next siege if this role wants
+        // artillery. Spending the first 25 every break crowds out all other rigs.
+        if self.mode == crate::sim::types::GameMode::Zombie
+            && !driving
+            && budget < 35
+            && role != Role::Flank
+        {
+            return None;
+        }
+        if budget < 25 || (crew && budget < 35) {
+            return None;
+        }
+        let [close, mid, far] = p.ai.hit_ranges;
+        let ride = if crew {
+            "rigShield"
+        } else if budget >= 40 && role == Role::Drive && !driving {
+            "tank"
+        } else if budget >= 40 && far >= mid.max(close) {
+            "rigRail"
+        } else if budget >= 35
+            && role == Role::Guard
+            && p.team != 0
+            && self.players.iter().any(|q| {
+                q.id != p.id
+                    && q.team == p.team
+                    && !q.is_dead
+                    && distance(p.x, p.y, q.x, q.y) < 300.
+            })
+        {
+            "rigShield"
+        } else if budget >= 35 && close > mid.max(far) {
+            "rigHammer"
+        } else if budget >= 35 && mid >= close && role != Role::Flank {
+            "rigMortar"
+        } else if budget >= 30 && close >= far {
+            "rigFlame"
+        } else {
+            "rigSaw"
+        };
+        Some(if driving {
+            format!("fit:{ride}")
+        } else {
+            ride.to_owned()
+        })
+    }
+
     pub(super) fn shop_for_bot(&mut self, i: usize) {
         let p = &self.players[i];
         if p.gold < 10
@@ -99,30 +203,18 @@ impl World {
         {
             return;
         }
-        let Some(item) = self.shopping_list(i) else {
+        let ride = self.vehicle_order(i);
+        let Some(item) = ride.as_deref().or_else(|| self.shopping_list(i)) else {
             return;
         };
-        let item = if self.role(i) == Role::Drive
-            && p.vehicle_id.is_none()
-            && self.near_shop(p.x, p.y)
-            && p.gold >= 40
-            && p.offense.rank > 0
-            && p.ai.interaction_after <= self.server_time
-            && !self
-                .vehicles
-                .iter()
-                .any(|v| v.driver_id.is_none() && distance(p.x, p.y, v.x, v.y) < 400.)
-        {
-            "tank"
-        } else {
-            item
-        };
         let before = p.offense.module;
-        self.purchase(i, item);
+        let bought = self.purchase(i, item);
         let p = &mut self.players[i];
         p.ai.shop_after = self.server_time + 700.;
-        if item == "tank" {
-            p.ai.leave_at = self.server_time + 18000.;
+        if bought && ride.is_some() {
+            p.ai.unstuck_until = 0.;
+            p.ai.stuck_since = self.server_time;
+            p.ai.leave_at = self.server_time + 24000.;
         }
         if before != p.offense.module {
             p.ai.refit_after = self.server_time + 25000.;

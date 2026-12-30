@@ -453,3 +453,36 @@ test("ground fields expire and the most recent surface wins", () => {
     }).x,
   ).toBeCloseTo(5.73);
 });
+
+test("the handbrake pivots a buggy without creeping forward", () => {
+  const v = stepVehicleMotion(
+    0,
+    0,
+    0,
+    120,
+    0,
+    input({ moveX: 1, moveY: 1, block: true }),
+    0.1,
+    "buggy",
+  );
+  expect(v).toMatchObject({ x: 0, y: 0, speed: 0 });
+  expect(v.heading).toBeCloseTo(0.16);
+});
+
+test("a wall stops the nose first but leaves room for the flank", () => {
+  const wall = { kind: "wall", x: 50, y: 0, width: 4, height: 200 } as const;
+  const drive = (angle: number) =>
+    stepVehicleMotion(
+      0,
+      0,
+      angle,
+      150,
+      0,
+      input({ moveX: Math.cos(angle), moveY: Math.sin(angle) }),
+      1 / 60,
+      "buggy",
+      [wall],
+    );
+  expect(drive(0).speed).toBe(0);
+  expect(drive(Math.PI / 2).y).toBeGreaterThan(2);
+});

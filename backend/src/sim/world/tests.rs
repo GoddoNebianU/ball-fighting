@@ -103,16 +103,7 @@ fn fleet_fixture(item: &str) -> World {
     w.players[0].gold = 100;
     w.players[1].x = 950.;
     w.players[1].y = 0.;
-    // Exercise retired equipment directly without reopening its shop offer.
-    assert!(w.buy_shop_item("attacker", "buggy"));
-    w.vehicles[0].equipment.rig = match item {
-        "rigFork" => Rig::Fork,
-        "rigPlow" => Rig::Plow,
-        "rigSalvage" => Rig::Salvage,
-        "rigHover" => Rig::Hover,
-        "rigHopper" => Rig::Hopper,
-        _ => Rig::offer(item).unwrap().0,
-    };
+    assert!(w.buy_shop_item("attacker", item));
     w.players[0].input.attack = true;
     w.monsters = (0..3)
         .map(|i| Monster {

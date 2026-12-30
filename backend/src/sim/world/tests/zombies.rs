@@ -170,13 +170,8 @@ fn late_waves_switch_flanks_then_rush_all_bridges() {
     for wave in 16..=20 {
         w.server_time = w.defense.next_wave_at;
         loop {
-            let radar = w.radar_contacts();
             w.tick_defense(false);
             assert_eq!(w.defense.wave, wave);
-            let trio = w.monsters.last_chunk::<3>().unwrap();
-            if radar == 222 {
-                assert!(trio.iter().all(|m| m.id.ends_with("-runner")));
-            }
             if w.defense.pending == 0 {
                 break;
             }
@@ -210,5 +205,4 @@ fn late_waves_switch_flanks_then_rush_all_bridges() {
         w.monsters.clear();
         w.tick_defense(false);
     }
-    assert_eq!(w.radar_contacts(), 0);
 }

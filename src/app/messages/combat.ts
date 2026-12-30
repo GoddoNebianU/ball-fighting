@@ -25,6 +25,8 @@ export const combat = {
     "Hold the east bank for 20 waves within 10 min. Each breach costs 10% of base health. Respawn in 3s. Repair coils between waves.",
     "合作守住东桥头，十分钟内消灭 20 波丧尸。每只突破防线的丧尸会扣除基地 10% 耐久。阵亡后 3 秒复活。波间可修复电网。",
   ],
+  "vehicle.ram": ["Ram", "冲撞"],
+  "vehicle.fix": ["Repair", "维修"],
   "vehicle.buggy": ["Buggy", "越野车"],
   "vehicle.tank": ["Tank", "坦克"],
   "vehicle.horse": ["Horse", "战马"],
@@ -35,7 +37,6 @@ export const combat = {
   "monster.nightgaunt": ["Nightgaunt", "夜魇"],
   "monster.elderThing": ["Elder Thing", "古老者"],
   "rig.action": ["Fire", "攻击键"],
-  "radar.roles": ["Hood|Run|Cop|Chef|Spit|Boss", "普|快|警|厨|毒|巨"],
   "buff.focus": ["Concentration", "专注"],
   "buff.replace": ["Replaces current buff", "替换当前专注"],
   "hud.elite": [

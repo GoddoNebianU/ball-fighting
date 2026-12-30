@@ -40,6 +40,7 @@ function snapshot(overrides: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
     vitalityLevel: 0,
     bounty: 0,
     shieldReadyAt: 0,
+    vehicleReadyAt: 0,
     offense: { module: "empty", rank: 0, readyAt: 0 },
     defense: { module: "empty", rank: 0, readyAt: 0 },
     shield: 0,
@@ -110,6 +111,8 @@ function vehicleSnapshot(
     fuel: 1,
     health: 100,
     maxHealth: 100,
+    ramReadyAt: 0,
+    service: 0,
     driverId: "p1",
     passengerId: null,
     ...overrides,
@@ -249,6 +252,8 @@ test("passenger aim updates, ignores movement and replays unacked aim", () => {
   });
   const car = vehicleSnapshot({
     aim: 1.2,
+    ramReadyAt: 0,
+    service: 0,
     driverId: "p2",
     passengerId: "p1",
   });

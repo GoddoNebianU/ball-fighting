@@ -135,9 +135,42 @@ fn clamp_axis(value: f64) -> f64 {
     }
 }
 
-/// Vehicle handling model mirrored by `shared/sim/movement.ts`.
-/// Throttle is `-move_y` (forward positive), steer is `move_x`; movement is
-/// always along the chassis heading, so vehicles cannot strafe sideways.
+pub fn clear_hull(kind: VehicleKind, x: f64, y: f64, heading: f64, obstacles: &[Obstacle]) -> bool {
+    let r = kind.spec().body_radius;
+    kind.hull(x, y, heading).into_iter().all(|(px, py)| {
+        px.abs() + r <= ARENA.width / 2.
+            && py.abs() + r <= ARENA.height / 2.
+            && !collides_obstacles(px, py, r, obstacles)
+    })
+}
+
+// Axis sliding with short substeps also covers impulses and car-to-car separation.
+pub fn move_hull(
+    kind: VehicleKind,
+    (mut x, mut y): (f64, f64),
+    heading: f64,
+    (dx, dy): (f64, f64),
+    obstacles: &[Obstacle],
+) -> (f64, f64) {
+    let r = kind.spec().body_radius;
+    if kind.spec().flying {
+        return clamp_to_arena(x + dx, y + dy, r);
+    }
+    let steps = (dx.abs().max(dy.abs()) / r).ceil().max(1.) as usize;
+    for _ in 0..steps {
+        let nx = x + dx / steps as f64;
+        let ny = y + dy / steps as f64;
+        if clear_hull(kind, nx, ny, heading, obstacles) {
+            x = nx;
+        }
+        if clear_hull(kind, x, ny, heading, obstacles) {
+            y = ny;
+        }
+    }
+    (x, y)
+}
+
+/// Same world-space steering and chassis tests as shared/sim/movement.ts.
 #[allow(clippy::too_many_arguments)]
 pub fn step_vehicle_motion(
     x: f64,
@@ -151,7 +184,7 @@ pub fn step_vehicle_motion(
     speed_limit: f64,
     obstacles: &[Obstacle],
 ) -> VehicleMotionState {
-    let spec = kind;
+    let spec = kind.spec();
     let dt = if delta_seconds.is_finite() {
         delta_seconds.clamp(0.0, 0.1)
     } else {
@@ -184,55 +217,72 @@ pub fn step_vehicle_motion(
         steer = (-dir_x * forward_y + dir_y * forward_x) * stick_magnitude;
     }
 
+    if input.block {
+        throttle = 0.;
+    }
     if throttle > 0.0 {
         if current_speed < 0.0 {
-            current_speed = (current_speed + spec.brake_decel() * throttle * dt).min(0.0);
+            current_speed = (current_speed + spec.brake_decel * throttle * dt).min(0.0);
         } else {
-            current_speed = (current_speed + spec.forward_accel() * throttle * dt)
-                .min(spec.max_forward_speed());
+            current_speed =
+                (current_speed + spec.forward_accel * throttle * dt).min(spec.max_forward_speed);
         }
     } else if throttle < 0.0 {
         if current_speed > 0.0 {
-            current_speed = (current_speed + spec.brake_decel() * throttle * dt).max(0.0);
+            current_speed = (current_speed + spec.brake_decel * throttle * dt).max(0.0);
         } else {
-            current_speed = (current_speed + spec.reverse_accel() * throttle * dt)
-                .max(-spec.max_reverse_speed());
+            current_speed =
+                (current_speed + spec.reverse_accel * throttle * dt).max(-spec.max_reverse_speed);
         }
     } else {
-        let decel = spec.coast_decel() * dt;
+        let decel = if input.block {
+            spec.brake_decel * 1.4
+        } else {
+            spec.coast_decel
+        } * dt;
         if current_speed > 0.0 {
             current_speed = (current_speed - decel).max(0.0);
         } else if current_speed < 0.0 {
             current_speed = (current_speed + decel).min(0.0);
         }
     }
-    current_speed = current_speed.clamp(-spec.max_reverse_speed(), spec.max_forward_speed());
+    current_speed = current_speed.clamp(-spec.max_reverse_speed, spec.max_forward_speed);
 
     current_speed = current_speed.clamp(-speed_limit, speed_limit);
-    let speed_ratio = if spec.min_turn_speed() > 0.0 {
-        (current_speed.abs() / spec.min_turn_speed()).min(1.0)
+    let speed_ratio = if spec.min_turn_speed > 0.0 {
+        (current_speed.abs() / spec.min_turn_speed).min(1.0)
     } else {
         1.0
     };
-    let steer_factor = spec.min_steer_factor() + (1.0 - spec.min_steer_factor()) * speed_ratio;
+    let steer_factor = if input.block {
+        1.
+    } else {
+        spec.min_steer_factor + (1.0 - spec.min_steer_factor) * speed_ratio
+    };
     let direction_sign = if current_speed < 0.0 { -1.0 } else { 1.0 };
-    let target_turn_rate = steer * spec.max_turn_rate() * steer_factor * direction_sign;
-    let turn_step = spec.turn_accel() * dt;
+    let target_turn_rate = steer * spec.max_turn_rate * steer_factor * direction_sign;
+    let turn_step = spec.turn_accel * dt;
     if current_turn_rate < target_turn_rate {
         current_turn_rate = (current_turn_rate + turn_step).min(target_turn_rate);
     } else {
         current_turn_rate = (current_turn_rate - turn_step).max(target_turn_rate);
     }
-    current_turn_rate = current_turn_rate.clamp(-spec.max_turn_rate(), spec.max_turn_rate());
-    current_heading = normalize_angle(current_heading + current_turn_rate * dt);
-
+    current_turn_rate = current_turn_rate.clamp(-spec.max_turn_rate, spec.max_turn_rate);
+    let turned = normalize_angle(current_heading + current_turn_rate * dt);
+    if spec.flying || clear_hull(kind, start_x, start_y, turned, obstacles) {
+        current_heading = turned;
+    } else {
+        current_turn_rate = 0.;
+    }
     let dx = current_heading.cos() * current_speed * dt;
     let dy = current_heading.sin() * current_speed * dt;
-    let (resolved_x, resolved_y) = if spec.flying() {
-        clamp_to_arena(start_x + dx, start_y + dy, spec.body_radius())
-    } else {
-        resolve_obstacles(start_x, start_y, dx, dy, spec.body_radius(), obstacles)
-    };
+    let (resolved_x, resolved_y) = move_hull(
+        kind,
+        (start_x, start_y),
+        current_heading,
+        (dx, dy),
+        obstacles,
+    );
     let intended = (dx * dx + dy * dy).sqrt();
     let actual = {
         let ax = resolved_x - start_x;
@@ -287,7 +337,7 @@ mod tests {
             );
         }
         assert!(
-            state.speed > 300.0 && state.speed <= VehicleKind::Buggy.max_forward_speed(),
+            state.speed > 300.0 && state.speed <= VehicleKind::Buggy.spec().max_forward_speed,
             "speed {}",
             state.speed
         );
@@ -353,7 +403,7 @@ mod tests {
             &[],
         );
         assert!(
-            first.turn_rate > 0.0 && first.turn_rate < VehicleKind::Heli.max_turn_rate(),
+            first.turn_rate > 0.0 && first.turn_rate < VehicleKind::Heli.spec().max_turn_rate,
             "first-frame turn rate {}",
             first.turn_rate
         );
@@ -373,7 +423,7 @@ mod tests {
             );
         }
         assert!(
-            (state.turn_rate - VehicleKind::Heli.max_turn_rate()).abs() < 1e-6,
+            (state.turn_rate - VehicleKind::Heli.spec().max_turn_rate).abs() < 1e-6,
             "turn rate should converge: {}",
             state.turn_rate
         );
@@ -429,7 +479,7 @@ mod tests {
                 std::slice::from_ref(&wall),
             );
         }
-        assert!(state.x <= 100.0 - 20.0 - VehicleKind::Buggy.body_radius() + 1e-6);
+        assert!(state.x <= 100.0 - 20.0 - VehicleKind::Buggy.spec().body_radius + 1e-6);
         assert!(
             state.speed < 50.0,
             "wall should slow buggy: {}",

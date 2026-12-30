@@ -96,6 +96,29 @@ function summarize({ map, rounds, cols, rows }: Study) {
     [(sum(trades.map((t) => t[3])) / players).toFixed(1), "人均消费"],
     [(sum(rounds.flatMap((r) => r.wallets)) / players).toFixed(1), "人均结余"],
     [count + " 局", "模拟样本"],
+    [
+      rounds.filter((r) =>
+        Object.keys(r.actions).some((a) => a.startsWith("board.")),
+      ).length +
+        " / " +
+        count,
+      "有乘员上车的对局",
+    ],
+    [
+      (
+        (100 * sum(heat.map((c) => c.driving))) /
+        (sum(heat.map((c) => c.presence)) || 1)
+      ).toFixed(1) + "%",
+      "存活时间中乘车占比",
+    ],
+    [
+      (
+        (100 * total("mountedHit")) /
+        (sum(heat.map((c) => c.hits)) || 1)
+      ).toFixed(1) + "%",
+      "命中时攻击者在车上",
+    ],
+    [total("refit") + " / " + total("wreck"), "改装 / 摧毁载具"],
     [median, "首次命中中位时间"],
     [
       (sum(rounds.map((r) => r.seconds)) / count).toFixed(1) + " 秒",

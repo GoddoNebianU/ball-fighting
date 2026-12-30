@@ -58,16 +58,7 @@ impl World {
         if self.obstacles.is_empty() {
             return;
         }
-        for side in [-1., 1.] {
-            for (kind, x, y) in [
-                (VehicleKind::Buggy, 1100., 150.),
-                (VehicleKind::Tank, 1100., -150.),
-                (VehicleKind::Horse, 645., 410.),
-                (VehicleKind::Heli, 645., -410.),
-            ] {
-                self.spawn_vehicle(kind, side * x, side * y, 0., 1.);
-            }
-        }
+        self.restock_depots();
         let plan = layout(self.mode);
         for (placed_monsters, (x, y)) in plan.monsters.into_iter().enumerate() {
             let kind = MONSTER_KINDS[placed_monsters % MONSTER_KINDS.len()];

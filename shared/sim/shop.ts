@@ -7,6 +7,7 @@ import {
   type VehicleKind,
 } from "./types";
 
+import { VEHICLE_SPECS } from "./vehicles";
 import { FLEET, type RigId } from "./fleet";
 export type ShopItemId =
   | ModuleId
@@ -25,12 +26,16 @@ export type ShopItemId =
   | "tank"
   | "heli";
 
+export type ShopOrderId = ShopItemId | `fit:${RigId}`;
+
 export interface ShopItemDef {
   readonly id: ShopItemId;
   readonly price: number;
   readonly maxLevel?: number;
   readonly socket?: "offense" | "defense";
   readonly vehicle?: VehicleKind;
+  readonly seats?: number;
+  readonly armor?: number;
 }
 
 export const SHOP_ITEMS: readonly ShopItemDef[] = [
@@ -52,10 +57,10 @@ export const SHOP_ITEMS: readonly ShopItemDef[] = [
   { id: "frenzy", price: 15, maxLevel: 8 },
   { id: "damage", price: 10, maxLevel: 3 },
   { id: "vitality", price: 15, maxLevel: 2 },
-  { id: "buggy", price: 20, vehicle: "buggy" },
-  { id: "horse", price: 15, vehicle: "horse" },
-  { id: "tank", price: 40, vehicle: "tank" },
-  { id: "heli", price: 30, vehicle: "heli" },
+  { id: "buggy", price: VEHICLE_SPECS.buggy.price, vehicle: "buggy" },
+  { id: "horse", price: VEHICLE_SPECS.horse.price, vehicle: "horse" },
+  { id: "tank", price: VEHICLE_SPECS.tank.price, vehicle: "tank" },
+  { id: "heli", price: VEHICLE_SPECS.heli.price, vehicle: "heli" },
   ...FLEET,
   { id: "bless", price: 10 },
   { id: "stoneskin", price: 10 },
@@ -77,7 +82,21 @@ export function fieldShop(
   return s.mode === "zombie" && s.defense.nextWaveAt > s.serverTime;
 }
 
-export function quote(item: ShopItemDef, p: PlayerSnapshot) {
+export function quote(item: ShopItemDef, p: PlayerSnapshot, s?: GameSnapshot) {
+  const chassis =
+    p.vehicleKind === "buggy" && p.vehicleSeat === "driver"
+      ? s?.vehicles.find((v) => v.driverId === p.id)
+      : undefined;
+  const refit = !!chassis && !chassis.equipment && item.id.startsWith("rig");
+  const occupied = refit && !!chassis.passengerId && item.seats === 1;
+  const order: ShopOrderId = refit ? `fit:${item.id as RigId}` : item.id;
+  const waitUntil =
+    item.vehicle && !refit
+      ? p.vehicleReadyAt
+      : item.id === "shield"
+        ? p.shieldReadyAt
+        : 0;
+
   const socket = item.socket && p[item.socket];
   const equipped = socket?.module === item.id;
   const swap = !!socket && socket.rank > 0 && !equipped;
@@ -107,11 +126,24 @@ export function quote(item: ShopItemDef, p: PlayerSnapshot) {
   const full = active || (!swap && count >= (item.maxLevel ?? Infinity));
   const tiers = socket || item.id === "damage";
   const step = tiers ? Math.min(count, (item.maxLevel ?? 1) - 1) : 0;
-  const cost = swap ? 5 : item.price + step * 10;
+  const cost = swap ? 5 : item.price + step * 10 - (refit ? 15 : 0);
   const blocked =
-    !!(item.vehicle && p.vehicleKind) ||
+    occupied ||
+    !!(item.vehicle && p.vehicleKind && !refit) ||
     (item.id === "barrage" && p.skin !== 0);
-  return { cost, swap, equipped, active, full, count, blocked };
+  return {
+    order,
+    refit,
+    occupied,
+    waitUntil,
+    cost,
+    swap,
+    equipped,
+    active,
+    full,
+    count,
+    blocked,
+  };
 }
 
 export function canOrder(
@@ -127,26 +159,26 @@ export function canOrder(
 export class ShoppingPlan {
   item: ShopItemDef | null = null;
   private cost = 0;
-  toggle(item: ShopItemDef, p: PlayerSnapshot) {
+  toggle(item: ShopItemDef, p: PlayerSnapshot, s?: GameSnapshot) {
     this.item = this.item === item ? null : item;
-    this.cost = quote(item, p).cost;
+    this.cost = quote(item, p, s).cost;
   }
-  take(p: PlayerSnapshot | undefined, s: GameSnapshot): ShopItemId | null {
+  take(p: PlayerSnapshot | undefined, s: GameSnapshot): ShopOrderId | null {
     const item = this.item;
     if (!item) return null;
     if (!p || p.isDead || !p.connected || s.status !== "playing") {
       this.item = null;
       return null;
     }
-    const q = quote(item, p);
+    const q = quote(item, p, s);
     if (q.full || q.cost !== this.cost || q.blocked) {
       this.item = null;
       return null;
     }
-    if (item.id === "shield" && p.shieldReadyAt > s.serverTime) return null;
+    if (q.waitUntil > s.serverTime) return null;
     if (p.gold < q.cost || !canOrder(item, p, s)) return null;
     this.item = null;
-    return item.id;
+    return q.order;
   }
 }
 export function nearShop(

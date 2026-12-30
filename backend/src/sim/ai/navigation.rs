@@ -195,6 +195,12 @@ impl World {
         input: &mut MoveInput,
     ) {
         let ai = &self.players[index];
+        if ai.vehicle_kind.is_some_and(|k| k.spec().flying) {
+            ai_state.path.clear();
+            ai_state.path_goal = None;
+            set_move(input, goal.0 - ai.x, goal.1 - ai.y);
+            return;
+        }
         let padding = (ARENA.player_radius - 1.0).max(1.0);
         if self.path_clear(ai.x, ai.y, goal.0, goal.1, padding) {
             ai_state.path.clear();

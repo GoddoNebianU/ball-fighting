@@ -784,6 +784,8 @@ html.bf-has-fullscreen {
   height: 22px;
   cursor: pointer;
 }
+.bf-touch-controls.mounted-weapon .bf-touch-button--switch,
+.bf-touch-controls.mounted-weapon .bf-touch-button--reload,
 .bf-touch-controls.no-reload .bf-touch-button--reload {
   display: none;
 }

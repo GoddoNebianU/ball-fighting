@@ -1,0 +1,56 @@
+{
+  "rigHammer": {
+    "price": 35,
+    "speedLimit": 260,
+    "activeMs": 1100,
+    "cooldownMs": 5500,
+    "reach": 0,
+    "seats": 1,
+    "armor": 100
+  },
+  "rigMortar": {
+    "price": 35,
+    "speedLimit": 260,
+    "activeMs": 1300,
+    "cooldownMs": 3500,
+    "reach": 300,
+    "seats": 1,
+    "armor": 0
+  },
+  "rigRail": {
+    "price": 40,
+    "speedLimit": 340,
+    "activeMs": 750,
+    "cooldownMs": 3200,
+    "reach": 580,
+    "seats": 1,
+    "armor": 0
+  },
+  "rigFlame": {
+    "price": 30,
+    "speedLimit": 340,
+    "activeMs": 5000,
+    "cooldownMs": 6500,
+    "reach": 117,
+    "seats": 1,
+    "armor": 0
+  },
+  "rigSaw": {
+    "price": 25,
+    "speedLimit": 400,
+    "activeMs": 1200,
+    "cooldownMs": 1900,
+    "reach": 280,
+    "seats": 1,
+    "armor": 0
+  },
+  "rigShield": {
+    "price": 35,
+    "speedLimit": 260,
+    "activeMs": 3500,
+    "cooldownMs": 7000,
+    "reach": 56,
+    "seats": 2,
+    "armor": 100
+  }
+}

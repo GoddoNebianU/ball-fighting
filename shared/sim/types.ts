@@ -16,6 +16,8 @@ export type VehicleKind = "buggy" | "tank" | "horse" | "heli";
 export type VehicleSeat = "driver" | "passenger";
 
 export interface VehicleSnapshot extends Vec2 {
+  ramReadyAt: number;
+  service: number;
   equipment?: {
     id: import("./fleet").RigId;
     ready: number;
@@ -148,6 +150,7 @@ export interface PlayerSnapshot {
   defense: ModSocket;
   bounty: number;
   shieldReadyAt: number;
+  vehicleReadyAt: number;
   swing?: {
     weapon: number;
     angle: number;

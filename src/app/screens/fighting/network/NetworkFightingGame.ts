@@ -263,7 +263,7 @@ export class NetworkFightingGame extends Container {
     const rigDriver =
       localSnapshot?.vehicleSeat === "driver" &&
       !!this.index.vehicleFor(localSnapshot.id)?.equipment;
-    this.input.setTankDriver(tank || rigDriver);
+    this.input.setMountedWeapon(tank || rigDriver);
     if (
       !tank &&
       !rigDriver &&
@@ -361,6 +361,7 @@ export class NetworkFightingGame extends Container {
         time: this.estimatedServerTime(now),
         yaw: this.input.yaw,
       });
+    this.touchControls?.setDriving(localSnapshot?.vehicleSeat === "driver");
     this.touchControls?.setWeaponIndex(
       this.input.activeWeapon,
       localSnapshot?.skin ?? 0,

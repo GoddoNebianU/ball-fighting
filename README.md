@@ -95,9 +95,11 @@ Drops are announced five seconds in advance. Approach on foot to claim one withi
 
 Press E at a yellow ladder to climb or descend, at an apartment roof anchor to ride the one-way cable to the warehouse, or inside a building to loot its chest once for 10–18 gold. Destroying either anchor section cuts the cable. Health packs rotate through eight stations, skipping occupied spots. The minimap shows allies, vehicles, shops and objectives. In Zombie Survival it also marks the base and approaching zombies.
 
-At a trading post, press F and select Vehicles. Filter the [ten vehicles](VEHICLES.zh-CN.md) by type. The driver uses Fire to operate the equipment. Passengers keep their own weapons. Cargo and cooldowns stay with the vehicle.
+Press E by an empty seat to ride. White brackets mark parked vehicles. On the minimap, orange marks an empty vehicle below 30% durability. Arrows show the heading of occupied vehicles.
 
-Free-for-all and team deathmatch start with eight vehicles and three monsters (Star Spawn, Deep One and Shoggoth). Four eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin.
+Free-for-all and team deathmatch offer one public buggy per bank and a pair of horses with four or more players. Zombie Survival adds one buggy on the defenders’ side from wave 4. Destroying or converting a public vehicle frees its spot after 25 seconds. An occupied spot waits for a safe opening. Used vehicles left empty for 30 seconds are reclaimed once players move away.
+
+Free-for-all and team deathmatch also have three monsters (Star Spawn, Deep One and Shoggoth). Each of the four eldritch trees drops two coins (20 gold) when felled and regrows after 40 seconds. Walk over drops to collect 10 gold per coin.
 
 ### Trading posts and modules
 
@@ -122,12 +124,16 @@ Firepower adds 8% weapon damage per level for 10, 20 and 30 gold. Two vitality u
 - **Chain lightning** marks up to three enemies or monsters within 530 units on pressing block. Dodge the warning circles before the lightning hits after 580 ms.
 - **Elite Shoggoth** has 540 HP. Move out of its slam within 850 ms. It drops 60 gold and grants the killer a full shield and one barrage charge. It returns after 45 seconds.
 
-- **Buggy (20 gold)** — nimble two-seat car with responsive steering; both the driver and passenger can fire their own weapons while riding, and moving into enemies rams and launches them away.
-- **Horse (15 gold)** — solo ground mount with high agility; the rider can fire personal weapons and ram enemies while moving, but takes 15% more damage.
-- **Tank (40 gold)** — sluggish, high-inertia armored vehicle (takes 55% damage, resists knockback) that can pivot slowly; the driver fires a vehicle cannon with Attack instead of personal weapons and can ram enemies while moving.
-- **Helicopter (30 gold)** — two-seat flying vehicle that can yaw in place and ignores terrain obstacles; both crew can fire their own weapons and it rams enemies while flying. It has 12 seconds of fuel; when empty both riders are forced to land and the helicopter must refuel (4 seconds) before reuse.
+### Vehicles and repairs
 
-Every vehicle has its own durability shown in the HUD while riding. The vehicle absorbs hits for both occupants. At zero durability it ejects them safely without blast damage. Ground vehicles at ramming speed knock down trees. Direct explosive hits clear trees and rocks until the next round. Vehicles have chassis heading, speed and inertia: they accelerate, brake, coast and steer instead of strafing, and each kind handles differently. Moving vehicles ram players and wild monsters on contact; faster impacts launch targets farther along the vehicle's actual direction of travel, and sustained contact keeps pushing an overlapping target ahead of the bumper instead of passing through it. Ram damage to monsters scales with impact speed, shoggoths take less knockback, and kills still drop coins and respawn the monster. Each kind has its own damage, knockback and cooldown, and ram impacts cost some vehicle speed (friendly crews and protected targets are safe). Vehicles on the map can be shared: press E near a free seat to drive or ride, and E again to exit. A passenger is promoted to driver if the driver leaves. Exiting as driver applies the handbrake and resets the vehicle's motion; if a passenger is promoted, the vehicle keeps its current speed and turn rate. Killing the last crew drops the vehicle, and an unoccupied vehicle stays stopped. Gold, shop upgrades and vehicles reset each match; max-health upgrades persist through respawns within a match.
+Press F at a stall to buy any of the [ten vehicles](VEHICLES.zh-CN.md) on foot. Drive a stock buggy there to save 15 gold on a specialist conversion. Damage percentage and ram cooldown carry over. With a passenger aboard, only the two-seat Bulwark fits. A delivery or conversion starts a 24-second personal wait for the next new vehicle. You can still convert a buggy during that wait.
+
+- **Buggy (20 gold)** carries two and has 200 HP. Both riders keep personal weapons. Rear hits deal 130% damage.
+- **Horse (15 gold)** has 145 HP, turns quickly and takes 115% damage.
+- **Tank (40 gold)** has 360 HP and an independent cannon. Front, side and rear hits deal 55%, 80% and 125% damage respectively. Face the hull toward incoming fire.
+- **Helicopter (30 gold)** carries two, has 180 HP and flies over terrain for 12 seconds. Hover to pick up a passenger. Fuel depletion forces a landing. A full refill takes four seconds on the ground. It cannot ram ground targets.
+
+Park a ground vehicle at a stall and keep both seats quiet for three seconds. Repairs restore 30 HP per second up to 60% durability. Moving, shooting, using equipment or taking damage interrupts repairs. The vehicle protects both riders until it breaks and ejects them safely. Gold, upgrades and vehicles reset each match.
 
 Each bot rolls one of eight classes independently at kickoff and on mid-match refill. Duplicates are allowed. Respawns keep the class and restarts reroll it. Hosts can set all bots to Easy, Normal or Hard, choose Mixed to cycle through the three tiers, or adjust individual AI numbers in [Create room](screenshots/ai-mixed.jpg) and [Room settings](screenshots/ai-settings.jpg). Vacancies fill in AI number order. Reserve numbers keep their settings for future refills.
 
@@ -144,7 +150,7 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | `W` `A` `S` `D`     | Move on foot; while driving, sets the desired movement direction (throttle and steering are derived from chassis heading) |
 | Mouse               | Aim (while riding, aims the crew weapon independently of the chassis)                                                     |
 | Left click / `J`    | Hold to fire. Release to throw grenades. Right-click cancels a throw.                                                     |
-| `Space`             | Block                                                                                                                     |
+| `Space`             | Block on foot or brake while driving                                                                                      |
 | `1`–`6`             | Select a slot                                                                                                             |
 | E                   | Enter/exit a vehicle or seat; search a house chest                                                                        |
 | F                   | Open the shop or reserve an item                                                                                          |
@@ -158,7 +164,9 @@ Click the name row in the lobby to change your name; the input at the bottom sen
 
 ### Driving
 
-`W` `A` `S` `D` and the left stick only describe the direction you want to move, like on foot. Each tick the game projects that world-space direction onto the chassis: the component along the nose becomes throttle (positive forward, negative braking/reverse), while the sideways component steers toward the stick direction. Steering uses angular acceleration and speed-dependent authority, and the mouse/right stick still aims and fires your crew weapon independently. Each kind has its own acceleration, braking, top speed, steering rate and inertia — buggies are nimble, tanks are sluggish but can pivot slowly, horses are agile, and helicopters can yaw in place and fly over obstacles. Reversing steers opposite to forward motion, collisions with obstacles or the arena edges slow the vehicle, and vehicles cannot strafe sideways. Moving vehicles ram both players and wild monsters; faster hits launch targets farther in the direction of travel, and continuing to drive into them keeps pushing them forward. Tank drivers use the tank cannon while all other crew use their own weapons. Exit a vehicle with `E` (or the Exit button): a passenger is promoted and keeps the coasting speed, while an empty vehicle engages the handbrake and stops.
+Steer with WASD or the left stick. Hold Space or Brake to stop and pivot. The mouse or right stick aims independently. Fire operates the tank cannon or specialist equipment. Passengers keep their personal weapons. Press E to leave. A passenger takes the wheel and keeps momentum, while an empty vehicle stops.
+
+An amber chevron marks the active bumper, including when reversing. A fast direct hit launches enemies farther than a glancing hit. Moving vehicles can fell trees. Occupied hulls push each other apart and heavier vehicles yield less. Parked vehicles leave the route open. Friendly and protected targets take no ram damage.
 
 ### Touch
 
@@ -289,7 +297,7 @@ bun run server:test    # Rust unit tests
 bun run format         # Prettier
 ```
 
-The smoke test covers: create room with mode → second player joins → host starts → AI fills seats and distinct vehicle kinds spawn → input/movement → bullets spawn → restart blocked while playing → room settings permissions/toggle → mid-match join takes over an AI → joining refused after takeover is disabled → disconnect and reconnect → leave.
+The smoke test covers room creation, all modes, joining and starting, AI fill, public light vehicles, movement, projectiles, shop purchases, restart restrictions, permissions, mid-match takeovers, reconnecting and leaving.
 
 ### Class training and balance
 

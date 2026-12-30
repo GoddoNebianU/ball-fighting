@@ -53,10 +53,13 @@ impl World {
     ) -> usize {
         self.vehicle_serial += 1;
         let id = format!("v{}", self.vehicle_serial);
-        let max_health = kind.max_health();
+        let max_health = kind.spec().max_health;
         self.vehicles.push(Vehicle {
             equipment: Default::default(),
-            kits: Vec::new(),
+            depot: None,
+            idle_since: self.server_time,
+            service_since: self.server_time,
+            last_stall_at: f64::NEG_INFINITY,
             id,
             kind,
             x,
@@ -80,6 +83,7 @@ impl World {
         let Some(vi) = self.vehicles.iter().position(|v| v.id == vehicle_id) else {
             return;
         };
+        self.vehicles[vi].service_since = self.server_time;
         self.vehicles[vi].health -= amount;
         if self.vehicles[vi].health > 0.0 {
             return;
@@ -120,22 +124,8 @@ impl World {
                 player_name = occupant.to_string();
             }
         }
-        let destroyed = self.vehicles.remove(vi);
-        if destroyed.equipment.rig == Rig::Salvage {
-            for _ in 0..destroyed.equipment.cargo {
-                self.coins.push(Point { x, y });
-            }
-        }
-        for mut pack in destroyed.kits {
-            pack.x = x;
-            pack.y = y;
-            self.packs.push(pack);
-        }
-        if let Some(mut grenade) = destroyed.equipment.grenade {
-            grenade.x = x;
-            grenade.y = y;
-            self.bullets.push(grenade);
-        }
+        self.release_depot(vi);
+        self.vehicles.remove(vi);
         self.events.push(SimEvent::VehicleDestroyed {
             vehicle_id: vehicle_id.to_string(),
             kind,
@@ -155,10 +145,18 @@ impl World {
         let player = &mut self.players[player_index];
         let vehicle = &mut self.vehicles[vehicle_index];
         match seat {
-            VehicleSeat::Driver => vehicle.driver_id = Some(player.id.clone()),
+            VehicleSeat::Driver => {
+                vehicle.last_stall_at = f64::NEG_INFINITY;
+                vehicle.driver_id = Some(player.id.clone());
+            }
             VehicleSeat::Passenger => vehicle.passenger_id = Some(player.id.clone()),
         }
-        player.z = if vehicle.kind.flying() { 95. } else { 0. };
+        player.z = if vehicle.kind.spec().flying { 95. } else { 0. };
+        player.protected_until = 0.;
+        player.swing = None;
+        player.draw_start = None;
+        player.channel = None;
+        vehicle.service_since = self.server_time;
         player.driving = true;
         player.vehicle_id = Some(vehicle.id.clone());
         player.vehicle_kind = Some(vehicle.kind);
@@ -168,7 +166,12 @@ impl World {
         player.y = vehicle.y;
     }
 
-    fn enter_vehicle(&mut self, player_index: usize, vehicle_index: usize, seat: VehicleSeat) {
+    pub(super) fn enter_vehicle(
+        &mut self,
+        player_index: usize,
+        vehicle_index: usize,
+        seat: VehicleSeat,
+    ) {
         self.assign_seat(player_index, vehicle_index, seat);
         let player = &mut self.players[player_index];
         player.vx = 0.0;
@@ -184,25 +187,6 @@ impl World {
             self.players[player_index].clear_vehicle();
             return;
         };
-        // A disconnect mid-crossing must not strand either occupant in the sea.
-        if let Some((from, to, _)) = self.vehicles[vi].equipment.transit.take() {
-            let v = &mut self.vehicles[vi];
-            let safe = if distance(v.x, v.y, from.x, from.y) < distance(v.x, v.y, to.x, to.y) {
-                from
-            } else {
-                to
-            };
-            v.x = safe.x;
-            v.y = safe.y;
-            v.equipment.active = 0.;
-            for p in &mut self.players {
-                if p.vehicle_id.as_ref() == Some(&v.id) {
-                    p.x = safe.x;
-                    p.y = safe.y;
-                    p.z = 0.;
-                }
-            }
-        }
         let kind = self.vehicles[vi].kind;
         let seat = self.players[player_index].vehicle_seat;
         let mut x = self.vehicles[vi].x;
@@ -263,6 +247,7 @@ impl World {
         // An unoccupied vehicle keeps no momentum; a promoted passenger keeps
         // the coasting state because the driver seat stays occupied.
         if self.vehicles[vi].driver_id.is_none() {
+            self.vehicles[vi].idle_since = self.server_time;
             self.vehicles[vi].speed = 0.0;
             self.vehicles[vi].turn_rate = 0.0;
         }
@@ -290,6 +275,9 @@ impl World {
             self.leave_vehicle(player_index);
             return true;
         }
+        if self.players[player_index].z > 0. {
+            return false;
+        }
         let (px, py) = {
             let player = &self.players[player_index];
             (player.x, player.y)
@@ -300,17 +288,29 @@ impl World {
             .iter()
             .enumerate()
             .filter(|(_, vehicle)| {
-                vehicle.equipment.transit.is_none()
-                    && distance(px, py, vehicle.x, vehicle.y) <= 80.0
+                distance(px, py, vehicle.x, vehicle.y) <= 80.0
+                    && self.path_clear(px, py, vehicle.x, vehicle.y, 1.)
             })
             .filter(|(_, vehicle)| {
                 vehicle.driver_id.is_none()
-                    || (vehicle.kind.seats() > 1
+                    || (vehicle.kind.spec().seats > 1
                         && vehicle.equipment.rig.dual()
                         && vehicle.passenger_id.is_none()
+                        && (self.players[player_index].team == 0
+                            || vehicle.driver_id.as_deref().is_some_and(|driver| {
+                                self.friendly(driver, &self.players[player_index])
+                            }))
                         && vehicle.driver_id.as_deref() != Some(player_id.as_str()))
             })
-            .filter(|(_, vehicle)| vehicle.kind != VehicleKind::Heli || vehicle.fuel >= 0.999)
+            .filter(|(_, v)| {
+                // Full fuel is required for takeoff. A hovering pilot can pick up a passenger.
+                v.kind != VehicleKind::Heli
+                    || if v.driver_id.is_some() {
+                        v.speed.abs() <= 20. && v.fuel > 0.
+                    } else {
+                        v.fuel >= 0.999
+                    }
+            })
             .min_by(|a, b| {
                 distance(px, py, a.1.x, a.1.y).total_cmp(&distance(px, py, b.1.x, b.1.y))
             })
@@ -329,6 +329,10 @@ impl World {
     }
 
     pub(super) fn tick_vehicles(&mut self, dt: f64) {
+        if self.tick.is_multiple_of(30) {
+            self.restock_depots();
+        }
+        self.service_vehicles(dt);
         for vehicle in &mut self.vehicles {
             if vehicle.driver_id.is_none() {
                 vehicle.speed = 0.0;
@@ -338,7 +342,7 @@ impl World {
                 && vehicle.driver_id.is_none()
                 && vehicle.fuel < 1.0
             {
-                let refuel = vehicle.kind.refuel_seconds().max(0.1);
+                let refuel = vehicle.kind.spec().refuel_seconds.max(0.1);
                 vehicle.fuel = (vehicle.fuel + dt / refuel).min(1.0);
             }
         }
@@ -385,15 +389,15 @@ impl World {
             return;
         };
         let v = &self.vehicles[vi];
-        if v.kind.flying() || v.speed.abs() < v.kind.ram_min_speed() {
+        if v.kind.spec().flying || v.speed.abs() < v.kind.spec().ram_min_speed {
             return;
         }
-        let (x, y) = (v.x, v.y);
+        let (x, y) = v.kind.hull(v.x, v.y, v.aim)[if v.speed > 0. { 1 } else { 2 }];
         let (tx, ty) = (
             x + v.aim.cos() * v.speed * dt,
             y + v.aim.sin() * v.speed * dt,
         );
-        let radius = v.kind.body_radius();
+        let radius = v.kind.spec().body_radius;
         let first = self
             .obstacles
             .iter()
@@ -419,218 +423,6 @@ impl World {
                     VEHICLE_RAM_WEAPON_INDEX,
                     tree.health,
                 );
-            }
-        }
-    }
-
-    pub(super) fn update_vehicle_rams(&mut self) {
-        struct RamVehicle {
-            id: String,
-            kind: VehicleKind,
-            x: f64,
-            y: f64,
-            speed: f64,
-            heading: f64,
-            driver_id: String,
-            ready: bool,
-        }
-        let now = self.server_time;
-        let vehicles: Vec<RamVehicle> = self
-            .vehicles
-            .iter()
-            .filter_map(|vehicle| {
-                if matches!(vehicle.equipment.rig, Rig::Plow | Rig::Drifter) {
-                    return None;
-                }
-                let driver_id = vehicle.driver_id.clone()?;
-                Some(RamVehicle {
-                    id: vehicle.id.clone(),
-                    kind: vehicle.kind,
-                    x: vehicle.x,
-                    y: vehicle.y,
-                    speed: vehicle.speed,
-                    heading: vehicle.aim,
-                    driver_id,
-                    ready: vehicle.ram_ready_at <= now,
-                })
-            })
-            .collect();
-        for RamVehicle {
-            id: vehicle_id,
-            kind,
-            x: vehicle_x,
-            y: vehicle_y,
-            speed: vehicle_speed,
-            heading: vehicle_heading,
-            driver_id,
-            ready: ram_ready,
-        } in vehicles
-        {
-            let Some(driver_index) = self.get_player_index(&driver_id) else {
-                continue;
-            };
-            let driver = &self.players[driver_index];
-            if driver.vehicle_id.as_deref() != Some(vehicle_id.as_str()) {
-                continue;
-            }
-            if vehicle_speed.abs() < 1.0 {
-                continue;
-            }
-            let motion_sign = if vehicle_speed < 0.0 { -1.0 } else { 1.0 };
-            let motion_x = vehicle_heading.cos() * motion_sign;
-            let motion_y = vehicle_heading.sin() * motion_sign;
-            let speed_max = kind.max_forward_speed().max(1.0);
-            let speed_ratio = (vehicle_speed.abs() / speed_max).min(1.0);
-            let driver_name = driver.name.clone();
-            let reach = kind.ram_radius() + ARENA.player_radius;
-            let contact_reach = reach + 1.0;
-            let targets: Vec<usize> = self
-                .players
-                .iter()
-                .enumerate()
-                .filter_map(|(index, target)| {
-                    if target.z > 0. || target.is_dead || !target.connected {
-                        return None;
-                    }
-                    if target.vehicle_id.as_deref() == Some(vehicle_id.as_str()) {
-                        return None;
-                    }
-                    if self.friendly(&driver_id, target) || target.protected_until > now {
-                        return None;
-                    }
-                    let rel_x = target.x - vehicle_x;
-                    let rel_y = target.y - vehicle_y;
-                    let dist = rel_x.hypot(rel_y);
-                    if dist > contact_reach {
-                        return None;
-                    }
-                    // Only push people in front of the vehicle's travel direction;
-                    // a reversing vehicle pushes with its rear bumper.
-                    if rel_x * motion_x + rel_y * motion_y < -contact_reach * 0.25 {
-                        return None;
-                    }
-                    Some(index)
-                })
-                .collect();
-            let monster_targets: Vec<(usize, f64)> = self
-                .monsters
-                .iter()
-                .enumerate()
-                .filter_map(|(index, monster)| {
-                    if monster.health <= 0.0 || self.allied_summon(&driver_id, monster) {
-                        return None;
-                    }
-                    let reach = kind.ram_radius() + monster.kind.radius() + 1.0;
-                    let rel_x = monster.x - vehicle_x;
-                    let rel_y = monster.y - vehicle_y;
-                    if rel_x.hypot(rel_y) > reach {
-                        return None;
-                    }
-                    if rel_x * motion_x + rel_y * motion_y < -reach * 0.25 {
-                        return None;
-                    }
-                    Some((index, reach))
-                })
-                .collect();
-            if targets.is_empty() && monster_targets.is_empty() {
-                continue;
-            }
-
-            // Keep overlapping enemies pinned to the moving bumper so a
-            // continuing drive literally pushes them forward instead of
-            // passing through them between impact cooldowns.
-            let pin_to_bumper = |target_x: f64, target_y: f64, radius: f64, contact_reach: f64| {
-                let rel_x = target_x - vehicle_x;
-                let rel_y = target_y - vehicle_y;
-                let dist = rel_x.hypot(rel_y);
-                let (radial_x, radial_y) = if dist > 1e-6 {
-                    (rel_x / dist, rel_y / dist)
-                } else {
-                    (motion_x, motion_y)
-                };
-                let blend_x = motion_x * 0.75 + radial_x * 0.25;
-                let blend_y = motion_y * 0.75 + radial_y * 0.25;
-                let blend_len = blend_x.hypot(blend_y).max(1e-6);
-                let goal_x = vehicle_x + blend_x / blend_len * contact_reach;
-                let goal_y = vehicle_y + blend_y / blend_len * contact_reach;
-                resolve_obstacles(
-                    target_x,
-                    target_y,
-                    goal_x - target_x,
-                    goal_y - target_y,
-                    radius,
-                    &self.obstacles,
-                )
-            };
-            for &target_index in &targets {
-                let target = &mut self.players[target_index];
-                (target.x, target.y) =
-                    pin_to_bumper(target.x, target.y, ARENA.player_radius, contact_reach);
-            }
-            for &(monster_index, reach) in &monster_targets {
-                let monster = &mut self.monsters[monster_index];
-                (monster.x, monster.y) =
-                    pin_to_bumper(monster.x, monster.y, monster.kind.radius(), reach);
-            }
-
-            if ram_ready && vehicle_speed.abs() >= kind.ram_min_speed() {
-                let mut ram = get_weapon(VEHICLE_RAM_WEAPON_INDEX);
-                ram.knockback = kind.ram_knockback() * (0.2 + speed_ratio);
-                let mut hit = false;
-                for target_index in targets {
-                    let target = &self.players[target_index];
-                    if target.z > 0. || target.is_dead || !target.connected {
-                        continue;
-                    }
-                    self.apply_damage(
-                        &driver_id,
-                        &driver_name,
-                        target_index,
-                        ram,
-                        kind.ram_damage(),
-                        motion_x,
-                        motion_y,
-                    );
-                    hit = true;
-                    if self.status != GameStatus::Playing {
-                        break;
-                    }
-                }
-                if self.status == GameStatus::Playing {
-                    for &(monster_index, _) in &monster_targets {
-                        let monster = &self.monsters[monster_index];
-                        if monster.health <= 0.0 {
-                            continue;
-                        }
-                        let damage = (kind.ram_damage() * (1.0 + speed_ratio)).round().max(1.0);
-                        let push = kind.ram_knockback()
-                            * (0.2 + speed_ratio)
-                            * monster.kind.ram_knockback_multiplier();
-                        self.hurt_monster_with_push(
-                            monster_index,
-                            &driver_id,
-                            VEHICLE_RAM_WEAPON_INDEX,
-                            damage,
-                            motion_x,
-                            motion_y,
-                            push,
-                        );
-                        hit = true;
-                    }
-                }
-                if hit {
-                    if let Some(vehicle) = self
-                        .vehicles
-                        .iter_mut()
-                        .find(|vehicle| vehicle.id == vehicle_id)
-                    {
-                        vehicle.ram_ready_at = now + kind.ram_cooldown_ms();
-                        vehicle.speed *= 0.9;
-                    }
-                }
-            }
-            if self.status != GameStatus::Playing {
-                return;
             }
         }
     }

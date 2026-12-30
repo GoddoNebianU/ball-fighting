@@ -15,6 +15,12 @@ import {
   Sparkles,
   Wind,
   Truck,
+  Car,
+  Footprints,
+  Plane,
+  Hammer,
+  Disc,
+  ShieldHalf,
   Store,
   Coins,
 } from "lucide";
@@ -29,12 +35,23 @@ import {
   type ShoppingPlan,
 } from "@shared/sim/shop";
 import type { GameSnapshot, PlayerSnapshot } from "@shared/sim/types";
+import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { button, element } from "../../../ui/dom";
 import { gameAudio } from "../../../audio/gameAudio";
 import { i18n, t } from "../../../i18n";
 
 const tabs = ["offense", "defense", "skills", "rides"] as const;
 const icons = {
+  buggy: Car,
+  horse: Footprints,
+  heli: Plane,
+  tank: Target,
+  rigHammer: Hammer,
+  rigRail: Zap,
+  rigFlame: Flame,
+  rigMortar: Bomb,
+  rigSaw: Disc,
+  rigShield: ShieldHalf,
   siphon: Swords,
   siege: Crosshair,
   pursuit: ChevronsRight,
@@ -147,7 +164,19 @@ export class ShopPanel {
   public open(): void {
     document.body.append(this.dialog);
     if (this.plan.item) this.selected = group(this.plan.item);
+    const p = this.local();
+    if (
+      !this.plan.item &&
+      p?.vehicleSeat === "driver" &&
+      p.vehicleKind === "buggy" &&
+      this.client.snapshot?.vehicles.some(
+        (v) => v.driverId === p.id && !v.equipment,
+      )
+    )
+      this.selected = "rides";
     this.applyLabels();
+    if (this.selected === "rides" && p?.vehicleKind === "buggy")
+      this.filter.selectedIndex = 2;
     this.refresh();
     if (this.finished) return;
     this.dialog.showModal();
@@ -193,13 +222,13 @@ export class ShopPanel {
     const p = this.local(),
       s = this.client.snapshot;
     if (!p || !s || p.isDead || this.pendingUntil > performance.now()) return;
-    const q = quote(item, p);
+    const q = quote(item, p, s);
     gameAudio.play("click");
     if (this.plan.item === item || !canOrder(item, p, s) || q.cost > p.gold) {
-      this.plan.toggle(item, p);
+      this.plan.toggle(item, p, s);
     } else if (!q.full && !q.blocked) {
       this.pendingUntil = performance.now() + 350;
-      this.client.buyShopItem(item.id);
+      this.client.buyShopItem(q.order);
     }
     this.refresh();
   }
@@ -216,7 +245,10 @@ export class ShopPanel {
             : "shop.remoteWave",
         )
       );
-    if (this.selected === "rides") return t("shop.ridesHint");
+    if (this.selected === "rides")
+      return t(
+        this.local()?.vehicleKind ? "shop.serviceHint" : "shop.ridesHint",
+      );
     if (remote)
       return t(s.mode === "zombie" ? "shop.remoteWave" : "shop.remote");
     if (field) return t("shop.field");
@@ -254,12 +286,12 @@ export class ShopPanel {
           category > 0 &&
           (item.id.startsWith("rig") ? 2 : 1) !== category);
       if (root.hidden) continue;
-      const q = quote(item, p);
+      const q = quote(item, p, s);
       const cd = Math.max(
         0,
         Math.ceil(
-          ((item.id === "shield"
-            ? p.shieldReadyAt
+          ((q.waitUntil
+            ? q.waitUntil
             : q.equipped && item.socket
               ? p[item.socket].readyAt
               : 0) -
@@ -270,6 +302,13 @@ export class ShopPanel {
       const cancel = item === this.plan.item;
       const reserve = remote || q.cost > p.gold;
       const tags = [];
+      if (item.vehicle) {
+        const spec = VEHICLE_SPECS[item.vehicle];
+        const hp = spec.maxHealth + (item.armor ?? 0);
+        const seats = item.seats ?? spec.seats;
+        tags.push(t("shop.spec", { hp, seats }));
+        if (q.refit) tags.push(t("shop.credit"));
+      }
       if (q.equipped) tags.push(t("shop.active"));
       else if (q.swap) tags.push(t("shop.swap"));
       else if (
@@ -291,17 +330,19 @@ export class ShopPanel {
       price.textContent =
         q.full || q.blocked ? "" : t("shop.gold", { gold: q.cost });
       if (cancel) label.textContent = t("shop.cancel");
+      else if (q.occupied) label.textContent = t("shop.seatBusy");
       else if (q.blocked) label.textContent = t("shop.needExitVehicle");
       else if (q.full)
         label.textContent = t(q.active ? "shop.active" : "shop.maxed");
-      else if (cd && item.id === "shield") label.textContent = cd + "s";
+      else if (cd && q.waitUntil) label.textContent = cd + "s";
       else if (reserve) label.textContent = t("shop.reserve");
+      else if (q.refit) label.textContent = t("shop.refit");
       else if (q.swap) label.textContent = t("shop.swap");
       else label.textContent = t(q.equipped ? "shop.raise" : "shop.buy");
       action.classList.toggle("reserve", reserve && !cancel);
       action.disabled =
         this.pendingUntil > performance.now() ||
-        (!cancel && (q.full || q.blocked || (item.id === "shield" && cd > 0)));
+        (!cancel && (q.full || q.blocked || (q.waitUntil > 0 && cd > 0)));
       action.setAttribute(
         "aria-label",
         [label.textContent, row.name.textContent, price.textContent].join(" "),

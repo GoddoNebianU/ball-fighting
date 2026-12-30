@@ -370,7 +370,7 @@ fn ram_launch_distance_grows_with_impact_speed() {
         world.players[1].x - 55.0
     };
     let slow = launch_distance(150.0);
-    let fast = launch_distance(VehicleKind::Buggy.max_forward_speed());
+    let fast = launch_distance(VehicleKind::Buggy.spec().max_forward_speed);
     assert!(slow > 60.0, "slow ram should still launch: {slow}");
     assert!(
         fast > slow + 80.0,
@@ -427,7 +427,7 @@ fn ramming_fells_trees_but_spares_rock_and_slow_contact() {
     let v = &mut w.vehicles[vi];
     v.aim = 0.;
     v.speed = 30.;
-    let x = v.x + v.kind.body_radius() + 22.;
+    let x = v.x + v.kind.spec().body_radius + 22.;
     let y = v.y;
     w.trees.truncate(1);
     w.trees[0].x = x;
@@ -489,4 +489,251 @@ fn lethal_vehicle_blast_spares_both_seats() {
         assert_eq!(w.players[i].health, h);
         assert!(!w.players[i].driving);
     }
+}
+
+#[test]
+fn public_fleet_replaces_lost_chassis_but_never_duplicates_or_spawns_on_people() {
+    let mut w = make_fixture();
+    w.regenerate_map();
+    w.start_match();
+    assert_eq!(w.vehicles.len(), 2);
+    let v = w.vehicles[0].clone();
+    w.assign_seat(0, 0, VehicleSeat::Driver);
+    w.vehicles[0].x = 0.;
+    w.server_time = 45000.;
+    w.restock_depots();
+    assert_eq!(w.vehicles.len(), 2);
+    w.damage_vehicle(&v.id, 1000.);
+    w.server_time += 24999.;
+    w.restock_depots();
+    assert_eq!(w.vehicles.len(), 1);
+    w.players[0].x = v.x;
+    w.players[0].y = v.y;
+    w.server_time += 1.;
+    w.restock_depots();
+    assert_eq!(w.vehicles.len(), 1);
+    w.players[0].x = 0.;
+    w.restock_depots();
+    assert_eq!(w.vehicles.len(), 2);
+    assert_ne!(w.vehicles[1].id, v.id);
+    assert_eq!((w.vehicles[1].x, w.vehicles[1].y), (v.x, v.y));
+    w.mode = GameMode::Zombie;
+    w.start_match();
+    assert!(w.vehicles.is_empty());
+    w.defense.wave = 4;
+    w.restock_depots();
+    assert_eq!(w.vehicles.len(), 1);
+    assert!(w.vehicles[0].x > 0.);
+}
+
+#[test]
+fn abandoned_vehicles_remain_stealable_then_clear_when_unobserved() {
+    let (mut w, vi) = buggy_collision_fixture(0.);
+    w.leave_vehicle(0);
+    w.server_time = 31000.;
+    w.restock_depots();
+    assert_eq!(w.vehicles.len(), 1);
+    assert!(w.handle_vehicle_interact(0));
+    assert_eq!(w.vehicle_index_for_player(0), Some(vi));
+    w.leave_vehicle(0);
+    w.players[0].x = 300.;
+    w.server_time += 29999.;
+    w.restock_depots();
+    assert_eq!(w.vehicles.len(), 1);
+    w.server_time += 1.;
+    w.restock_depots();
+    assert!(w.vehicles.is_empty());
+}
+
+#[test]
+fn refit_respects_seats_damage_and_chassis_cooldown() {
+    let (mut w, vi) = buggy_collision_fixture(140.);
+    let id = w.vehicles[vi].id.clone();
+    w.vehicles[vi].health = 100.;
+    w.vehicles[vi].ram_ready_at = 700.;
+    w.assign_seat(1, vi, VehicleSeat::Passenger);
+    w.players[1].gold = 100;
+    assert!(!w.buy_shop_item("target", "fit:rigShield"));
+    assert!(!w.buy_shop_item("attacker", "fit:rigRail"));
+    assert!(!w.buy_shop_item("attacker", "fit:tank"));
+    assert!(w.buy_shop_item("attacker", "fit:rigShield"));
+    assert_eq!(w.players[0].gold, 60);
+    assert_eq!(w.vehicles.len(), 1);
+    let v = &w.vehicles[vi];
+    assert_eq!(v.id, id);
+    assert_eq!((v.health, v.max_health, v.ram_ready_at), (150., 300., 700.));
+    assert_eq!(v.passenger_id.as_deref(), Some("target"));
+    assert!(!w.buy_shop_item("attacker", "fit:rigShield"));
+    w.set_connected("attacker", false);
+    assert_eq!(w.players[1].vehicle_seat, Some(VehicleSeat::Driver));
+    w.set_connected("attacker", true);
+    assert!(!w.buy_shop_item("attacker", "tank"));
+    assert!(!w.buy_shop_item("attacker", "fit:rigSaw"));
+    assert_eq!(w.players[0].gold, 60);
+    w.server_time = 24000.;
+    w.vehicles[vi].x = 200.;
+    assert!(w.buy_shop_item("attacker", "tank"));
+}
+
+#[test]
+fn repair_is_interrupted_by_fire_and_damage_and_stops_at_sixty_percent() {
+    let (mut w, vi) = buggy_collision_fixture(0.);
+    w.vehicles[vi].health = 65.;
+    w.server_time = 2900.;
+    w.players[0].input.attack = true;
+    w.tick_vehicles(0.1);
+    w.players[0].input.attack = false;
+    w.server_time = 4000.;
+    w.tick_vehicles(0.1);
+    assert_eq!(w.vehicles[vi].health, 65.);
+    let id = w.vehicles[vi].id.clone();
+    w.damage_vehicle(&id, 5.);
+    w.server_time = 6999.;
+    w.tick_vehicles(0.1);
+    assert_eq!(w.vehicles[vi].health, 60.);
+    for _ in 0..25 {
+        w.server_time += 100.;
+        w.tick_vehicles(0.1);
+    }
+    assert_eq!(w.vehicles[vi].health, 120.);
+}
+
+#[test]
+fn rams_scale_with_speed_and_incidence_and_respect_altitude_and_cover() {
+    let hit = |speed: f64, offset: f64, z: f64, wall: bool| {
+        let (mut w, _) = buggy_collision_fixture(speed);
+        let p = &mut w.players[1];
+        p.x = speed.signum() * 30.;
+        p.y = offset;
+        p.z = z;
+        if wall {
+            w.obstacles.push(Obstacle {
+                kind: "wall",
+                x: 20.,
+                y: 0.,
+                width: 5.,
+                height: 100.,
+            });
+        }
+        w.update_vehicle_rams();
+        let p = &w.players[1];
+        (p.max_health - p.health, p.push_vx, p.y)
+    };
+    let slow = hit(130., 0., 0., false);
+    let fast = hit(480., 0., 0., false);
+    let graze = hit(480., 46., 0., false);
+    assert!(fast.0 > slow.0 && fast.0 > graze.0 && graze.0 > 0.);
+    assert!(graze.2 >= 46.);
+    assert!(hit(-175., 0., 0., false).1 < 0.);
+    assert_eq!(hit(480., 0., 10., false).0, 0.);
+    assert_eq!(hit(480., 0., 0., true).0, 0.);
+    let (mut w, vi) = buggy_collision_fixture(400.);
+    w.vehicles[vi].kind = VehicleKind::Heli;
+    w.players[1].x = 35.;
+    w.players[1].y = 0.;
+    w.update_vehicle_rams();
+    assert_eq!(w.players[1].x, 35.);
+    assert_eq!(w.players[1].health, ARENA.max_health);
+}
+
+#[test]
+fn opposing_vehicles_trade_one_impact_each_and_heavier_hull_yields_less() {
+    let (mut w, b) = buggy_collision_fixture(390.);
+    let t = w.spawn_vehicle(VehicleKind::Tank, 92., 0., std::f64::consts::PI, 1.);
+    w.assign_seat(1, t, VehicleSeat::Driver);
+    w.vehicles[t].speed = 210.;
+    w.update_vehicle_rams();
+    assert!(w.vehicles[b].x < 0. && w.vehicles[t].x > 92.);
+    assert!(w.vehicles[b].x.abs() > w.vehicles[t].x - 92.);
+    for (i, v) in w.vehicles.iter().enumerate() {
+        assert!(v.health < v.max_health && v.ram_ready_at > 0.);
+        assert_eq!(w.players[i].x, v.x);
+    }
+    let hp = w.vehicles[b].health;
+    w.update_vehicle_rams();
+    assert_eq!(w.vehicles[b].health, hp);
+}
+
+#[test]
+fn projectile_clips_rotating_hull_not_the_turret_and_rear_armor_is_weaker() {
+    let shoot = |heading: f64, y: f64| {
+        let mut w = make_fixture();
+        place_duel(&mut w);
+        let vi = w.spawn_vehicle(VehicleKind::Tank, 200., 0., heading, 1.);
+        w.assign_seat(1, vi, VehicleSeat::Driver);
+        w.players[1].aim = std::f64::consts::FRAC_PI_2;
+        w.players[0].aim = 0.;
+        w.spawn_bullet(0, get_weapon(2));
+        let b = &mut w.bullets[0];
+        b.x = 105.;
+        b.y = y;
+        b.z = 0.;
+        b.vx = 1400.;
+        b.vy = 0.;
+        b.vz = 0.;
+        b.radius = 3.;
+        w.update_bullets(0.1);
+        w.vehicles[vi].max_health - w.vehicles[vi].health
+    };
+    let rear = shoot(0., 37.);
+    let front = shoot(std::f64::consts::PI, 37.);
+    assert!(rear > front && front > 0.);
+    assert_eq!(shoot(0., 49.), 0.);
+    assert!(shoot(std::f64::consts::FRAC_PI_2, 49.) > 0.);
+}
+
+#[test]
+fn brake_steers_in_place_and_does_not_consume_storm() {
+    let (mut w, vi) = buggy_collision_fixture(120.);
+    w.players[0].storm = 1;
+    w.players[0].input = MoveInput {
+        move_x: 1.,
+        move_y: 1.,
+        block: true,
+        ..Default::default()
+    };
+    w.players[1].x = 200.;
+    w.step(0.1);
+    assert_eq!(w.vehicles[vi].speed, 0.);
+    assert!(w.vehicles[vi].aim > 0.1);
+    assert_eq!(w.players[0].storm, 1);
+}
+
+#[test]
+fn refit_grace_requires_recent_stall_entry_by_the_same_driver() {
+    for (elapsed, reset, expected) in [
+        (200., false, true),
+        (251., false, false),
+        (200., true, false),
+    ] {
+        let (mut w, vi) = buggy_collision_fixture(490.);
+        w.service_vehicles(0.016);
+        w.server_time += elapsed;
+        w.players[0].x = 145.;
+        w.vehicles[vi].x = 145.;
+        if reset {
+            w.assign_seat(0, vi, VehicleSeat::Driver);
+        }
+        assert!(!w.buy_shop_item("attacker", "damage"));
+        assert_eq!(w.buy_shop_item("attacker", "fit:rigSaw"), expected);
+        assert_eq!(w.players[0].gold, if expected { 70 } else { 80 });
+    }
+}
+
+#[test]
+fn helicopter_can_pick_up_a_passenger_after_takeoff_only_while_hovering() {
+    let mut w = make_fixture();
+    let vi = w.spawn_vehicle(VehicleKind::Heli, 0., 0., 0., 0.7);
+    w.enter_vehicle(0, vi, VehicleSeat::Driver);
+    w.players[1].x = 10.;
+    w.players[1].y = 0.;
+    w.vehicles[vi].speed = 120.;
+    assert!(!w.handle_vehicle_interact(1));
+    w.vehicles[vi].speed = 0.;
+    assert!(w.handle_vehicle_interact(1));
+    assert_eq!(w.players[1].vehicle_seat, Some(VehicleSeat::Passenger));
+    assert_eq!(w.players[1].vehicle_fuel, 0.7);
+    w.leave_vehicle(0);
+    assert_eq!(w.players[1].vehicle_seat, Some(VehicleSeat::Driver));
+    assert_eq!(w.vehicles[vi].fuel, 0.7);
 }

@@ -2,7 +2,7 @@
 use super::*;
 use crate::sim::{
     map::layout,
-    types::{GameMode, VehicleKind},
+    types::{GameMode, Rig, VehicleKind, VehicleSeat},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,9 +104,14 @@ impl World {
             && p.gold >= 20
             && p.x.abs() > 280.
             && now >= state.shop_after
-            && p.vehicle_id.is_none()
             && p.z <= 0.
-            && self.shopping_list(index).is_some()
+            && ((p.vehicle_id.is_none() && self.shopping_list(index).is_some())
+                || self.vehicles.iter().any(|v| {
+                    v.driver_id.as_ref() == Some(&p.id)
+                        && v.kind == VehicleKind::Buggy
+                        && v.equipment.rig == Rig::Stock
+                        && v.health > v.max_health * 0.4
+                }))
         {
             let nearest = self
                 .shops()
@@ -118,7 +123,7 @@ impl World {
             }
         }
         if now >= state.interaction_after && p.vehicle_id.is_none() && p.z <= 0. {
-            if role == Role::Drive {
+            if matches!(role, Role::Drive | Role::Flank) {
                 if let Some(v) = self
                     .vehicles
                     .iter()
@@ -128,7 +133,8 @@ impl World {
                                 v.kind,
                                 VehicleKind::Tank | VehicleKind::Buggy | VehicleKind::Horse
                             )
-                            && d(v.x, v.y) < 760.
+                            && v.health > v.max_health * 0.25
+                            && d(v.x, v.y) < if role == Role::Drive { 760. } else { 440. }
                     })
                     .min_by_key(|v| d(v.x, v.y) as i32)
                 {
@@ -177,6 +183,9 @@ impl World {
             state.route_x = -side * 335.;
             state.route_until = now + 11000.;
         }
+        if p.vehicle_kind == Some(VehicleKind::Heli) {
+            return Some((state.route_x, state.route_y));
+        }
         if let Some(g) = self
             .field
             .gates
@@ -188,6 +197,75 @@ impl World {
         Some((state.route_x, state.route_y))
     }
 
+    // Reuse perceived targets and reaction time, but fire for the mounted
+    // weapon's geometry. Personal ammo, block and range don't govern a turret.
+    fn drive(&self, index: usize, state: &AiState, input: &mut MoveInput) {
+        let p = &self.players[index];
+        let Some(v) = self
+            .vehicles
+            .iter()
+            .find(|v| v.driver_id.as_ref() == Some(&p.id))
+        else {
+            return;
+        };
+        let rig = v.equipment.rig;
+        if rig == Rig::Stock && v.kind != VehicleKind::Tank {
+            return;
+        }
+        input.weapon_index = p.weapon_index;
+        input.reload = false;
+        input.block = false;
+        input.attack = false;
+        let enemy = state
+            .target_id
+            .as_deref()
+            .and_then(|id| self.get_player(id))
+            .filter(|q| {
+                state.target_visible
+                    && self.server_time >= state.reaction_until
+                    && !q.is_dead
+                    && q.protected_until <= self.server_time
+            })
+            .map(|q| (q.x, q.y, q.vx, q.vy));
+        let Some((x, y, vx, vy)) = enemy.or_else(|| {
+            self.monsters
+                .iter()
+                .filter(|m| {
+                    m.health > 0.
+                        && !self.allied_summon(&p.id, m)
+                        && distance(p.x, p.y, m.x, m.y) < 580.
+                        && self.path_clear(p.x, p.y, m.x, m.y, 4.)
+                })
+                .min_by_key(|m| distance(p.x, p.y, m.x, m.y) as i32)
+                .map(|m| (m.x, m.y, 0., 0.))
+        }) else {
+            return;
+        };
+        let d = distance(p.x, p.y, x, y);
+        let lead = match rig {
+            Rig::Rail => 0.6,
+            Rig::Mortar => 0.85,
+            Rig::Stock => d / get_weapon(VEHICLE_WEAPON_INDEX).projectile_speed.max(1.),
+            _ => 0.,
+        };
+        input.aim = (y + vy * lead - p.y).atan2(x + vx * lead - p.x) + state.aim_jitter;
+        input.attack = match rig {
+            Rig::Hammer => d < 125.,
+            Rig::Mortar => (222. ..=378.).contains(&d),
+            Rig::Shield => d < 550. && (v.aim - input.aim).cos() > 0.6,
+            Rig::Flame => d < 155.,
+            Rig::Rail => d < 580.,
+            Rig::Saw => d < 305.,
+            Rig::Stock => d < get_weapon(VEHICLE_WEAPON_INDEX).range,
+        };
+        match rig {
+            Rig::Hammer | Rig::Flame | Rig::Shield => set_move(input, x - p.x, y - p.y),
+            Rig::Mortar if d < 240. => set_move(input, p.x - x, p.y - y),
+            Rig::Mortar if d > 350. => set_move(input, x - p.x, y - p.y),
+            _ => {}
+        }
+    }
+
     pub(super) fn operate(&self, index: usize, state: &mut AiState, input: &mut MoveInput) {
         let p = &self.players[index];
         if self.houses.is_empty() || p.climb != 0 || p.flight.is_some() {
@@ -196,7 +274,15 @@ impl World {
         let d = |x, y| distance(p.x, p.y, x, y);
         let now = self.server_time;
         if p.vehicle_id.is_some() {
-            if now >= state.leave_at || now < state.unstuck_until {
+            if p.vehicle_seat == Some(VehicleSeat::Driver) {
+                self.drive(index, state, input);
+            }
+            let stuck = now < state.unstuck_until
+                && !input.attack
+                && input.move_x.hypot(input.move_y) > 0.5;
+            if (now >= state.leave_at && !state.target_visible)
+                || (stuck && now >= state.interaction_after && now + 9000. >= state.leave_at)
+            {
                 input.interact = !p.interacting;
                 state.interaction_after = now + 11000.;
             }
@@ -233,20 +319,19 @@ impl World {
                     .any(|c| !c.ready && d(c.x, c.y) < 83.))
         {
             input.interact = !p.interacting;
-        } else if now >= state.interaction_after
-            && !state.target_visible
-            && self.mode != GameMode::Zombie
-            && !p.interacting
-        {
+        } else if now >= state.interaction_after && !state.target_visible && !p.interacting {
             let climb = self.role(index) == Role::Scout
                 && self.houses.iter().any(|h| {
                     h.integrity[3] > 0 && p.y > h.y + 100. && d(h.x + 85., h.y + 135.) < 60.
                 });
-            let drive = self.role(index) == Role::Drive
-                && self
-                    .vehicles
-                    .iter()
-                    .any(|v| v.driver_id.is_none() && d(v.x, v.y) < 78.);
+            let drive = (matches!(self.role(index), Role::Drive | Role::Flank | Role::Raid)
+                || p.health < p.max_health * 0.5)
+                && self.vehicles.iter().any(|v| {
+                    v.driver_id.is_none()
+                        && !v.kind.spec().flying
+                        && v.health > v.max_health * 0.25
+                        && d(v.x, v.y) < 78.
+                });
             let loot = self
                 .houses
                 .iter()
@@ -254,7 +339,7 @@ impl World {
             if climb || drive || loot {
                 input.interact = true;
                 state.leave_at = now + if climb { 8000. } else { 12000. };
-                state.interaction_after = now + 1500.;
+                state.interaction_after = now + if drive { 500. } else { 1500. };
             }
         }
     }

@@ -67,30 +67,6 @@ fn spawn_lanes(wave: u8, pending: u8) -> [f64; 3] {
 }
 
 impl World {
-    pub(super) fn radar_contacts(&self) -> u16 {
-        let d = &self.defense;
-        if self.mode != GameMode::Zombie || (d.pending == 0 && d.wave >= d.waves) {
-            return 0;
-        }
-        let (wave, pending) = if d.pending > 0 {
-            (d.wave, d.pending)
-        } else {
-            let next = d.wave + 1;
-            (next, wave_size(next, self.players.len()))
-        };
-        (0..3).fold(0, |code, i| {
-            code * 10
-                + match spawn_role(wave, pending - i).0 {
-                    "runner" => 2,
-                    "cop" => 3,
-                    "chef" => 4,
-                    "bloater" => 5,
-                    "brute" => 6,
-                    _ => 1,
-                }
-        })
-    }
-
     pub(crate) fn match_duration_ms(&self) -> f64 {
         if self.mode == GameMode::Zombie {
             600_000.

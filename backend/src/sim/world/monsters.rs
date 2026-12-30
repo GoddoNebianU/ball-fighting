@@ -129,22 +129,6 @@ impl World {
             let phase = now / 2600. + i as f64;
             let (_, gx, gy) = prey.unwrap_or_else(|| {
                 if kind == MonsterKind::Zombie {
-                    if role != "brute" {
-                        if let Some(v) = self.vehicles.iter().find(|v| {
-                            v.equipment.rig == Rig::Lure
-                                && v.equipment.active > now
-                                && distance(x, y, v.equipment.target.x, v.equipment.target.y) < 200.
-                                && self.path_clear(
-                                    x,
-                                    y,
-                                    v.equipment.target.x,
-                                    v.equipment.target.y,
-                                    kind.radius(),
-                                )
-                        }) {
-                            return (0, v.equipment.target.x, v.equipment.target.y);
-                        }
-                    }
                     let base = &self.defense.base;
                     let goal = if x < 320. && home.y.abs() > 180. {
                         (332., home.y)

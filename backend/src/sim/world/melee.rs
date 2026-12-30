@@ -164,7 +164,9 @@ impl World {
                     )
                 } else {
                     let q = &self.players[j];
-                    if j == i
+                    if q.vehicle_seat == Some(VehicleSeat::Passenger)
+                        || (q.vehicle_id.is_some() && q.vehicle_id == self.players[i].vehicle_id)
+                        || j == i
                         || q.is_dead
                         || !q.connected
                         || q.protected_until > self.server_time
@@ -182,10 +184,18 @@ impl World {
                         q.max_health,
                     )
                 };
-                if !touches(tx, ty, tz, r)
-                    || s.hit.contains(id)
-                    || !self.path_clear(x, y, tx, ty, 0.)
-                {
+                let contact = if !m && self.players[j].vehicle_id.is_some() {
+                    self.vehicle_index_for_player(j).is_some_and(|vi| {
+                        let v = &self.vehicles[vi];
+                        v.kind
+                            .hull(tx, ty, v.aim)
+                            .iter()
+                            .any(|&(px, py)| touches(px, py, tz, v.kind.spec().body_radius))
+                    })
+                } else {
+                    touches(tx, ty, tz, r)
+                };
+                if !contact || s.hit.contains(id) || !self.path_clear(x, y, tx, ty, 0.) {
                     continue;
                 }
                 s.hit.push(id.clone());

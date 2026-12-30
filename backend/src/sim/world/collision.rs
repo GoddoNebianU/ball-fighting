@@ -383,6 +383,26 @@ impl World {
             {
                 continue;
             }
+            if let Some(vi) = self.vehicle_index_for_player(player_index) {
+                let v = &self.vehicles[vi];
+                if player.vehicle_seat == Some(VehicleSeat::Passenger)
+                    || v.passenger_id.as_ref() == Some(&bullet.owner_id)
+                {
+                    continue;
+                }
+                let r = v.kind.spec().body_radius + bullet.radius;
+                let z = bullet.z - player.z - elevation(v.x, v.y);
+                let dz = bullet.height_at(length_sq.sqrt()) - bullet.z;
+                for (px, py) in v.kind.hull(v.x, v.y, v.aim) {
+                    if let Some(t) = swept_hull((x1 - px, y1 - py, z), (dx, dy, dz), r) {
+                        if t < best_t {
+                            best_t = t;
+                            best = Some((player_index, t));
+                        }
+                    }
+                }
+                continue;
+            }
             if !segment_circle_hit(
                 x1,
                 y1,
@@ -410,4 +430,37 @@ impl World {
         }
         best
     }
+}
+
+// Intersect the horizontal disc and vertical slab over the same time interval.
+fn swept_hull(
+    (x, y, z): (f64, f64, f64),
+    (dx, dy, dz): (f64, f64, f64),
+    radius: f64,
+) -> Option<f64> {
+    let a = dx * dx + dy * dy;
+    let b = x * dx + y * dy;
+    let c = x * x + y * y - radius * radius;
+    let mut lo: f64 = 0.;
+    let mut hi: f64 = 1.;
+    if a > 1e-9 {
+        let disc = b * b - a * c;
+        if disc < 0. {
+            return None;
+        }
+        let root = disc.sqrt();
+        lo = lo.max((-b - root) / a);
+        hi = hi.min((-b + root) / a);
+    } else if c > 0. {
+        return None;
+    }
+    if dz.abs() > 1e-9 {
+        let t1 = (-30. - z) / dz;
+        let t2 = (30. - z) / dz;
+        lo = lo.max(t1.min(t2));
+        hi = hi.min(t1.max(t2));
+    } else if z.abs() > 30. {
+        return None;
+    }
+    (lo <= hi).then_some(lo)
 }

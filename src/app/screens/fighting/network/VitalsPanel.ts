@@ -126,6 +126,7 @@ export class VitalsPanel extends Container {
   private updateVehicle(
     local: PlayerSnapshot | null,
     vehicle: VehicleSnapshot | null,
+    now = 0,
   ): void {
     const kind = vehicle?.kind ?? local?.vehicleKind ?? null;
     const baseHeight = vehicle ? VEHICLE_H : VITALS_H;
@@ -171,9 +172,31 @@ export class VitalsPanel extends Container {
         local.vehicleFuel * VEHICLE_SPECS.heli.flightSeconds,
       );
       text += "  ·  " + t("hud.fuel", { seconds: seconds.toFixed(1) });
+    } else if (vehicle.service > 0)
+      text +=
+        " · " +
+        t("vehicle.fix") +
+        " " +
+        (vehicle.service < 100
+          ? Math.ceil(3 - vehicle.service * 0.03) + "s"
+          : "+");
+    else {
+      const cd = vehicle.ramReadyAt - now;
+      const armed = Math.abs(vehicle.speed) >= VEHICLE_SPECS[kind].ramMinSpeed;
+      text +=
+        " · " +
+        t("vehicle.ram") +
+        " " +
+        (cd > 0 ? (cd / 1000).toFixed(1) + "s" : armed ? "✓" : "–");
     }
     if (text !== this.vehicleText.text) {
       this.vehicleText.text = text;
+      this.vehicleText.scale.set(
+        Math.min(
+          1,
+          VITALS_BAR_W / Math.max(1, this.vehicleText.getLocalBounds().width),
+        ),
+      );
     }
     if (Math.abs(durability - this.lastVehicleHealth) > 0.002) {
       this.lastVehicleHealth = durability;
@@ -283,25 +306,18 @@ export class VitalsPanel extends Container {
         0,
         rig.ready - (frame.snapshot?.serverTime ?? 0),
       );
-      const contacts =
-        rig.id === "rigRadar" &&
-        rig.cargo &&
-        rig.active > (frame.snapshot?.serverTime ?? 0);
       this.setWeaponLabel(
-        contacts
-          ? String(rig.cargo)
-              .split("")
-              .map((n) => t("radar.roles").split("|")[Number(n) - 1])
-              .join(" / ")
-          : t("rig.action") +
-              (rig.cargo && rig.id !== "rigRadar" ? " ×" + rig.cargo : ""),
+        t("rig.action") +
+          (rig.cargo && rig.active > (frame.snapshot?.serverTime ?? 0)
+            ? " ×" + rig.cargo
+            : ""),
       );
       this.setAmmoText(
         remaining > 0 ? (remaining / 1000).toFixed(1) + "s" : "✓",
       );
       this.reloadVisible = false;
       this.reloadFill.clear();
-      this.updateVehicle(local, frame.vehicle);
+      this.updateVehicle(local, frame.vehicle, frame.snapshot?.serverTime);
       return;
     }
     const tankDriver =
@@ -360,7 +376,7 @@ export class VitalsPanel extends Container {
       this.reloadVisible = false;
       this.reloadFill.clear();
     }
-    this.updateVehicle(local, frame.vehicle);
+    this.updateVehicle(local, frame.vehicle, frame.snapshot?.serverTime);
   }
 
   /** 分段血条：纸色段，低血量转红。 */

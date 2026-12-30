@@ -6,7 +6,7 @@ import type { RoomMessages } from "./roomMessages";
  * 服务端 → 客户端发送完整快照 + 一次性事件。
  */
 
-import type { ShopItemId } from "../sim/shop";
+import type { ShopOrderId } from "../sim/shop";
 import type {
   GameMap,
   GameMode,
@@ -122,7 +122,7 @@ export type RoomClosedPayload = RoomMessages["room:closed"];
 export type RoomPlayerJoinedPayload = RoomMessages["room:player_joined"];
 export type RoomPlayerLeftPayload = RoomMessages["room:player_left"];
 export interface ShopBuyPayload {
-  item: ShopItemId;
+  item: ShopOrderId;
 }
 
 export type ChatMessagePayload = RoomMessages["chat:message"];

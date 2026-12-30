@@ -37,7 +37,7 @@ import { localizedPlayerName, t } from "../../../i18n";
 import { FIRE_MAGE } from "@shared/sim/weapons";
 
 import { steel, brass, type ModelBrush } from "./BattleParts";
-import { drawVehicle, drawRig } from "./VehicleModels";
+import { drawVehicle, drawRig, drawChassisSignals } from "./VehicleModels";
 import { drawPlayer } from "./PlayerModels";
 import { BuildingModels } from "./BuildingModels";
 const TERRAIN_MARGIN = 64;
@@ -607,16 +607,17 @@ export class Battlefield {
         x,
         y,
         local ? heading : (driver?.heading ?? v.aim),
-        v.kind === "heli" && v.driverId
-          ? 65
-          : v.equipment?.id === "rigHopper" && v.equipment.active > s.serverTime
-            ? 3 +
-              320 *
-                ((v.equipment.active - s.serverTime) / 350) *
-                (1 - (v.equipment.active - s.serverTime) / 350)
-            : 3,
+        v.kind === "heli" && v.driverId ? 65 : 3,
       );
       const gunAim = local ? aim : (driver?.aim ?? v.aim);
+      drawChassisSignals(
+        this.brush,
+        v,
+        s.serverTime,
+        local,
+        gunAim,
+        map.obstacles,
+      );
       if (v.equipment) drawRig(this.brush, v, gunAim, s.serverTime);
       else drawVehicle(this.brush, v, gunAim, time);
       if (v.health < v.maxHealth)

@@ -1,4 +1,7 @@
-import type { VehicleSnapshot } from "@shared/sim/types";
+import { VEHICLE_SPECS } from "@shared/sim/vehicles";
+import rigCatalog from "@shared/sim/rigCatalog.json";
+import { rayRectDistance } from "@shared/sim/geometry";
+import type { Obstacle, VehicleSnapshot } from "@shared/sim/types";
 
 import { steel, rubber, olive, type ModelBrush } from "./BattleParts";
 export function drawRig(
@@ -16,50 +19,24 @@ export function drawRig(
     ice = 0x99efff,
     white = 0xf6f1df;
   const paint =
-    e.id === "rigMedic" || e.id === "rigRescue"
-      ? white
-      : ["rigFlame", "rigWater", "rigJet", "rigDrifter"].includes(e.id)
-        ? fire
-        : [
-              "rigHive",
-              "rigArc",
-              "rigRail",
-              "rigShield",
-              "rigRadar",
-              "rigHover",
-            ].includes(e.id)
-          ? blue
-          : gold;
-  const tracks = [
-    "rigHammer",
-    "rigPlow",
-    "rigRescue",
-    "rigShield",
-    "rigMortar",
-  ].includes(e.id);
+    e.id === "rigFlame"
+      ? fire
+      : e.id === "rigRail" || e.id === "rigShield"
+        ? blue
+        : gold;
+  const tracks = ["rigHammer", "rigShield", "rigMortar"].includes(e.id);
   const spin = now * 0.012;
   const turret = aim - brush.yaw;
   b(rubber, 0, 0, 18, 91, 55, 19, "panel");
   b(paint, 0, 0, 32, 94, 57, 19, "panel");
   b(0x243742, 2, 0, 44, 31, 47, 17, "glass");
   for (const s of [-1, 1]) {
-    if (tracks || e.id === "rigHover")
-      b(rubber, 0, s * 30, 15, 102, 18, 28, "panel");
-    if (e.id !== "rigHover")
-      for (const j of tracks ? [-2, -1, 0, 1, 2] : [-1, 1]) {
-        const x = j * (tracks ? 17 : 29);
-        b(
-          rubber,
-          x,
-          s * 31,
-          14,
-          tracks ? 19 : 28,
-          14,
-          tracks ? 19 : 28,
-          "tire",
-        );
-        b(steel, x, s * 39, 14, 12, 2, 12, "tire");
-      }
+    if (tracks) b(rubber, 0, s * 30, 15, 102, 18, 28, "panel");
+    for (const j of tracks ? [-2, -1, 0, 1, 2] : [-1, 1]) {
+      const x = j * (tracks ? 17 : 29);
+      b(rubber, x, s * 31, 14, tracks ? 19 : 28, 14, tracks ? 19 : 28, "tire");
+      b(steel, x, s * 39, 14, 12, 2, 12, "tire");
+    }
     b(white, 46, s * 19, 32, 6, 12, 7);
     b(active ? ice : paint, 0, s * 26, 48, 38, 4, 8, "panel");
   }
@@ -76,36 +53,7 @@ export function drawRig(
       turret,
     );
   };
-  const cross = (x: number, z: number) => {
-    b(fire, x, 0, z, 9, 29, 4);
-    b(fire, x, 0, z, 24, 9, 4);
-  };
   switch (e.id) {
-    case "rigPlow":
-      for (const s of [-1, 1])
-        b(gold, 58, s * 24, active ? 17 : 30, 10, 55, 35, "panel", s * 0.45);
-      break;
-    case "rigRoller":
-      b(steel, 55, 0, 21, 45, 95, 45, "tire");
-      for (const s of [-1, 1]) b(gold, 55, 47 * s, 21, 24, 5, 24, "tire");
-      break;
-    case "rigFork":
-      for (const s of [-1, 1]) {
-        b(steel, 42, s * 18, 38, 7, 7, 70);
-        b(rubber, 68, s * 18, e.cargo ? 42 : 10, 60, 6, 5);
-      }
-      break;
-    case "rigTow":
-      b(gold, -41, 0, 62, 60, 12, 13, "panel", 0, -0.8);
-      b(rubber, -62, 0, 70, 4, 4, 35);
-      b(steel, -62, 0, 54, 15, 15, 10, "ring");
-      break;
-    case "rigBrush":
-      for (const s of [-1, 1]) {
-        b(steel, 25, s * 44, 15, 43, 43, 19, "round");
-        b(gold, 25, s * 44, 27, 37, 6, 5, "box", spin * s);
-      }
-      break;
     case "rigHammer":
       b(steel, 35, 0, 65, 16, 17, 100);
       b(
@@ -119,41 +67,9 @@ export function drawRig(
         "panel",
       );
       break;
-    case "rigHopper":
-      for (const s of [-1, 1])
-        for (let i = 0; i < 5; i++)
-          b(gold, -4, s * 37, 18 + i * 6, 21, 21, 4, "ring");
-      break;
-    case "rigDrifter":
-      b(rubber, -45, 0, 55, 18, 95, 7, "panel");
-      b(fire, -43, 0, 45, 5, 12, 19);
-      break;
-    case "rigJet":
-      for (const s of [-1, 1])
-        b(steel, -29, s * 19, 51, 28, 28, 47, "cone", 0, Math.PI / 2);
-      break;
-    case "rigRescue":
-      b(white, -33, 0, 47, 35, 60, 22, "panel");
-      cross(-33, 60);
-      b(steel, -57, 0, 31, 27, 50, 5, "box", 0, 0.48);
-      break;
-    case "rigCable":
-      for (const s of [-1, 1]) b(steel, 0, 29 * s, 61, 7, 7, 70);
-      b(gold, 0, 0, 97, 30, 74, 7);
-      b(rubber, 0, 0, 106, 22, 13, 22, "tire");
-      break;
-    case "rigHover":
-      b(steel, -36, 0, 53, 59, 59, 12, "ring");
-      b(white, -36, 0, 60, 49, 6, 5, "box", spin);
-      break;
     case "rigMortar":
       b(rubber, -27, 0, 61, 26, 26, 63, "round", turret, 0.44);
       b(olive, -25, 0, 45, 37, 37, 18, "round");
-      break;
-    case "rigBroadside":
-      for (const s of [-1, 1])
-        for (const j of [-1, 0, 1])
-          b(steel, 32 * j, s * 39, 45, 12, 48, 12, "panel");
       break;
     case "rigRail":
       gun(-9, 92, 9);
@@ -161,15 +77,8 @@ export function drawRig(
       gun(0, 85, 4, ice);
       break;
     case "rigFlame":
-    case "rigWater":
-      b(e.id === "rigWater" ? blue : fire, -31, 0, 52, 32, 58, 32, "tire");
+      b(fire, -31, 0, 52, 32, 58, 32, "tire");
       gun(0, 57, 13);
-      break;
-    case "rigArc":
-      for (const s of [-1, 1]) {
-        b(steel, -31, 23 * s, 62, 6, 6, 49);
-        b(ice, -31, 23 * s, 89, 17, 17, 17, "ball");
-      }
       break;
     case "rigSaw":
       b(steel, 41, 0, 44, 48, 48, 7, "round");
@@ -180,76 +89,9 @@ export function drawRig(
       b(blue, 51, 0, 36, 9, 88, 63, "panel");
       b(ice, 57, 0, 50, 3, 68, 7);
       break;
-    case "rigNet":
-      b(olive, -35, 0, 49, 28, 77, 28, "tire");
-      for (let i = -3; i <= 3; i++)
-        b(white, -35, i * 10, 49, 30, 2, 30, "tire");
-      break;
-    case "rigMagnet":
-      for (const s of [-1, 1]) {
-        b(fire, 48, s * 18, 49, 47, 14, 14, "panel");
-        b(white, 70, s * 18, 49, 12, 14, 14);
-      }
-      break;
-    case "rigBarrier":
-      for (let j = 0; j < 3; j++)
-        b(j === 1 ? white : gold, -26 - j * 9, 0, 53, 7, 77, 34, "panel");
-      break;
-    case "rigHive":
-      for (let j = 0; j < 3; j++) {
-        const a = spin * 0.2 + j * 2.094;
-        const r = active && j < e.cargo ? 83 : 19;
-        b(
-          ice,
-          Math.cos(a) * r - 15,
-          Math.sin(a) * r,
-          r + 43,
-          23,
-          23,
-          9,
-          "round",
-        );
-      }
-      break;
-    case "rigMedic":
-      b(white, -31, 0, 48, 36, 61, 38, "panel");
-      cross(-31, 69);
-      for (const s of [-1, 1])
-        b(s > 0 ? blue : fire, 17, s * 19, 59, 11, 15, 9);
-      break;
-    case "rigWeld":
-      gun(0, 63, 7, gold);
-      b(blue, -32, 0, 56, 25, 25, 40, "round");
-      break;
-    case "rigSupply":
-      for (const s of [-1, 1]) {
-        b(olive, -30, s * 16, 51, 30, 29, 24, "panel");
-        b(white, -30, s * 16, 65, 15, 6, 3);
-        b(white, -30, s * 16, 65, 6, 17, 3);
-      }
-      break;
-    case "rigLure":
-      b(steel, -29, 0, 60, 7, 7, 54);
-      b(fire, -29, 0, 87, 42, 42, 32, "cone", turret, 1.57);
-      break;
-    case "rigRadar":
-      b(steel, -31, 0, 65, 6, 6, 48);
-      b(white, -31, 0, 90, 15, 62, 30, "panel", spin * 0.18, 0.3);
-      break;
-    case "rigSalvage":
-      b(gold, -40, 0, 47, 50, 66, 21, "panel", 0, 0.24);
-      b(rubber, -40, 0, 59, 42, 52, 5);
-      if (e.cargo) b(0xffca32, -40, 0, 66, 32, 37, 18, "ball");
-      break;
   }
-  if (!active && !(e.id === "rigCable" && e.cargo === 2)) return;
-  const fixed = [
-    "rigArc",
-    "rigRail",
-    "rigCable",
-    "rigNet",
-    "rigHammer",
-  ].includes(e.id);
+  if (!active) return;
+  const fixed = e.id === "rigHammer" || e.id === "rigRail";
   const from = fixed ? e.origin : v;
   const dx = e.target.x - from.x,
     dy = e.target.y - from.y;
@@ -266,8 +108,8 @@ export function drawRig(
     case "rigShield":
       b(
         ice,
-        56 * Math.cos(direction),
-        56 * Math.sin(direction),
+        rigCatalog.rigShield.reach * Math.cos(direction),
+        rigCatalog.rigShield.reach * Math.sin(direction),
         34,
         6,
         154,
@@ -276,39 +118,15 @@ export function drawRig(
         direction,
       );
       break;
-    case "rigBarrier":
-      b(ice, x, y, 34, 6, 154, 54, "panel", direction);
-      break;
     case "rigSaw":
       b(white, x, y, 28, 52, 52, 12, "round");
       b(fire, x, y, 37, 47, 6, 4, "box", spin);
       break;
-    case "rigLure":
-      b(fire, x, y, 24, 35, 35, 45, "cone");
-      b(white, x, y, 4, 90, 90, 4, "ring");
-      break;
     case "rigHammer":
-    case "rigRadar":
-    case "rigMedic":
-      b(e.id === "rigHammer" ? fire : ice, ox, oy, 4, 245, 245, 5, "ring");
-      break;
-    case "rigNet":
-      for (let i = -3; i <= 3; i++)
-        b(
-          white,
-          ox + x / 2 + i * 11 * Math.cos(a),
-          oy + y / 2 + i * 11 * Math.sin(a),
-          6,
-          3,
-          80,
-          4,
-          "box",
-          a,
-        );
+      b(fire, ox, oy, 4, 245, 245, 5, "ring");
       break;
     case "rigFlame":
-    case "rigWater":
-      if (e.id === "rigFlame" && e.active - now <= 2000) {
+      if (e.active - now <= 2000) {
         for (let i = 0; i < 7; i++)
           b(
             i % 2 ? fire : gold,
@@ -324,7 +142,7 @@ export function drawRig(
       }
       for (let j = 1; j <= 6; j++)
         b(
-          e.id === "rigFlame" ? 0xff8120 : ice,
+          0xff8120,
           (x * j) / 6,
           (y * j) / 6,
           38 + 6 * Math.sin(spin + j),
@@ -335,23 +153,8 @@ export function drawRig(
           a,
         );
       break;
-    case "rigWeld":
     case "rigRail":
-    case "rigArc":
-    case "rigBroadside":
-    case "rigTow":
-    case "rigCable":
-      b(
-        e.id === "rigTow" ? steel : ice,
-        ox + x / 2,
-        oy + y / 2,
-        36,
-        length,
-        5,
-        5,
-        "box",
-        a,
-      );
+      b(ice, ox + x / 2, oy + y / 2, 36, length, 5, 5, "box", a);
       break;
   }
 }
@@ -479,5 +282,86 @@ export function drawVehicle(
     }
   }
 }
-// Face the camera, then move the pupils independently toward the weapon.
-// Keep the volume approximately constant as the body lands and compresses.
+// Chassis indicators share the vehicle's yaw, even when the turret looks elsewhere.
+export function drawChassisSignals(
+  brush: ModelBrush,
+  v: VehicleSnapshot,
+  now: number,
+  local: boolean,
+  aim: number,
+  obstacles: readonly Obstacle[],
+) {
+  const b = brush.part,
+    spec = VEHICLE_SPECS[v.kind];
+  const length = spec.axleOffset + spec.bodyRadius;
+  if (!v.driverId) {
+    // Small white corner marks, matching the minimap's free vehicle symbols.
+    for (const x of [-1, 1])
+      for (const y of [-1, 1]) {
+        b(0xfff5cb, x * (length + 3), y * (spec.bodyRadius + 8), 2, 17, 3, 2);
+        b(0xfff5cb, x * (length + 10), y * (spec.bodyRadius + 1), 2, 3, 16, 2);
+      }
+    return;
+  }
+  if (spec.flying) return;
+  if (v.kind === "buggy" || v.kind === "tank") {
+    const z = v.kind === "tank" ? 48 : 43;
+    for (const side of [-1, 1]) {
+      b(0x372e29, -length + 6, side * 17, z, 15, 16, 5, "panel");
+      for (const i of [-1, 0, 1])
+        b(0xff713f, -length + 6 + 4 * i, side * 17, z + 3, 2, 13, 2);
+    }
+  }
+  if (v.service > 0) {
+    const pulse = Math.sin(now / 150);
+    b(0x64ebbc, 0, 0, 3, 126 + pulse * 5, 112 + pulse * 5, 4, "ring");
+    for (const s of [-1, 1]) {
+      b(0x7cffd4, 0, 54 * s, 8, 20, 6, 3);
+      b(0x7cffd4, 0, 54 * s, 8, 6, 20, 3);
+    }
+  }
+  if (Math.abs(v.speed) >= spec.ramMinSpeed && now >= v.ramReadyAt) {
+    const sign = Math.sign(v.speed);
+    for (const side of [-1, 1])
+      b(
+        0xffc33f,
+        (length + 11) * sign,
+        side * 10,
+        6,
+        6,
+        25,
+        4,
+        "panel",
+        side * sign * 0.53,
+      );
+  }
+  const e = v.equipment;
+  if (!local || !e || e.ready > now || e.active > now || e.id === "rigShield")
+    return;
+  const rig = rigCatalog[e.id];
+  const yaw = aim - brush.yaw,
+    c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  let reach = rig.reach;
+  if (e.id !== "rigMortar") {
+    for (const o of obstacles) {
+      const distance = rayRectDistance(
+        v.x,
+        v.y,
+        Math.cos(aim),
+        Math.sin(aim),
+        o,
+        e.id === "rigSaw" ? 6 : 1,
+      );
+      if (distance !== null) reach = Math.min(reach, distance);
+    }
+  }
+  const tint = 0x8bffec;
+  if (e.id === "rigHammer") b(tint, 0, 0, 4, 250, 250, 3, "ring");
+  else {
+    for (let d = 70; d < reach - 12; d += 32)
+      b(tint, c * d, s * d, 7, 14, 4, 2, "panel", yaw);
+    const size = e.id === "rigMortar" ? 78 : 32;
+    b(tint, c * reach, s * reach, 7, size, size, 3, "ring");
+  }
+}

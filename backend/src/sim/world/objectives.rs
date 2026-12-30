@@ -127,10 +127,12 @@ impl World {
                 .players
                 .iter()
                 .any(|p| !p.is_dead && blocked(p.x, p.y, ARENA.player_radius))
-                || self
-                    .vehicles
-                    .iter()
-                    .any(|v| blocked(v.x, v.y, v.kind.body_radius()))
+                || self.vehicles.iter().any(|v| {
+                    v.kind
+                        .hull(v.x, v.y, v.aim)
+                        .iter()
+                        .any(|&(x, y)| blocked(x, y, v.kind.spec().body_radius))
+                })
                 || self
                     .monsters
                     .iter()

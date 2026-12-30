@@ -220,6 +220,7 @@ mod tests {
             defense: Default::default(),
             bounty: 0,
             shield_ready_at: 0.,
+            vehicle_ready_at: 0.,
             vitality_level: 0,
             vehicle_kind: None,
             vehicle_seat: None,
