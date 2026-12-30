@@ -1,7 +1,7 @@
 import { rayRectDistance } from "@shared/sim/geometry";
 import { screenPoint } from "./aim3d";
 import { roofCable } from "@shared/sim/terrain";
-import { avatar, skins, character } from "../../../ui/Characters";
+import { avatar, skins } from "../../../ui/Characters";
 import { isTouchDevice } from "../../../utils/device";
 import { NINJA, FIRE_MAGE, loadout, getWeapon } from "@shared/sim/weapons";
 import {
@@ -16,6 +16,7 @@ import type {
   GameSnapshot,
   PlayerSnapshot,
   Vec2,
+  VehicleSnapshot,
 } from "@shared/sim/types";
 import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import {
@@ -23,9 +24,13 @@ import {
   i18n,
   localizedPlayerName,
   t,
+  weaponName,
   weaponShortName,
 } from "../../../i18n";
 import type { NetworkInputController } from "./NetworkInputController";
+import { VitalsPanel } from "./VitalsPanel";
+import { hudLayout } from "./hudLayout";
+import { Coins, createElement } from "lucide";
 import "./match.css";
 
 function label(zh: string, en: string) {
@@ -60,6 +65,7 @@ export class MatchPanel {
     return { button, name, price };
   });
   private picker = node("div", this.root, "match-slots respawning");
+  private respawnTime = node("strong", this.picker, "respawn-time");
   private characters = skins.map(({ id, name }, i) => {
     const button = node("button", this.picker, "");
     set(node("b", button, ""), String(i + 1));
@@ -71,9 +77,11 @@ export class MatchPanel {
   private slotState = "";
   private actions = node("div", this.root, "match-actions");
   private use = node("button", this.actions, "");
-  private buy = node("button", this.actions, "");
+  private vitals = new VitalsPanel();
+  private buy = this.vitals.wallet;
   private readonly bearing = node("span", this.buy, "shop-bearing");
   private readonly caption = node("span", this.buy, "");
+  private readonly observer: ResizeObserver;
   private abort = new AbortController();
   private open = false;
   private lastRows = "";
@@ -82,14 +90,25 @@ export class MatchPanel {
     onMenu: () => void,
     private onShop: () => void,
     private plan: ShoppingPlan,
+    onVitalsResize: (height: number) => void,
   ) {
+    this.observer = new ResizeObserver(([entry]) =>
+      onVitalsResize(entry.contentRect.height),
+    );
+    this.observer.observe(this.vitals.root);
+    this.root.append(this.vitals.root);
+    this.root.classList.toggle("touch", this.touch);
+    this.buy.prepend(
+      createElement(Coins, { width: 15, height: 15, "aria-hidden": "true" }),
+    );
+    this.layout();
     this.root.hidden = true;
     this.board.hidden = true;
     this.toggle.onclick = () => {
       if (!this.dismissRank()) onMenu();
     };
     this.toggle.setAttribute("aria-haspopup", "dialog");
-    this.board.onclick = () => (this.open = false);
+    this.board.setAttribute("role", "region");
     const options = { signal: this.abort.signal };
     window.addEventListener(
       "keydown",
@@ -128,6 +147,27 @@ export class MatchPanel {
       if (!this.buy.disabled) this.onShop();
     };
   }
+  layout() {
+    const style = getComputedStyle(this.root);
+    const slots = hudLayout(innerWidth, innerHeight, this.touch, {
+      top: parseFloat(style.paddingTop),
+      left: parseFloat(style.paddingLeft),
+      bottom: parseFloat(style.paddingBottom),
+      right: parseFloat(style.paddingRight),
+    });
+    const { vitalsX, vitalsY, vitalsWidth, menuX, timerY, compact } = slots;
+    this.root.classList.toggle("compact", compact);
+    Object.assign(this.vitals.root.style, {
+      left: vitalsX + "px",
+      top: vitalsY + "px",
+      width: vitalsWidth + "px",
+    });
+    Object.assign(this.toggle.style, {
+      left: menuX + "px",
+      top: timerY + "px",
+    });
+    return slots;
+  }
   get rankVisible() {
     return this.open;
   }
@@ -140,6 +180,7 @@ export class MatchPanel {
     return wasOpen;
   }
   destroy() {
+    this.observer.disconnect();
     this.abort.abort();
     this.root.remove();
   }
@@ -149,14 +190,18 @@ export class MatchPanel {
     paused: boolean,
     room: string,
     map: GameMap | null = null,
+    now = s?.serverTime ?? 0,
+    vehicle: VehicleSnapshot | null = null,
   ) {
     this.root.hidden = paused;
-    set(this.toggle, this.open ? "×" : "☰");
-    const labelText = this.open ? t("overlay.resume") : t("touch.menu");
+    set(this.toggle, "☰");
+    this.toggle.hidden = this.open;
+    const labelText = t("touch.menu");
     if (this.toggle.getAttribute("aria-label") !== labelText)
       this.toggle.setAttribute("aria-label", labelText);
     if (!s || !p || this.root.hidden || s.status !== "playing") {
-      this.picker.hidden =
+      this.vitals.root.hidden =
+        this.picker.hidden =
         this.slots.hidden =
         this.actions.hidden =
         this.board.hidden =
@@ -165,14 +210,21 @@ export class MatchPanel {
       return;
     }
     this.board.hidden = !this.open;
+    this.vitals.root.hidden = p.isDead || this.open;
+    if (!this.vitals.root.hidden) this.vitals.sync(p, s, vehicle, now);
     this.picker.hidden = !p.isDead || this.open;
     if (!this.picker.hidden) {
       const selected = this.input.requestedCharacter ?? p.skin;
       const pending = selected !== p.skin;
-      this.picker.dataset.prompt = pending
-        ? label("正在切换…", "Switching…")
-        : t("respawn.pick") + " · " + t(character(p.skin).name);
-
+      const seconds = Math.max(0, (p.respawnAt - now) / 1000);
+      const countdown =
+        seconds > 0
+          ? t("hud.respawnIn", { seconds: seconds.toFixed(1) })
+          : t("hud.respawning");
+      set(
+        this.respawnTime,
+        pending ? countdown + " · " + t("hud.switching") : countdown,
+      );
       for (const { button, id, label, name } of this.characters) {
         set(label, t(name));
         button.setAttribute("aria-pressed", String(selected === id));
@@ -215,7 +267,7 @@ export class MatchPanel {
                 ? t((["ninja.star", "ninja.thrust", "ninja.spin"] as const)[i])
                 : mage
                   ? t(tips[i])
-                  : weaponShortName(id);
+                  : weaponName(id);
           button.setAttribute("aria-pressed", String(id === p.weaponIndex));
           button.classList.toggle(
             "depleted",
@@ -224,7 +276,9 @@ export class MatchPanel {
         });
       }
     }
+    this.actions.hidden = p.isDead || this.open;
     if (this.open) this.rank(s, p, room);
+    if (this.actions.hidden) return;
     const near = (v: Vec2, r: number) => Math.hypot(p.x - v.x, p.y - v.y) <= r;
     const inVehicle = p.vehicleKind !== null;
     const usableVehicle =
@@ -288,7 +342,6 @@ export class MatchPanel {
           )
         : undefined;
     const nearShop = p.z <= 0 && inShopRange(p, s.shops);
-    this.actions.hidden = p.isDead || this.open;
     const gate =
       !inVehicle &&
       p.z <= 0 &&
@@ -313,7 +366,6 @@ export class MatchPanel {
     this.use.hidden =
       !zip && !ladder && !car && !searchableHouse && !gate && !repair;
     const trading = nearShop || (p.z <= 0 && fieldShop(s));
-    this.buy.classList.toggle("trading", trading);
     if (!this.use.hidden) {
       let text = inVehicle
         ? label("下车", "Exit")
@@ -327,35 +379,30 @@ export class MatchPanel {
       if (zip) text = t("hud.zipline");
       if (gate) text = t("hud.lowerBridge");
       if (repair) text = t("hud.repair");
-      set(this.use, "E   " + text);
+      set(this.use, this.touch ? text : "E  " + text);
     }
     const planned = this.plan.item;
-    const key = this.touch ? "" : "F  ";
     const ready = nearShop || (trading && !planned?.vehicle);
-    this.bearing.hidden = true;
-    if (!planned) {
-      const stock =
-        p.vehicleSeat === "driver" &&
-        s.vehicles.some(
-          (v) => v.driverId === p.id && v.kind === "buggy" && !v.equipment,
-        );
-      set(
-        this.caption,
-        key + t(stock ? "shop.refit" : trading ? "shop.title" : "shop.reserve"),
-      );
-      return;
+    const price = planned ? quote(planned, p, s).cost : 0;
+    const title = planned
+      ? t("shop.reserved", { name: t(`shop.${planned.id}.name`) }) +
+        (price > p.gold ? " · " + t("shop.need", { n: price - p.gold }) : "")
+      : t(trading ? "shop.title" : "shop.reserve");
+    const hint = (this.touch ? "" : "F · ") + title;
+    if (this.buy.title !== hint) {
+      this.buy.title = hint;
+      this.buy.setAttribute("aria-label", hint);
     }
-    const missing = quote(planned, p, s).cost - p.gold;
-    const name = t(`shop.${planned.id}.name`);
-    set(
-      this.caption,
-      key + name + (missing > 0 ? " · " + t("shop.need", { n: missing }) : ""),
-    );
-    if (!ready && s.shops.length) {
+    this.buy.classList.toggle("planned", !!planned);
+    this.buy.classList.toggle("trading", ready);
+    set(this.caption, String(p.gold));
+    const showBearing = !!planned && !ready && s.shops.length > 0;
+    if (this.bearing.hidden !== !showBearing)
+      this.bearing.hidden = !showBearing;
+    if (showBearing) {
       const gap = (v: Vec2) => Math.hypot(p.x - v.x, p.y - v.y);
       const shop = s.shops.reduce((a, b) => (gap(a) < gap(b) ? a : b));
       const dir = screenPoint(shop.x - p.x, shop.y - p.y, 0, this.input.yaw);
-      this.bearing.hidden = false;
       this.bearing.style.transform = `rotate(${Math.atan2(dir.y, dir.x)}rad)`;
     }
   }
@@ -384,7 +431,13 @@ export class MatchPanel {
     if (key === this.lastRows) return;
     this.lastRows = key;
     this.board.replaceChildren();
-    set(node("strong", this.board, ""), room + "  ·  " + t("hud.scoreboard"));
+    this.board.setAttribute("aria-label", t("hud.scoreboard"));
+    const header = node("div", this.board, "board-head");
+    set(node("strong", header, ""), room);
+    const close = node("button", header, "");
+    close.setAttribute("aria-label", t("overlay.resume"));
+    set(close, "×");
+    close.onclick = () => this.dismissRank();
     const table = node("table", this.board, "");
     const head = node("tr", table, "");
     for (const name of [

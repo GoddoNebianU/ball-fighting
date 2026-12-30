@@ -32,8 +32,8 @@ export const shop = {
     "专注只能保留一种，可叠加护盾和技能。",
   ],
   "shop.remote": [
-    "Reserve one item. Follow the arrow to auto-buy at a stall. Death cancels.",
-    "预购一件，跟随箭头到店，钱够自动买入。阵亡取消。",
+    "Auto-buy at a stall. Death cancels.",
+    "到店自动购买，阵亡取消。",
   ],
   "shop.remoteWave": [
     "Reserve for a stall or wave break. Death cancels.",

@@ -32,6 +32,12 @@ export function iconButton(
     height: 19,
     "aria-hidden": "true",
   });
+  if (name === "help" || name === "settings") {
+    node.setAttribute("aria-label", label);
+    node.title = label;
+    node.replaceChildren(icon);
+    return node;
+  }
   if (name === "edit" || name === "quick") node.append(icon);
   else node.prepend(icon);
   return node;
@@ -58,7 +64,7 @@ export function lobbyMenu(name: string, skin: number, actions: MenuActions) {
     : element("div", "rename");
   if (actions.rename) {
     player.title = t("lobby.rename");
-    player.prepend(element("span", "", t("lobby.nameLabel")));
+    player.setAttribute("aria-label", t("lobby.rename") + " · " + name);
   } else {
     player.append(
       element("span", "", t("lobby.nameLabel")),
@@ -72,7 +78,6 @@ export function lobbyMenu(name: string, skin: number, actions: MenuActions) {
   );
   play.append(
     player,
-    element("h2", "", t("lobby.skin")),
     choices,
     iconButton("quick", t("lobby.quickMatch"), actions.quick, "primary"),
     links,

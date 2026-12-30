@@ -3,7 +3,6 @@ import type {
   RoomListEntry,
   RoomSettingsPayload,
 } from "@shared/net/protocol";
-import { MODE_MAP } from "@shared/sim/types";
 import type { NetworkClient } from "../multiplayer/NetworkClient";
 
 import { localizedPlayerName, t, type TranslationKey } from "../i18n";
@@ -66,15 +65,9 @@ export function createRoomDialog(
         mode.value === "team" || mode.value === "zombie"
           ? mode.value
           : ("ffa" as const);
-      for (const option of mode.options) {
-        const map = MODE_MAP[option.value as keyof typeof MODE_MAP];
-        option.text += " · " + t(`map.${map}`);
-      }
       const maxSelect = choice("createRoom.maxPlayers", "bf-room-max", []);
       for (let count = 2; count <= 10; count++)
-        maxSelect.add(
-          new Option(t("createRoom.playersOption", { count }), String(count)),
-        );
+        maxSelect.add(new Option(String(count), String(count)));
       const safeDefault = Math.min(10, Math.max(2, Math.round(defaultPlayers)));
       maxSelect.value = String(safeDefault);
       card.classList.add("bf-room-settings");

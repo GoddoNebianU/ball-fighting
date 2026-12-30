@@ -13,7 +13,7 @@ import {
 } from "@shared/sim/weapons";
 
 import { gameAudio } from "../../../audio/gameAudio";
-import { localizedPlayerName, t, type TranslationKey } from "../../../i18n";
+import { combatName, t, type TranslationKey } from "../../../i18n";
 
 import type { NetworkEffects } from "./NetworkEffects";
 import type { NetworkHud } from "./NetworkHud";
@@ -155,10 +155,10 @@ export function presentCombatEvents(
         if (event.playerId === localPlayerId) {
           applyShake(10, 0.34);
         }
-        const victimName = localizedPlayerName(event.victimName);
+        const victimName = combatName(event.victimName);
         const killerName =
           event.killerId && event.killerName
-            ? localizedPlayerName(event.killerName)
+            ? combatName(event.killerName)
             : "";
         hud.pushNotice(
           killerName
@@ -240,7 +240,7 @@ export function presentCombatEvents(
           players.find((p) => p.id === event.playerId);
         hud.pushNotice(
           t("hud.vehicleOutOfFuel", {
-            name: owner ? localizedPlayerName(owner.name) : event.playerId,
+            name: owner ? combatName(owner.name) : event.playerId,
           }),
           "warning",
         );
@@ -261,7 +261,7 @@ export function presentCombatEvents(
         }
         hud.pushNotice(
           t("hud.vehicleDestroyed", {
-            name: localizedPlayerName(event.playerName || "?"),
+            name: combatName(event.playerName || "?"),
             vehicle: t(`vehicle.${event.kind}` as TranslationKey),
           }),
           "danger",
@@ -277,7 +277,7 @@ export function presentCombatEvents(
                 ? "mage.elite"
                 : "hud.elite",
             {
-              name: localizedPlayerName(event.playerName),
+              name: combatName(event.playerName),
             },
           ),
           "warning",
@@ -313,7 +313,7 @@ export function presentCombatEvents(
       case "house_searched": {
         hud.pushNotice(
           t("hud.houseSearched", {
-            name: localizedPlayerName(event.playerName),
+            name: combatName(event.playerName),
             gold: event.gold,
             reward: t(`shop.${event.reward}.name` as TranslationKey),
           }),
@@ -361,7 +361,7 @@ export function presentCombatEvents(
       case "tree_chopped": {
         hud.pushNotice(
           t("hud.treeChopped", {
-            name: localizedPlayerName(event.playerName),
+            name: combatName(event.playerName),
           }),
           "info",
         );

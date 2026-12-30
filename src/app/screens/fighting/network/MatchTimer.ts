@@ -1,4 +1,4 @@
-import { TIMER_W, TIMER_W_COMPACT, TIMER_H_COMPACT } from "./hudLayout";
+import type { HudLayout } from "./hudLayout";
 import type { HudFrame } from "./NetworkHud";
 import { Container, Graphics, type Text } from "pixi.js";
 import type { GameSnapshot, PlayerSnapshot } from "@shared/sim/types";
@@ -13,10 +13,6 @@ import {
   drawSurface,
 } from "../../../ui/theme";
 import { makeText, makeDisplay } from "./hudText";
-const PANEL_FILL_ALPHA_SOFT = 0.8;
-
-const TIMER_H = 50;
-
 function formatTime(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(total / 60);
@@ -25,9 +21,8 @@ function formatTime(ms: number): string {
 }
 
 export class MatchTimer extends Container {
-  private compact = false;
-  private readonly stats = makeText("", 10, PAPER, "600");
-  private readonly statsBg = new Graphics();
+  private widthPx = 132;
+  public performanceText = "";
   private frames = 0;
   private since?: number;
   private readonly timerText: Text;
@@ -46,49 +41,29 @@ export class MatchTimer extends Container {
     this.timerSub.anchor.set(0.5, 0);
 
     this.addChild(
-      this.statsBg,
-      this.stats,
       this.timerPanel,
       this.timerProgress,
       this.timerText,
       this.timerSub,
     );
   }
-  public layout(w: number, compact: boolean, stacked: boolean): void {
-    this.compact = compact;
-    const timerWidth = compact ? TIMER_W_COMPACT : TIMER_W;
-    const timerHeight = compact ? TIMER_H_COMPACT : TIMER_H;
-    const timerX = w / 2 - timerWidth / 2;
-    const timerY = compact ? 8 : 10;
-    this.stats.anchor.set(0.5, 0);
-    this.stats.style.align = "center";
-    const statsX = stacked ? w - timerWidth - 6 : timerX;
-    const statsY = timerY + timerHeight + (stacked ? 8 : 2);
-    this.stats.position.set(statsX + timerWidth / 2, statsY + 1);
-    this.statsBg
-      .clear()
-      .roundRect(statsX, statsY, timerWidth, 28, 6)
-      .fill({ color: INK, alpha: 0.8 });
-    this.timerPanel.position.set(timerX, timerY);
-    drawSurface(this.timerPanel, timerWidth, timerHeight, {
+  public layout({ timerX, timerY, timerWidth, compact }: HudLayout) {
+    this.widthPx = timerWidth;
+    this.position.set(timerX * this.scale.x, timerY * this.scale.y);
+    drawSurface(this.timerPanel, timerWidth, 44, {
       fill: INK,
-      border: INK,
-      radius: 9,
-      shadow: false,
-      shadowOffset: 4,
-      inner: false,
-      alpha: PANEL_FILL_ALPHA_SOFT,
+      alpha: 0.72,
     });
-    this.timerText.style.fontSize = compact ? 18 : 20;
-    this.timerText.position.set(w / 2, timerY + 2);
-    this.timerSub.style.fontSize = compact ? 10 : 12;
-    this.timerSub.position.set(w / 2, timerY + (compact ? 22 : 24));
+    this.timerText.style.fontSize = compact ? 17 : 19;
+    this.timerText.position.set(timerWidth / 2, 1);
+    this.timerSub.style.fontSize = compact ? 11 : 12;
+    this.timerSub.position.set(timerWidth / 2, 23);
     this.fitSubtitle();
-    this.timerProgress.position.set(timerX + 16, timerY + timerHeight - 7);
+    this.timerProgress.position.set(0, 41);
   }
   private fitSubtitle() {
     this.timerSub.scale.set(1);
-    const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 8;
+    const width = this.widthPx - 6;
     this.timerSub.scale.set(
       Math.min(1, width / Math.max(1, this.timerSub.width)),
     );
@@ -99,15 +74,12 @@ export class MatchTimer extends Container {
     if (elapsed >= 1000 || this.frames === 0) {
       const fps = elapsed ? Math.round((this.frames * 1000) / elapsed) : "--";
       const stale = frame.snapshotAge > 1000;
-      this.stats.text = t("hud.performance", {
+      this.performanceText = t("hud.performance", {
         fps,
         ping: stale ? "--" : (frame.latencyMs ?? "--"),
         jitter: stale ? "--" : Math.round(frame.jitterMs),
         tick: stale ? "--" : (frame.tickHz ?? "--"),
       });
-      this.stats.scale.set(1);
-      const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 6;
-      this.stats.scale.set(Math.min(1, width / Math.max(1, this.stats.width)));
       this.frames = 0;
       this.since = frame.now;
     }
@@ -204,16 +176,16 @@ export class MatchTimer extends Container {
   }
 
   private drawProgress(value: number, limit: number, color: number): void {
-    const width = (this.compact ? TIMER_W_COMPACT : TIMER_W) - 32;
+    const width = this.widthPx;
     const key = `${value}|${limit}|${color}|${width}`;
     if (key === this.lastTimerProgress) return;
     this.lastTimerProgress = key;
 
     const ratio = Math.max(0, Math.min(1, value / Math.max(1, limit)));
     this.timerProgress.clear();
-    this.timerProgress.rect(0, 0, width, 4).fill({ color: PAPER, alpha: 0.2 });
+    this.timerProgress.rect(0, 0, width, 3).fill({ color: PAPER, alpha: 0.2 });
     if (ratio > 0) {
-      this.timerProgress.rect(0, 0, width * ratio, 4).fill({
+      this.timerProgress.rect(0, 0, width * ratio, 3).fill({
         color,
         alpha: 1,
       });

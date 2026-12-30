@@ -172,11 +172,26 @@
       controls.setWeaponIndex(2, 0);
       toggle.click();
       check(
-        choices().length === 7 && reload.offsetWidth >= 44,
+        choices().length === 7 &&
+          !reload.offsetWidth &&
+          !aim.offsetWidth &&
+          choices().every((el) => {
+            const rect = el.getBoundingClientRect();
+            return (
+              rect.width >= 44 &&
+              rect.height >= 44 &&
+              rect.right <= innerWidth &&
+              rect.bottom <= innerHeight &&
+              (rect.left >= innerWidth / 2 || rect.top > innerHeight / 2)
+            );
+          }),
         "standard loadout",
       );
       choices()[5].click();
-      check(selected === 6, "weapon slot");
+      check(
+        selected === 6 && reload.offsetWidth >= 44 && aim.offsetWidth >= 44,
+        "weapon slot",
+      );
       press(aim, "down", 1);
       check(aims.length === 1 && shots[0], "stick fire");
       frame();
@@ -265,8 +280,40 @@
         () => {},
         () => {},
         new ShoppingPlan(),
+        () => {},
       );
       try {
+        const empty = { module: "empty", rank: 0 };
+        panel.update(
+          { ...snapshot, vehicles: [], shops: [], status: "playing" },
+          {
+            ...roof,
+            skin: 0,
+            weaponIndex: 2,
+            health: 180,
+            maxHealth: 180,
+            ammo: 12,
+            level: 0,
+            vitalityLevel: 0,
+            gold: 10,
+            offense: empty,
+            defense: empty,
+            isDead: false,
+            vehicleKind: null,
+          },
+          false,
+          "",
+        );
+        check(
+          !document.querySelector(".respawning").offsetWidth,
+          "respawn picker during play",
+        );
+        check(
+          document.querySelector(".match-wallet").offsetHeight >= 44,
+          "wallet touch target",
+        );
+        controls.setPlayable(false);
+        check(!aim.offsetWidth, "active controls during respawn");
         for (const skin of [0, 4, 5, 6, 7, 8, 9, 10]) {
           const ids = loadout(skin);
           input.setRespawning(true);

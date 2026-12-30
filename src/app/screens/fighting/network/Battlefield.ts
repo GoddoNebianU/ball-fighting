@@ -33,7 +33,8 @@ import type {
 import { cutaway, screenPoint, groundPoint } from "./aim3d";
 import { RemoteInterpolator, type RemotePose } from "./RemoteInterpolator";
 import { Container, Text, Graphics } from "pixi.js";
-import { localizedPlayerName, t } from "../../../i18n";
+import { FONT_FAMILY, INK } from "../../../ui/theme";
+import { combatName, t } from "../../../i18n";
 import { FIRE_MAGE } from "@shared/sim/weapons";
 
 import { steel, brass, type ModelBrush } from "./BattleParts";
@@ -673,21 +674,20 @@ export class Battlefield {
       if (!label) {
         label = new Text({
           style: {
-            fontSize: 13,
+            fontFamily: FONT_FAMILY,
+            fontSize: 12,
             fontWeight: "bold",
             fill: 0xffffff,
-            stroke: { color: 0x182020, width: 3 },
+            stroke: { color: INK, width: 3 },
           },
         });
         label.anchor.set(0.5, 1);
         this.overlay.addChild(label);
         this.labels.set(p.id, label);
       }
-      label.visible = true;
-      label.text =
-        local && s.mode !== "zombie" && inBrush(map, p)
-          ? t("hud.brush")
-          : localizedPlayerName(p.name);
+      label.visible = !local || (s.mode !== "zombie" && inBrush(map, p));
+      if (label.visible)
+        label.text = local ? t("hud.brush") : combatName(p.name);
       const pt = screenPoint(
           x,
           y,

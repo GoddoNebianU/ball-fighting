@@ -18,6 +18,7 @@ export class MatchChat {
     }
     const send = this.bar?.querySelector("button");
     if (send) send.textContent = t("chat.send");
+    this.bar?.lastElementChild?.setAttribute("aria-label", t("common.cancel"));
   }
   open() {
     if (this.active) return;
@@ -49,7 +50,11 @@ export class MatchChat {
       event.preventDefault();
       submit();
     };
-    bar.append(input, button("", submit));
+    bar.append(
+      input,
+      button("", submit),
+      button("×", () => this.close()),
+    );
     this.refreshLanguage();
     this.suspend(true);
     document.body.append(bar);

@@ -8,9 +8,13 @@
   touch-action: pan-y;
   display: flex;
   flex-direction: column;
-  padding: max(16px, env(safe-area-inset-top))
-    max(20px, 4vw, env(safe-area-inset-left))
-    max(28px, env(safe-area-inset-bottom));
+  --x: max(20px, 4vw);
+  --top: 16px;
+  --bottom: 28px;
+  padding: max(var(--top), env(safe-area-inset-top))
+    max(var(--x), env(safe-area-inset-right))
+    max(var(--bottom), env(safe-area-inset-bottom))
+    max(var(--x), env(safe-area-inset-left));
 }
 .bf-lobby * {
   box-sizing: border-box;
@@ -27,7 +31,7 @@
 }
 .bf-lobby header {
   padding-right: var(--bf-fs-offset);
-  margin-bottom: 16px;
+  margin-bottom: max(16px, env(safe-area-inset-bottom));
 }
 .bf-lobby button,
 .bf-lobby input {
@@ -35,7 +39,6 @@
   color: inherit;
   background: #fff;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   min-height: 44px;
   padding: 10px 18px;
   font-size: var(--bf-label);
@@ -88,7 +91,6 @@
   content: "";
   width: 9px;
   height: 9px;
-  border-radius: 50%;
   background: #e8ac41;
   flex: none;
 }
@@ -138,7 +140,6 @@
 .bf-lobby .roster,
 .bf-lobby .room-chat {
   background: white;
-  border-radius: var(--bf-radius);
   padding: 20px;
   min-width: 0;
 }
@@ -193,7 +194,7 @@
 }
 .bf-lobby output:not(:empty) {
   position: fixed;
-  bottom: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   background: var(--bf-ink);
@@ -202,7 +203,6 @@
   width: max-content;
   font-size: var(--bf-body);
   padding: 12px 18px;
-  border-radius: var(--bf-control);
   pointer-events: none;
   z-index: 1;
 }
@@ -245,7 +245,7 @@
 .bf-lobby .room,
 .bf-lobby .room-chat,
 .bf-lobby .roster {
-  box-shadow: var(--bf-shadow-small);
+  border: 1px solid var(--bf-line);
 }
 .bf-lobby .person small {
   max-width: 50%;
@@ -267,7 +267,9 @@
 }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 560px) {
   .bf-lobby {
-    padding: 10px 14px 20px;
+    --x: 14px;
+    --top: 10px;
+    --bottom: 20px;
   }
   .bf-lobby header {
     gap: 0;
@@ -296,9 +298,92 @@
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .bf-lobby {
-    padding: 4px 16px 6px;
+    --x: 16px;
+    --top: 4px;
+    --bottom: 6px;
   }
   .bf-lobby header {
     margin: 0;
+  }
+}
+
+.bf-lobby header button:not(.status) {
+  width: 44px;
+  padding: 0;
+}
+.bf-lobby .solo {
+  grid-template-columns: 1fr;
+}
+.bf-lobby .person b {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bf-lobby .room div {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .bf-lobby .waiting .actions:first-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 6px;
+  }
+  .bf-lobby .waiting .actions h2 {
+    grid-row: 1;
+    grid-column: 1/-1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .bf-lobby .waiting .actions:first-child button:first-child {
+    justify-self: start;
+  }
+  .bf-lobby .waiting .actions:first-child button:last-child {
+    justify-self: end;
+  }
+  .bf-lobby .room {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 12px;
+    gap: 6px;
+  }
+  .bf-lobby .room div {
+    grid-column: 1/-1;
+  }
+  .bf-lobby .roster,
+  .bf-lobby .room-chat {
+    padding: 12px;
+  }
+  .bf-lobby .messages {
+    min-height: 56px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .bf-lobby .actions {
+    margin: 6px 0;
+  }
+  .bf-lobby .panel {
+    margin-top: 8px;
+  }
+  .bf-lobby .waiting .actions:first-child {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+  .bf-lobby .waiting .actions h2 {
+    font-size: 17px;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 650px) {
+  .bf-lobby .waiting .actions {
+    margin: 6px 0;
+  }
+  .bf-lobby .waiting .panel {
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .bf-lobby .waiting .messages {
+    min-height: 36px;
   }
 }

@@ -1,3 +1,4 @@
+import "./touch.css";
 import { element } from "../../../ui/dom";
 /**
  * 移动端触屏操作层。
@@ -37,6 +38,7 @@ interface StickCallbacks {
 }
 
 interface StickHandle {
+  readonly active: boolean;
   reset(): void;
   setLabel(text: string): void;
 }
@@ -56,15 +58,14 @@ function createStick(
   callbacks: StickCallbacks,
 ): StickHandle {
   const base = element("div", `bf-touch-stick bf-touch-stick--${variant}`);
-  base.setAttribute("role", "presentation");
-  const ring = element("div", "bf-touch-stick-ring");
+  base.setAttribute("role", "group");
   const knob = element("div", "bf-touch-stick-knob");
   const label = element(
     "span",
     "bf-touch-stick-label",
     variant === "move" ? t("touch.move") : t("touch.aim"),
   );
-  base.append(ring, knob, label);
+  base.append(knob, label);
   parent.appendChild(base);
 
   let pointerId: number | null = null;
@@ -140,9 +141,13 @@ function createStick(
   base.addEventListener("pointercancel", finish);
 
   return {
+    get active() {
+      return pointerId !== null;
+    },
     reset,
     setLabel: (text: string) => {
       label.textContent = text;
+      base.setAttribute("aria-label", text);
     },
   };
 }
@@ -225,6 +230,7 @@ export class TouchControls {
     "bf-touch-button bf-touch-button--switch",
   );
   private readonly weapons = element("div", "bf-touch-weapons");
+  private readonly cancelPicker = element("button", "bf-picker-cancel");
   private readonly weaponButtons: HTMLButtonElement[] = [];
   private readonly cleanups: Array<() => void> = [];
   private readonly holdHandles: HoldHandle[] = [];
@@ -269,11 +275,10 @@ export class TouchControls {
         root.classList.add("throwing");
         const rect = cancel.getBoundingClientRect();
         const cancelled =
-          Math.hypot(
-            event.clientX - rect.x - rect.width / 2,
-            event.clientY - rect.y - rect.height / 2,
-          ) <=
-          rect.width * 0.64;
+          event.clientX >= rect.left &&
+          event.clientX <= rect.right &&
+          event.clientY >= rect.top &&
+          event.clientY <= rect.bottom;
         cancel.classList.toggle("armed", cancelled);
         cancel.textContent = "× " + t("touch.cancel");
         const strength = Math.min(1, Math.hypot(dx, dy) / (travel * 1.55));
@@ -329,6 +334,8 @@ export class TouchControls {
     );
     weapons.id = "bf-weapon-list";
     weapons.setAttribute("role", "group");
+    this.cancelPicker.type = "button";
+    this.cancelPicker.onclick = () => this.setPickerOpen(false);
     this.setPickerOpen(false);
     root.append(weaponToggle, weapons);
     const signal = this.windowAbort.signal;
@@ -338,6 +345,9 @@ export class TouchControls {
         if (weapons.hidden || !(event.target instanceof Node)) return;
         if (
           !weapons.contains(event.target) &&
+          !root
+            .querySelector(".bf-touch-stick--move")
+            ?.contains(event.target) &&
           !weaponToggle.contains(event.target)
         )
           this.setPickerOpen(false);
@@ -413,6 +423,8 @@ export class TouchControls {
       this.weapons.appendChild(button);
       this.weaponButtons.push(button);
     });
+    this.cancelPicker.textContent = t("common.cancel");
+    this.weapons.append(this.cancelPicker);
     this.updatePicker();
   }
 
@@ -449,6 +461,11 @@ export class TouchControls {
   }
 
   private setPickerOpen(open: boolean): void {
+    if (open) {
+      if (this.aimStick.active) this.aimStick.reset();
+      for (const hold of this.holdHandles) hold.release();
+    }
+    this.root.classList.toggle("picking", open);
     this.weapons.hidden = !open;
     this.weaponToggle.setAttribute("aria-expanded", String(open));
   }

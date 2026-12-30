@@ -1,45 +1,67 @@
-// Shared CSS-pixel slots for the Pixi HUD and minimap. Reserve the largest
-// vitals card (vehicle plus perks) so pickups never push the map into a stick.
-export const VITALS_W = 266;
-export const VEHICLE_H = 112;
-export const PERKS_H = 22;
-export const TIMER_W_COMPACT = 122;
-export const TIMER_H_COMPACT = 46;
-export const TIMER_W = 152;
+// All slots are CSS pixels. The Pixi canvas can have a larger logical minimum.
+export interface SafeArea {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+const empty: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export function hudLayout(w: number, h: number, touch: boolean) {
+export function hudLayout(w: number, h: number, touch: boolean, safe = empty) {
   const compact = touch || w < 720;
-  const stacked = compact && w < 520 && h >= 460;
-  const timerWidth = compact ? TIMER_W_COMPACT : TIMER_W;
-  const leftWidth = stacked ? w - timerWidth - 24 : (w - timerWidth) / 2 - 20;
-  const vitalsScale = compact ? Math.min(0.68, leftWidth / VITALS_W) : 0.9;
-  const vitalsTop = stacked ? TIMER_H_COMPACT + 16 : 8;
-  const chatTop =
-    Math.ceil(vitalsTop + (VEHICLE_H + 2 * PERKS_H) * vitalsScale) + 5;
-  const mapY = stacked ? 100 : compact ? chatTop + 23 : 16;
-  const stick =
-    h <= 350 && w > h ? 76 : Math.min(124, Math.max(96, Math.min(w, h) * 0.26));
-  const mapScale = stacked
-    ? 0.69
-    : compact
-      ? Math.max(0.4, Math.min(0.84, (h - stick - 30 - mapY) / 108))
-      : w < 800
-        ? 0.8
-        : 1.15;
-  const feedWidth = stacked ? w - 24 : (w - timerWidth) / 2 - 24;
-  const feedTop = stacked ? Math.max(chatTop + 22, 184) : 64;
+  const gap = compact ? 10 : 16;
+  const top = Math.max(gap, safe.top);
+  const left = Math.max(gap, safe.left);
+  const right = w - Math.max(gap, safe.right);
+  const width = right - left;
+  const mapWidth = Math.min(
+    compact ? (h <= 350 ? 92 : 110) : 150,
+    width * 0.28,
+  );
+  const mapScale = mapWidth / 160;
+  const vitalsWidth = compact ? Math.min(182, width - 56) : 210;
+  const menuX = right - 44;
+  const stacked = compact && width < mapWidth + vitalsWidth + 172;
+  const vitalsX = compact ? (stacked ? right : menuX - 8) - vitalsWidth : left;
+  const vitalsY = compact
+    ? top + (stacked ? 52 : 0)
+    : h - Math.max(safe.bottom, gap);
+  const timerLeft = left + mapWidth + 8;
+  const timerRight = (compact && !stacked ? vitalsX : menuX) - 8;
+  const timerWidth = Math.min(
+    compact ? 132 : 152,
+    Math.max(80, timerRight - timerLeft),
+  );
+  const timerX = Math.max(
+    timerLeft,
+    Math.min((w - timerWidth) / 2, timerRight - timerWidth),
+  );
+  // Touch uses a single transient line below the clock. Desktop gets a feed by the menu.
+  const feedWidth = compact
+    ? stacked
+      ? width
+      : timerRight - timerLeft
+    : Math.min(400, right - timerX - timerWidth - 12);
+  const feedRight = compact && !stacked ? timerRight : right;
+  const feedTop = compact ? (stacked ? vitalsY + 56 : top + 50) : top + 52;
   return {
     compact,
     stacked,
-    vitalsScale,
-    vitalsTop,
-    chatTop,
-    chatWidth: compact ? leftWidth : Math.min(440, w - 36),
-    mapX: stacked ? w - 124 : compact ? 12 : 16,
-    mapY,
+    mapX: left,
+    mapY: top,
     mapScale,
+    menuX,
+    vitalsX,
+    vitalsY,
+    vitalsWidth,
+    timerX,
+    timerY: top,
+    timerWidth,
     feedTop,
+    feedRight,
     feedWidth,
-    feedRight: stacked ? w - 12 : w - 14,
+    chatTop: compact ? feedTop + 18 : vitalsY - 150,
+    chatWidth: compact ? feedWidth : Math.min(420, width),
   };
 }
+export type HudLayout = ReturnType<typeof hudLayout>;

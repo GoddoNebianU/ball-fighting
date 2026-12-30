@@ -1,5 +1,5 @@
 /** Shared colors and type for the arena and overlays. */
-import { Graphics, Text, type TextStyleOptions } from "pixi.js";
+import type { Graphics } from "pixi.js";
 
 export const PALETTE = {
   bg0: 0xf6f6ef,
@@ -40,13 +40,6 @@ export const FONT_FAMILY =
 export const FONT_DISPLAY =
   '"Arial Black", "Helvetica Neue", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
 
-export const RADIUS = {
-  panel: 10,
-  control: 8,
-  small: 5,
-  pill: 8,
-} as const;
-
 const SPACE = {
   xs: 4,
   sm: 8,
@@ -67,85 +60,21 @@ const TYPE = {
   hero: 42,
 } as const;
 
-export function uiText(value: string, style: TextStyleOptions = {}): Text {
-  return new Text({
-    text: value,
-    style: {
-      fontFamily: FONT_FAMILY,
-      fontSize: TYPE.body,
-      fill: PALETTE.text,
-      ...style,
-    },
-  });
-}
-
-/** Health colour on ink surfaces (HUD, scoreboard). */
-export function healthColor(ratio: number): number {
-  if (ratio > 0.5) return PALETTE.text;
-  if (ratio > 0.25) return PALETTE.gold;
-  return PALETTE.danger;
-}
-
-export interface SurfaceOptions {
-  fill?: number;
-  border?: number;
-  radius?: number;
-  alpha?: number;
-  borderAlpha?: number;
-  borderWidth?: number;
-  accent?: number;
-  shadow?: boolean;
-  shadowOffset?: number;
-  shadowColor?: number;
-  shadowAlpha?: number;
-  /** Hairline inset. Off for dense rows. */
-  inner?: boolean;
-}
-
-const DEFAULT_SHADOW = 0x0c0907;
-
 export function drawSurface(
   graphics: Graphics,
   width: number,
   height: number,
-  options: SurfaceOptions = {},
+  options: { fill: number; alpha?: number; border?: number },
 ): void {
-  const w = Math.max(1, width);
-  const h = Math.max(1, height);
-  const radius = options.radius ?? RADIUS.panel;
-  const fill = options.fill ?? PALETTE.panel;
-  const border = options.border ?? PALETTE.line;
-  const alpha = options.alpha ?? 1;
-  const shadow = options.shadow ?? true;
-  const offset = shadow ? (options.shadowOffset ?? 4) : 0;
-
-  graphics.clear();
-
-  if (shadow) {
-    graphics.roundRect(offset, offset, w, h, radius).fill({
-      color: options.shadowColor ?? DEFAULT_SHADOW,
-      alpha: options.shadowAlpha ?? 0.1,
-    });
-  }
-
   graphics
-    .roundRect(0, 0, w, h, radius)
-    .fill({ color: fill, alpha })
-    .stroke({
-      width: options.borderWidth ?? 1,
-      color: border,
-      alpha: options.borderAlpha ?? 1,
+    .clear()
+    .rect(0, 0, width, height)
+    .fill({
+      color: options.fill,
+      alpha: options.alpha ?? 1,
     });
-
-  if (options.inner ?? false) {
-    graphics
-      .roundRect(4, 4, w - 8, h - 8, Math.max(1, radius - 1))
-      .stroke({ width: 1, color: PALETTE.white, alpha: 0.06 });
-  }
-
-  if (options.accent !== undefined) {
-    graphics.rect(10, 10, 7, 7).fill({ color: options.accent, alpha: 1 });
-  }
+  if (options.border !== undefined)
+    graphics.stroke({ width: 1, color: options.border });
 }
 
 /** Project Pixi colors and sizing into the DOM, including native dialogs. */
@@ -169,8 +98,6 @@ export function installTheme() {
   style.setProperty("--bf-font", FONT_FAMILY);
   style.setProperty("--bf-display", FONT_DISPLAY);
   for (const [key, value] of Object.entries({
-    radius: RADIUS.panel,
-    control: RADIUS.control,
     gap: SPACE.md,
     body: TYPE.body,
     label: TYPE.label,

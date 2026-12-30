@@ -1,0 +1,169 @@
+.match-panel,
+.bf-touch-controls {
+  --stick: clamp(92px, 26vmin, 120px);
+  --base: max(16px, env(safe-area-inset-bottom));
+  --edge: max(14px, env(safe-area-inset-right));
+  --action: clamp(46px, 12vmin, 56px);
+  --row: calc(var(--base) + var(--stick) + 8px);
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  .match-panel,
+  .bf-touch-controls {
+    --stick: 80px;
+  }
+}
+.bf-touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  touch-action: none;
+  color: white;
+  font: 700 12px/1.2 var(--bf-font);
+}
+.bf-touch-controls * {
+  box-sizing: border-box;
+}
+.bf-touch-controls.is-hidden,
+.bf-touch-controls [hidden],
+.bf-touch-controls.picking :is(.bf-touch-button, .bf-touch-stick--aim),
+.bf-touch-controls.mounted-weapon
+  :is(.bf-touch-button--switch, .bf-touch-button--reload),
+.bf-touch-controls.no-reload .bf-touch-button--reload,
+.bf-touch-stick-label,
+.bf-throw-cancel {
+  display: none;
+}
+.bf-touch-stick {
+  position: absolute;
+  bottom: var(--base);
+  width: var(--stick);
+  height: var(--stick);
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid #ffffff99;
+  background: #192f4024;
+  box-shadow: inset 0 0 0 1px #192f4038;
+}
+.bf-touch-stick--move {
+  left: max(14px, env(safe-area-inset-left));
+}
+.bf-touch-stick--aim {
+  right: var(--edge);
+}
+.bf-touch-stick-knob {
+  position: absolute;
+  inset: 33%;
+  background: #ffffff99;
+  border: 1px solid #192f4055;
+  pointer-events: none;
+}
+.bf-touch-stick.is-active .bf-touch-stick-knob {
+  background: white;
+  border-color: var(--bf-ink);
+}
+.grenade .bf-touch-stick--aim {
+  border-color: #b7fffa;
+  background: #11677948;
+}
+.grenade .bf-touch-stick--aim .bf-touch-stick-label {
+  display: block;
+  position: absolute;
+  bottom: 5px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  text-shadow: 0 1px 3px var(--bf-ink);
+  pointer-events: none;
+}
+.bf-touch-controls button {
+  color: inherit;
+  border: 1px solid #ffffff4d;
+  background: var(--bf-hud-control);
+  font: inherit;
+  pointer-events: auto;
+  touch-action: none;
+  padding: 0;
+  min-height: 44px;
+}
+.bf-touch-controls button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.bf-touch-button {
+  position: absolute;
+  bottom: var(--row);
+  width: var(--action);
+}
+.bf-touch-button--block {
+  right: var(--edge);
+}
+.bf-touch-button--reload,
+.no-reload .bf-touch-button--switch {
+  right: calc(var(--edge) + var(--action) + 5px);
+}
+.bf-touch-button--switch {
+  right: calc(var(--edge) + 2 * (var(--action) + 5px));
+}
+.bf-touch-weapons {
+  position: absolute;
+  right: var(--edge);
+  bottom: var(--base);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  width: clamp(146px, 44vw, 178px);
+  background: var(--bf-hud);
+  pointer-events: auto;
+}
+.bf-touch-weapons button {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.bf-touch-controls button:is(.is-held, [aria-pressed="true"], :active) {
+  background: var(--bf-accent);
+  border-color: #b3fff1;
+}
+.bf-touch-weapon[aria-pressed="true"] {
+  box-shadow: inset 3px 0 #b3fff1;
+}
+.bf-touch-cost {
+  display: block;
+  color: #bde7ff;
+}
+.low-mana .bf-touch-cost {
+  color: #ffccae;
+}
+.low-mana .bf-touch-cost::before {
+  content: "↓ ";
+}
+.throwing .bf-throw-cancel {
+  display: grid;
+  position: absolute;
+  place-items: center;
+  right: var(--edge);
+  bottom: calc(var(--row) + 52px);
+  width: 68px;
+  height: 52px;
+  color: white;
+  border: 1px solid white;
+  background: #831f2ec9;
+  pointer-events: none;
+}
+.throwing .bf-throw-cancel.armed {
+  background: var(--bf-danger);
+  outline: 3px solid #fff;
+}
+
+@media (orientation: landscape) and (max-height: 365px) {
+  .bf-touch-weapons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(218px, 54vw);
+  }
+  body:has(.bf-touch-controls:is(.picking, .throwing))
+    .match-vitals
+    :is(.buffs, .modules) {
+    display: none;
+  }
+}

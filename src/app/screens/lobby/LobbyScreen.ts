@@ -184,8 +184,6 @@ export class LobbyScreen extends Container {
       if (this.net.status === "playing" || this.net.status === "countdown") {
         this.toast(t("toast.enteringMatch"));
         this.scheduleNavigateToGame(80);
-      } else if (this.net.status === "finished") {
-        this.toast(t("toast.lastRoundEnded"));
       }
       return;
     }
@@ -314,11 +312,11 @@ export class LobbyScreen extends Container {
 
     this.unsubscribers.push(
       net.on("room:list", (data) => this.handleRoomList(data)),
-      net.on("room:created", () => this.handleEnteredRoom("created")),
-      net.on("room:joined", () => this.handleEnteredRoom("joined")),
+      net.on("room:created", () => this.handleEnteredRoom()),
+      net.on("room:joined", () => this.handleEnteredRoom()),
       net.on("room:resumed", () => {
         this.resumePending = false;
-        this.handleEnteredRoom("resumed");
+        this.handleEnteredRoom();
       }),
       net.on("room:state", (data) => this.handleRoomState(data)),
       net.on("room:player_joined", (data) => this.handlePlayerJoined(data)),
@@ -369,7 +367,7 @@ export class LobbyScreen extends Container {
     }
   }
 
-  private handleEnteredRoom(kind: "created" | "joined" | "resumed"): void {
+  private handleEnteredRoom(): void {
     if (
       this.pendingPlatformInviteId &&
       this.pendingPlatformInviteId !== this.net.roomId
@@ -399,23 +397,12 @@ export class LobbyScreen extends Container {
     this.actionPending = null;
     this.pendingQuickJoin = false;
     this.view = "waiting";
+    this.notice.textContent = "";
     this.renderView();
 
     if (this.net.status === "playing" || this.net.status === "countdown") {
       this.scheduleNavigateToGame(80);
       return;
-    }
-
-    const roomName = truncateText(
-      this.net.roomName || t("roomList.untitled"),
-      18,
-    );
-    if (kind === "created") {
-      this.toast(t("toast.roomCreated", { name: roomName }));
-    } else if (kind === "joined") {
-      this.toast(t("toast.joinedRoom", { name: roomName }));
-    } else {
-      this.toast(t("toast.restoredRoom", { name: roomName }));
     }
   }
 
@@ -787,7 +774,7 @@ export class LobbyScreen extends Container {
 
     if (typeof navigator.share === "function") {
       try {
-        await navigator.share({ title: t("toast.shareTitle"), text, url });
+        await navigator.share({ title: t("meta.title"), text, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -831,7 +818,6 @@ export class LobbyScreen extends Container {
 
     this.actionPending = "start";
     this.net.startGame();
-    this.toast(t("toast.startingGame"));
   }
 
   private async requestLeaveRoom(): Promise<void> {
@@ -858,7 +844,6 @@ export class LobbyScreen extends Container {
     this.clearCountdown();
     this.view = "menu";
     this.renderView();
-    this.toast(t("toast.leftRoom"));
   }
 
   private async editPlayerName(): Promise<void> {
@@ -886,10 +871,9 @@ export class LobbyScreen extends Container {
 
     persistPlayerName(nextName);
     this.renderView();
-    this.toast(t("toast.nameUpdated"));
   }
 
-  private requestRooms(force = false, notify = false): void {
+  private requestRooms(force = false): void {
     const now = performance.now();
     if (!force && now - this.lastRoomListRequest < ROOM_LIST_REFRESH_MS - 100) {
       return;
@@ -900,9 +884,6 @@ export class LobbyScreen extends Container {
 
     this.lastRoomListRequest = now;
     this.net.listRooms();
-    if (notify) {
-      this.toast(t("toast.roomsRefreshing"));
-    }
   }
 
   private playerProfile() {

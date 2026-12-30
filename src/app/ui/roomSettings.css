@@ -62,7 +62,6 @@
   font: inherit;
   font-weight: 700;
   font-size: var(--bf-body);
-  border-radius: var(--bf-control);
   cursor: pointer;
   padding: 2px;
 }
@@ -74,7 +73,6 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   padding: 3px;
-  border-radius: var(--bf-radius);
   background: var(--bf-paper);
 }
 .bf-ai-options button:hover {
@@ -119,9 +117,6 @@
   font-weight: 600;
   text-align: center;
   margin-top: 9px;
-}
-.bf-ai .bf-modal-hint {
-  margin-top: 8px;
 }
 @media (max-width: 420px) {
   .bf-ai-label .avatar {

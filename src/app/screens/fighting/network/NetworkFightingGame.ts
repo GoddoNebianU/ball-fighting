@@ -83,7 +83,6 @@ export class NetworkFightingGame extends Container {
   private readonly effectLayer = new NetworkEffects();
   private panel?: MatchPanel;
   private readonly hud = new NetworkHud();
-  private readonly overlayLayer = new Container();
 
   private readonly predictor = new LocalPredictor();
   private readonly input: NetworkInputController;
@@ -161,7 +160,6 @@ export class NetworkFightingGame extends Container {
       this.worldContainer,
       this.minimap,
       this.hud,
-      this.overlayLayer,
     );
   }
 
@@ -175,6 +173,7 @@ export class NetworkFightingGame extends Container {
       () => this.toggleGameMenu(),
       () => this.openShop(),
       this.plan,
+      (height) => this.hud.setVitalsHeight(height),
     );
     this.subscribe();
     window.addEventListener("keydown", this.handleMenuKeyDown);
@@ -218,7 +217,6 @@ export class NetworkFightingGame extends Container {
       onWeaponSelect: (index) => this.input.setWeaponIndex(index),
     });
     this.touchControls.mount();
-    this.hud.setTouchMode(true);
     this.hud.setCrosshairVisible(false);
   }
 
@@ -227,9 +225,12 @@ export class NetworkFightingGame extends Container {
     this.viewportH = Math.max(1, height);
     this.input.setViewport(this.viewportW, this.viewportH);
     this.field.resize(this.viewportW, this.viewportH);
-    this.hud.setViewport(this.viewportW, this.viewportH);
-    this.minimap.setViewport(width, height, !!this.touchControls);
-    this.gameOverOverlay?.setViewport(this.viewportW, this.viewportH);
+    const slots = this.panel?.layout();
+    if (slots) {
+      const scale = this.viewportW / window.innerWidth;
+      this.hud.setViewport(this.viewportW, this.viewportH, slots, scale);
+      this.minimap.setViewport(slots, scale);
+    }
 
     this.input.setDefaultPointer(this.viewportW / 2, this.viewportH / 2);
     this.applyCameraNow();
@@ -389,7 +390,11 @@ export class NetworkFightingGame extends Container {
       status === "playing" && !covered && !this.roomClosed,
     );
     this.hud.visible = !covered && !this.panel?.rankVisible;
-    this.minimap.visible = userSettings.showMinimap;
+    this.minimap.visible =
+      userSettings.showMinimap &&
+      !covered &&
+      !this.panel?.rankVisible &&
+      status === "playing";
     if (this.minimap.visible)
       this.minimap.update(snapshot, this.localPlayerId ?? "", this.input.yaw);
     this.panel?.update(
@@ -398,14 +403,14 @@ export class NetworkFightingGame extends Container {
       covered || this.chat.active,
       this.client.roomName,
       this.map,
+      this.estimatedServerTime(now),
+      localSnapshot ? (this.index.vehicleFor(localSnapshot.id) ?? null) : null,
     );
     this.hud.update(dt, {
       snapshot,
       status,
       local: localSnapshot ?? null,
-      vehicle: localSnapshot ? this.index.vehicleFor(localSnapshot.id) : null,
       pointer: this.input.getPointer(),
-      estimatedServerTime: this.estimatedServerTime(now),
       latencyMs: this.client.latencyMs,
       tickHz: this.client.tickHz,
       jitterMs: this.field.jitterMs,
@@ -413,6 +418,7 @@ export class NetworkFightingGame extends Container {
       now,
       aimGuide,
     });
+    this.gameMenuOverlay?.setPerformance(this.hud.performanceText);
   }
 
   public dispose(): void {
@@ -813,6 +819,7 @@ export class NetworkFightingGame extends Container {
     const overlay = new MatchMenu({
       isHost: this.client.isHost,
       chatEnabled: !platform().settings.disableChat,
+      performanceText: this.hud.performanceText,
 
       onResume: () => this.closeGameMenu(),
       onRank: select(() => this.panel?.showRank()),
@@ -862,7 +869,7 @@ export class NetworkFightingGame extends Container {
 
   private showGameOver(payload: GameOverPayload): void {
     this.setGameplayActive(false);
-    this.gameOverOverlay?.destroy({ children: true });
+    this.gameOverOverlay?.destroy();
     this.gameOverPayload = payload;
     this.touchControls?.setSuspended(true);
     const scores =
@@ -883,15 +890,12 @@ export class NetworkFightingGame extends Container {
         this.navigateToLobby(true);
       },
     });
-    overlay.setViewport(this.viewportW, this.viewportH);
-    this.overlayLayer.addChild(overlay);
     this.gameOverOverlay = overlay;
   }
 
   private removeGameOverOverlay(): void {
     if (!this.gameOverOverlay) return;
-    this.gameOverOverlay.removeFromParent();
-    this.gameOverOverlay.destroy({ children: true });
+    this.gameOverOverlay.destroy();
     this.gameOverOverlay = null;
     this.gameOverPayload = null;
     if (!this.disposed) this.touchControls?.setSuspended(false);

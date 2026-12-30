@@ -8,7 +8,7 @@ Submission state checked on 2026-12-30.
 - Uploaded draft build: `5fd17353-0156-4da7-81ba-0f10ce6fc3c8`, built from `b29f3f85df673f77969e27655cd374b2d5465836` (53 files, ~23.5 MiB).
 - Upload step is saved. The portal pauses new game submissions from **21 Dec to 10 Jan**; while paused the QA preview has `submissionBlocked=true`, so QA cannot finish and Details/Submit stay locked. Reopen on **2027-01-10**.
 - The public listing is not live yet (`https://www.crazygames.com/game/ball-fighting` returns 404).
-- `https://bf.lernu.cc` and the self-hosted Rust backend remain live and unchanged.
+- Web links: [bf.lernu.cc](https://bf.lernu.cc) · [hansolo.best](https://hansolo.best).
 
 ## Build and server
 

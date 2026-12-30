@@ -34,7 +34,7 @@ import {
   type ShopItemDef,
   type ShoppingPlan,
 } from "@shared/sim/shop";
-import type { GameSnapshot, PlayerSnapshot } from "@shared/sim/types";
+import type { PlayerSnapshot } from "@shared/sim/types";
 import { VEHICLE_SPECS } from "@shared/sim/vehicles";
 import { button, element } from "../../../ui/dom";
 import { gameAudio } from "../../../audio/gameAudio";
@@ -85,11 +85,13 @@ function makeRow(item: ShopItemDef, buy: () => void) {
       "aria-hidden": "true",
     }),
   );
-  const info = element("div", "shop-item-info");
+  const info = element("details", "shop-item-info");
+  const summary = element("summary");
   const name = element("strong");
   const status = element("span", "shop-item-status");
   const desc = element("small");
-  info.append(name, status, desc);
+  summary.append(name, status);
+  info.append(summary, desc);
   const action = button("", buy);
   const price = element("b");
   const label = element("span");
@@ -233,28 +235,6 @@ export class ShopPanel {
     this.refresh();
   }
 
-  private hintText(s: GameSnapshot, remote: boolean, field: boolean) {
-    const item = this.plan.item;
-    if (item)
-      return (
-        t("shop.reserved", { name: t(`shop.${item.id}.name`) }) +
-        " · " +
-        t(
-          item.vehicle || s.mode !== "zombie"
-            ? "shop.remote"
-            : "shop.remoteWave",
-        )
-      );
-    if (this.selected === "rides")
-      return t(
-        this.local()?.vehicleKind ? "shop.serviceHint" : "shop.ridesHint",
-      );
-    if (remote)
-      return t(s.mode === "zombie" ? "shop.remoteWave" : "shop.remote");
-    if (field) return t("shop.field");
-    return t(this.selected === "skills" ? "shop.supplyHint" : "shop.slot");
-  }
-
   private refresh(): void {
     if (this.finished) return;
     const s = this.client.snapshot,
@@ -275,7 +255,18 @@ export class ShopPanel {
       tab.setAttribute("aria-pressed", String(this.selected === tabs[i])),
     );
     this.filter.hidden = this.selected !== "rides";
-    this.hint.textContent = this.hintText(s, remote, field && !stall);
+    const item = this.plan.item;
+    const hint = item
+      ? t("shop.reserved", { name: t(`shop.${item.id}.name`) })
+      : remote
+        ? t(
+            s.mode === "zombie" && this.selected !== "rides"
+              ? "shop.remoteWave"
+              : "shop.remote",
+          )
+        : "";
+    this.hint.hidden = !hint;
+    if (this.hint.textContent !== hint) this.hint.textContent = hint;
     for (const row of this.rows) {
       const { item, root, status, price, label, action } = row;
       const category = this.filter.selectedIndex;

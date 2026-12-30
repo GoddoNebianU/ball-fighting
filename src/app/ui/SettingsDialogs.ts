@@ -2,7 +2,10 @@ import { gameAudio } from "../audio/gameAudio";
 import { i18n, t, type TranslationKey } from "../i18n";
 import { userSettings } from "../utils/userSettings";
 
-import { openDialog, buildHint, buildSingleAction } from "./DomModal";
+import { ARENA } from "@shared/sim/config";
+import { isTouchDevice } from "../utils/device";
+import { element } from "./dom";
+import { openDialog, buildSingleAction } from "./DomModal";
 /** Sound settings. Changes apply immediately and persist. */
 export function openSettingsDialog(): Promise<void> {
   return openDialog<void>(t("settings.title"), (card, api) => {
@@ -45,11 +48,11 @@ export function openSettingsDialog(): Promise<void> {
       card.appendChild(row);
     }
     const credit = document.createElement("a");
-    credit.href = "/audio/CREDITS.txt";
+    credit.href = import.meta.env.BASE_URL + "audio/CREDITS.txt";
     credit.target = "_blank";
     credit.rel = "noopener";
     credit.textContent = "♫ Kevin MacLeod · CC BY 4.0";
-    card.append(credit);
+
     card.appendChild(buildLanguageControl());
 
     const minimap = document.createElement("label");
@@ -64,8 +67,7 @@ export function openSettingsDialog(): Promise<void> {
       userSettings.setMinimap(toggle.checked),
     );
     minimap.append(title, toggle);
-    card.append(minimap);
-    card.append(buildHint(t("help.touchHint")));
+    card.append(minimap, credit);
     card.appendChild(buildSingleAction(t("common.done"), api, "common.done"));
 
     return {
@@ -80,50 +82,81 @@ export function openHelpDialog(): Promise<void> {
   return openDialog<void>(t("help.title"), (card, api) => {
     markTitle(card, "help.title");
 
-    const list = document.createElement("dl");
-    list.className = "bf-help-list";
+    function group(title: TranslationKey, open = false) {
+      const section = element("details");
+      section.open = open;
+      section.append(element("summary", "", t(title)));
+      card.append(section);
+      return section;
+    }
+    const touch = isTouchDevice();
+    const gestures = group("help.sticks", touch);
+    gestures.append(
+      element("p", "", t("help.touchHint")),
+      element("p", "", t("help.shopTouch")),
+    );
+    const keys = group("help.keys", !touch);
+    const list = element("dl", "bf-help-list");
+    keys.append(list);
     const rows: Array<[TranslationKey, TranslationKey]> = [
       ["help.keyMove", "help.move"],
       ["help.keyAim", "help.aim"],
       ["help.keyAttack", "help.attack"],
       ["help.keyBlock", "help.block"],
       ["help.keyWeapons", "help.weapons"],
-      ["skin.mage", "mage.help"],
-      ["skin.ninja", "ninja.help"],
-      ["skin.ranger", "ranger.help"],
-      ["skin.berserker", "berserker.help"],
-      ["skin.warden", "warden.help"],
-      ["skin.druid", "druid.help"],
-      ["skin.tempest", "tempest.help"],
-
-      ["buff.focus", "buff.help"],
       ["help.keyReload", "help.reload"],
       ["help.keyUse", "help.use"],
-      ["help.keyDrive", "help.drive"],
       ["help.keyUpgrade", "help.upgrade"],
-      ["shop.income", "shop.incomeHelp"],
       ["help.keyScores", "help.scores"],
       ["help.keyChat", "help.chat"],
       ["help.keyMenu", "help.menu"],
     ];
-    for (const [key, labelKey] of rows) {
-      const term = document.createElement("dt");
-      term.dataset.i18n = key;
-      term.textContent = t(key);
-      const description = document.createElement("dd");
-      description.dataset.i18n = labelKey;
-      description.textContent = t(labelKey);
-      list.append(term, description);
+    for (const [key, action] of rows) {
+      list.append(element("dt", "", t(key)), element("dd", "", t(action)));
     }
-    card.appendChild(list);
-
-    const hint = buildHint(t("help.touchHint"));
-    hint.dataset.i18n = "help.touchHint";
-    card.appendChild(hint);
+    list.append(
+      element("dt", "", "Q / C"),
+      element("dd", "", t("help.rotate")),
+    );
+    const modes = group("createRoom.mode");
+    for (const mode of ["ffa", "team", "zombie"] as const) {
+      modes.append(
+        element("strong", "", t(`mode.${mode}`)),
+        element("p", "", t(`rules.${mode}`, { kills: ARENA.scoreLimit })),
+      );
+    }
+    const classes = group("help.classes");
+    for (const id of [
+      "classic",
+      "mage",
+      "ninja",
+      "ranger",
+      "berserker",
+      "warden",
+      "druid",
+      "tempest",
+    ] as const) {
+      const item = element("details");
+      item.append(
+        element("summary", "", t(`skin.${id}`)),
+        element("p", "", t(`${id}.help`)),
+      );
+      classes.append(item);
+    }
+    const items = group("help.tactics");
+    for (const key of [
+      "shop.incomeHelp",
+      "shop.slot",
+      "shop.supplyHint",
+      "buff.help",
+      "shop.ridesHint",
+      "shop.serviceHint",
+    ] as const)
+      items.append(element("p", "", t(key)));
     card.appendChild(buildSingleAction(t("help.done"), api, "help.done"));
 
     return {
-      initialFocus: card.querySelector<HTMLElement>(".bf-modal-btn--primary"),
+      initialFocus: card.querySelector<HTMLElement>("summary"),
       submit: () => undefined,
     };
   }).then(() => undefined);

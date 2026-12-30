@@ -15,7 +15,6 @@ import {
   RED_DEEP,
   YELLOW,
   PALETTE,
-  RADIUS,
 } from "../../../ui/theme";
 
 export const NETWORK_THEME = {
@@ -35,8 +34,8 @@ export const NETWORK_THEME = {
     text: PALETTE.text,
     textDim: PALETTE.textDim,
     textMuted: PALETTE.textMuted,
-    accent: RED,
-    accentSoft: RED_DEEP,
+    accent: PALETTE.accent,
+    accentSoft: PALETTE.accentDim,
     danger: RED_BRIGHT,
     success: PALETTE.success,
     warning: YELLOW,
@@ -51,11 +50,6 @@ export const NETWORK_THEME = {
     family: FONT_FAMILY,
     display: FONT_DISPLAY,
     mono: FONT_DISPLAY,
-  },
-  radius: {
-    panel: RADIUS.panel,
-    bar: RADIUS.small,
-    pill: RADIUS.control,
   },
 } as const;
 

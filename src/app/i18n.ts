@@ -1,3 +1,4 @@
+import { truncateText } from "./ui/text";
 import { lobby } from "./messages/lobby";
 import { combat } from "./messages/combat";
 import { characters } from "./messages/characters";
@@ -83,10 +84,26 @@ class I18n {
     const root = document.documentElement;
     root.lang = this.current === "zh" ? "zh-CN" : "en";
     document.title = this.t("meta.title");
+    const manifest = document.querySelector<HTMLLinkElement>(
+      'link[rel="manifest"]',
+    );
+    if (manifest) {
+      const file =
+        this.current === "zh" ? "game-zh.webmanifest" : "game.webmanifest";
+      manifest.href = new URL(file, manifest.href).href;
+    }
     const description = document.querySelector<HTMLMetaElement>(
       'meta[name="description"]',
     );
     if (description) description.content = this.t("meta.description");
+    for (const tag of document.querySelectorAll<HTMLMetaElement>(
+      'meta[property="og:title"], meta[property="og:image:alt"], meta[name="apple-mobile-web-app-title"]',
+    ))
+      tag.content = document.title;
+    const preview = document.querySelector<HTMLMetaElement>(
+      'meta[property="og:description"]',
+    );
+    if (preview) preview.content = this.t("meta.description");
     const app = document.getElementById("app");
     if (app) app.setAttribute("aria-label", this.t("meta.appLabel"));
     const summary = document.getElementById("bf-sr-summary");
@@ -139,6 +156,12 @@ export function localizedPlayerName(name: string): string {
     number: match[1],
     difficulty: aiDifficultyLabel(difficulty),
   });
+}
+
+/** Keep AI difficulty in rosters and standings, away from the battlefield. */
+export function combatName(name: string): string {
+  const bot = AI_NAME_PATTERN.exec(name);
+  return bot ? "AI " + bot[1] : truncateText(localizedPlayerName(name), 12);
 }
 
 export function closedReasonLabel(reason: string): string {

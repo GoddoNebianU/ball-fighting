@@ -2,7 +2,6 @@ import type { AiDifficulty, RoomPlayerInfo } from "@shared/net/protocol";
 import { aiDifficultyLabel, t } from "../i18n";
 import { avatar, character } from "./Characters";
 import { button, element } from "./dom";
-import { buildHint } from "./DomModal";
 
 const tiers = ["easy", "normal", "hard"] as const;
 type Preset = AiDifficulty | "mixed";
@@ -17,7 +16,7 @@ export function aiLineup(
   players?: readonly RoomPlayerInfo[],
 ) {
   let size = capacity - 1;
-  let expanded = !!players && size > 1;
+  let expanded = false;
   const values = Array.from({ length: 9 }, (_, i) => saved[i] ?? fallback);
   const panel = element("section", "bf-ai");
   const header = element("div", "bf-ai-heading");
@@ -39,7 +38,7 @@ export function aiLineup(
   rows.id = "bf-ai-rows";
   const counts = element("div", "bf-ai-counts");
   counts.setAttribute("aria-live", "polite");
-  panel.append(header, bar, counts, rows, buildHint(t("ai.hint")));
+  panel.append(header, bar, counts, rows);
   card.append(panel);
 
   const presets: Preset[] = [...tiers, "mixed"];
@@ -112,7 +111,7 @@ export function aiLineup(
         c.setAttribute("aria-pressed", String(values[i] === tiers[j])),
       );
     });
-    counts.hidden = size === 1 || expanded;
+    counts.hidden = expanded || new Set(current).size <= 1;
     counts.textContent = tiers
       .map(
         (tier) =>

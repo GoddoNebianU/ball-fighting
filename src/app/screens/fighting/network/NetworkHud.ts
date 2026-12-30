@@ -1,4 +1,3 @@
-import { VitalsPanel } from "./VitalsPanel";
 import { AimLine } from "./AimLine";
 import type { AimGuide } from "./aimGuide";
 import { truncateText } from "../../../ui/text";
@@ -8,10 +7,9 @@ import type {
   GameSnapshot,
   GameStatus,
   PlayerSnapshot,
-  VehicleSnapshot,
 } from "@shared/sim/types";
 
-import { i18n, localizedPlayerName, t } from "../../../i18n";
+import { combatName, i18n, t } from "../../../i18n";
 import {
   FONT_FAMILY,
   INK,
@@ -26,9 +24,9 @@ import { makeText, makeDisplay } from "./hudText";
 import { hudLayout } from "./hudLayout";
 import { MatchTimer } from "./MatchTimer";
 
-const FEED_ROWS = 3;
+const FEED_ROWS = 2;
 const CHAT_ROWS = 2;
-const NOTICE_LIFETIME_MS = 4500;
+const NOTICE_LIFETIME_MS = 3200;
 type NoticeTone = "info" | "warning" | "danger";
 const SHOW_SCORE_MIN_WIDTH = 880;
 
@@ -36,9 +34,7 @@ export interface HudFrame {
   snapshot: GameSnapshot | null;
   status: GameStatus;
   local: PlayerSnapshot | null;
-  vehicle: VehicleSnapshot | null;
   pointer: { x: number; y: number };
-  estimatedServerTime: number;
   latencyMs: number | null;
   tickHz: number | null;
   jitterMs: number;
@@ -61,7 +57,6 @@ interface NoticeEntry {
 export class NetworkHud extends Container {
   private viewW = 1280;
   private viewH = 720;
-  private touchMode = false;
   private slots = hudLayout(1280, 720, false);
   private compact = false;
   private crosshairVisible = true;
@@ -69,11 +64,6 @@ export class NetworkHud extends Container {
   private readonly timer = new MatchTimer();
   private readonly feedRows: Text[] = [];
   private readonly notices: NoticeEntry[] = [];
-
-  private readonly vitals = new VitalsPanel(() => {
-    this.positionVitals();
-    this.layoutChat();
-  });
 
   private readonly crosshair = new Container();
   private readonly aimLine = new AimLine();
@@ -94,16 +84,10 @@ export class NetworkHud extends Container {
 
   private readonly countdownLayer = new Container();
   private readonly countdownDim = new Graphics();
-  private readonly countdownRules = new Graphics();
   private countdownText!: Text;
   private countdownShadow!: Text;
   private countdownHint!: Text;
   private countdownShownAt = 0;
-
-  private readonly respawnLayer = new Container();
-  private readonly respawnPanel = new Graphics();
-  private respawnTitle!: Text;
-  private respawnText!: Text;
 
   private readonly bannerLayer = new Container();
   private readonly bannerBg = new Graphics();
@@ -137,7 +121,6 @@ export class NetworkHud extends Container {
 
     this.buildCrosshair();
     this.buildCountdown();
-    this.buildRespawn();
     this.buildBanner();
 
     this.addChild(
@@ -146,13 +129,11 @@ export class NetworkHud extends Container {
       this.lowHealth,
       this.aimLine,
       this.timer,
-      this.vitals,
       this.chatFeed,
       this.crosshair,
       this.hitmarker,
       this.killConfirm,
       this.countdownLayer,
-      this.respawnLayer,
       this.bannerLayer,
     );
 
@@ -163,7 +144,6 @@ export class NetworkHud extends Container {
     this.lowHealth.alpha = 0;
     this.hitmarker.alpha = 0;
     this.countdownLayer.visible = false;
-    this.respawnLayer.visible = false;
     this.bannerLayer.visible = false;
     this.crosshair.visible = this.crosshairVisible;
     this.unsubscribeLanguage = i18n.onLanguageChange(() =>
@@ -178,25 +158,28 @@ export class NetworkHud extends Container {
 
   public refreshLanguage(): void {
     this.countdownHint.text = t("hud.ready");
-    this.respawnTitle.text = t("hud.respawnTitle");
     this.timer.reset();
     this.bannerKey = null;
     if (this.killVictim.length > 0) {
       this.killText.text = t("hud.killConfirm", {
-        name: truncateText(localizedPlayerName(this.killVictim), 12),
+        name: combatName(this.killVictim),
       });
     }
   }
 
-  public setViewport(width: number, height: number): void {
-    this.viewW = Math.max(1, width);
-    this.viewH = Math.max(1, height);
-    this.layout();
+  public get performanceText() {
+    return this.timer.performanceText;
   }
-
-  public setTouchMode(active: boolean): void {
-    if (this.touchMode === active) return;
-    this.touchMode = active;
+  public setViewport(
+    width: number,
+    height: number,
+    slots: ReturnType<typeof hudLayout>,
+    scale: number,
+  ): void {
+    this.viewW = width;
+    this.viewH = height;
+    this.slots = slots;
+    this.timer.scale.set(scale);
     this.layout();
   }
 
@@ -208,7 +191,6 @@ export class NetworkHud extends Container {
   public update(dt: number, frame: HudFrame): void {
     const playing = frame.status === "playing";
     this.timer.visible = playing;
-    this.vitals.visible = playing;
     this.damageAlpha = Math.max(0, this.damageAlpha - dt * 1.9);
     this.damageFlash.alpha = this.damageAlpha;
     this.crosshair.position.set(frame.pointer.x, frame.pointer.y);
@@ -225,16 +207,12 @@ export class NetworkHud extends Container {
 
     if (!frame.snapshot) {
       this.timer.reset();
-      this.vitals.sync(frame);
       this.updateLowHealth(1, false);
-      this.respawnLayer.visible = false;
       return;
     }
 
     this.timer.sync(frame.snapshot, frame.local?.team);
     if (playing) this.timer.monitor(frame);
-    this.vitals.sync(frame);
-    this.updateRespawn(frame);
 
     const { local } = frame;
     this.updateLowHealth(
@@ -290,17 +268,17 @@ export class NetworkHud extends Container {
     this.drawHitmarker(kill ? RED : PAPER);
   }
 
-  /** Compact screens have no feed. Larger screens already show the kill there. */
+  /** Use a short confirmation in place of the compact feed. */
   public showKillConfirm(victimName: string): void {
     if (!this.compact && this.viewW >= SHOW_SCORE_MIN_WIDTH) return;
     this.killVictim = victimName;
     this.killText.text = t("hud.killConfirm", {
-      name: truncateText(localizedPlayerName(victimName), 12),
+      name: combatName(victimName),
     });
     const width = this.killText.width + 24;
     this.killStamp
       .clear()
-      .roundRect(-width / 2, -13, width, 26, 9)
+      .rect(-width / 2, -13, width, 26)
       .fill({ color: INK, alpha: 0.78 });
     this.killUntil = performance.now() + 950;
     this.killConfirm.alpha = 1;
@@ -317,7 +295,7 @@ export class NetworkHud extends Container {
     const line = new Text({
       text: `${truncateText(message.playerName, 8)}：${truncateText(
         message.message,
-        this.touchMode ? 18 : 42,
+        this.compact ? 18 : 42,
       )}`,
       style: {
         fontFamily: FONT_FAMILY,
@@ -342,7 +320,6 @@ export class NetworkHud extends Container {
   }
 
   public reset(): void {
-    this.vitals.reset();
     this.damageAlpha = 0;
     this.lowHealthAlpha = 0;
     this.damageFlash.alpha = 0;
@@ -358,7 +335,6 @@ export class NetworkHud extends Container {
     this.clearFeed();
     this.clearChat();
     this.hideCountdown();
-    this.respawnLayer.visible = false;
     this.bannerKey = null;
     this.bannerLayer.visible = false;
   }
@@ -395,35 +371,16 @@ export class NetworkHud extends Container {
   private buildCountdown(): void {
     this.countdownHint = makeText(t("hud.ready"), 14, INK, "800");
     this.countdownHint.anchor.set(0.5);
-    this.countdownShadow = makeDisplay("3", 150, RED);
+    this.countdownShadow = makeDisplay("3", 96, RED);
     this.countdownShadow.anchor.set(0.5);
-    this.countdownText = makeDisplay("3", 150, INK);
+    this.countdownText = makeDisplay("3", 96, INK);
     this.countdownText.anchor.set(0.5);
 
     this.countdownLayer.addChild(
       this.countdownDim,
-      this.countdownRules,
       this.countdownShadow,
       this.countdownText,
       this.countdownHint,
-    );
-  }
-
-  private buildRespawn(): void {
-    this.respawnTitle = makeText(t("hud.respawnTitle"), 18, RED_BRIGHT, "900");
-    this.respawnTitle.anchor.set(0.5);
-    this.respawnText = makeText(
-      t("hud.respawnIn", { seconds: "3.0" }),
-      14,
-      PAPER,
-      "700",
-    );
-    this.respawnText.anchor.set(0.5);
-
-    this.respawnLayer.addChild(
-      this.respawnPanel,
-      this.respawnTitle,
-      this.respawnText,
     );
   }
 
@@ -433,28 +390,13 @@ export class NetworkHud extends Container {
     this.bannerLayer.addChild(this.bannerBg, this.bannerText);
   }
 
-  private positionVitals() {
-    const { vitalsScale, vitalsTop, compact } = this.slots;
-    this.vitals.scale.set(vitalsScale);
-    this.vitals.position.set(
-      compact ? 10 : 16,
-      compact
-        ? vitalsTop
-        : this.viewH - 16 - this.vitals.panelHeight * vitalsScale,
-    );
-  }
-
   private layout(): void {
     const w = this.viewW;
     const h = this.viewH;
-    this.slots = hudLayout(w, h, this.touchMode);
-    const { compact, stacked, feedTop, feedRight, feedWidth } = this.slots;
+    const { compact } = this.slots;
     this.compact = compact;
 
-    this.timer.layout(w, compact, stacked);
-    this.positionVitals();
-
-    this.layoutChat();
+    this.timer.layout(this.slots);
 
     this.drawEdgeBands(this.damageFlash, RED_BRIGHT, 0.42);
     this.drawEdgeBands(this.lowHealth, RED, 0.5);
@@ -463,24 +405,24 @@ export class NetworkHud extends Container {
     this.countdownDim.clear();
     this.countdownDim.rect(0, 0, w, h).fill({
       color: PAPER,
-      alpha: 0.82,
+      alpha: 0.5,
     });
-    this.countdownRules.clear();
-    this.countdownRules
-      .rect(w / 2 - 118, h / 2 - 114, 236, 7)
-      .fill({ color: RED, alpha: 1 });
-    this.countdownRules
-      .rect(w / 2 - 118, h / 2 + 106, 236, 7)
-      .fill({ color: RED, alpha: 1 });
     this.countdownText.position.set(w / 2, h / 2);
-    this.countdownShadow.position.set(w / 2 + 8, h / 2 + 7);
-    this.countdownHint.position.set(w / 2, h / 2 + 92);
+    this.countdownShadow.position.set(w / 2 + 2, h / 2 + 2);
+    this.countdownHint.position.set(w / 2, h / 2 + 60);
 
-    this.layoutRespawn();
-    this.killConfirm.position.set(
-      stacked ? w / 2 : feedRight - feedWidth / 2,
-      feedTop + 15,
-    );
+    this.layoutMessages();
+  }
+
+  private vitalsHeight = 48;
+  public setVitalsHeight(height: number) {
+    this.vitalsHeight = height;
+    this.layoutMessages();
+  }
+
+  private layoutMessages() {
+    this.layoutChat();
+    this.killConfirm.position.set(this.feedX, this.feedY + 12);
 
     this.layoutFeed();
     this.drawBanner();
@@ -507,34 +449,22 @@ export class NetworkHud extends Container {
     }
   }
 
-  private layoutRespawn(): void {
-    const w = this.viewW;
-    const h = this.viewH;
-    const panelW = 220;
-    const panelH = 64;
-    const x = w / 2 - panelW / 2;
-    const y = h - panelH - 20;
-    drawSurface(this.respawnPanel, panelW, panelH, {
-      fill: INK,
-      border: INK,
-      radius: 9,
-      shadow: false,
-      shadowOffset: 6,
-      accent: RED,
-    });
-    this.respawnPanel.position.set(x, y);
-    this.respawnTitle.position.set(w / 2, y + 21);
-    this.respawnText.position.set(w / 2, y + 45);
+  private get feedX() {
+    return (
+      (this.slots.feedRight - this.slots.feedWidth / 2) * this.timer.scale.x
+    );
   }
-
+  private get feedY() {
+    const extra = this.slots.stacked ? Math.max(0, this.vitalsHeight - 48) : 0;
+    return (this.slots.feedTop + extra) * this.timer.scale.y;
+  }
   private drawBanner(): void {
-    const w = this.viewW;
-    const { mapX, mapScale, stacked } = this.slots;
-    const left = stacked ? 12 : mapX + 160 * mapScale + 12;
-    const width = Math.min(this.compact ? 340 : 520, w - left - 12);
-    const height = 36;
-    const x = Math.max(left, (w - width) / 2);
-    const y = this.slots.stacked ? this.slots.feedTop : 100;
+    const width = this.compact
+      ? Math.min(310, this.slots.feedWidth * this.timer.scale.x)
+      : Math.min(440, this.viewW - 24);
+    const height = 32;
+    const x = (this.compact ? this.feedX : this.viewW / 2) - width / 2;
+    const y = this.feedY;
     const color =
       this.bannerTone === "danger"
         ? RED_BRIGHT
@@ -545,10 +475,7 @@ export class NetworkHud extends Container {
     drawSurface(this.bannerBg, width, height, {
       fill: INK,
       border: color,
-      radius: 9,
-      shadow: false,
-      shadowOffset: 4,
-      inner: false,
+      alpha: 0.85,
     });
     this.bannerBg.position.set(x, y);
     this.fitLine(this.bannerText, width - 12);
@@ -625,12 +552,14 @@ export class NetworkHud extends Container {
   }
 
   private layoutFeed(): void {
-    const { stacked, feedTop, feedRight, feedWidth } = this.slots;
+    const { compact, feedRight, feedWidth } = this.slots;
     this.feedRows.forEach((row, i) => {
-      row.anchor.set(stacked ? 0.5 : 1, 0);
-      row.style.align = stacked ? "center" : "right";
-      row.position.set(stacked ? this.viewW / 2 : feedRight, feedTop + i * 18);
-      this.fitLine(row, feedWidth);
+      row.anchor.set(compact ? 0.5 : 1, 0);
+      row.position.set(
+        compact ? this.feedX : feedRight * this.timer.scale.x,
+        this.feedY + i * 18,
+      );
+      this.fitLine(row, feedWidth * this.timer.scale.x);
     });
   }
 
@@ -646,7 +575,7 @@ export class NetworkHud extends Container {
     ) {
       this.notices.shift();
     }
-    const recent = this.notices.slice(-FEED_ROWS).reverse();
+    const recent = this.notices.slice(this.compact ? -1 : -FEED_ROWS).reverse();
     for (let i = 0; i < this.feedRows.length; i += 1) {
       const row = this.feedRows[i];
       const entry = recent[i];
@@ -657,7 +586,7 @@ export class NetworkHud extends Container {
       row.visible = true;
       if (row.text !== entry.text) {
         row.text = entry.text;
-        this.fitLine(row, this.slots.feedWidth);
+        this.fitLine(row, this.slots.feedWidth * this.timer.scale.x);
       }
       const color =
         entry.tone === "danger"
@@ -668,25 +597,10 @@ export class NetworkHud extends Container {
       if (row.style.fill !== color) row.style.fill = color;
       const age = now - entry.at;
       row.alpha =
-        age > 3200
-          ? Math.max(0, 1 - (age - 3200) / (NOTICE_LIFETIME_MS - 3200))
+        age > 2300
+          ? Math.max(0, 1 - (age - 2300) / (NOTICE_LIFETIME_MS - 2300))
           : 1;
     }
-  }
-
-  private updateRespawn(frame: HudFrame): void {
-    const { local } = frame;
-    if (!local || !local.isDead || frame.status === "finished") {
-      this.respawnLayer.visible = false;
-      return;
-    }
-
-    const remaining = Math.max(0, local.respawnAt - frame.estimatedServerTime);
-    this.respawnLayer.visible = true;
-    this.respawnText.text =
-      remaining > 0
-        ? t("hud.respawnIn", { seconds: (remaining / 1000).toFixed(1) })
-        : t("hud.respawning");
   }
 
   private updateLowHealth(ratio: number, alive: boolean): void {
@@ -719,26 +633,32 @@ export class NetworkHud extends Container {
     if (!this.chatLines.length) return;
 
     if (this.compact) {
-      const startY = this.slots.chatTop;
+      const startY = this.feedY + 18 * this.timer.scale.y;
       for (let i = 0; i < this.chatLines.length; i += 1) {
         const line = this.chatLines[i];
         line.node.anchor.set(0, 0);
         line.node.style.fontSize = 11;
-        this.fitLine(line.node, this.slots.chatWidth);
-        line.node.position.set(12, startY);
+        this.fitLine(line.node, this.slots.chatWidth * this.timer.scale.x);
+        line.node.position.set(
+          this.feedX - (this.slots.chatWidth * this.timer.scale.x) / 2,
+          startY,
+        );
         line.node.visible = i === this.chatLines.length - 1;
       }
       return;
     }
 
-    const baseY = this.vitals.y - 10;
+    const baseY = this.slots.chatTop * this.timer.scale.y;
     for (let i = 0; i < this.chatLines.length; i += 1) {
       const line = this.chatLines[i];
       line.node.anchor.set(0, 1);
       line.node.style.fontSize = 12;
-      this.fitLine(line.node, this.slots.chatWidth);
+      this.fitLine(line.node, this.slots.chatWidth * this.timer.scale.x);
       line.node.visible = true;
-      line.node.position.set(16, baseY - (this.chatLines.length - 1 - i) * 18);
+      line.node.position.set(
+        this.slots.vitalsX * this.timer.scale.x,
+        baseY - (this.chatLines.length - 1 - i) * 18,
+      );
     }
   }
 

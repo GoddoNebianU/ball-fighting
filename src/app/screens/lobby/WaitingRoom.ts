@@ -2,22 +2,13 @@ import type {
   ChatMessagePayload,
   RoomStatePayload,
 } from "@shared/net/protocol";
-import { ARENA } from "@shared/sim/config";
-import { aiDifficultyLabel, localizedPlayerName, t } from "../../i18n";
+import { localizedPlayerName, t } from "../../i18n";
 import { element, button } from "../../ui/dom";
 import { roomRoster } from "./RoomViews";
 
 type WaitingState = Pick<
   RoomStatePayload,
-  | "roomName"
-  | "mode"
-  | "mapId"
-  | "aiDifficulty"
-  | "aiDifficulties"
-  | "allowAiTakeover"
-  | "maxPlayers"
-  | "status"
-  | "players"
+  "roomName" | "mode" | "mapId" | "maxPlayers" | "status" | "players"
 > & {
   playerId: string | null;
   isHost: boolean;
@@ -51,15 +42,7 @@ export class WaitingRoom {
     const info = element(
       "p",
       "info",
-      [
-        t(`mode.${net.mode}`),
-        t(`map.${net.mapId}`),
-        "AI " +
-          (new Set(net.aiDifficulties).size > 1
-            ? t("ai.mixed")
-            : aiDifficultyLabel(net.aiDifficulties[0] ?? net.aiDifficulty)),
-        t(net.allowAiTakeover ? "waiting.takeoverOn" : "waiting.takeoverOff"),
-      ].join(" · "),
+      [t(`mode.${net.mode}`), t(`map.${net.mapId}`)].join(" · "),
     );
     const panel = element("div", "panel");
     const roster = roomRoster(
@@ -87,6 +70,7 @@ export class WaitingRoom {
       panel.append(roster, chat);
     } else {
       panel.append(roster);
+      panel.classList.add("solo");
     }
     const actions = element("div", "actions");
     actions.append(button(t("waiting.invite"), this.actions.invite));
@@ -104,13 +88,7 @@ export class WaitingRoom {
             t(finished ? "waiting.waitingNext" : "waiting.waitingHost"),
           ),
     );
-    content.append(
-      bar,
-      info,
-      element("p", "info", t(`rules.${net.mode}`, { kills: ARENA.scoreLimit })),
-      actions,
-      panel,
-    );
+    content.append(bar, info, actions, panel);
     this.messages.scrollTop = this.messages.scrollHeight;
   }
 

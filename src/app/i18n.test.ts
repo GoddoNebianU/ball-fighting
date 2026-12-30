@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { preferredLanguage } from "./i18n";
+import { combatName, localizedPlayerName, preferredLanguage } from "./i18n";
 import { lobby } from "./messages/lobby";
 import { combat } from "./messages/combat";
 import { characters } from "./messages/characters";
@@ -28,4 +28,30 @@ test("catalogs have unique keys and matching interpolation parameters", () => {
       expect(params(en), key).toEqual(params(zh));
     }
   }
+});
+
+test("lobby, page and installed game use the same title", async () => {
+  for (const [i, file] of [
+    "game.webmanifest",
+    "game-zh.webmanifest",
+  ].entries()) {
+    const name = common["meta.title"][i];
+    expect(lobby["lobby.titleTop"][i] + lobby["lobby.titleBottom"][i]).toBe(
+      name,
+    );
+    const manifest = await Bun.file(
+      new URL("../../public/" + file, import.meta.url),
+    ).json();
+    expect(manifest.name).toBe(name);
+    expect(manifest.short_name).toBe(name);
+    expect(manifest.start_url).toBe("./");
+  }
+});
+
+test("combat names leave difficulty in the full roster", () => {
+  for (const name of ["AI 2·困难", "AI 2·Hard"]) {
+    expect(combatName(name)).toBe("AI 2");
+    expect(localizedPlayerName(name)).toContain(" · ");
+  }
+  expect(combatName("Alan")).toBe("Alan");
 });

@@ -1,5 +1,5 @@
 import { ARENA } from "@shared/sim/config";
-import { hudLayout } from "./hudLayout";
+import type { HudLayout } from "./hudLayout";
 import { Container, Graphics } from "pixi.js";
 import type { GameMap, GameSnapshot } from "@shared/sim/types";
 
@@ -24,10 +24,10 @@ export class IslandMinimap extends Container {
     this.addChild(this.terrain, this.markers);
   }
 
-  setViewport(width: number, height: number, touch: boolean): void {
-    const { mapX, mapY, mapScale } = hudLayout(width, height, touch);
-    this.scale.set(mapScale);
-    this.position.set(mapX, mapY);
+  setViewport({ mapX, mapY, mapScale }: HudLayout, scale: number): void {
+    this.scale.set(mapScale * scale);
+    this.position.set(mapX * scale, mapY * scale);
+    this.alpha = 0.9;
   }
   setMap(map: GameMap): void {
     this.map = map;
@@ -80,7 +80,7 @@ export class IslandMinimap extends Container {
     if (state) {
       for (const gate of state.gates) {
         const { x: gx, y: gy } = gate.barrier;
-        g.roundRect(x(gx) - 3, y(gy) - 4, 6, 8, 1)
+        g.rect(x(gx) - 3, y(gy) - 4, 6, 8)
           .fill(
             gate.openUntil
               ? snapshot.serverTime > gate.openUntil - 3000
@@ -119,7 +119,7 @@ export class IslandMinimap extends Container {
       const u = x(p.x),
         v = y(p.y);
       if (!p.driverId) {
-        g.roundRect(u - 3.5, v - 2.5, 7, 5, 1)
+        g.rect(u - 3.5, v - 2.5, 7, 5)
           .fill(p.health < p.maxHealth * 0.3 ? 0xffae73 : 0xffffff)
           .stroke(line);
         continue;

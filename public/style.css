@@ -61,6 +61,8 @@ button:disabled {
 }
 
 :root {
+  --bf-hud: color-mix(in srgb, var(--bf-ink) 76%, transparent);
+  --bf-hud-control: color-mix(in srgb, var(--bf-ink) 64%, transparent);
   --bf-shadow: 0 3px 16px #192f4014;
   --bf-shadow-small: 0 2px 8px #192f4010;
   --bf-fs-offset: 0px;
@@ -77,7 +79,9 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: max(12px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
   background: rgba(25, 47, 64, 0.6);
 }
 
@@ -87,13 +91,12 @@ button:disabled {
   flex-direction: column;
   gap: var(--bf-gap);
   width: min(440px, 100%);
-  max-height: calc(100dvh - 40px);
+  max-height: min(100%, calc(100dvh - 32px));
   overflow-y: auto;
   padding: 24px;
   color: var(--bf-ink);
   background: white;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-radius);
   box-shadow: var(--bf-shadow);
 }
 
@@ -110,7 +113,7 @@ button:disabled {
 
 .bf-room-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) 94px;
   gap: var(--bf-gap);
 }
 .bf-room-grid select {
@@ -140,7 +143,6 @@ button:disabled {
   color: var(--bf-ink);
   background: white;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   outline: none;
   font-family: inherit;
   font-size: var(--bf-label);
@@ -183,7 +185,6 @@ button:disabled {
   min-height: 44px;
   padding: 10px 20px;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   font-family: inherit;
   font-size: var(--bf-body);
   font-weight: 800;
@@ -261,24 +262,39 @@ button:disabled {
   cursor: pointer;
 }
 
-.bf-modal-check input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+:is(.bf-modal-check, .bf-minimap-setting) input[type="checkbox"] {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  flex: none;
   margin: 0;
-  accent-color: var(--bf-accent-deep);
+  background: white;
+  border: 1px solid var(--bf-muted);
   cursor: pointer;
 }
 
-.bf-modal-check input[type="checkbox"]:focus-visible {
+:is(.bf-modal-check, .bf-minimap-setting) input:checked {
+  background: var(--bf-accent);
+  border-color: var(--bf-accent);
+}
+:is(.bf-modal-check, .bf-minimap-setting) input:checked::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 10px;
+  margin: 2px auto;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+@media (forced-colors: active) {
+  :is(.bf-modal-check, .bf-minimap-setting) input[type="checkbox"] {
+    appearance: auto;
+  }
+}
+:is(.bf-modal-check, .bf-minimap-setting) input[type="checkbox"]:focus-visible {
   outline: 3px solid #68c8b5;
   outline-offset: 3px;
-}
-
-.bf-modal-hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.65;
-  color: var(--bf-muted);
 }
 
 .bf-modal-message {
@@ -296,7 +312,6 @@ button:disabled {
   color: var(--bf-danger);
   background: rgba(214, 64, 44, 0.08);
   border: 1px solid var(--bf-danger);
-  border-radius: var(--bf-control);
 }
 
 .bf-modal-error[hidden] {
@@ -341,7 +356,6 @@ button:disabled {
   appearance: none;
   background: var(--bf-paper-dim);
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   cursor: pointer;
 }
 
@@ -349,17 +363,17 @@ button:disabled {
   appearance: none;
   width: 18px;
   height: 18px;
+  border-radius: 0;
   background: var(--bf-accent-deep);
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
 }
 
 .bf-settings-row input[type="range"]::-moz-range-thumb {
   width: 18px;
   height: 18px;
+  border-radius: 0;
   background: var(--bf-accent-deep);
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
 }
 
 .bf-settings-row input[type="range"]:focus-visible {
@@ -396,7 +410,6 @@ button:disabled {
   color: var(--bf-ink);
   background: white;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   font-family: inherit;
   font-size: 12px;
   font-weight: 800;
@@ -429,7 +442,6 @@ button:disabled {
   padding: 7px;
   background: white;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   box-shadow: var(--bf-shadow);
   transform: translateX(-50%);
 }
@@ -438,12 +450,11 @@ button:disabled {
   box-sizing: border-box;
   flex: 1;
   min-width: 0;
-  height: 38px;
+  height: 44px;
   padding: 0 12px;
   color: var(--bf-ink);
   background: white;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   outline: none;
   font-family: inherit;
   font-size: var(--bf-body);
@@ -467,12 +478,11 @@ button:disabled {
 
 .bf-chat-bar button {
   box-sizing: border-box;
-  height: 38px;
+  height: 44px;
   padding: 0 16px;
   color: var(--bf-paper);
   background: var(--bf-accent-deep);
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   font-family: inherit;
   font-size: 13px;
   font-weight: 800;
@@ -483,6 +493,13 @@ button:disabled {
   background: var(--bf-accent);
 }
 
+.bf-chat-bar button:last-child {
+  width: 44px;
+  padding: 0;
+  font-size: 20px;
+  background: white;
+  color: var(--bf-ink);
+}
 .bf-chat-bar button:active {
   transform: translate(1px, 1px);
 }
@@ -511,7 +528,6 @@ html.bf-has-fullscreen {
   color: var(--bf-ink);
   background: white;
   border: 1px solid var(--bf-line);
-  border-radius: var(--bf-control);
   box-shadow: var(--bf-shadow-small);
   font-family: inherit;
   font-size: 11px;
@@ -530,157 +546,7 @@ html.bf-has-fullscreen {
   outline-offset: 2px;
 }
 
-.match-panel,
-.bf-touch-controls {
-  --stick: clamp(96px, 26vmin, 124px);
-  --base: max(18px, env(safe-area-inset-bottom));
-  --edge: max(14px, env(safe-area-inset-right));
-  --action: clamp(46px, 12vmin, 58px);
-  --row: calc(var(--base) + var(--stick) + 12px);
-}
-.bf-touch-controls {
-  position: fixed;
-  inset: 0;
-  z-index: 1500;
-  pointer-events: none;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.bf-touch-controls.is-hidden {
-  display: none;
-}
-
-.bf-touch-stick {
-  position: absolute;
-  bottom: var(--base);
-  width: var(--stick);
-  height: var(--stick);
-  border-radius: 50%;
-  pointer-events: auto;
-  touch-action: none;
-  border: 1px solid #ffffff88;
-  background: #192f402e;
-  box-shadow: 0 0 0 1px #192f4033;
-}
-.bf-touch-stick--move {
-  left: max(14px, env(safe-area-inset-left));
-}
-.bf-touch-stick--aim {
-  right: var(--edge);
-}
-.bf-touch-stick-ring,
-.bf-touch-stick-knob {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.bf-touch-stick-ring {
-  inset: 16%;
-  border: 1px solid #ffffff45;
-}
-.bf-touch-stick-knob {
-  inset: 32%;
-  background: #ffffff99;
-  border: 1px solid #192f4055;
-}
-.bf-touch-stick.is-active .bf-touch-stick-knob {
-  background: #fff;
-  border-color: var(--bf-ink);
-}
-.bf-touch-stick-label {
-  position: absolute;
-  left: 50%;
-  bottom: 7%;
-  transform: translateX(-50%);
-  color: white;
-  text-shadow: 0 1px 3px var(--bf-ink);
-  font:
-    600 11px/1 system-ui,
-    sans-serif;
-  pointer-events: none;
-  white-space: nowrap;
-}
-.bf-touch-stick.is-active .bf-touch-stick-label {
-  visibility: hidden;
-}
-.bf-touch-button,
-.bf-touch-weapon {
-  height: 44px;
-  padding: 0;
-  pointer-events: auto;
-  touch-action: none;
-  border: 1px solid #ffffff54;
-  color: white;
-  background: #192f40a8;
-  border-radius: 13px;
-  font:
-    700 12px/1 system-ui,
-    sans-serif;
-}
-.bf-touch-button {
-  position: absolute;
-  bottom: var(--row);
-  width: var(--action);
-}
-.bf-touch-button--block {
-  right: var(--edge);
-}
-.bf-touch-button--reload {
-  right: calc(var(--edge) + var(--action) + 5px);
-}
-.bf-touch-button--switch {
-  right: calc(var(--edge) + 2 * (var(--action) + 5px));
-}
-.bf-touch-weapons:not([hidden]) {
-  position: absolute;
-  z-index: 1;
-  right: var(--edge);
-  bottom: calc(var(--row) + 49px);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(280px, 86vw);
-  box-sizing: border-box;
-  gap: 4px;
-  padding: 6px;
-  pointer-events: auto;
-  background: #192f40f5;
-  border-radius: 16px;
-}
-@media (orientation: landscape) and (max-height: 440px) {
-  .bf-touch-weapons:not([hidden]) {
-    width: min(246px, 43vw);
-  }
-}
-@media (orientation: landscape) and (max-height: 350px) {
-  .match-panel,
-  .bf-touch-controls {
-    --stick: 76px;
-  }
-}
-.bf-touch-weapon {
-  font-size: 11px;
-  background: #ffffff12;
-}
-.bf-touch-button.is-held,
-.bf-touch-button[aria-expanded="true"],
-.bf-touch-weapon[aria-pressed="true"],
-.bf-touch-button:active,
-.bf-touch-weapon:active {
-  color: white;
-  background: var(--bf-accent);
-}
-.bf-touch-button:focus-visible,
-.bf-touch-weapon:focus-visible {
-  outline: 3px solid #68c8b5;
-  outline-offset: 2px;
-}
 @media (max-width: 520px) {
-  .bf-modal-backdrop {
-    padding: 12px;
-  }
-
   .bf-modal-card {
     padding: 20px;
     box-shadow: var(--bf-shadow);
@@ -745,66 +611,74 @@ html.bf-has-fullscreen {
   }
 }
 
-.bf-throw-cancel {
-  display: none;
-}
-.bf-touch-controls.grenade .bf-touch-stick--aim {
-  border: 2px solid #b7fffa;
-  background: #11677988;
-}
-.throwing .bf-throw-cancel {
-  display: grid;
-  position: absolute;
-  place-items: center;
-  bottom: calc(var(--base) + var(--stick) + 64px);
-  right: calc(var(--edge) + 18px);
-  width: 72px;
-  height: 72px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: #8e2135cc;
-  color: white;
-  font-weight: 800;
-  font-size: 12px;
-  pointer-events: none;
-}
-.throwing .bf-throw-cancel.armed {
-  background: #ff3939;
-  box-shadow: 0 0 0 8px #ff39394f;
-}
-
 .bf-minimap-setting {
   justify-content: space-between;
   cursor: pointer;
   min-height: 44px;
 }
-.bf-minimap-setting input {
-  accent-color: var(--bf-accent);
-  width: 22px;
-  height: 22px;
+button,
+input,
+select,
+textarea,
+dialog,
+details,
+summary {
+  border-radius: 0;
+}
+button,
+select,
+summary {
+  min-height: 44px;
+}
+.bf-modal-check {
+  min-height: 44px;
+}
+.bf-modal-card details {
+  font-size: 14px;
+  line-height: 1.6;
+  border-top: 1px solid var(--bf-line);
+}
+.bf-modal-card summary {
   cursor: pointer;
+  color: var(--bf-accent-deep);
+  font-weight: 750;
+  line-height: 44px;
 }
-.bf-touch-controls.mounted-weapon .bf-touch-button--switch,
-.bf-touch-controls.mounted-weapon .bf-touch-button--reload,
-.bf-touch-controls.no-reload .bf-touch-button--reload {
-  display: none;
+.bf-modal-card details p {
+  margin: 0 0 8px;
 }
-.bf-touch-controls.no-reload .bf-touch-button--switch {
-  right: calc(var(--edge) + var(--action) + 5px);
+.bf-modal-card:has(details) {
+  gap: 0;
 }
-.bf-touch-button--switch::before {
-  content: "⇄";
-  display: block;
-  font-size: 18px;
+.bf-modal-card:has(details) h2 {
+  margin-bottom: 12px;
 }
-.bf-touch-cost {
-  display: block;
-  margin-top: 4px;
-  color: #bde7ff;
+.bf-modal-card a {
+  color: var(--bf-accent);
+  font-size: 13px;
 }
-.bf-touch-weapon.low-mana .bf-touch-cost {
-  color: #ffccae;
+.bf-modal-actions {
+  flex-wrap: wrap;
 }
-.bf-touch-weapon.low-mana .bf-touch-cost::before {
-  content: "↓ ";
+.bf-modal-card:has(details) .bf-modal-actions {
+  position: sticky;
+  bottom: -24px;
+  background: white;
+  padding-block: 8px;
+}
+.bf-modal-label,
+.bf-room-grid,
+.bf-modal-select {
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .bf-modal-card:has(details) .bf-modal-actions {
+    bottom: -20px;
+  }
+  .bf-modal-actions {
+    gap: 6px;
+  }
+  .bf-modal-btn {
+    padding-inline: 12px;
+  }
 }

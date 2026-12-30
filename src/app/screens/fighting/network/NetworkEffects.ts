@@ -360,7 +360,7 @@ export class NetworkEffects extends Container {
 
   public spawnPickup(x: number, y: number): void {
     const g = new Graphics();
-    g.roundRect(-9, -9, 18, 18, 2)
+    g.rect(-9, -9, 18, 18)
       .fill({ color: PAPER })
       .stroke({ width: 2, color: INK });
     g.rect(-2.5, -7, 5, 14).fill({ color: RED_DEEP });

@@ -7,6 +7,7 @@ import {
 interface Options {
   isHost: boolean;
   chatEnabled: boolean;
+  performanceText: string;
 
   onResume(): void;
   onChat(): void;
@@ -20,6 +21,7 @@ interface Options {
 
 /** The only in-match menu. A native dialog keeps focus away from gameplay. */
 export class MatchMenu {
+  private readonly stats = document.createTextNode("");
   private readonly dialog = document.createElement("dialog");
   constructor(private readonly options: Options) {
     this.dialog.className = "match-menu";
@@ -70,7 +72,19 @@ export class MatchMenu {
         toggleFullscreen();
         o.onResume();
       });
+    if (o.performanceText) {
+      const stats = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = t("hud.diagnostics");
+      this.setPerformance(o.performanceText);
+      stats.append(summary, this.stats);
+      grid.append(stats);
+    }
     action(t("overlay.leave"), o.onLeave, "", "leave");
+  }
+
+  setPerformance(value: string) {
+    if (this.stats.data !== value) this.stats.data = value;
   }
 
   destroy() {

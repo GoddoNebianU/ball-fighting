@@ -51,7 +51,7 @@
   gap: clamp(24px, 5vw, 76px);
 }
 .bf-lobby h1 {
-  font-size: clamp(44px, 6vw, 82px);
+  font-size: clamp(36px, 5.5vw, 76px);
   letter-spacing: -0.065em;
   line-height: 1;
   margin: 0;
@@ -78,12 +78,7 @@
   min-width: 0;
   padding: clamp(18px, 3vw, 36px);
   background: #ffffffd9;
-  border-radius: 24px;
-  box-shadow: var(--bf-shadow);
-}
-.bf-lobby .play h2 {
-  text-align: left;
-  font-size: 16px;
+  border: 1px solid var(--bf-line);
 }
 .bf-lobby .play .rename {
   justify-content: flex-start;
@@ -91,7 +86,6 @@
   overflow-wrap: anywhere;
   padding: 0 0 14px;
   border: 0;
-  border-radius: 0;
   border-bottom: 1px solid var(--bf-line);
 }
 .bf-lobby .rename span {
@@ -112,7 +106,6 @@
   padding: 6px 0;
   border: 2px solid transparent;
   background: var(--bf-paper);
-  border-radius: 14px;
 }
 .bf-lobby .skins button[aria-pressed="true"] {
   background: var(--bf-paper-dim);
@@ -123,7 +116,7 @@
 }
 .bf-lobby .play .primary {
   justify-content: space-between;
-  box-shadow: 0 4px var(--bf-accent-deep);
+
   margin-bottom: 4px;
   font-size: 20px;
   min-height: 58px;
@@ -136,7 +129,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .bf-lobby .play .primary:active {
-    transform: translateY(3px);
+    transform: translateY(1px);
     box-shadow: none;
   }
 }
@@ -190,9 +183,6 @@
     gap: 5px;
     padding: 8px 12px;
   }
-  .bf-lobby .play h2 {
-    display: none;
-  }
   .bf-lobby .skins {
     gap: 4px;
     margin: 0;
@@ -232,13 +222,37 @@
     padding: 10px;
     gap: 6px;
   }
-  .bf-lobby .play h2 {
-    display: none;
-  }
   .bf-lobby .skins {
     gap: 4px;
   }
   .bf-lobby .skins .avatar {
     width: 36px;
+  }
+}
+
+.bf-lobby .hero h1 {
+  white-space: nowrap;
+}
+.bf-lobby .skins button {
+  position: relative;
+}
+.bf-lobby .skins button[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 11px;
+  padding: 0 2px;
+  color: white;
+  background: var(--bf-accent);
+}
+.bf-lobby .play .rename {
+  min-width: 0;
+  text-align: left;
+  font-size: 16px;
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .bf-lobby:lang(en) h1 {
+    font-size: clamp(22px, 5vw, 34px);
   }
 }

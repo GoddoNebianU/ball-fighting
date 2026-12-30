@@ -8,22 +8,42 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#f6f6ef" />
-    <meta
-      name="description"
-      content="Battle across two islands in free-for-all, team deathmatch and co-op zombie survival."
-    />
+    <meta name="description" content="Multiplayer arena game." />
+    <link rel="canonical" href="https://bf.lernu.cc/" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/game.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Ball Fighting" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Ball Fighting" />
+    <meta property="og:description" content="Multiplayer arena game." />
+    <meta property="og:url" content="https://bf.lernu.cc/" />
+    <meta property="og:image" content="https://bf.lernu.cc/share.jpg" />
+    <meta property="og:image:alt" content="Ball Fighting" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="stylesheet" href="/style.css?v=7" />
-    <title>Ball Fighting · Multiplayer Arena</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Ball Fighting",
+        "alternateName": "玩个球",
+        "url": "https://bf.lernu.cc/",
+        "sameAs": "https://hansolo.best/",
+        "image": "https://bf.lernu.cc/share.jpg",
+        "inLanguage": ["en", "zh-CN"]
+      }
+    </script>
+    <link rel="stylesheet" href="/style.css?v=8" />
+    <title>Ball Fighting</title>
   </head>
 
   <body>
     <main id="app" aria-label="Ball Fighting">
       <div id="pixi-container"></div>
       <p id="bf-sr-summary" class="sr-only">
-        Ball Fighting. WASD to move, mouse to aim, left click to attack, Space
-        to block.
+        Ball Fighting. Move with WASD or the left stick. Aim with the mouse or
+        right stick.
       </p>
     </main>
     <script type="module" src="/src/main.ts"></script>

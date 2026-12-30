@@ -1,471 +1,109 @@
+import "./match.css";
+import { createFocusTrap, type FocusTrap } from "focus-trap";
 import type { GameOverPayload } from "@shared/net/protocol";
 import { rankScores, winnerName } from "./matchResult";
-/**
- * Game-over scorecard.
- */
-
-import { Container, Graphics, Text, type DestroyOptions } from "pixi.js";
-
-import { gameAudio } from "../../../audio/gameAudio";
 import { i18n, localizedPlayerName, t } from "../../../i18n";
-import {
-  FONT_DISPLAY,
-  INK,
-  PAPER,
-  PAPER_DIM,
-  RED,
-  RED_DEEP,
-  drawSurface,
-  uiText,
-} from "../../../ui/theme";
+import { button, element } from "../../../ui/dom";
 
 interface GameOverOptions extends GameOverPayload {
   localId: string | null;
   isHost: boolean;
-  onRestart: () => void;
-  onRoom: () => void;
-  onLeave: () => void;
+  onRestart(): void;
+  onRoom(): void;
+  onLeave(): void;
 }
 
-type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
-
-class HudButton extends Container {
-  private readonly bg = new Graphics();
-  private readonly labelText: Text;
-  private readonly variant: ButtonVariant;
-  private enabled = true;
-  private hovered = false;
-  private pressed = false;
-
-  constructor(
-    text: string,
-    private readonly buttonWidth: number,
-    private readonly buttonHeight: number,
-    variant: ButtonVariant,
-    private readonly onPress: () => void,
-  ) {
-    super();
-    this.variant = variant;
-    this.eventMode = "static";
-    this.cursor = "pointer";
-
-    this.labelText = uiText(text, {
-      fontSize: 15,
-      fontWeight: "800",
-      fill: PAPER,
-    });
-    this.labelText.anchor.set(0.5);
-    this.labelText.position.set(buttonWidth / 2, buttonHeight / 2);
-
-    this.addChild(this.bg, this.labelText);
-    this.draw();
-
-    this.on("pointerover", () => {
-      if (!this.enabled) return;
-      this.hovered = true;
-      gameAudio.play("hover");
-      this.draw();
-    });
-    this.on("pointerout", () => {
-      this.hovered = false;
-      this.pressed = false;
-      this.draw();
-    });
-    this.on("pointerdown", () => {
-      if (!this.enabled) return;
-      this.pressed = true;
-      this.draw();
-    });
-    this.on("pointerup", () => {
-      this.pressed = false;
-      this.draw();
-    });
-    this.on("pointerupoutside", () => {
-      this.pressed = false;
-      this.draw();
-    });
-    this.on("pointertap", () => {
-      if (!this.enabled) return;
-      gameAudio.play("click");
-      this.onPress();
-    });
-  }
-
-  public setEnabled(enabled: boolean): void {
-    this.enabled = enabled;
-    this.eventMode = enabled ? "static" : "none";
-    this.cursor = enabled ? "pointer" : "default";
-    this.draw();
-  }
-
-  public setLabel(text: string): void {
-    this.labelText.text = text;
-  }
-
-  private draw(): void {
-    const alpha = this.enabled ? 1 : 0.45;
-    const radius = 3;
-    const shift = this.pressed ? 1 : 0;
-    const offset = this.pressed ? 1 : 4;
-    let fill: number = PAPER;
-    let border: number = INK;
-    let text: number = INK;
-    let ghost = false;
-
-    switch (this.variant) {
-      case "primary":
-        fill = this.hovered ? RED : RED_DEEP;
-        border = INK;
-        text = PAPER;
-        break;
-      case "danger":
-        fill = this.hovered ? RED_DEEP : PAPER;
-        border = RED_DEEP;
-        text = this.hovered ? PAPER : RED_DEEP;
-        break;
-      case "ghost":
-        ghost = true;
-        text = this.hovered ? RED_DEEP : INK;
-        break;
-      case "secondary":
-      default:
-        fill = this.hovered ? PAPER_DIM : PAPER;
-        border = INK;
-        text = INK;
-        break;
-    }
-
-    this.bg.clear();
-    if (ghost) {
-      this.bg
-        .rect(0, 0, this.buttonWidth, this.buttonHeight)
-        .fill({ color: PAPER, alpha: 0.001 });
-      if (this.hovered) {
-        this.bg
-          .rect(0, this.buttonHeight - 2, this.buttonWidth, 2)
-          .fill({ color: RED_DEEP });
-      }
-    } else {
-      if (this.enabled) {
-        this.bg
-          .roundRect(
-            offset,
-            offset,
-            this.buttonWidth,
-            this.buttonHeight,
-            radius,
-          )
-          .fill({ color: INK, alpha: 0.9 });
-      }
-      this.bg
-        .roundRect(shift, shift, this.buttonWidth, this.buttonHeight, radius)
-        .fill({ color: fill, alpha: this.enabled ? 1 : 0.4 })
-        .stroke({
-          width: 2,
-          color: border,
-          alpha: this.enabled ? 1 : 0.4,
-        });
-    }
-
-    this.labelText.style.fill = text;
-    this.labelText.alpha = alpha;
-    this.labelText.position.set(
-      this.buttonWidth / 2,
-      this.buttonHeight / 2 + shift,
-    );
-  }
-}
-
-function winnerLabel(name: string): string {
-  if (name === "平局") return t("result.draw");
-  if (name.length === 0) return t("result.noWinner");
-  const localized = localizedPlayerName(name);
-  return localized.length > 18 ? `${localized.slice(0, 17)}…` : localized;
-}
-
-function winnerSubtitle(name: string, count: number): string {
-  return name === "平局" || name.length === 0
-    ? t("result.drawSubtitle", { count })
-    : t("result.winnerSubtitle", { count });
-}
-
-export class GameOverOverlay extends Container {
-  private readonly dim = new Graphics();
-  private readonly panel = new Graphics();
-  private readonly eyebrow: Text;
-  private readonly title: Text;
-  private readonly subtitle: Text;
-  private readonly headerName: Text;
-  private readonly headerKills: Text;
-  private readonly headerDeaths: Text;
-  private readonly waitingText: Text;
-  private readonly roomButton: HudButton | null;
-  private readonly restartButton: HudButton | null;
-  private readonly leaveButton: HudButton;
-  private readonly unsubscribeLanguage: () => void;
-  private readonly rows: Array<{
-    root: Container;
-    bg: Graphics;
-    name: Text;
-    kills: Text;
-    deaths: Text;
-    local: boolean;
-  }> = [];
-
-  private viewW = 1280;
-  private viewH = 720;
-  private restartRequested = false;
-  private readonly scores: GameOverPayload["scores"];
-
+/** Keep the actions at their native size. Only the results list scrolls. */
+export class GameOverOverlay {
+  private readonly root = element("div", "bf-modal-backdrop match-result");
+  private readonly card = element("section", "bf-modal-card");
+  private readonly unsubscribe: () => void;
+  private readonly focus: FocusTrap;
+  private requested = false;
   constructor(private readonly options: GameOverOptions) {
-    super();
-
-    this.eyebrow = uiText(t("overlay.gameOverEyebrow"), {
-      fontSize: 11,
-      fontWeight: "800",
-      fill: 0x6b5a44,
-      letterSpacing: 2,
+    this.card.setAttribute("role", "dialog");
+    this.card.setAttribute("aria-modal", "true");
+    this.root.append(this.card);
+    this.render();
+    document.body.append(this.root);
+    this.focus = createFocusTrap(this.card, {
+      initialFocus: () =>
+        this.card.querySelector<HTMLButtonElement>("button:not(:disabled)")!,
+      escapeDeactivates: false,
+      returnFocusOnDeactivate: false,
+      delayInitialFocus: false,
+      preventScroll: true,
     });
-    this.eyebrow.anchor.set(0.5);
-
-    this.title = uiText(winnerLabel(winnerName(options)), {
-      fontSize: 38,
-      fontWeight: "900",
-      fill: RED_DEEP,
-      fontFamily: FONT_DISPLAY,
-    });
-    this.title.anchor.set(0.5);
-
-    this.subtitle = uiText(
-      winnerSubtitle(options.winnerName, options.scores.length),
-      {
-        fontSize: 12,
-        fontWeight: "600",
-        fill: 0x6b5a44,
-      },
-    );
-    this.subtitle.anchor.set(0.5);
-
-    this.headerName = uiText(t("overlay.playerHeader"), {
-      fontSize: 10,
-      fontWeight: "800",
-      fill: 0x6b5a44,
-    });
-    this.headerKills = uiText(t("overlay.killsHeader"), {
-      fontSize: 10,
-      fontWeight: "800",
-      fill: 0x6b5a44,
-    });
-    this.headerKills.anchor.set(0.5, 0);
-    this.headerDeaths = uiText(t("overlay.deathsHeader"), {
-      fontSize: 10,
-      fontWeight: "800",
-      fill: 0x6b5a44,
-    });
-    this.headerDeaths.anchor.set(0.5, 0);
-
-    const scores = rankScores(options.scores);
-    this.scores = scores;
-    for (let i = 0; i < scores.length; i += 1) {
-      const root = new Container();
-      const bg = new Graphics();
-      const name = uiText("", {
-        fontSize: 13,
-        fontWeight: "700",
-        fill: INK,
-      });
-      const kills = uiText("", {
-        fontSize: 14,
-        fontWeight: "900",
-        fill: INK,
-        fontFamily: FONT_DISPLAY,
-      });
-      const deaths = uiText("", {
-        fontSize: 13,
-        fontWeight: "700",
-        fill: 0x6b5a44,
-        fontFamily: FONT_DISPLAY,
-      });
-      name.anchor.set(0, 0.5);
-      kills.anchor.set(0.5, 0.5);
-      deaths.anchor.set(0.5, 0.5);
-      root.addChild(bg, name, kills, deaths);
-      root.visible = false;
-      this.rows.push({ root, bg, name, kills, deaths, local: false });
-    }
-
-    this.waitingText = uiText(t("overlay.waitingNext"), {
-      fontSize: 12,
-      fontWeight: "600",
-      fill: 0x6b5a44,
-    });
-    this.waitingText.anchor.set(0.5);
-    this.waitingText.visible = !options.isHost;
-
-    this.roomButton = options.isHost
-      ? new HudButton(
-          t("roomSettings.title"),
-          150,
-          34,
-          "secondary",
-          options.onRoom,
-        )
-      : null;
-
-    this.restartButton = options.isHost
-      ? new HudButton(t("overlay.restart"), 150, 44, "primary", () => {
-          if (this.restartRequested) return;
-          this.restartRequested = true;
-          this.restartButton?.setLabel(t("overlay.restartRequested"));
-          this.restartButton?.setEnabled(false);
-          options.onRestart();
-        })
-      : null;
-
-    this.leaveButton = new HudButton(
-      t("overlay.leave"),
-      150,
-      44,
-      "danger",
-      options.onLeave,
-    );
-
-    this.addChild(
-      this.dim,
-      this.panel,
-      this.eyebrow,
-      this.title,
-      this.subtitle,
-      this.headerName,
-      this.headerKills,
-      this.headerDeaths,
-      this.waitingText,
-    );
-    for (const row of this.rows) this.addChild(row.root);
-    if (this.roomButton) this.addChild(this.roomButton);
-    if (this.restartButton) this.addChild(this.restartButton);
-    this.addChild(this.leaveButton);
-
-    this.unsubscribeLanguage = i18n.onLanguageChange(() =>
-      this.refreshLanguage(),
-    );
-    this.setScores();
+    this.focus.activate();
+    this.unsubscribe = i18n.onLanguageChange(() => this.render());
   }
-
-  public override destroy(options?: DestroyOptions): void {
-    this.unsubscribeLanguage();
-    super.destroy(options);
-  }
-
-  public refreshLanguage(): void {
-    const count = this.options.scores.length;
-    this.eyebrow.text = t("overlay.gameOverEyebrow");
-    this.title.text = winnerLabel(winnerName(this.options));
-    this.subtitle.text = winnerSubtitle(this.options.winnerName, count);
-    this.headerName.text = t("overlay.playerHeader");
-    this.headerKills.text = t("overlay.killsHeader");
-    this.headerDeaths.text = t("overlay.deathsHeader");
-    this.waitingText.text = t("overlay.waitingNext");
-    if (this.restartButton) {
-      this.restartButton.setLabel(
-        this.restartRequested
-          ? t("overlay.restartRequested")
-          : t("overlay.restart"),
+  private render() {
+    const o = this.options;
+    const winner = winnerName(o);
+    const title =
+      winner === "平局"
+        ? t("result.draw")
+        : winner
+          ? t("result.win", { name: localizedPlayerName(winner) })
+          : t("result.noWinner");
+    const heading = element("h2", "", title);
+    heading.title = title;
+    this.card.setAttribute(
+      "aria-label",
+      t("overlay.gameOverEyebrow") + " · " + title,
+    );
+    const scroll = element("div", "result-list");
+    scroll.tabIndex = 0;
+    const table = element("table");
+    const head = table.createTHead().insertRow();
+    for (const key of [
+      "overlay.playerHeader",
+      "overlay.killsHeader",
+      "overlay.deathsHeader",
+    ] as const)
+      head.append(element("th", "", t(key)));
+    const body = table.createTBody();
+    rankScores(o.scores).forEach((score, index) => {
+      const row = body.insertRow();
+      if (score.id === o.localId) row.className = "mine";
+      const name = row.insertCell();
+      name.textContent = index + 1 + ". " + localizedPlayerName(score.name);
+      name.title = name.textContent;
+      row.insertCell().textContent = String(score.kills);
+      row.insertCell().textContent = String(score.deaths);
+    });
+    scroll.append(table);
+    const actions = element("div", "bf-modal-actions");
+    if (o.isHost) {
+      const restart = button(
+        t(this.requested ? "overlay.restartRequested" : "overlay.restart"),
+        () => {
+          if (this.requested) return;
+          this.requested = true;
+          restart.disabled = true;
+          restart.textContent = t("overlay.restartRequested");
+          o.onRestart();
+        },
+        "bf-modal-btn bf-modal-btn--primary",
       );
-    }
-    this.roomButton?.setLabel(t("roomSettings.title"));
-    this.leaveButton.setLabel(t("overlay.leave"));
-    this.setScores();
-  }
-
-  public setViewport(width: number, height: number): void {
-    this.viewW = Math.max(1, width);
-    this.viewH = Math.max(1, height);
-    this.layout();
-  }
-
-  private setScores() {
-    for (let i = 0; i < this.rows.length; i += 1) {
-      const row = this.rows[i];
-      const score = this.scores[i];
-      if (!score) {
-        row.root.visible = false;
-        continue;
-      }
-      row.root.visible = true;
-      const local = score.id === this.options.localId;
-      const localized = localizedPlayerName(score.name);
-      const displayName =
-        localized.length > 18 ? `${localized.slice(0, 17)}…` : localized;
-      row.name.text = `${i + 1}. ${displayName}`;
-      row.name.style.fill = local ? RED_DEEP : INK;
-      row.kills.text = String(score.kills);
-      row.deaths.text = String(score.deaths);
-      row.local = local;
-    }
-  }
-
-  private layout(): void {
-    const rowHeight = 26;
-    const visibleRows = this.rows.filter((row) => row.root.visible).length;
-    const scale = Math.min(
-      1,
-      this.viewW / 350,
-      this.viewH / (310 + visibleRows * rowHeight),
+      restart.disabled = this.requested;
+      actions.append(
+        restart,
+        button(t("roomSettings.title"), o.onRoom, "bf-modal-btn"),
+      );
+    } else actions.append(element("small", "", t("overlay.waitingNext")));
+    actions.append(
+      button(
+        t("overlay.leave"),
+        o.onLeave,
+        "bf-modal-btn bf-modal-btn--danger",
+      ),
     );
-    this.scale.set(scale);
-    const w = this.viewW / scale;
-    const h = this.viewH / scale;
-    const panelW = Math.min(580, w - 32);
-    const panelH = 274 + visibleRows * rowHeight;
-    const x = w / 2 - panelW / 2;
-    const y = Math.max(14, h / 2 - panelH / 2);
-
-    this.dim.clear();
-    this.dim.rect(0, 0, w, h).fill({ color: INK, alpha: 0.6 });
-
-    this.panel.position.set(x, y);
-    drawSurface(this.panel, panelW, panelH, {
-      fill: PAPER,
-      border: INK,
-      radius: 4,
-      shadow: true,
-      shadowOffset: 8,
-    });
-    this.panel.rect(24, 110, panelW - 48, 2).fill({ color: INK, alpha: 0.7 });
-
-    this.eyebrow.position.set(w / 2, y + 24);
-    this.title.position.set(w / 2, y + 62);
-    this.subtitle.position.set(w / 2, y + 94);
-
-    const headerY = y + 122;
-    this.headerName.position.set(x + 28, headerY);
-    this.headerKills.position.set(x + panelW - 76, headerY);
-    this.headerDeaths.position.set(x + panelW - 28, headerY);
-
-    const rowsTop = y + 146;
-    for (let i = 0; i < this.rows.length; i += 1) {
-      const row = this.rows[i];
-      const rowY = rowsTop + i * rowHeight;
-      row.root.position.set(x, rowY);
-      row.bg.clear();
-      if (row.local) {
-        row.bg.rect(16, -13, panelW - 32, 26).fill({ color: PAPER_DIM });
-      }
-      row.name.position.set(28, 0);
-      row.kills.position.set(panelW - 76, 0);
-      row.deaths.position.set(panelW - 28, 0);
-    }
-
-    const buttonY = y + panelH - 96;
-    this.roomButton?.position.set(w / 2 + 10, buttonY + 52);
-    this.waitingText.position.set(w / 2, buttonY - 18);
-
-    if (this.restartButton) {
-      this.restartButton.position.set(w / 2 - 160, buttonY);
-      this.leaveButton.position.set(w / 2 + 10, buttonY);
-    } else {
-      this.leaveButton.position.set(w / 2 - 75, buttonY);
-    }
+    this.card.replaceChildren(heading, scroll, actions);
+  }
+  destroy() {
+    this.unsubscribe();
+    this.focus.deactivate();
+    this.root.remove();
   }
 }

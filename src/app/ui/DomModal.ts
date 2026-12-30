@@ -291,13 +291,6 @@ export function buildFieldLabel(
   return label;
 }
 
-export function buildHint(text: string): HTMLParagraphElement {
-  const hint = document.createElement("p");
-  hint.className = "bf-modal-hint";
-  hint.textContent = text;
-  return hint;
-}
-
 export function buildSingleAction(
   text: string,
   api: DialogApi,
