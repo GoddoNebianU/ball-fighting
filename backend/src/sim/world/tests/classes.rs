@@ -14,18 +14,12 @@ fn team_damage_and_score_and_loot() {
     }
     assert!(!w.players[2].is_dead);
     assert_eq!(w.team_scores, [1, 0]);
-    assert_eq!(w.players[0].gold, 26);
-    assert_eq!(w.players[1].gold, 14);
-    w.players[0].input.upgrade = true;
-    w.interactions(0);
-    assert_eq!(w.players[0].level, 0);
-    w.players[0].input.upgrade = false;
-    w.interactions(0);
+    assert_eq!(w.players[0].gold, 11);
+    assert_eq!(w.players[1].gold, 27);
+    assert!(!w.buy_shop_item("attacker", "damage"));
     place_duel(&mut w);
-    w.players[0].input.upgrade = true;
-    w.interactions(0);
-    w.interactions(0);
-    assert_eq!((w.players[0].level, w.players[0].gold), (1, 16));
+    assert!(w.buy_shop_item("attacker", "damage"));
+    assert_eq!((w.players[0].level, w.players[0].gold), (1, 1));
     w.team_scores = [ARENA.score_limit, 3];
     w.step(STEP);
     assert_eq!(w.winner_id.as_deref(), Some("team1"));

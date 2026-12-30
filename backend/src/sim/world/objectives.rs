@@ -65,6 +65,8 @@ impl World {
             return false;
         };
         c.ready = true;
+        self.award(index, "repair", 5);
+        self.relay(index);
         self.announce("repair");
         true
     }
@@ -208,11 +210,12 @@ impl World {
         let winner = self
             .players
             .iter_mut()
-            .filter(|p| p.connected && !p.is_dead && p.z <= 0. && p.vehicle_id.is_none())
-            .map(|p| (distance(p.x, p.y, site.x, site.y), p))
-            .filter(|(d, _)| *d <= 48.)
+            .enumerate()
+            .filter(|(_, p)| p.connected && !p.is_dead && p.z <= 0. && p.vehicle_id.is_none())
+            .map(|(i, p)| (distance(p.x, p.y, site.x, site.y), i, p))
+            .filter(|(d, _, _)| *d <= 48.)
             .min_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((_, p)) = winner else {
+        let Some((_, index, p)) = winner else {
             return;
         };
         if site.kind == DropKind::Arsenal {
@@ -228,6 +231,8 @@ impl World {
                 self.defense.health = (self.defense.health + 10).min(100);
             }
         }
+        self.award(index, "claim", 5);
+        self.relay(index);
         self.finish_drop("claim");
     }
 

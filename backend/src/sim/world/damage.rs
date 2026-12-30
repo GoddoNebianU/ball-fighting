@@ -32,6 +32,20 @@ impl World {
             target_y = target.y;
         }
 
+        let attacker = self.get_player_index(attacker_id);
+        if self.mode == GameMode::Team
+            && attacker.is_some()
+            && self.players[target_index].vehicle_id.is_none()
+        {
+            self.players[target_index].record_contributor(attacker_id, self.server_time);
+        }
+        let (damage, extra_push) = if let Some(i) = attacker {
+            let t = &self.players[target_index];
+            let (x, y, wounded) = (t.x, t.y, t.health <= t.max_health * 0.5);
+            self.players[i].on_contact(self.server_time, x, y, wounded, damage)
+        } else {
+            (damage, 0.)
+        };
         let blocked = self.players[target_index].input.block && weapon.name != "摔落";
         let target_vehicle = self.players[target_index].vehicle_kind;
         let target_vehicle_id = self.players[target_index].vehicle_id.clone();
@@ -50,7 +64,7 @@ impl World {
         } else {
             amount
         };
-        let push = weapon.knockback
+        let mut push = (weapon.knockback + extra_push)
             * if blocked { 0.5 } else { 1.0 }
             * target_vehicle.map_or(1.0, VehicleKind::knockback_multiplier);
         let length = (dir_x * dir_x + dir_y * dir_y).sqrt().max(f64::EPSILON);
@@ -62,6 +76,12 @@ impl World {
                 target.shield -= absorb;
                 let lost = amount - f64::from(absorb);
                 target.health = (target.health - lost).max(0.0);
+                if target.health > 0.
+                    && weapon.name != "摔落"
+                    && target.brace_hit(self.server_time, blocked)
+                {
+                    push = 0.;
+                }
                 if lost >= 30. || target.health <= 0. {
                     target.buff = Buff::None;
                     target.buff_until = 0.;
@@ -145,20 +165,7 @@ impl World {
             target.state = PlayerAnimState::Idle;
         }
 
-        let mut attacker_kills = None;
-        if !attacker_id.is_empty() && attacker_id != target_id {
-            if let Some(attacker_index) = self.get_player_index(attacker_id) {
-                let loot = (self.players[target_index].gold / 2).min(15);
-                self.players[target_index].gold -= loot;
-                let attacker = &mut self.players[attacker_index];
-                attacker.gold += loot + 10;
-                if attacker.team > 0 {
-                    self.team_scores[attacker.team as usize - 1] += 1;
-                }
-                attacker.kills += 1;
-                attacker_kills = Some(self.players[attacker_index].kills);
-            }
-        }
+        let attacker_kills = self.settle_elimination(target_index, attacker);
 
         self.events.push(SimEvent::Death {
             player_id: target_id.clone(),

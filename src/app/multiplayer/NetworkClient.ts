@@ -266,6 +266,7 @@ export class NetworkClient {
   }
 
   public buyShopItem(item: ShopItemId): void {
+    if (!this.connected) return;
     this.send(CLIENT_EVENTS.shopBuy, { item } satisfies ShopBuyPayload);
   }
 

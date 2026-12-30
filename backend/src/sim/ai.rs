@@ -5,6 +5,7 @@ mod navigation;
 mod objectives;
 mod perception;
 pub(crate) mod policy;
+mod shopping;
 mod style;
 mod weapons;
 use super::config::ARENA;
@@ -192,6 +193,7 @@ impl World {
                 continue;
             }
 
+            self.shop_for_bot(index);
             let style = self.style(index);
             let profile = AiProfile::for_difficulty(self.players[index].ai.difficulty);
             #[cfg(test)]
@@ -722,10 +724,6 @@ impl World {
                     input.attack = true;
                 }
             }
-            let bot = &self.players[index];
-            input.upgrade = bot.level < 3
-                && bot.gold >= 10 * (1 + u32::from(bot.level))
-                && self.near_shop(ai_x, ai_y);
             input.interact = false;
             self.operate(index, &mut ai_state, &mut input);
             #[cfg(test)]

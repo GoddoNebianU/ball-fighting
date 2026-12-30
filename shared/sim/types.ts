@@ -120,7 +120,6 @@ export interface MoveInput {
   weaponIndex: number;
   reload: boolean;
   interact?: boolean;
-  upgrade?: boolean;
 }
 
 export function createEmptyInput(): MoveInput {
@@ -135,7 +134,20 @@ export function createEmptyInput(): MoveInput {
   };
 }
 
+export const OFFENSE = ["siphon", "siege", "pursuit"] as const;
+export const DEFENSE = ["guard", "rescue", "relay"] as const;
+export type ModuleId = (typeof OFFENSE)[number] | (typeof DEFENSE)[number];
+export interface ModSocket {
+  module: ModuleId | "empty";
+  rank: number;
+  readyAt: number;
+}
+
 export interface PlayerSnapshot {
+  offense: ModSocket;
+  defense: ModSocket;
+  bounty: number;
+  shieldReadyAt: number;
   swing?: {
     weapon: number;
     angle: number;
@@ -269,6 +281,18 @@ export interface GameSnapshot {
 }
 
 export type SimEvent =
+  | {
+      type: "trade";
+      playerId: string;
+      item: import("./shop").ShopItemId;
+      cost: number;
+    }
+  | {
+      type: "reward";
+      playerId: string;
+      reason: "claim" | "repair" | "kill" | "assist" | "shutdown";
+      gold: number;
+    }
   | {
       type: "field_changed";
       state: BattlefieldState;

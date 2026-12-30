@@ -54,8 +54,7 @@ impl World {
             p.channel = Some((k, now + 420.));
             p.next_attack_at = now + 1100.;
             let mut w = get_weapon(k);
-            w.damage =
-                29. * (1. + 0.6 * (1. - p.health / p.max_health)) * (1. + 0.2 * p.level as f64);
+            w.damage = 29. * (1. + 0.6 * (1. - p.health / p.max_health)) * p.firepower();
             let aim = p.aim;
             self.begin_swing(i, w, aim);
         } else {

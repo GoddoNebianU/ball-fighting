@@ -30,6 +30,9 @@ struct Round {
     lives: u32,
     actions: std::collections::BTreeMap<String, u32>,
     winners: Option<String>,
+    wallets: Vec<u32>,
+    trades: Vec<(u32, usize, String, u32)>,
+    triggers: std::collections::BTreeMap<String, u32>,
     actors: Vec<(String, u8, u8, u32, u32)>,
     wave: u8,
     base: u8,
@@ -73,6 +76,9 @@ fn observe(mode: GameMode, seed: u64) -> Round {
         crossings: vec![0; lanes.len()],
         actions: Default::default(),
         winners: None,
+        wallets: vec![],
+        trades: vec![],
+        triggers: Default::default(),
         actors: vec![],
         wave: 0,
         base: 0,
@@ -81,10 +87,20 @@ fn observe(mode: GameMode, seed: u64) -> Round {
     };
     let mut spawn = vec![Some(0.); n];
     let mut bank = vec![0.; n];
+    let mut timers = vec![[0.; 2]; n];
     while w.is_playing() {
         w.step(1. / ARENA.tick_rate as f64);
         let now = w.server_time;
         for (i, p) in w.players.iter().enumerate() {
+            for (j, socket) in [p.offense, p.defense].iter().enumerate() {
+                if socket.ready_at > timers[i][j] {
+                    timers[i][j] = socket.ready_at;
+                    *result
+                        .triggers
+                        .entry(format!("{:?}", socket.module))
+                        .or_default() += 1;
+                }
+            }
             if p.is_dead {
                 bank[i] = 0.;
                 continue;
@@ -119,6 +135,25 @@ fn observe(mode: GameMode, seed: u64) -> Round {
         }
         for e in &w.events {
             let action = match e {
+                SimEvent::Trade {
+                    player_id,
+                    item,
+                    cost,
+                } => {
+                    result.trades.push((
+                        now as u32,
+                        w.get_player_index(player_id).unwrap(),
+                        item.clone(),
+                        *cost,
+                    ));
+                    continue;
+                }
+                SimEvent::Reward {
+                    reason: "assist", ..
+                } => "assist",
+                SimEvent::Reward {
+                    reason: "shutdown", ..
+                } => "shutdown",
                 SimEvent::Damage {
                     target_id,
                     attacker_id,
@@ -181,6 +216,7 @@ fn observe(mode: GameMode, seed: u64) -> Round {
     result.winners = w.winner_id.clone();
     result.wave = w.defense.wave;
     result.base = w.defense.health;
+    result.wallets = w.players.iter().map(|p| p.gold).collect();
     result.actors = w
         .players
         .iter()

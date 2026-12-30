@@ -295,6 +295,20 @@ impl World {
             let m = &self.monsters[i];
             (m.kind, m.id.clone(), m.x, m.y)
         };
+        let attacker = self.get_player_index(owner);
+        let (damage, extra_push) = if let Some(k) = attacker {
+            let m = &self.monsters[i];
+            self.players[k].on_contact(
+                self.server_time,
+                x,
+                y,
+                m.health <= m.max_health * 0.5,
+                damage,
+            )
+        } else {
+            (damage, 0.)
+        };
+        let push = push + extra_push;
         self.monsters[i].health -= damage;
         if push > 0.0 {
             let m = &mut self.monsters[i];
@@ -352,8 +366,11 @@ impl World {
                     });
                 }
             }
+            if let Some(k) = attacker {
+                self.relay(k);
+            }
             if kind == MonsterKind::Zombie {
-                if let Some(k) = self.get_player_index(owner) {
+                if let Some(k) = attacker {
                     self.players[k].kills += 1;
                     self.players[k].gold += 2;
                 }

@@ -56,6 +56,10 @@ impl World {
             climb: 0,
             team,
             level: 0,
+            offense: Socket::default(),
+            defense: Socket::default(),
+            streak: 0,
+            contributors: Vec::new(),
             gold: 0,
             driving: false,
             skin: 0,
@@ -68,13 +72,13 @@ impl World {
             storm: 0,
             buff: Buff::None,
             buff_until: 0.,
+            shield_ready_at: 0.,
             vitality_level: 0,
             vehicle_id: None,
             vehicle_kind: None,
             vehicle_seat: None,
             vehicle_fuel: 0.0,
             interacting: false,
-            upgrading: false,
             was_blocking: false,
             parry_until: 0.,
             parry_ready: 0.,
@@ -279,9 +283,12 @@ pub(super) fn reset_player(player: &mut SimPlayer) {
     player.swing = None;
     player.seal = None;
     player.level = 0;
+    player.offense = Socket::default();
+    player.defense = Socket::default();
+    player.streak = 0;
+    player.contributors.clear();
     player.gold = 0;
     player.interacting = false;
-    player.upgrading = false;
     let spawn = get_spawn_point(player.spawn_index);
     player.z = 0.;
     player.climb = 0;
@@ -310,6 +317,7 @@ pub(super) fn reset_player(player: &mut SimPlayer) {
     player.respawn_at = 0.0;
     player.kills = 0;
     player.deaths = 0;
+    player.shield_ready_at = 0.;
     player.vitality_level = 0;
     player.max_health = ARENA.max_health;
     player.health = ARENA.max_health;

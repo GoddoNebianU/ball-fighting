@@ -63,7 +63,7 @@ import { NetworkInputController } from "./NetworkInputController";
 import { GameOverOverlay } from "./GameOverOverlay";
 import { resultFromSnapshot, wonMatch } from "./matchResult";
 
-import { nearShop } from "@shared/sim/shop";
+import { ShoppingPlan } from "@shared/sim/shop";
 import { ShopPanel } from "./ShopPanel";
 import { TouchControls } from "./TouchControls";
 
@@ -112,6 +112,7 @@ export class NetworkFightingGame extends Container {
       this.index.player(id)?.name,
   );
   private shownThrowHint = false;
+  private readonly plan = new ShoppingPlan();
   private shopPanel: ShopPanel | null = null;
 
   private gameOverPayload: GameOverPayload | null = null;
@@ -167,6 +168,7 @@ export class NetworkFightingGame extends Container {
       this.input,
       () => this.toggleGameMenu(),
       () => this.openShop(),
+      this.plan,
     );
     this.subscribe();
     window.addEventListener("keydown", this.handleMenuKeyDown);
@@ -485,11 +487,9 @@ export class NetworkFightingGame extends Container {
     this.index.replace(snapshot);
     this.field.receive(snapshot, now);
     const current = this.index.player(this.localPlayerId);
-    if (
-      previous &&
-      current &&
-      (previous.gold < current.gold || previous.level < current.level)
-    )
+    const order = this.plan.take(current, snapshot);
+    if (order) this.client.buyShopItem(order);
+    if (previous && current && previous.gold < current.gold)
       gameAudio.play("pickup");
 
     this.snapshotReceivedAt = now;
@@ -639,12 +639,12 @@ export class NetworkFightingGame extends Container {
     );
   }
 
-  private nearShop(): boolean {
+  private canShop(): boolean {
     const snapshot = this.latestSnapshot;
     if (!snapshot || snapshot.status !== "playing") return false;
     const local = this.index.player(this.localPlayerId);
     if (!local || local.isDead) return false;
-    return local.z <= 0 && nearShop(local, snapshot.shops);
+    return this.client.connected;
   }
 
   private openShop(): void {
@@ -656,11 +656,11 @@ export class NetworkFightingGame extends Container {
       this.gameOverOverlay ||
       this.roomClosed ||
       this.chat.active ||
-      !this.nearShop()
+      !this.canShop()
     ) {
       return;
     }
-    const panel = new ShopPanel(this.client);
+    const panel = new ShopPanel(this.client, this.plan);
     this.shopPanel = panel;
     panel.open();
     this.suspendForDialog(
@@ -728,7 +728,7 @@ export class NetworkFightingGame extends Container {
       !event.repeat &&
       !event.ctrlKey &&
       !event.metaKey &&
-      this.nearShop()
+      this.canShop()
     ) {
       event.preventDefault();
       this.openShop();
@@ -864,6 +864,7 @@ export class NetworkFightingGame extends Container {
   }
 
   private resetDynamic(): void {
+    this.plan.item = null;
     this.index.replace(null);
     this.field.clear();
     this.effectLayer.clear();

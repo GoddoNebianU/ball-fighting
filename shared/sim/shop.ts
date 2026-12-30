@@ -1,7 +1,15 @@
-import type { VehicleKind } from "./types";
+import {
+  OFFENSE,
+  DEFENSE,
+  type ModuleId,
+  type GameSnapshot,
+  type PlayerSnapshot,
+  type VehicleKind,
+} from "./types";
 
 import { FLEET, type RigId } from "./fleet";
 export type ShopItemId =
+  | ModuleId
   | RigId
   | "damage"
   | "vitality"
@@ -21,10 +29,23 @@ export interface ShopItemDef {
   readonly id: ShopItemId;
   readonly price: number;
   readonly maxLevel?: number;
+  readonly socket?: "offense" | "defense";
   readonly vehicle?: VehicleKind;
 }
 
 export const SHOP_ITEMS: readonly ShopItemDef[] = [
+  ...OFFENSE.map((id) => ({
+    id,
+    socket: "offense" as const,
+    price: 10,
+    maxLevel: 2,
+  })),
+  ...DEFENSE.map((id) => ({
+    id,
+    socket: "defense" as const,
+    price: 10,
+    maxLevel: 2,
+  })),
   { id: "barrage", price: 20, maxLevel: 3 },
   { id: "storm", price: 20, maxLevel: 3 },
   { id: "shield", price: 10, maxLevel: 50 },
@@ -50,8 +71,83 @@ export function getShopItem(id: string): ShopItemDef | null {
 }
 
 const SHOP_INTERACT_RADIUS = 100;
-export function shopPrice(item: ShopItemDef, level: number): number {
-  return item.price + (item.id === "damage" ? Math.min(level, 2) * 10 : 0);
+export function fieldShop(
+  s: Pick<GameSnapshot, "mode" | "defense" | "serverTime">,
+) {
+  return s.mode === "zombie" && s.defense.nextWaveAt > s.serverTime;
+}
+
+export function quote(item: ShopItemDef, p: PlayerSnapshot) {
+  const socket = item.socket && p[item.socket];
+  const equipped = socket?.module === item.id;
+  const swap = !!socket && socket.rank > 0 && !equipped;
+  let count = 0;
+  let active = false;
+  if (socket) count = socket.rank;
+  else
+    switch (item.id) {
+      case "damage":
+        count = p.level;
+        break;
+      case "vitality":
+        count = p.vitalityLevel;
+        break;
+      case "frenzy":
+        active = p.frenzy > 0;
+        count = p.frenzy;
+        break;
+      case "shield":
+      case "storm":
+      case "barrage":
+        count = p[item.id];
+        break;
+      default:
+        active = p.buff === item.id;
+    }
+  const full = active || (!swap && count >= (item.maxLevel ?? Infinity));
+  const tiers = socket || item.id === "damage";
+  const step = tiers ? Math.min(count, (item.maxLevel ?? 1) - 1) : 0;
+  const cost = swap ? 5 : item.price + step * 10;
+  const blocked =
+    !!(item.vehicle && p.vehicleKind) ||
+    (item.id === "barrage" && p.skin !== 0);
+  return { cost, swap, equipped, active, full, count, blocked };
+}
+
+export function canOrder(
+  item: ShopItemDef,
+  p: PlayerSnapshot,
+  s: GameSnapshot,
+) {
+  return p.z <= 0 && (nearShop(p, s.shops) || (!item.vehicle && fieldShop(s)));
+}
+
+// A reservation is a single local intent. Only send it once on arrival and
+// never turn an intended upgrade into a different purchase after a state change.
+export class ShoppingPlan {
+  item: ShopItemDef | null = null;
+  private cost = 0;
+  toggle(item: ShopItemDef, p: PlayerSnapshot) {
+    this.item = this.item === item ? null : item;
+    this.cost = quote(item, p).cost;
+  }
+  take(p: PlayerSnapshot | undefined, s: GameSnapshot): ShopItemId | null {
+    const item = this.item;
+    if (!item) return null;
+    if (!p || p.isDead || !p.connected || s.status !== "playing") {
+      this.item = null;
+      return null;
+    }
+    const q = quote(item, p);
+    if (q.full || q.cost !== this.cost || q.blocked) {
+      this.item = null;
+      return null;
+    }
+    if (item.id === "shield" && p.shieldReadyAt > s.serverTime) return null;
+    if (p.gold < q.cost || !canOrder(item, p, s)) return null;
+    this.item = null;
+    return item.id;
+  }
 }
 export function nearShop(
   player: { x: number; y: number },

@@ -15,7 +15,7 @@ export function hudLayout(w: number, h: number, touch: boolean) {
   const vitalsScale = compact ? Math.min(0.68, leftWidth / VITALS_W) : 0.9;
   const vitalsTop = stacked ? TIMER_H_COMPACT + 16 : 8;
   const chatTop =
-    Math.ceil(vitalsTop + (VEHICLE_H + PERKS_H) * vitalsScale) + 5;
+    Math.ceil(vitalsTop + (VEHICLE_H + 2 * PERKS_H) * vitalsScale) + 5;
   const mapY = stacked ? 100 : compact ? chatTop + 23 : 16;
   const stick =
     h <= 350 && w > h ? 76 : Math.min(124, Math.max(96, Math.min(w, h) * 0.26));

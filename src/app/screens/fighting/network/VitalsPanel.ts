@@ -38,6 +38,7 @@ export class VitalsPanel extends Container {
   private readonly hpFill = new Graphics();
   private hpValue!: Text;
   private perks!: Text;
+  private readonly modules = makeText("", 14, 0xffcf65, "800");
   private walletText!: Text;
   private weaponText!: Text;
   private ammoText!: Text;
@@ -86,6 +87,7 @@ export class VitalsPanel extends Container {
 
     this.perks = makeText("", 14, 0xadffff, "800");
     this.perks.x = VITALS_PAD;
+    this.modules.x = VITALS_PAD;
     this.walletText = makeText("", 14, YELLOW, "700");
     this.walletText.anchor.set(1, 0);
     this.walletText.position.set(VITALS_W - VITALS_PAD, 9);
@@ -110,6 +112,7 @@ export class VitalsPanel extends Container {
       this.hpFill,
       this.hpValue,
       this.perks,
+      this.modules,
       this.walletText,
       this.weaponText,
       this.ammoText,
@@ -126,7 +129,11 @@ export class VitalsPanel extends Container {
   ): void {
     const kind = vehicle?.kind ?? local?.vehicleKind ?? null;
     const baseHeight = vehicle ? VEHICLE_H : VITALS_H;
-    const height = baseHeight + (this.perks.text ? PERKS_H : 0);
+    const height =
+      baseHeight +
+      (this.perks.text ? PERKS_H : 0) +
+      (this.modules.text ? PERKS_H : 0);
+    this.modules.y = baseHeight - 1 + (this.perks.text ? PERKS_H : 0);
     this.perks.y = baseHeight - 1;
     if (height !== this.vitalsHeight) {
       this.vitalsHeight = height;
@@ -195,6 +202,14 @@ export class VitalsPanel extends Container {
     }
   }
 
+  private setPerkLine(line: Text, value: string) {
+    if (line.text === value) return;
+    line.text = value;
+    line.scale.set(
+      Math.min(1, VITALS_BAR_W / Math.max(1, line.getLocalBounds().width)),
+    );
+  }
+
   public sync(frame: VitalsFrame): void {
     const { local } = frame;
     if (!local) {
@@ -204,6 +219,7 @@ export class VitalsPanel extends Container {
         this.hpFill.clear();
       }
       this.perks.text = "";
+      this.modules.text = "";
       this.setWalletText("");
       this.setWeaponLabel("-");
       this.setAmmoText("--");
@@ -226,7 +242,10 @@ export class VitalsPanel extends Container {
       local.gold +
         (i18n.language === "zh" ? " 金币" : " gold") +
         "  ·  Lv." +
-        local.level,
+        (local.level +
+          local.vitalityLevel +
+          local.offense.rank +
+          local.defense.rank),
     );
 
     const seconds = Math.ceil(
@@ -243,15 +262,21 @@ export class VitalsPanel extends Container {
     ]
       .filter(Boolean)
       .join(" · ");
-    if (perkText !== this.perks.text) {
-      this.perks.text = perkText;
-      this.perks.scale.set(
-        Math.min(
-          1,
-          VITALS_BAR_W / Math.max(1, this.perks.getLocalBounds().width),
-        ),
-      );
-    }
+    const moduleText = [local.offense, local.defense]
+      .map((slot) => {
+        if (slot.module === "empty") return "";
+        const cd = Math.ceil((slot.readyAt - frame.estimatedServerTime) / 1000);
+        return (
+          t(`shop.${slot.module}.name`) +
+          " " +
+          slot.rank +
+          (cd > 0 ? " (" + cd + "s)" : "")
+        );
+      })
+      .filter(Boolean)
+      .join(" · ");
+    this.setPerkLine(this.perks, perkText);
+    this.setPerkLine(this.modules, moduleText);
     const rig = frame.vehicle?.equipment;
     if (rig && local.vehicleSeat === "driver") {
       const remaining = Math.max(

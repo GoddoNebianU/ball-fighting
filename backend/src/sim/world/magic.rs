@@ -43,8 +43,7 @@ impl World {
             p.missiles_left -= 1;
             p.next_missile_at += 120.;
             let mut spell = get_weapon(MAGIC_MISSILE);
-            spell.damage *=
-                (1. + 0.2 * p.level as f64) * if p.buff == Buff::Bless { 1.2 } else { 1. };
+            spell.damage *= p.firepower() * if p.buff == Buff::Bless { 1.2 } else { 1. };
             self.spawn_bullet(index, spell);
         }
     }

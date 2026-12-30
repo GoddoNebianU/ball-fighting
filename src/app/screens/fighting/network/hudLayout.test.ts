@@ -19,7 +19,8 @@ for (const [w, h] of [
 ]) {
   test(`touch HUD reserves space for vehicle, buffs and chat at ${w}x${h}`, () => {
     const slot = hudLayout(w, h, true);
-    const bottom = slot.vitalsTop + (VEHICLE_H + PERKS_H) * slot.vitalsScale;
+    const bottom =
+      slot.vitalsTop + (VEHICLE_H + 2 * PERKS_H) * slot.vitalsScale;
     expect(bottom).toBeLessThan(slot.chatTop);
     const right = Math.max(
       10 + VITALS_W * slot.vitalsScale,

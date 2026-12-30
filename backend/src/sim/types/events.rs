@@ -4,6 +4,18 @@ use serde::Serialize;
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SimEvent {
+    #[serde(rename_all = "camelCase")]
+    Trade {
+        player_id: String,
+        item: String,
+        cost: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    Reward {
+        player_id: String,
+        reason: &'static str,
+        gold: u32,
+    },
     FieldChanged {
         state: super::BattlefieldState,
         reason: &'static str,
@@ -204,6 +216,10 @@ mod tests {
             storm: 0,
             buff: Buff::None,
             buff_until: 0.,
+            offense: Default::default(),
+            defense: Default::default(),
+            bounty: 0,
+            shield_ready_at: 0.,
             vitality_level: 0,
             vehicle_kind: None,
             vehicle_seat: None,

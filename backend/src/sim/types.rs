@@ -20,8 +20,8 @@ pub enum GameMode {
 
 mod actors;
 pub use actors::{
-    AiDifficulty, AiState, BladePose, Buff, Flight, MoveInput, PlayerAnimState, SimBullet, SimPack,
-    SimPlayer, Swing,
+    AiDifficulty, AiState, BladePose, Buff, Flight, Module, MoveInput, PlayerAnimState, SimBullet,
+    SimPack, SimPlayer, Socket, Swing,
 };
 
 mod vehicles;

@@ -1,8 +1,14 @@
+import { screenPoint } from "./aim3d";
 import { roofCable } from "@shared/sim/terrain";
 import { avatar, skins, character } from "../../../ui/Characters";
 import { isTouchDevice } from "../../../utils/device";
 import { NINJA, FIRE_MAGE, loadout, getWeapon } from "@shared/sim/weapons";
-import { nearShop as inShopRange } from "@shared/sim/shop";
+import {
+  nearShop as inShopRange,
+  fieldShop,
+  quote,
+  type ShoppingPlan,
+} from "@shared/sim/shop";
 import { element } from "../../../ui/dom";
 import type {
   GameMap,
@@ -65,6 +71,8 @@ export class MatchPanel {
   private actions = node("div", this.root, "match-actions");
   private use = node("button", this.actions, "");
   private buy = node("button", this.actions, "");
+  private readonly bearing = node("span", this.buy, "shop-bearing");
+  private readonly caption = node("span", this.buy, "");
   private abort = new AbortController();
   private open = false;
   private lastRows = "";
@@ -72,6 +80,7 @@ export class MatchPanel {
     private input: NetworkInputController,
     onMenu: () => void,
     private onShop: () => void,
+    private plan: ShoppingPlan,
   ) {
     this.root.hidden = true;
     this.board.hidden = true;
@@ -112,6 +121,8 @@ export class MatchPanel {
       this.input.action("KeyE", true);
     };
     this.use.onlostpointercapture = () => this.input.action("KeyE", false);
+    this.bearing.textContent = "➜";
+    this.bearing.setAttribute("aria-hidden", "true");
     this.buy.onclick = () => {
       if (!this.buy.disabled) this.onShop();
     };
@@ -280,7 +291,8 @@ export class MatchPanel {
       });
     this.use.hidden =
       !zip && !ladder && !car && !searchableHouse && !gate && !repair;
-    this.buy.hidden = !nearShop;
+    const trading = nearShop || (p.z <= 0 && fieldShop(s));
+    this.buy.classList.toggle("trading", trading);
     if (!this.use.hidden) {
       let text = inVehicle
         ? label("下车", "Exit")
@@ -296,9 +308,26 @@ export class MatchPanel {
       if (repair) text = t("hud.repair");
       set(this.use, "E   " + text);
     }
-    if (!this.buy.hidden) {
-      this.buy.disabled = false;
-      set(this.buy, label("F   打开商店", "F   Open shop"));
+    const planned = this.plan.item;
+    const key = this.touch ? "" : "F  ";
+    const ready = nearShop || (trading && !planned?.vehicle);
+    this.bearing.hidden = true;
+    if (!planned) {
+      set(this.caption, key + t(trading ? "shop.title" : "shop.reserve"));
+      return;
+    }
+    const missing = quote(planned, p).cost - p.gold;
+    const name = t(`shop.${planned.id}.name`);
+    set(
+      this.caption,
+      key + name + (missing > 0 ? " · " + t("shop.need", { n: missing }) : ""),
+    );
+    if (!ready && s.shops.length) {
+      const gap = (v: Vec2) => Math.hypot(p.x - v.x, p.y - v.y);
+      const shop = s.shops.reduce((a, b) => (gap(a) < gap(b) ? a : b));
+      const dir = screenPoint(shop.x - p.x, shop.y - p.y, 0, this.input.yaw);
+      this.bearing.hidden = false;
+      this.bearing.style.transform = `rotate(${Math.atan2(dir.y, dir.x)}rad)`;
     }
   }
   private rank(s: GameSnapshot, me: PlayerSnapshot, room: string) {
@@ -315,7 +344,7 @@ export class MatchPanel {
       String(p.kills),
       String(p.deaths),
       String(p.gold),
-      String(p.level),
+      s.mode === "zombie" ? String(p.level) : p.bounty ? "+" + p.bounty : "–",
     ]);
     const key = JSON.stringify([
       room,
@@ -335,7 +364,7 @@ export class MatchPanel {
       label("击杀", "Kills"),
       label("阵亡", "Deaths"),
       label("金币", "Gold"),
-      label("等级", "Level"),
+      s.mode === "zombie" ? t("shop.damage.name") : t("shop.bounty"),
     ])
       set(node("th", head, ""), name);
     for (const [i, values] of rows.entries()) {

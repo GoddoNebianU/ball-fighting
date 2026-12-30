@@ -213,11 +213,37 @@ async function smokeZombieDefense(): Promise<void> {
     assert.ok(snapshot.defense.nextWaveAt > snapshot.serverTime);
     assert.equal(snapshot.monsters.length, 0);
 
+    const initial = snapshot.players.find((p) => p.id === yourPlayerId)!;
+    assert.deepEqual(initial.offense, { module: "empty", rank: 0, readyAt: 0 });
+    assert.equal(initial.bounty, 0);
+    await partner.send("shop:buy", { item: "siege" });
+    await partner.send("shop:buy", { item: "guard" });
+    const receipt = await host.waitFor<{ events: SimEvent[] }>(
+      "game:events",
+      (data) =>
+        (data as { events: SimEvent[] }).events.some(
+          (e) => e.type === "trade" && e.playerId === yourPlayerId,
+        ),
+    );
+    assert.deepEqual(
+      receipt.events.find(
+        (e) => e.type === "trade" && e.playerId === yourPlayerId,
+      ),
+      { type: "trade", playerId: yourPlayerId, item: "siege", cost: 10 },
+    );
     // Compare the partner's binary wave state with the host's JSON start payload.
     const wave = await partner.waitFor<GameSnapshot>(
       "game:snapshot",
       (data) => (data as GameSnapshot).defense.wave === 1,
     );
+    const equipped = wave.players.find((p) => p.id === yourPlayerId)!;
+    assert.equal(equipped.gold, 0);
+    assert.deepEqual(equipped.offense, {
+      module: "siege",
+      rank: 1,
+      readyAt: 0,
+    });
+    assert.equal(equipped.defense.rank, 0);
     assert.equal(wave.mode, "zombie");
     assert.equal(wave.defense.waves, 15);
     assert.deepEqual(wave.defense.base, snapshot.defense.base);

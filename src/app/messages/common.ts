@@ -42,8 +42,8 @@ export const common = {
   ],
   "help.keyUpgrade": ["F", "F"],
   "help.upgrade": [
-    "Open a striped stall. Grenades fire on release.",
-    "在条纹棚商店旁打开商店。榴弹按住瞄准，松手开火。",
+    "Reserve anywhere. Buy at a striped stall or between waves. Grenades fire on release.",
+    "随时预购，在条纹棚旁或波间购买。榴弹按住瞄准，松手开火。",
   ],
   "help.keyScores": ["Tab", "Tab"],
   "help.scores": ["Scoreboard", "战绩"],

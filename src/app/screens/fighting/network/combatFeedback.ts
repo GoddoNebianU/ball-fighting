@@ -54,6 +54,25 @@ export function presentCombatEvents(
   } = frame;
   for (const event of events) {
     switch (event.type) {
+      case "trade":
+        if (event.playerId === localPlayerId) {
+          hud.pushNotice(
+            t("shop.receipt", {
+              name: t(`shop.${event.item}.name`),
+              n: event.cost,
+            }),
+          );
+          gameAudio.play("pickup");
+        }
+        break;
+      case "reward":
+        if (event.playerId === localPlayerId)
+          hud.pushNotice(
+            t(`shop.reward.${event.reason}`) +
+              "  +" +
+              t("shop.gold", { gold: event.gold }),
+          );
+        break;
       case "cast_path": {
         const start = effectPoint(yaw, ...event.from),
           end = effectPoint(yaw, ...event.to);

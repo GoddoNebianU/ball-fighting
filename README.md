@@ -17,7 +17,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 - Constant-area camera: every resolution, pixel density and aspect ratio shows the same amount of arena
 - Synthesised sound effects, hit markers, kill stamps, screen shake and spawn protection
 - In-match notice feed for kills, room joins/leaves and disconnects
-- Trading-post shop with abilities, shields, damage, health and four standard vehicles and six specialist vehicles
+- Trading posts with reservations, two module slots, supplies and ten vehicles
 - Eldritch monsters, choppable trees, enterable houses and searchable chests
 - Twin-stick touch controls for phones and tablets, including throttle-and-steer driving, with in-match chat
 - Chinese for browsers preferring Chinese, English otherwise. A manual language choice takes priority on later visits
@@ -31,7 +31,7 @@ A server-authoritative top-down multiplayer arena. Open the page, land in the on
 
 ## Gameplay
 
-Use a WebGL 2 browser. Snapshot version 11 carries reload deadlines, monster altitude, summon ownership, concentration, seals and weapon poses. Deploy the client and server together.
+Use a WebGL 2 browser. Snapshot version 12 carries modules, cooldowns, bounties, shield restock times, reload deadlines, monster altitude, summon ownership, concentration, seals and weapon poses. Deploy the client and server together.
 
 Hosts select the game mode when creating a room. The base time limit is three minutes.
 
@@ -97,9 +97,26 @@ Press E at a yellow ladder to climb or descend, at an apartment roof anchor to r
 
 At a trading post, press F and select Vehicles. Filter the [ten vehicles](VEHICLES.zh-CN.md) by type. The driver uses Fire to operate the equipment. Passengers keep their own weapons. Cargo and cooldowns stay with the vehicle.
 
-Free-for-all and team deathmatch start with eight vehicles and three monsters (Star Spawn, Deep One and Shoggoth). Four eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin. Earn 10 gold at kickoff and 5 every 20 seconds while alive and connected. A kill pays 10 plus half the victim’s wallet, rounded down and capped at 15 stolen gold.
+Free-for-all and team deathmatch start with eight vehicles and three monsters (Star Spawn, Deep One and Shoggoth). Four eldritch trees can be chopped with melee or bullets: each drops two coins (20 gold) and regrows after 40 seconds. Walk over monster and tree drops to collect 10 gold per coin.
 
-Press F at a striped stall. Damage upgrades add 20% per level for 10, 20 and 30 gold. Two vitality upgrades cost 15 each and add 25 HP. Spend 10 to fill a 50-point shield or 15 for eight attacks with 40% shorter cooldowns. Both skills below cost 20 per charge and stack to three each. Chests award a random charge alongside the gold, or 20 bonus gold when full.
+### Trading posts and modules
+
+Press F or tap Reserve to plan one purchase. Follow the arrow to a striped stall to auto-buy when you have enough gold. Select the same item to cancel or another to replace it. Death cancels the reservation. During setup and between zombie waves you can buy on the ground anywhere except for vehicles, which require a stall. Combat continues while shopping.
+
+Start with 10 gold and earn 5 every 20 seconds while connected, even while waiting to respawn. Death leaves your wallet intact. Eliminations award 8 plus a bounty of 4, 8 or 12 for ending a streak of two, three or at least four. Tab shows bounties. In team deathmatch, other teammates who hit the victim's HP or shield in the last six seconds earn 4 each. Claiming an airdrop or repairing a coil pays 5. Zombie kills pay 2.
+
+Equip one attack module and one defense module. Each slot costs 10 to fill and 20 to upgrade. Swapping costs 5 and keeps rank and cooldown. The values below show ranks one and two. Upgrades persist through respawns. The HUD level sums both module ranks, firepower and vitality.
+
+| Module   | Effect                                                                                                   | Cooldown |
+| -------- | -------------------------------------------------------------------------------------------------------- | -------- |
+| Siphon   | Hit within 160 on foot for 8 / 14 shield                                                                 | 3.5s     |
+| Siege    | Hit from 320 or more on foot for 8 / 14 extra damage and stronger knockback                              | 3.5s     |
+| Pursuit  | Hit a target at half HP or less on foot to gain 2 / 3 Overdrive charges when empty                       | 10s      |
+| Brace    | Block on foot to cancel that hit's knockback and gain 1 / 2 Overdrive charges                            | 6s       |
+| Lifeline | Survive a hit on foot with at most 35% HP to gain 24 / 38 shield                                         | 20s      |
+| Relay    | Kills, drops and coil repairs grant 14 / 22 shield to you and the closest ally missing shield within 360 | 8s       |
+
+Firepower adds 8% weapon damage per level for 10, 20 and 30 gold. Two vitality upgrades cost 15 each and add 25 HP. Spend 10 to fill a 50-point shield once every 12 seconds or 15 for eight attacks with 40% shorter cooldowns. Both skills below cost 20 per charge and stack to three each. Chests award a random charge alongside the gold, or 20 bonus gold when full.
 
 - **Rolling barrage** turns your next grenade into five staggered blasts. Select 6 and hold the left mouse button or J to aim. Release to lob over cover or right-click to cancel. On touch, drag the right stick to choose distance and direction. Release to throw or drag to × to cancel.
 - **Chain lightning** marks up to three enemies or monsters within 530 units on pressing block. Dodge the warning circles before the lightning hits after 580 ms.
@@ -130,7 +147,7 @@ Rooms have "AI takeover" enabled by default: a player entering during a live mat
 | `Space`             | Block                                                                                                                     |
 | `1`–`6`             | Select a slot                                                                                                             |
 | E                   | Enter/exit a vehicle or seat; search a house chest                                                                        |
-| F                   | Open the shop at the trading post                                                                                         |
+| F                   | Open the shop or reserve an item                                                                                          |
 | Q / C or right-drag | Rotate the camera                                                                                                         |
 | Tab                 | Hold for live standings                                                                                                   |
 | `R`                 | Reload                                                                                                                    |

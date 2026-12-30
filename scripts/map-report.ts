@@ -1,6 +1,11 @@
+import { OFFENSE, DEFENSE } from "../shared/sim/types";
+import { shop } from "../src/app/messages/shop";
 import type { GameMap } from "../shared/sim/types";
 type Round = {
   seconds: number;
+  wallets: number[];
+  trades: [number, number, string, number][];
+  triggers: Record<string, number>;
   wave: number;
   base: number;
   first_contact: number | null;
@@ -69,7 +74,27 @@ function summarize({ map, rounds, cols, rows }: Study) {
       row[1] += kills;
       row[2] += deaths;
     }
+  const players = sum(rounds.map((r) => r.wallets.length));
+  const buyers = sum(
+    rounds.map((r) => new Set(r.trades.map((t) => t[1])).size),
+  );
+  const trades = rounds.flatMap((r) => r.trades);
+  const modules = [...OFFENSE, ...DEFENSE].map((id) => {
+    const orders = trades.filter((t) => t[2] === id);
+    const key = id[0].toUpperCase() + id.slice(1);
+    return [
+      shop[`shop.${id}.name`][1],
+      ...[10, 20, 5].map(
+        (price) => orders.filter((t) => t[3] === price).length,
+      ),
+      sum(rounds.map((r) => r.triggers[key] ?? 0)),
+    ];
+  });
   const info = [
+    [((100 * buyers) / players).toFixed(1) + "%", "有购买的玩家占比"],
+    [(trades.length / players).toFixed(2), "人均购买次数"],
+    [(sum(trades.map((t) => t[3])) / players).toFixed(1), "人均消费"],
+    [(sum(rounds.flatMap((r) => r.wallets)) / players).toFixed(1), "人均结余"],
     [count + " 局", "模拟样本"],
     [median, "首次命中中位时间"],
     [
@@ -98,7 +123,17 @@ function summarize({ map, rounds, cols, rows }: Study) {
     "跨岸",
     lanes,
   );
-  return { name: names[map.season], map, cols, rows, heat, lanes, info, roles };
+  return {
+    name: names[map.season],
+    map,
+    cols,
+    rows,
+    heat,
+    lanes,
+    info,
+    roles,
+    modules,
+  };
 }
 const data = studies.map(summarize);
 const template = await Bun.file(

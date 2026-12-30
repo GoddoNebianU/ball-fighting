@@ -24,7 +24,6 @@ pub struct MoveInput {
     pub weapon_index: i32,
     pub reload: bool,
     pub interact: bool,
-    pub upgrade: bool,
     pub throw_range: f64,
     pub touch_draw: Option<bool>,
 }
@@ -41,7 +40,6 @@ impl Default for MoveInput {
             weapon_index: crate::sim::weapons::DEFAULT_WEAPON_INDEX,
             reload: false,
             interact: false,
-            upgrade: false,
             throw_range: 0.,
             touch_draw: None,
             slope: 0.,
@@ -72,6 +70,11 @@ impl AiDifficulty {
 
 #[derive(Clone, Debug, Default)]
 pub struct AiState {
+    pub shop_after: f64,
+    pub hit_ranges: [u16; 3],
+    pub blocks: u16,
+    pub hits_taken: u16,
+    pub refit_after: f64,
     pub interaction_after: f64,
     pub leave_at: f64,
     pub route_x: f64,
@@ -151,8 +154,34 @@ pub struct BladePose {
     pub back: f64,
     pub width: f64,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[repr(u8)]
+pub enum Module {
+    #[default]
+    Empty,
+    Siphon,
+    Siege,
+    Pursuit,
+    Guard,
+    Rescue,
+    Relay,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Socket {
+    pub module: Module,
+    pub rank: u8,
+    pub ready_at: f64,
+}
+
 #[derive(Clone, Debug)]
 pub struct SimPlayer {
+    pub offense: Socket,
+    pub defense: Socket,
+    pub streak: u8,
+    pub contributors: Vec<(String, f64)>,
     pub flight: Option<Flight>,
     pub swing: Option<Swing>,
     pub seal: Option<(String, f64)>,
@@ -206,6 +235,7 @@ pub struct SimPlayer {
     pub storm: u8,
     pub buff: Buff,
     pub buff_until: f64,
+    pub shield_ready_at: f64,
     pub vitality_level: u8,
     pub vehicle_id: Option<String>,
     pub vehicle_kind: Option<VehicleKind>,
@@ -214,7 +244,6 @@ pub struct SimPlayer {
 
     pub input: MoveInput,
     pub interacting: bool,
-    pub upgrading: bool,
     pub was_blocking: bool,
     pub parry_until: f64,
     pub parry_ready: f64,

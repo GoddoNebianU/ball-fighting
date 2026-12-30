@@ -121,8 +121,7 @@ impl World {
     }
     pub(super) fn interactions(&mut self, index: usize) {
         let p = &self.players[index];
-        let (was_interacting, upgrade, interact) =
-            (p.interacting, p.input.upgrade, p.input.interact);
+        let (was_interacting, interact) = (p.interacting, p.input.interact);
         let block_start = p.input.block && !p.was_blocking;
         if block_start && p.storm > 0 {
             self.cast_storm(index);
@@ -142,11 +141,6 @@ impl World {
             p.parry_ready = self.server_time + 1200.;
         }
         p.was_blocking = p.input.block;
-        if upgrade && !self.players[index].upgrading {
-            let id = self.players[index].id.clone();
-            self.buy_shop_item(&id, "damage");
-        }
-        self.players[index].upgrading = upgrade;
         if interact
             && !was_interacting
             && !self.repair_coil(index)

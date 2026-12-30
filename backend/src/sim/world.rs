@@ -26,6 +26,7 @@ mod techniques;
 use super::types::{Buff, Equipment, Rig};
 mod effects;
 use effects::*;
+mod economy;
 mod fields;
 mod island_rules;
 mod magic;
@@ -34,6 +35,7 @@ mod map_lab;
 #[cfg(test)]
 mod metrics;
 mod shop;
+use super::types::{Module, Socket};
 mod snapshot;
 mod strikes;
 pub(crate) use fields::FIELD_RADIUS;
@@ -109,7 +111,6 @@ pub fn sanitize_input(input: &MoveInput) -> MoveInput {
         },
         reload: input.reload,
         interact: input.interact,
-        upgrade: input.upgrade,
         throw_range: if input.throw_range.is_finite() {
             input.throw_range.clamp(0., get_weapon(6).range)
         } else {
@@ -369,7 +370,7 @@ impl World {
         self.server_time += dt * 1000.0;
         if (previous / 20000.).floor() < (self.server_time / 20000.).floor() {
             for p in &mut self.players {
-                if p.connected && !p.is_dead {
+                if p.connected {
                     p.gold += 5;
                 }
             }

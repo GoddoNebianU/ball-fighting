@@ -5,8 +5,46 @@ const SHOPS: [Point; 3] = [
     Point { x: -875., y: 145. },
     Point { x: 875., y: -145. },
 ];
+impl Module {
+    fn offer(item: &str) -> Option<Self> {
+        Some(match item {
+            "siphon" => Self::Siphon,
+            "siege" => Self::Siege,
+            "pursuit" => Self::Pursuit,
+            "guard" => Self::Guard,
+            "rescue" => Self::Rescue,
+            "relay" => Self::Relay,
+            _ => return None,
+        })
+    }
+}
+
+impl Socket {
+    fn install(&mut self, module: Module, gold: &mut u32) -> bool {
+        let cost = if self.rank == 0 {
+            10
+        } else if self.module != module {
+            5
+        } else if self.rank == 1 {
+            20
+        } else {
+            return false;
+        };
+        if *gold < cost {
+            return false;
+        }
+        *gold -= cost;
+        // Rank and cooldown belong to the socket, even when refitting.
+        if self.rank == 0 || self.module == module {
+            self.rank += 1;
+        }
+        self.module = module;
+        true
+    }
+}
+
 impl World {
-    pub(super) fn shops(&self) -> [Point; 3] {
+    pub(crate) fn shops(&self) -> [Point; 3] {
         let mut shops = SHOPS;
         // The middle zombie lane must stay readable through the entire bridge.
         if self.mode == GameMode::Zombie {
@@ -15,25 +53,49 @@ impl World {
         shops
     }
 
-    /// Purchase an item from the nearest stall. The server validates position,
-    /// gold, levels and vehicle state; the client menu only mirrors this.
+    pub(crate) fn field_shop(&self) -> bool {
+        self.mode == GameMode::Zombie && self.defense.next_wave_at > self.server_time
+    }
+
     pub fn buy_shop_item(&mut self, player_id: &str, item: &str) -> bool {
-        if self.status != GameStatus::Playing {
-            return false;
-        }
         let Some(index) = self.get_player_index(player_id) else {
             return false;
         };
+        self.purchase(index, item)
+    }
+
+    pub(crate) fn purchase(&mut self, index: usize, item: &str) -> bool {
+        let p = &self.players[index];
+        if self.status != GameStatus::Playing
+            || p.z > 0.
+            || p.is_dead
+            || !p.connected
+            || (item == "barrage" && p.skin != 0)
         {
-            let player = &self.players[index];
-            if player.z > 0.
-                || (item == "barrage" && player.skin != 0)
-                || player.is_dead
-                || !player.connected
-                || !self.near_shop(player.x, player.y)
-            {
-                return false;
-            }
+            return false;
+        }
+        let stall = self.near_shop(p.x, p.y);
+        let before = p.gold;
+        if (!stall && !self.field_shop()) || !self.fulfill(index, item, stall) {
+            return false;
+        }
+        let p = &self.players[index];
+        self.events.push(SimEvent::Trade {
+            player_id: p.id.clone(),
+            item: item.to_owned(),
+            cost: before - p.gold,
+        });
+        true
+    }
+
+    fn fulfill(&mut self, index: usize, item: &str, stall: bool) -> bool {
+        if let Some(module) = Module::offer(item) {
+            let p = &mut self.players[index];
+            let socket = match module {
+                Module::Siphon | Module::Siege | Module::Pursuit => &mut p.offense,
+                _ => &mut p.defense,
+            };
+            return socket.install(module, &mut p.gold);
         }
         match item {
             "bless" | "stoneskin" | "haste" => {
@@ -83,11 +145,20 @@ impl World {
                 if *count >= limit || p.gold < price || (item == "frenzy" && *count > 0) {
                     return false;
                 }
+                if item == "shield" {
+                    if p.shield_ready_at > self.server_time {
+                        return false;
+                    }
+                    p.shield_ready_at = self.server_time + 12000.;
+                }
                 *count = (*count + amount).min(limit);
                 p.gold -= price;
                 true
             }
             _ => {
+                if !stall {
+                    return false;
+                }
                 let (rig, cost) = Rig::offer(item).unwrap_or((Rig::Stock, 0));
                 let (kind, price) = match item {
                     "buggy" => (VehicleKind::Buggy, 20),

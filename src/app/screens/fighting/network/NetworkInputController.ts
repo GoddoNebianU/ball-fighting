@@ -396,7 +396,6 @@ export class NetworkInputController {
         block: false,
         reload: false,
         interact: false,
-        upgrade: false,
       };
       if (
         this.pendingImmediate &&
@@ -548,7 +547,6 @@ export class NetworkInputController {
       weaponIndex: this.weaponIndex,
       interact:
         this.keysDown.has("KeyE") || performance.now() < this.interactUntil,
-      upgrade: false,
       reload: this.reloadKey || this.touchReload,
     };
   }
@@ -563,7 +561,6 @@ export class NetworkInputController {
       a.respawnSkin !== b.respawnSkin ||
       a.weaponIndex !== b.weaponIndex ||
       a.interact !== b.interact ||
-      a.upgrade !== b.upgrade ||
       a.reload !== b.reload
     );
   }

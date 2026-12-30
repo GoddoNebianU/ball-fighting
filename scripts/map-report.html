@@ -89,6 +89,8 @@
     </div>
     <aside id="stats"></aside>
   </main>
+  <h2>交易站</h2>
+  <section id="modules"></section>
   <section id="roles"></section>
   <p>
     热度按当前图层的峰值归一化，颜色越亮数值越高。停留时间按每秒 5
@@ -170,6 +172,8 @@
         .map(([n, title]) => `<article><b>${n}</b>${title}</article>`)
         .join("");
       el("routes").textContent = "跨岸次数（北 → 南）　" + lanes.join("　 /　");
+      el("modules").innerHTML =
+        `<table><tr><th>模组</th><th>初装</th><th>升级</th><th>换入</th><th>触发次数</th></tr>${data[+area.value].modules.map((row) => `<tr>${row.map((n) => `<td>${n}</td>`).join("")}</tr>`).join("")}</table>`;
       el("roles").innerHTML =
         map.season === "bastion"
           ? ""

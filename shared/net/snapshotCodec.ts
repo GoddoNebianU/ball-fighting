@@ -26,7 +26,22 @@ import type {
 } from "../sim/types";
 
 import { WIRE_RIGS } from "../sim/fleet";
-export const SNAPSHOT_CODEC_VERSION = 11;
+import { OFFENSE, DEFENSE, type ModSocket } from "../sim/types";
+export const SNAPSHOT_CODEC_VERSION = 12;
+function readSocket(
+  reader: SnapshotReader,
+  slot: "offense" | "defense",
+): ModSocket {
+  const code = reader.u8();
+  if (!code) return { module: "empty", rank: 0, readyAt: 0 };
+  const module =
+    slot === "offense"
+      ? readEnum(OFFENSE, code - 1, slot)
+      : readEnum(DEFENSE, code - 1 - OFFENSE.length, slot);
+  const rank = reader.u8();
+  if (rank !== 1 && rank !== 2) throw new Error("invalid socket rank");
+  return { module, rank, readyAt: reader.f32() };
+}
 
 const MODES: readonly GameMode[] = ["ffa", "team", "zombie"];
 const MONSTER_KINDS: readonly MonsterKind[] = [
@@ -266,6 +281,10 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
   const gold = reader.u32();
   const lastProcessedSeq = reader.i64();
   const vitalityLevel = reader.u8();
+  const bounty = reader.u8();
+  const shieldReadyAt = reader.f32();
+  const offense = readSocket(reader, "offense");
+  const defense = readSocket(reader, "defense");
   const shield = reader.u8(),
     frenzy = reader.u8(),
     barrage = reader.u8(),
@@ -319,6 +338,10 @@ function readPlayer(reader: SnapshotReader): PlayerSnapshot {
     gold,
     lastProcessedSeq,
     vitalityLevel,
+    bounty,
+    offense,
+    defense,
+    shieldReadyAt,
     shield,
     frenzy,
     barrage,

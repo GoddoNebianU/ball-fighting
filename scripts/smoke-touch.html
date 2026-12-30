@@ -8,6 +8,7 @@
   import { t, weaponShortName } from "/src/app/i18n.ts";
   import { installTheme } from "/src/app/ui/theme.ts";
   installTheme();
+  import { ShoppingPlan } from "/shared/sim/shop.ts";
   import { MatchPanel } from "/src/app/screens/fighting/network/MatchPanel.ts";
   import {
     loadout,
@@ -263,6 +264,7 @@
         input,
         () => {},
         () => {},
+        new ShoppingPlan(),
       );
       try {
         for (const skin of [0, 4, 5, 6, 7, 8, 9, 10]) {

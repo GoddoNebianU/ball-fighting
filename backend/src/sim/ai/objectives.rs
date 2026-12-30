@@ -98,6 +98,25 @@ impl World {
                 return Some((site.x, site.y));
             }
         }
+        // Preserve opening routes. Detour to a bank stall only when carrying
+        // enough gold to buy a full upgrade; buy opportunistically mid-span.
+        if now >= 15000.
+            && p.gold >= 20
+            && p.x.abs() > 280.
+            && now >= state.shop_after
+            && p.vehicle_id.is_none()
+            && p.z <= 0.
+            && self.shopping_list(index).is_some()
+        {
+            let nearest = self
+                .shops()
+                .into_iter()
+                .filter(|s| s.x * p.x > 0.)
+                .min_by_key(|s| d(s.x, s.y) as u32)?;
+            if d(nearest.x, nearest.y) < 550. {
+                return Some((nearest.x, nearest.y));
+            }
+        }
         if now >= state.interaction_after && p.vehicle_id.is_none() && p.z <= 0. {
             if role == Role::Drive {
                 if let Some(v) = self

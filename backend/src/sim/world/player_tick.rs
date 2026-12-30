@@ -232,7 +232,7 @@ impl World {
         if is_driver && kind == Some(VehicleKind::Tank) {
             weapon = get_weapon(VEHICLE_WEAPON_INDEX);
         }
-        weapon.damage *= 1. + 0.2 * self.players[index].level as f64;
+        weapon.damage *= self.players[index].firepower();
         self.try_attack(index, weapon);
         self.update_player_state(index);
     }
