@@ -15,9 +15,13 @@ export async function initPlatform(): Promise<PlatformAdapter> {
     typeof window !== "undefined" &&
     window.CrazyGames?.SDK
   ) {
-    const crazyGames = createCrazyGamesPlatform(window.CrazyGames.SDK);
-    await crazyGames.init();
-    if (crazyGames.isActive) instance = crazyGames;
+    try {
+      const crazyGames = createCrazyGamesPlatform(window.CrazyGames.SDK);
+      await crazyGames.init();
+      if (crazyGames.isActive) instance = crazyGames;
+    } catch (error) {
+      console.warn("[platform] CrazyGames init failed", error);
+    }
   }
   return instance;
 }

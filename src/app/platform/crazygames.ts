@@ -1,4 +1,8 @@
-import type { CrazyGamesSdk, CrazyGamesSettings } from "./crazygamesSdk";
+import type {
+  CrazyGamesGame,
+  CrazyGamesSdk,
+  CrazyGamesSettings,
+} from "./crazygamesSdk";
 import type { PlatformAdapter, PlatformSettings } from "./types";
 
 function readSettings(settings?: CrazyGamesSettings): PlatformSettings {
@@ -31,7 +35,7 @@ export function createCrazyGamesPlatform(
   sdk: CrazyGamesSdk,
   timeoutMs = 5000,
 ): PlatformAdapter {
-  const game = sdk.game;
+  let game: CrazyGamesGame | null = null;
   const joinListeners = new Set<(params: Record<string, string>) => void>();
   const settingsListeners = new Set<(settings: PlatformSettings) => void>();
   let active = false;
@@ -73,21 +77,24 @@ export function createCrazyGamesPlatform(
       }
       active = true;
       try {
-        instantMultiplayer = !!game.isInstantMultiplayer;
-        const invite = game.inviteParams;
+        const sdkGame = sdk.game;
+        game = sdkGame;
+        instantMultiplayer = !!sdkGame.isInstantMultiplayer;
+        const invite = sdkGame.inviteParams;
         startupInvite = invite ? { ...invite } : null;
-        settings = readSettings(game.settings);
-        game.addSettingsChangeListener?.((next) => {
+        settings = readSettings(sdkGame.settings);
+        sdkGame.addSettingsChangeListener?.((next) => {
           settings = readSettings(next);
           for (const listener of [...settingsListeners]) listener(settings);
         });
-        game.addJoinRoomListener?.(handleJoin);
+        sdkGame.addJoinRoomListener?.(handleJoin);
       } catch (error) {
         console.warn("[platform] CrazyGames game module unavailable", error);
       }
       try {
-        if (sdk.user?.isUserAccountAvailable && sdk.user.getUser) {
-          const user = await withTimeout(sdk.user.getUser(), timeoutMs);
+        const userApi = sdk.user;
+        if (userApi?.isUserAccountAvailable && userApi.getUser) {
+          const user = await withTimeout(userApi.getUser(), timeoutMs);
           username = user?.username?.trim() || null;
         }
       } catch (error) {
@@ -107,7 +114,7 @@ export function createCrazyGamesPlatform(
       return () => joinListeners.delete(listener);
     },
     updateRoom(state) {
-      if (!active) return;
+      if (!active || !game) return;
       try {
         game.updateRoom?.(state);
       } catch (error) {
@@ -115,7 +122,7 @@ export function createCrazyGamesPlatform(
       }
     },
     leftRoom() {
-      if (!active) return;
+      if (!active || !game) return;
       try {
         game.leftRoom?.();
       } catch (error) {
@@ -123,7 +130,7 @@ export function createCrazyGamesPlatform(
       }
     },
     inviteLink(params) {
-      if (!active || !game.inviteLink) return null;
+      if (!active || !game?.inviteLink) return null;
       try {
         return game.inviteLink(params);
       } catch (error) {
@@ -136,7 +143,7 @@ export function createCrazyGamesPlatform(
       return () => settingsListeners.delete(listener);
     },
     gameplayStart() {
-      if (!active) return;
+      if (!active || !game) return;
       try {
         game.gameplayStart?.();
       } catch {
@@ -144,7 +151,7 @@ export function createCrazyGamesPlatform(
       }
     },
     gameplayStop() {
-      if (!active) return;
+      if (!active || !game) return;
       try {
         game.gameplayStop?.();
       } catch {

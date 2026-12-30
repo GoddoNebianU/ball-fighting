@@ -96,6 +96,29 @@ test("init reads user, room, invite and settings then forwards platform actions"
   expect(updatesSeen).toEqual([{ disableChat: false, muteAudio: true }]);
 });
 
+test("defers SDK module access until init resolves", async () => {
+  const inner = fakeSdk();
+  let initialized = false;
+  const sdk: CrazyGamesSdk = {
+    init: async () => {
+      initialized = true;
+    },
+    get game() {
+      if (!initialized) throw new Error("CrazySDK is not initialized yet");
+      return inner.sdk.game;
+    },
+    get user() {
+      if (!initialized) throw new Error("CrazySDK is not initialized yet");
+      return inner.sdk.user;
+    },
+  };
+  const platform = createCrazyGamesPlatform(sdk);
+  await platform.init();
+  expect(platform.isActive).toBe(true);
+  expect(platform.username).toBe("CrazyPlayer");
+  expect(platform.isInstantMultiplayer()).toBe(true);
+});
+
 test("failed init stays inactive and ignores platform calls", async () => {
   const { sdk, updates } = fakeSdk({
     init: async () => Promise.reject(new Error("blocked")),
