@@ -82,6 +82,9 @@ fn allowed_origins() -> AllowedOrigins {
         "http://localhost:8080",
         "http://localhost:5173",
         "http://localhost:3000",
+        "https://*.game-files.crazygames.com",
+        "https://*.crazygames.com",
+        "capacitor://*.crazygames.com",
     ]
     .into_iter()
     .map(str::to_string)
@@ -332,5 +335,13 @@ mod origin_tests {
         assert!(!origins.contains("https://evilcrazygames.com"));
         assert!(!origins.contains("https://abc.game-files.crazygames.com:8443"));
         assert!(!origins.contains("https://abc.game-files.crazygames.com/path"));
+    }
+
+    #[test]
+    fn default_origins_include_crazygames_hosts() {
+        let origins = allowed_origins();
+        assert!(origins.contains("https://abc.game-files.crazygames.com"));
+        assert!(origins.contains("https://games.crazygames.com"));
+        assert!(origins.contains("capacitor://app.crazygames.com"));
     }
 }
