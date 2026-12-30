@@ -393,7 +393,7 @@ The default build remains for the self-hosted domain (`bf.lernu.cc`). For CrazyG
 VITE_SERVER_URL=https://<backend-host>:<port> bun run build:cg
 ```
 
-`build:cg` writes `dist-cg/` with relative asset paths, injects the CrazyGames SDK v3 script, enables platform room/invite/instant-multiplayer flows and disables URL deep links. Upload `dist-cg/` as a zip in the CrazyGames Developer Portal; CI attaches a `crazygames-build-<sha>.zip` artifact for green pushes to `master` when `PUBLIC_BACKEND` is configured. CrazyGames does not host multiplayer servers: the game keeps using this repository's Rust server. Add `https://*.game-files.crazygames.com`, `https://*.crazygames.com` and `capacitor://*.crazygames.com` to `ALLOWED_ORIGINS` (already in `deploy/ball-fighting.env.template`). The default build does not load the CrazyGames SDK and works unchanged on the original domain.
+`build:cg` writes `dist-cg/` with relative asset paths, injects the CrazyGames SDK v3 script, enables platform room/invite/instant-multiplayer flows and disables URL deep links. Upload `dist-cg/` (zip or extracted folder) in the CrazyGames Developer Portal; CI attaches a `crazygames-build-<sha>.zip` artifact for green pushes to `master` when `PUBLIC_BACKEND` is configured. CrazyGames does not host multiplayer servers: the game keeps using this repository's Rust server. Add `https://*.game-files.crazygames.com`, `https://*.crazygames.com` and `capacitor://*.crazygames.com` to `ALLOWED_ORIGINS` (already in `deploy/ball-fighting.env.template`). The default build does not load the CrazyGames SDK and works unchanged on the original domain. Portal workflow, QA checks and submission media live in [CrazyGames submission](docs/crazygames/README.md).
 
 ## Match transport
 

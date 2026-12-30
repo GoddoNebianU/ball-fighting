@@ -22,6 +22,7 @@ Read only the sections relevant to the change.
 - [Cross-client and server changes](.agents/skills/ball-fighting-dev/SKILL.md) covers snapshots, events, matchmaking and multiplayer verification.
 - For subsystem rules, go directly to [vehicles](.agents/skills/ball-fighting-dev/references/vehicles.md), [weapons and touch controls](.agents/skills/ball-fighting-dev/references/weapons.md) or [rendering](.agents/skills/ball-fighting-dev/references/rendering.md).
 - [Maps and collisions](.agents/skills/authoritative-sim-content/SKILL.md) covers spawns, pickups, pathfinding and line of sight.
+- [CrazyGames submission](docs/crazygames/README.md) covers the platform build, portal upload/QA checks, media and current submission state.
 
 ## Local Development and Builds
 

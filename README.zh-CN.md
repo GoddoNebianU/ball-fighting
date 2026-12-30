@@ -392,7 +392,7 @@ bun run dev                             # 终端 B：页面，/admin/api 代理�
 VITE_SERVER_URL=https://<后端主机>:<端口> bun run build:cg
 ```
 
-`build:cg` 输出到 `dist-cg/`，资源路径改为相对路径，注入 CrazyGames SDK v3 脚本，启用平台房间/邀请/即时多人流程，并关闭 URL 深链。把 `dist-cg/` 压缩后上传到 CrazyGames Developer Portal；CI 在 `master` 绿灯且配置了 `PUBLIC_BACKEND` 时会生成 `crazygames-build-<sha>.zip` 工件。CrazyGames 不托管联机服务器，游戏仍连接本仓库的 Rust 后端。需要在 `ALLOWED_ORIGINS` 中放行 `https://*.game-files.crazygames.com`、`https://*.crazygames.com` 和 `capacitor://*.crazygames.com`（`deploy/ball-fighting.env.template` 已包含）。默认构建不会加载 CrazyGames SDK，在原域名上行为不变。
+`build:cg` 输出到 `dist-cg/`，资源路径改为相对路径，注入 CrazyGames SDK v3 脚本，启用平台房间/邀请/即时多人流程，并关闭 URL 深链。把 `dist-cg/`（zip 或解压目录）上传到 CrazyGames Developer Portal；CI 在 `master` 绿灯且配置了 `PUBLIC_BACKEND` 时会生成 `crazygames-build-<sha>.zip` 工件。CrazyGames 不托管联机服务器，游戏仍连接本仓库的 Rust 后端。需要在 `ALLOWED_ORIGINS` 中放行 `https://*.game-files.crazygames.com`、`https://*.crazygames.com` 和 `capacitor://*.crazygames.com`（`deploy/ball-fighting.env.template` 已包含）。默认构建不会加载 CrazyGames SDK，在原域名上行为不变。门户流程、QA 检查与提交素材见 [CrazyGames 提交](docs/crazygames/README.md)。
 
 ## 对局网络
 

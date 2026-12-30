@@ -31,6 +31,12 @@ description: 球球乱斗职业、武器、战斗反馈和跨端开发。用于�
 - 最后一帧可能落在两次常规快照之间。修改 room.rs 时检查终局事件只发送一次，客户端收到快照与 game:over 后只展示一次结算。房主变化时重新检查重开权限。
 - 重连凭据由 RoomSession 管理。验证禁用存储时同页重连、等待中短暂掉线保留房主、战斗中掉线转移房主。
 
+## CrazyGames 发布
+
+- 默认 `bun run build` 必须保持自有域名行为不变；CrazyGames 只用 `bun run build:cg` 和 CI 工件 `crazygames-build-<sha>.zip`。后端仍由本项目 Rust 服务承担，并放行 `*.game-files.crazygames.com`、`*.crazygames.com`、`capacitor://*.crazygames.com`。
+- 门户操作、QA 预览、代理绕过和当前阻塞见[提交说明](../../../docs/crazygames/README.md)，可复制字段见 [submission.md](../../../docs/crazygames/submission.md)，封面与预览视频在 `docs/crazygames/media/`。
+- 更新客户端 SDK 行为后，在 CrazyGames QA 预览里验证 Instant Multiplayer 自动进入私密房间、邀请按钮、Disable Chat 和 SDK 能力检测；不要用脚本伪造 QA 结果或绕过门户暂停。
+
 ## 联机验收
 
 测试中重新调用 `start_match()` 会重置出生保护。玩家初始生命读取 `ARENA.max_health`。测伤害和载具爆炸前设置 `protected_until = 0.0`，清除无关野怪和树。
