@@ -288,6 +288,11 @@ jobs:
           test "$(curl -fsS "https://$PUBLIC_FRONTEND/revision.txt?v=$BALL_REVISION")" = "$BALL_REVISION"
           curl -fsS "https://$PUBLIC_FRONTEND/rooms" | grep -q 'id="pixi-container"'
 
+          # A 200 from the SPA fallback is not a working analytics script.
+          for host in "$PUBLIC_FRONTEND" ball-fighting.vercel.app; do
+            curl -fsS -o /dev/null -w '%{content_type}' "https://$host/_vercel/insights/script.js?v=2" | grep -Eq '^(application|text)/javascript'
+          done
+
       - name: Verify running backend revision
         env:
           PUBLIC_BACKEND: ${{ secrets.PUBLIC_BACKEND }}

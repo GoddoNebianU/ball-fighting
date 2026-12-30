@@ -96,8 +96,8 @@ The server simulates at 60 Hz and sends binary snapshots at 30 Hz. Clients repla
 
 `bun run build` writes static files to dist. `bun run server:build` builds Rust. Set VITE_SERVER_URL at build time or use the same origin. The [CrazyGames build](docs/crazygames/README.md) writes dist-cg.
 
-- Vercel serves the frontend. Caddy on TCP 43223 is the standby. Repoint DNS to the tunnel for rollback. Include both sites in [ALLOWED_ORIGINS](deploy/ball-fighting.env.template).
-- Enable [Web Analytics](https://vercel.com/docs/analytics/quickstart) in the Vercel project before deploying. The production client on `bf.lernu.cc` and Vercel deployment URLs counts lobby, room list, waiting room and match views. Page paths omit room IDs, queries and fragments. Local development, the alternate domain and CrazyGames skip analytics.
+- Vercel and the Caddy tunnel origin on TCP 43223 serve the same frontend. Include both sites in [ALLOWED_ORIGINS](deploy/ball-fighting.env.template).
+- Enable [Web Analytics](https://vercel.com/docs/analytics/quickstart) in the Vercel project before deploying. The production client on both sites and Vercel deployment URLs counts lobby, room list, waiting room and match views. Page paths omit room IDs, queries and fragments. Local development and CrazyGames skip analytics. Caddy forwards the script and pageviews to `ball-fighting.vercel.app`. A proxy [can affect unique visitor and country estimates](https://vercel.com/docs/analytics/troubleshooting).
 - Rust listens directly on TCP and UDP 43224. Set PORT and supply both TLS_CERT and TLS_KEY. UDP_PORT defaults to PORT. Set it to 0 to disable UDP. Set VITE_UDP_HOST to a directly reachable host behind a proxy.
 
 ### Admin console

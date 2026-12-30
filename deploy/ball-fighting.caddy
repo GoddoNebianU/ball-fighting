@@ -1,4 +1,15 @@
 :43223 {
+	# Serve analytics before the SPA fallback when traffic comes through the tunnel.
+	@analytics path /_vercel/insights/script.js /_vercel/insights/view /_vercel/insights/session
+	handle @analytics {
+		reverse_proxy https://ball-fighting.vercel.app {
+			header_up Host ball-fighting.vercel.app
+			header_up -Cookie
+			header_up -Authorization
+			header_down -Set-Cookie
+		}
+	}
+
 	# The admin page ships with the SPA bundle; only its JSON API and SSE
 	# stream are proxied to the Rust server. The backend never serves HTML.
 	handle /admin/api/* {

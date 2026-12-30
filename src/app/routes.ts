@@ -28,13 +28,19 @@ let lastPage: string | null = null;
 
 export function recordPage(url: URL): void {
   if (!import.meta.env.PROD || import.meta.env.VITE_PLATFORM !== "web") return;
-  if (url.hostname !== "bf.lernu.cc" && !url.hostname.endsWith(".vercel.app"))
+  if (
+    url.hostname !== "bf.lernu.cc" &&
+    url.hostname !== "hansolo.best" &&
+    !url.hostname.endsWith(".vercel.app")
+  )
     return;
   const path = analyticsPath(url);
   if (!path || path === lastPage) return;
   // Navigation uses replaceState, so both initial and in-game views are explicit.
   if (!lastPage) {
     inject({
+      // The tunnel may still cache the old SPA fallback at the unversioned URL.
+      scriptSrc: "/_vercel/insights/script.js?v=2",
       disableAutoTrack: true,
       beforeSend(event) {
         const { origin, pathname } = new URL(event.url);
