@@ -106,6 +106,7 @@ class GameAudio {
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private volume = 0.7;
+  private muted = false;
   private listener = { x: 0, y: 0 };
   private unlockInstalled = false;
 
@@ -120,6 +121,7 @@ class GameAudio {
   private nextDucking = 0;
 
   private trackLevel(): number {
+    if (this.muted) return 0;
     const lufs = TRACK_LUFS[this.previousTrack] ?? -16;
     return this.musicVolume ** 2 * 0.55 * 10 ** ((-16 - lufs) / 20);
   }
@@ -262,9 +264,29 @@ class GameAudio {
     this.volume = Math.max(0, Math.min(1, value));
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(
-        this.volume * this.volume,
+        this.muted ? 0 : this.volume * this.volume,
         this.ctx.currentTime,
         0.02,
+      );
+    }
+  }
+
+  public setMuted(muted: boolean): void {
+    if (this.muted === muted) return;
+    this.muted = muted;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(
+        this.muted ? 0 : this.volume * this.volume,
+        this.ctx.currentTime,
+        0.02,
+      );
+    }
+    if (this.musicLevel && this.ctx) {
+      this.musicLevel.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.musicLevel.gain.setTargetAtTime(
+        this.trackLevel(),
+        this.ctx.currentTime,
+        0.025,
       );
     }
   }
@@ -549,7 +571,7 @@ class GameAudio {
 
     const ctx = new Ctor();
     const master = ctx.createGain();
-    master.gain.value = this.volume * this.volume;
+    master.gain.value = this.muted ? 0 : this.volume * this.volume;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -10;
     limiter.release.value = 0.14;

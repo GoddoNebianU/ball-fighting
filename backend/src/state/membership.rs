@@ -6,7 +6,7 @@ use crate::sim::types::AiDifficulty;
 
 const MAX_ROOM_NAME: usize = 24;
 const MAX_PASSWORD: usize = 32;
-const MAX_PLAYER_NAME: usize = 16;
+const MAX_PLAYER_NAME: usize = 20;
 
 impl AppState {
     pub(super) fn create_room(&self, socket_id: &str, data: &Value) {
@@ -15,11 +15,11 @@ impl AppState {
             st.emit_error(socket_id, "already_in_room");
             return;
         }
-        let Some(room_name) = sanitize_name(data.get("roomName"), MAX_ROOM_NAME) else {
+        let Some(room_name) = sanitize_text(data.get("roomName"), MAX_ROOM_NAME) else {
             st.emit_error(socket_id, "invalid_request");
             return;
         };
-        let Some(player_name) = sanitize_name(data.get("playerName"), MAX_PLAYER_NAME) else {
+        let Some(player_name) = sanitize_text(data.get("playerName"), MAX_PLAYER_NAME) else {
             st.emit_error(socket_id, "invalid_request");
             return;
         };
@@ -53,6 +53,11 @@ impl AppState {
                 return;
             }
         }
+        room.set_private(
+            data.get("isPrivate")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        );
         room.configure(mode);
         if !room.add_player(player_id.clone(), player_config(data, player_name), true) {
             st.emit_error(socket_id, "room_full");
@@ -76,7 +81,7 @@ impl AppState {
             st.emit_error(socket_id, "invalid_request");
             return;
         };
-        let Some(player_name) = sanitize_name(data.get("playerName"), MAX_PLAYER_NAME) else {
+        let Some(player_name) = sanitize_text(data.get("playerName"), MAX_PLAYER_NAME) else {
             st.emit_error(socket_id, "invalid_request");
             return;
         };
@@ -219,6 +224,7 @@ impl AppState {
             map_id: room.map_id(),
             room_id: room.id().to_string(),
             room_name: room.name().to_string(),
+            has_password: room.has_password(),
             max_players: room.max_players(),
             players: room.players_info(),
             your_player_id: session.player_id.clone(),
@@ -254,6 +260,10 @@ fn sanitize_name(value: Option<&Value>, max_length: usize) -> Option<String> {
         return None;
     }
     Some(trimmed.to_string())
+}
+
+fn sanitize_text(value: Option<&Value>, max_length: usize) -> Option<String> {
+    sanitize_name(value, max_length).map(|text| crate::moderation::filter_text(&text))
 }
 
 fn sanitize_password(value: Option<&Value>) -> Option<String> {
@@ -444,5 +454,17 @@ mod tests {
         assert_eq!(cfg.skin, 7);
         assert_eq!(cfg.color, 0x345678);
         assert_eq!(player_config(&json!({"skin":256}), "P".into()).skin, 0);
+    }
+
+    #[test]
+    fn accepts_twenty_char_usernames_and_filters_profanity() {
+        let name = "TwentyCharUsernameXY";
+        assert_eq!(name.len(), 20);
+        assert_eq!(
+            sanitize_name(Some(&json!(name)), MAX_PLAYER_NAME).as_deref(),
+            Some(name)
+        );
+        let filtered = sanitize_text(Some(&json!("fucking player")), MAX_PLAYER_NAME).unwrap();
+        assert!(!filtered.to_ascii_lowercase().contains("fuck"));
     }
 }

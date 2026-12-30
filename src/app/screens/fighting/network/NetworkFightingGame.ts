@@ -66,6 +66,11 @@ import { resultFromSnapshot, wonMatch } from "./matchResult";
 import { ShoppingPlan } from "@shared/sim/shop";
 import { ShopPanel } from "./ShopPanel";
 import { TouchControls } from "./TouchControls";
+import { platform } from "../../../platform";
+import {
+  platformInviteRoomId,
+  setPendingPlatformInvite,
+} from "../../../platform/invite";
 
 const MAX_FRAME_DT = 0.05;
 
@@ -133,6 +138,7 @@ export class NetworkFightingGame extends Container {
 
   private activated = false;
   private disposed = false;
+  private gameplayActive = false;
 
   constructor(
     private readonly client: NetworkClient = NetworkClient.getInstance(),
@@ -177,8 +183,10 @@ export class NetworkFightingGame extends Container {
     this.localPlayerId = this.client.playerId;
     this.lastIsHost = this.client.isHost;
     this.presence.reset(this.localPlayerId, this.client.players);
-    for (const message of this.client.chatHistory.slice(-5)) {
-      this.hud.pushChat(message, this.localPlayerId);
+    if (!platform().settings.disableChat) {
+      for (const message of this.client.chatHistory.slice(-5)) {
+        this.hud.pushChat(message, this.localPlayerId);
+      }
     }
 
     if (this.client.roomId) showPath(roomPathFor(this.client.roomId, true));
@@ -377,6 +385,9 @@ export class NetworkFightingGame extends Container {
     this.updateBanner();
     const covered =
       this.dialogOpen || !!this.gameMenuOverlay || !!this.gameOverOverlay;
+    this.setGameplayActive(
+      status === "playing" && !covered && !this.roomClosed,
+    );
     this.hud.visible = !covered && !this.panel?.rankVisible;
     this.minimap.visible = userSettings.showMinimap;
     if (this.minimap.visible)
@@ -406,6 +417,7 @@ export class NetworkFightingGame extends Container {
 
   public dispose(): void {
     if (this.disposed) return;
+    this.setGameplayActive(false);
     this.disposed = true;
     this.field.dispose();
     gameAudio.setMusic(false);
@@ -466,6 +478,13 @@ export class NetworkFightingGame extends Container {
       ),
       this.client.on("room:player_left", (data) => this.presence.left(data)),
       this.client.on("chat:message", (data) => this.handleChatMessage(data)),
+      platform().onJoinRequest((params) => this.handlePlatformJoin(params)),
+      platform().onSettingsChange((settings) => {
+        if (!settings.disableChat) return;
+        this.chat.close();
+        this.hud.clearChat();
+        if (this.gameMenuOverlay) this.closeGameMenu();
+      }),
     );
   }
 
@@ -622,9 +641,26 @@ export class NetworkFightingGame extends Container {
   }
 
   private handleChatMessage(message: ChatMessagePayload): void {
-    if (this.disposed) return;
+    if (this.disposed || platform().settings.disableChat) return;
     if (message.roomId !== this.client.roomId) return;
     this.hud.pushChat(message, this.localPlayerId);
+  }
+
+  private handlePlatformJoin(params: Record<string, string>): void {
+    const roomId = platformInviteRoomId(params);
+    if (!roomId || roomId === this.client.roomId) return;
+    setPendingPlatformInvite(roomId);
+    this.chat.close();
+    this.hud.clearChat();
+    this.closeGameMenu();
+    this.navigateToLobby(true);
+  }
+
+  private setGameplayActive(active: boolean): void {
+    if (this.gameplayActive === active) return;
+    this.gameplayActive = active;
+    if (active) platform().gameplayStart();
+    else platform().gameplayStop();
   }
 
   private reconcilePrediction(local: PlayerSnapshot | undefined): void {
@@ -743,6 +779,7 @@ export class NetworkFightingGame extends Container {
 
   private canOpenChat(): boolean {
     return (
+      !platform().settings.disableChat &&
       !this.gameOverOverlay &&
       !this.gameMenuOverlay &&
       !this.roomClosed &&
@@ -775,6 +812,7 @@ export class NetworkFightingGame extends Container {
     };
     const overlay = new MatchMenu({
       isHost: this.client.isHost,
+      chatEnabled: !platform().settings.disableChat,
 
       onResume: () => this.closeGameMenu(),
       onRank: select(() => this.panel?.showRank()),
@@ -823,6 +861,7 @@ export class NetworkFightingGame extends Container {
   }
 
   private showGameOver(payload: GameOverPayload): void {
+    this.setGameplayActive(false);
     this.gameOverOverlay?.destroy({ children: true });
     this.gameOverPayload = payload;
     this.touchControls?.setSuspended(true);

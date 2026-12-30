@@ -37,6 +37,8 @@ import type {
 } from "@shared/sim/types";
 
 import { MatchTransport, type EventRecord } from "./MatchTransport";
+import { platformRoomUpdate } from "../platform/roomPresence";
+import { platform } from "../platform";
 
 type ClientEvents = RoomMessages & {
   "room:created": RoomCreatedPayload;
@@ -93,6 +95,7 @@ export class NetworkClient {
   public mode: RoomStatePayload["mode"] = "ffa";
   public mapId: RoomStatePayload["mapId"] = "delta";
   public maxPlayers = 6;
+  public hasPassword = false;
   public aiDifficulty: AiDifficulty = "normal";
   public aiDifficulties: AiDifficulty[] = [];
   public allowAiTakeover = true;
@@ -110,6 +113,8 @@ export class NetworkClient {
   public latencyMs: number | null = null;
   public transport: "websocket" | "webtransport" = "websocket";
   public transportReason: string | null = null;
+
+  private platformPresence = "";
 
   private constructor() {}
   private readonly session = new RoomSession();
@@ -343,6 +348,7 @@ export class NetworkClient {
         this.roomId = payload.roomId;
         this.roomName = payload.roomName;
         this.maxPlayers = payload.maxPlayers;
+        this.hasPassword = payload.hasPassword;
         this.aiDifficulty = payload.aiDifficulty;
         this.aiDifficulties = payload.aiDifficulties;
         this.allowAiTakeover = payload.allowAiTakeover;
@@ -351,7 +357,7 @@ export class NetworkClient {
         this.players = payload.players;
         this.isHost =
           this.playerId !== null && payload.hostId === this.playerId;
-
+        this.syncPlatformRoom();
         break;
       }
 
@@ -510,6 +516,7 @@ export class NetworkClient {
       roomId,
       roomName,
       maxPlayers,
+      hasPassword,
       players,
       yourPlayerId: playerId,
       isHost,
@@ -527,12 +534,14 @@ export class NetworkClient {
     this.roomId = roomId;
     this.roomName = roomName;
     this.maxPlayers = maxPlayers;
+    this.hasPassword = hasPassword;
     this.players = players;
     this.playerId = playerId;
     this.isHost = isHost;
     this.allowAiTakeover = allowAiTakeover;
     this.hostId = players.find((p) => p.isHost)?.id ?? null;
     this.status = status;
+    this.syncPlatformRoom();
   }
 
   private clearSession(): void {
@@ -542,6 +551,7 @@ export class NetworkClient {
     this.tickHz = null;
     this.roomId = null;
     this.roomName = "";
+    this.hasPassword = false;
     this.aiDifficulty = "normal";
     this.aiDifficulties = [];
     this.allowAiTakeover = true;
@@ -554,6 +564,24 @@ export class NetworkClient {
     this.map = null;
     this.gameOver = null;
     this.chatHistory = [];
+    this.syncPlatformRoom();
+  }
+
+  private syncPlatformRoom(): void {
+    const update = platformRoomUpdate({
+      roomId: this.roomId,
+      hasPassword: this.hasPassword,
+      status: this.status,
+      maxPlayers: this.maxPlayers,
+      allowAiTakeover: this.allowAiTakeover,
+      players: this.players,
+    });
+    const signature = update ? `${update.roomId}:${update.isJoinable}` : "";
+    if (signature === this.platformPresence) return;
+    const hadPresence = this.platformPresence !== "";
+    this.platformPresence = signature;
+    if (update) platform().updateRoom(update);
+    else if (hadPresence) platform().leftRoom();
   }
 
   private scheduleReconnect(): void {

@@ -8,6 +8,7 @@ import { userSettings } from "./app/utils/userSettings";
 import { mountFullscreenButton } from "./app/ui/FullscreenButton";
 import { gameAudio } from "./app/audio/gameAudio";
 import { CreationEngine } from "./engine/engine";
+import { initPlatform, platform } from "./app/platform";
 
 installTheme();
 sampleRefreshRate();
@@ -28,6 +29,11 @@ applyDomTranslations();
   });
 
   userSettings.init();
+  await initPlatform();
+  userSettings.setPlatformMuted(platform().settings.muteAudio);
+  platform().onSettingsChange((settings) =>
+    userSettings.setPlatformMuted(settings.muteAudio),
+  );
   gameAudio.installUnlockHandlers();
 
   if (touchDevice) {

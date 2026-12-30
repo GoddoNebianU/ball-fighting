@@ -6,6 +6,7 @@ import {
 
 interface Options {
   isHost: boolean;
+  chatEnabled: boolean;
 
   onResume(): void;
   onChat(): void;
@@ -61,7 +62,7 @@ export class MatchMenu {
     action(t("overlay.resume"), o.onResume, "Esc", "resume").autofocus = true;
     if (o.isHost) action(t("roomSettings.title"), o.onRoom, "", "host");
     action(t("hud.scoreboard"), o.onRank, "Tab");
-    action(t("chat.title"), o.onChat, "T");
+    if (o.chatEnabled) action(t("chat.title"), o.onChat, "T");
     action(t("overlay.settings"), o.onSettings);
     action(t("overlay.help"), o.onHelp);
     if (supportsFullscreen())

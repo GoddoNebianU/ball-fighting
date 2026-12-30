@@ -39,7 +39,7 @@ export function iconButton(
 
 interface MenuActions {
   select(id: number): void;
-  rename(): void;
+  rename?: () => void;
   quick(): void;
   rooms(): void;
   create(): void;
@@ -53,9 +53,18 @@ export function lobbyMenu(name: string, skin: number, actions: MenuActions) {
   title.append(element("span", "", t("lobby.titleBottom")));
   hero.append(title, scene, caption);
   const play = element("div", "play");
-  const player = iconButton("edit", name, actions.rename, "rename");
-  player.title = t("lobby.rename");
-  player.prepend(element("span", "", t("lobby.nameLabel")));
+  const player = actions.rename
+    ? iconButton("edit", name, actions.rename, "rename")
+    : element("div", "rename");
+  if (actions.rename) {
+    player.title = t("lobby.rename");
+    player.prepend(element("span", "", t("lobby.nameLabel")));
+  } else {
+    player.append(
+      element("span", "", t("lobby.nameLabel")),
+      element("strong", "", name),
+    );
+  }
   const links = element("div", "links");
   links.append(
     iconButton("rooms", t("lobby.findRoom"), actions.rooms),

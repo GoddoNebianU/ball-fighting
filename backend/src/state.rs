@@ -91,7 +91,7 @@ pub struct ServerState {
 pub struct AppState {
     pub inner: Mutex<ServerState>,
     pub started: Instant,
-    pub allowed_origins: HashSet<String>,
+    pub allowed_origins: crate::AllowedOrigins,
     pub admin: AdminAuth,
     pub admin_tx: broadcast::Sender<String>,
     pub geo: Mutex<GeoCache>,
@@ -99,7 +99,11 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(allowed_origins: HashSet<String>, admin: AdminAuth, geo_enabled: bool) -> Arc<Self> {
+    pub fn new(
+        allowed_origins: crate::AllowedOrigins,
+        admin: AdminAuth,
+        geo_enabled: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::new(ServerState::default()),
             started: Instant::now(),
@@ -305,8 +309,14 @@ impl AppState {
         let Some(message) = data.get("message").and_then(Value::as_str) else {
             return;
         };
-        let message: String = message.trim().chars().take(MAX_CHAT_MESSAGE).collect();
-        if message.is_empty() {
+        let message: String = crate::moderation::filter_text(
+            &message
+                .trim()
+                .chars()
+                .take(MAX_CHAT_MESSAGE)
+                .collect::<String>(),
+        );
+        if message.trim().is_empty() {
             return;
         }
         let now = Instant::now();
@@ -461,6 +471,30 @@ mod tests {
         assert_eq!(event["event"], SERVER_ROOM_STATE);
         assert_eq!(event["data"]["aiDifficulty"], "hard");
         assert_eq!(event["data"]["players"][0]["team"], 2);
+    }
+
+    #[test]
+    fn room_state_reports_password_and_private_rooms_stay_unlisted() {
+        let state = AppState::new(crate::allowed_origins(), AdminAuth::from_env(), false);
+        let (tx, mut messages) = tokio::sync::mpsc::unbounded_channel();
+        state.register_socket("host", tx, "127.0.0.1".parse().unwrap());
+        state.create_room(
+            "host",
+            &json!({"roomName":"arena","playerName":"host","maxPlayers":4,"password":"secret","isPrivate":true}),
+        );
+        assert!(state.inner.lock().unwrap().build_room_list().is_empty());
+        let mut saw_state = false;
+        while let Ok(SocketMessage::Text(message)) = messages.try_recv() {
+            let event: Value = serde_json::from_str(&message).unwrap();
+            if event["event"] == SERVER_ROOM_STATE {
+                assert_eq!(event["data"]["hasPassword"], true);
+                saw_state = true;
+            }
+            if event["event"] == SERVER_ROOM_LIST {
+                assert_eq!(event["data"]["rooms"].as_array().unwrap().len(), 0);
+            }
+        }
+        assert!(saw_state);
     }
 }
 #[derive(serde::Deserialize)]

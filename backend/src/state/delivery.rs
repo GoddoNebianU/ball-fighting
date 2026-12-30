@@ -100,6 +100,7 @@ impl ServerState {
     pub(super) fn build_room_list(&self) -> Vec<RoomListEntry> {
         self.rooms
             .iter()
+            .filter(|(_, room)| !room.is_private())
             .map(|(room_id, room)| RoomListEntry {
                 mode: room.mode(),
                 map_id: room.map_id(),
@@ -123,6 +124,7 @@ impl ServerState {
             map_id: room.map_id(),
             room_id: room_id.to_string(),
             room_name: room.name().to_string(),
+            has_password: room.has_password(),
             max_players: room.max_players(),
             ai_difficulty: room.ai_difficulty(),
             ai_difficulties: room.ai_difficulties().to_vec(),

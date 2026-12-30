@@ -65,6 +65,7 @@ export interface CreateRoomPayload {
   roomName: string;
   password?: string;
   maxPlayers: number;
+  isPrivate?: boolean;
   aiDifficulty?: AiDifficulty;
   aiDifficulties?: AiDifficulty[];
   allowAiTakeover?: boolean;
@@ -108,6 +109,7 @@ export interface RoomCreatedPayload extends RoomEntry {
 }
 
 export interface RoomResumedPayload extends RoomEntry {
+  hasPassword: boolean;
   snapshot?: GameSnapshot;
   map?: GameMap;
 }

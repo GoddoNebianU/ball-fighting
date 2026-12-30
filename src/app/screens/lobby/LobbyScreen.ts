@@ -39,6 +39,11 @@ import {
 } from "../../ui/DomModal";
 
 import { iconButton, lobbyMenu } from "./LobbyUI";
+import { platform } from "../../platform";
+import {
+  platformInviteRoomId,
+  takePendingPlatformInvite,
+} from "../../platform/invite";
 import { character } from "../../ui/Characters";
 import "./lobby.css";
 import "./menu.css";
@@ -75,6 +80,7 @@ export class LobbyScreen extends Container {
     invite: () => this.shareInvite(),
     start: () => this.startGame(),
     send: (message) => {
+      if (this.platformChatDisabled()) return false;
       if (!this.net.connected) {
         this.toast(t("toast.notConnected"), "error");
         return false;
@@ -85,7 +91,7 @@ export class LobbyScreen extends Container {
   });
   private toastTimer = 0;
   private countdownEnd = 0;
-  private playerName = loadPlayerName();
+  private playerName = platform().username ?? loadPlayerName();
   private skin = userSettings.getSkin();
 
   private active = false;
@@ -95,6 +101,8 @@ export class LobbyScreen extends Container {
   private roomsLoaded = false;
   private quickStart: QuickStartState | null = null;
   private pendingInviteId: string | null = null;
+  private pendingPlatformInviteId: string | null = null;
+  private instantRoomPending = false;
   private invitedTarget: RoomListEntry | null = null;
   private pendingInviteSince = 0;
   private actionPending: PendingAction = null;
@@ -118,6 +126,7 @@ export class LobbyScreen extends Container {
     this.cleanupSession();
     this.clearCountdown();
     this.active = true;
+    platform().gameplayStop();
 
     document.body.append(this.root);
     this.view = "menu";
@@ -131,19 +140,41 @@ export class LobbyScreen extends Container {
     this.lastRoomListRequest = Number.NEGATIVE_INFINITY;
     this.lastConnectionState = "";
     this.pendingInviteId = null;
+    this.pendingPlatformInviteId = null;
+    this.instantRoomPending = false;
     this.invitedTarget = null;
     const entry = initialUrl;
     initialUrl = null;
-    const inviteId = entry && invitedRoom(entry);
+    const platformInviteId =
+      takePendingPlatformInvite() ??
+      platformInviteRoomId(platform().consumeStartupInvite());
+    if (platformInviteId && this.net.roomId !== platformInviteId) {
+      this.net.leaveRoom();
+      this.pendingPlatformInviteId = platformInviteId;
+    }
+    const inviteId =
+      platformInviteId || this.pendingPlatformInviteId
+        ? null
+        : entry && invitedRoom(entry);
     if (inviteId && !this.net.roomId && this.net.resumeRoom !== inviteId)
       this.net.leaveRoom();
     this.resumePending = !this.net.roomId && this.net.canResume;
     this.pendingInviteId = inviteId;
+    this.instantRoomPending =
+      !platformInviteId &&
+      !this.pendingPlatformInviteId &&
+      !inviteId &&
+      !this.net.roomId &&
+      !this.resumePending &&
+      platform().isInstantMultiplayer();
 
     this.subscribe();
     this.bindLobbyKeyboard();
     this.net.connect();
     this.updateChrome();
+
+    if (this.pendingPlatformInviteId) this.joinPendingPlatformInvite();
+    this.createInstantRoom();
 
     if (this.net.roomId) {
       this.enteredRoomId = this.net.roomId;
@@ -194,6 +225,8 @@ export class LobbyScreen extends Container {
     this.actionPending = null;
     this.pendingQuickJoin = false;
     this.pendingInviteId = null;
+    this.pendingPlatformInviteId = null;
+    this.instantRoomPending = false;
     this.resumePending = false;
     this.enteredRoomId = null;
     this.lastConnectionState = "";
@@ -293,7 +326,7 @@ export class LobbyScreen extends Container {
       net.on("room:closed", (data) => this.handleRoomClosed(data)),
       net.on("room:error", (data) => this.handleRoomError(data)),
       net.on("chat:message", () => {
-        if (this.view === "waiting")
+        if (this.view === "waiting" && !platform().settings.disableChat)
           this.waiting.renderMessages(net.chatHistory);
       }),
       net.on("game:starting", (data) => this.handleGameStarting(data)),
@@ -301,11 +334,17 @@ export class LobbyScreen extends Container {
       net.on("connectionState", () => this.updateChrome()),
       net.on("connected", () => {
         this.updateChrome();
+        if (this.pendingPlatformInviteId) this.joinPendingPlatformInvite();
+        if (this.instantRoomPending) this.createInstantRoom();
         if (this.view === "roomList") {
           this.requestRooms(true);
         }
       }),
       net.on("disconnected", () => this.updateChrome()),
+      platform().onJoinRequest((params) => this.handlePlatformJoin(params)),
+      platform().onSettingsChange(() => {
+        if (this.active) this.renderView();
+      }),
     );
   }
 
@@ -331,6 +370,21 @@ export class LobbyScreen extends Container {
   }
 
   private handleEnteredRoom(kind: "created" | "joined" | "resumed"): void {
+    if (
+      this.pendingPlatformInviteId &&
+      this.pendingPlatformInviteId !== this.net.roomId
+    ) {
+      const target = this.pendingPlatformInviteId;
+      this.net.leaveRoom();
+      this.pendingPlatformInviteId = target;
+      this.actionPending = null;
+      this.pendingQuickJoin = false;
+      this.view = "menu";
+      this.renderView();
+      this.joinPendingPlatformInvite();
+      return;
+    }
+    this.pendingPlatformInviteId = null;
     this.pendingInviteId = null;
     this.invitedTarget = null;
     const roomId = this.net.roomId;
@@ -466,6 +520,15 @@ export class LobbyScreen extends Container {
     if (wasQuickJoin && this.view !== "waiting") {
       void this.openCreateRoom();
     }
+
+    if (this.pendingPlatformInviteId && this.net.connected) {
+      this.joinPendingPlatformInvite();
+      return;
+    }
+    if (!this.net.roomId && this.view === "waiting") {
+      this.view = "menu";
+      this.renderView();
+    }
   }
 
   private handleGameStarting(data: GameStartingPayload): void {
@@ -517,7 +580,8 @@ export class LobbyScreen extends Container {
         quickMatch: () => this.startQuickMatch(),
         join: (room) => this.joinRoom(room),
       });
-    else this.waiting.render(content, this.net);
+    else
+      this.waiting.render(content, this.net, !platform().settings.disableChat);
   }
 
   private renderMenu(content: HTMLElement): void {
@@ -527,7 +591,7 @@ export class LobbyScreen extends Container {
           this.skin = id;
           userSettings.setSkin(id);
         },
-        rename: () => this.editPlayerName(),
+        rename: platform().username ? undefined : () => this.editPlayerName(),
         quick: () => this.startQuickMatch(),
         rooms: () => this.openRoomList(),
         create: () => this.openCreateRoom(),
@@ -699,8 +763,15 @@ export class LobbyScreen extends Container {
     void this.joinInvitedRoom(room);
   }
 
+  private platformChatDisabled(): boolean {
+    return platform().settings.disableChat;
+  }
+
   private buildInviteLink(roomId: string): string {
-    return new URL(roomPathFor(roomId), location.origin).href;
+    return (
+      platform().inviteLink({ roomId }) ??
+      new URL(roomPathFor(roomId), location.origin).href
+    );
   }
 
   private async shareInvite(): Promise<void> {
@@ -791,7 +862,7 @@ export class LobbyScreen extends Container {
   }
 
   private async editPlayerName(): Promise<void> {
-    if (this.dialogOpen) return;
+    if (this.dialogOpen || platform().username) return;
 
     const value = await this.runDialog(() =>
       promptText({
@@ -847,6 +918,55 @@ export class LobbyScreen extends Container {
     password?: string,
   ): JoinRoomPayload {
     return { roomId: room.id, ...this.playerProfile(), password };
+  }
+
+  private handlePlatformJoin(params: Record<string, string>): void {
+    const roomId = platformInviteRoomId(params);
+    if (!roomId || roomId === this.net.roomId) return;
+    if (this.dialogOpen) closeAllModals();
+    this.cancelGameNavigation();
+    this.quickStart = null;
+    this.pendingInviteId = null;
+    this.invitedTarget = null;
+    this.actionPending = null;
+    this.pendingQuickJoin = false;
+    if (this.net.roomId) this.net.leaveRoom();
+    this.pendingPlatformInviteId = roomId;
+    if (this.net.connected) this.joinPendingPlatformInvite();
+  }
+
+  private joinPendingPlatformInvite(): void {
+    const roomId = this.pendingPlatformInviteId;
+    if (!roomId || !this.net.connected || this.actionPending) return;
+    this.pendingPlatformInviteId = null;
+    if (this.net.roomId === roomId) return;
+    if (this.net.roomId) this.net.leaveRoom();
+    this.actionPending = "join";
+    this.net.joinRoom({ roomId, ...this.playerProfile() });
+    this.toast(t("toast.joiningInvited"));
+  }
+
+  private createInstantRoom(): void {
+    if (
+      !this.instantRoomPending ||
+      this.actionPending ||
+      this.net.roomId ||
+      !this.net.connected
+    ) {
+      return;
+    }
+    this.instantRoomPending = false;
+    this.actionPending = "create";
+    this.net.createRoom({
+      mode: "ffa",
+      roomName: this.defaultRoomName().slice(0, 24),
+      maxPlayers: 6,
+      aiDifficulty: "normal",
+      allowAiTakeover: true,
+      isPrivate: true,
+      ...this.playerProfile(),
+    });
+    this.toast(t("toast.creatingRoom"));
   }
 
   private cancelGameNavigation(): void {

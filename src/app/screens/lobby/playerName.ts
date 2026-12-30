@@ -1,5 +1,5 @@
 const STORAGE_NAME_KEY = "bf_player_name";
-export const PLAYER_NAME_MAX = 16;
+export const PLAYER_NAME_MAX = 20;
 export function loadPlayerName(): string {
   try {
     const stored = localStorage.getItem(STORAGE_NAME_KEY);

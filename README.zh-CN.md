@@ -286,6 +286,7 @@ bun run dev
 ```bash
 bun run dev            # Vite 开发服务器（8080）
 bun run build          # 类型检查 + 构建到 dist/
+bun run build:cg       # 类型检查 + CrazyGames 构建到 dist-cg/
 bun run typecheck      # TypeScript 检查
 bun run test           # 共享模拟单元测试
 bun run smoke          # WebSocket 端到端冒烟测试（需先启动后端）
@@ -349,7 +350,7 @@ bun run server:build
 运行时环境变量由部署环境提供，不写死在文档里：
 
 - `PORT` 为后端 TCP 和默认 UDP 端口。生产环境同时配置 `TLS_CERT` 和 `TLS_KEY`，本地两者都不设时使用 HTTP/WS。
-- `ALLOWED_ORIGINS`：逗号分隔的前端 origin，必须与实际访问地址一致，否则 WebSocket 升级返回 403
+- `ALLOWED_ORIGINS`：逗号分隔的前端 origin 或 `scheme://*.domain` 通配模式，必须与实际访问地址一致，否则 WebSocket 升级返回 403
 - `ADMIN_PASSWORD`：设置后开启 `/admin` 管理后台；未设置时后台登录返回 503，游戏本身不受影响
 - `GEOIP_ENDPOINT`：IP 归属地批量查询地址，默认使用 ip-api.com；自建服务需接收 JSON 字符串数组，返回带 `status`、`query`、`country`、`regionName`、`city`、`isp` 的数组
 - `GEOIP_DISABLED=1`：只关闭归属地查询，后台仍显示在线列表
@@ -382,6 +383,16 @@ bun run dev                             # 终端 B：页面，/admin/api 代理�
 - 构建、上传、重启与健康检查全部通过才算部署成功。
 
 流水线先更新 VPS 后端并通过健康检查，再用 `vercel build` 和 `vercel deploy --prebuilt --prod` 发布预构建前端，确保前后端 revision 一致。需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`、`VPS_KNOWN_HOSTS`、`CLOUDFLARE_API_TOKEN`、`PUBLIC_FRONTEND`、`PUBLIC_BACKEND`、`PUBLIC_ZONE`、`ORIGIN_IP`、`VERCEL_TOKEN`（在 Vercel Account Tokens 页面创建的 team 或 project 级 token，不是 `vercel login` 的 OAuth 会话 token）、`VERCEL_ORG_ID` 和 `VERCEL_PROJECT_ID`，以及可选的 `ADMIN_PASSWORD`（留空则不开启后台）。具体值只存在于仓库设置中；`deploy/render-config.sh` 会在构建时把它们渲染到忽略提交的 `deploy/generated/`。
+
+### CrazyGames 构建
+
+默认构建继续服务自有域名（`bf.lernu.cc`）。CrazyGames 使用独立构建：
+
+```bash
+VITE_SERVER_URL=https://<后端主机>:<端口> bun run build:cg
+```
+
+`build:cg` 输出到 `dist-cg/`，资源路径改为相对路径，注入 CrazyGames SDK v3 脚本，启用平台房间/邀请/即时多人流程，并关闭 URL 深链。把 `dist-cg/` 压缩后上传到 CrazyGames Developer Portal；CI 在 `master` 绿灯且配置了 `PUBLIC_BACKEND` 时会生成 `crazygames-build-<sha>.zip` 工件。CrazyGames 不托管联机服务器，游戏仍连接本仓库的 Rust 后端。需要在 `ALLOWED_ORIGINS` 中放行 `https://*.game-files.crazygames.com`、`https://*.crazygames.com` 和 `capacitor://*.crazygames.com`（`deploy/ball-fighting.env.template` 已包含）。默认构建不会加载 CrazyGames SDK，在原域名上行为不变。
 
 ## 对局网络
 

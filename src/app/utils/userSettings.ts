@@ -17,6 +17,10 @@ class UserSettings {
     gameAudio.setMusicVolume(this.getMusicVolume());
   }
 
+  public setPlatformMuted(muted: boolean): void {
+    gameAudio.setMuted(muted);
+  }
+
   public getSkin(): number {
     const skin = storage.getNumber("bf_skin") ?? 0;
     return Number.isInteger(skin) && skin >= FIRE_MAGE && skin <= TEMPEST

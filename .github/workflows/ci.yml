@@ -39,6 +39,35 @@ jobs:
       - name: Build frontend
         run: bun run build
 
+      - name: Build CrazyGames package
+        env:
+          PUBLIC_BACKEND: ${{ secrets.PUBLIC_BACKEND }}
+        run: |
+          if [ -n "$PUBLIC_BACKEND" ]; then
+            VITE_SERVER_URL="https://$PUBLIC_BACKEND:43224" bun run build:cg
+          else
+            bun run build:cg
+          fi
+
+      - name: Zip CrazyGames package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          PUBLIC_BACKEND: ${{ secrets.PUBLIC_BACKEND }}
+        run: |
+          if [ -z "$PUBLIC_BACKEND" ]; then
+            echo "::error::PUBLIC_BACKEND secret is required to publish the CrazyGames artifact"
+            exit 1
+          fi
+          git rev-parse HEAD > dist-cg/revision.txt
+          (cd dist-cg && zip -qr ../crazygames-build.zip .)
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          name: crazygames-build-${{ github.sha }}
+          path: crazygames-build.zip
+          retention-days: 14
+
       - name: Rust format check
         run: cargo fmt --manifest-path backend/Cargo.toml -- --check
 

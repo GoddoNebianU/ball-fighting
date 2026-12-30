@@ -37,6 +37,7 @@ pub struct GameRoom {
     id: String,
     name: String,
     password: Option<String>,
+    is_private: bool,
     max_players: usize,
     world: World,
     host_id: Option<String>,
@@ -71,6 +72,7 @@ impl GameRoom {
             id,
             name,
             password,
+            is_private: false,
             max_players: max_players.clamp(2, ARENA.max_players),
             world: World::new(max_players),
             host_id: None,
@@ -200,6 +202,14 @@ impl GameRoom {
 
     pub fn has_password(&self) -> bool {
         self.password.is_some()
+    }
+
+    pub fn is_private(&self) -> bool {
+        self.is_private
+    }
+
+    pub fn set_private(&mut self, private: bool) {
+        self.is_private = private;
     }
 
     pub fn check_password(&self, password: Option<&str>) -> bool {

@@ -40,7 +40,7 @@ export class WaitingRoom {
   blur() {
     this.chat.blur();
   }
-  render(content: HTMLElement, net: WaitingState) {
+  render(content: HTMLElement, net: WaitingState, showChat = true) {
     const bar = element("div", "actions");
     bar.append(
       button("← " + t("common.leave"), this.actions.leave),
@@ -68,22 +68,26 @@ export class WaitingRoom {
       net.maxPlayers,
       net.mode === "zombie",
     );
-    const chat = element("div", "room-chat");
-    this.renderMessages(net.chatHistory);
-    this.chat.placeholder = t("chat.placeholder");
-    this.chat.setAttribute("aria-label", t("chat.aria"));
-    this.chat.maxLength = 120;
-    const form = element("form");
-    const send = element("button", "", t("chat.send"));
-    form.append(this.chat, send);
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      if (!this.actions.send(this.chat.value.trim())) return;
-      this.chat.value = "";
-      this.chat.focus();
-    };
-    chat.append(element("h3", "", t("chat.title")), this.messages, form);
-    panel.append(roster, chat);
+    if (showChat) {
+      const chat = element("div", "room-chat");
+      this.renderMessages(net.chatHistory);
+      this.chat.placeholder = t("chat.placeholder");
+      this.chat.setAttribute("aria-label", t("chat.aria"));
+      this.chat.maxLength = 120;
+      const form = element("form");
+      const send = element("button", "", t("chat.send"));
+      form.append(this.chat, send);
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        if (!this.actions.send(this.chat.value.trim())) return;
+        this.chat.value = "";
+        this.chat.focus();
+      };
+      chat.append(element("h3", "", t("chat.title")), this.messages, form);
+      panel.append(roster, chat);
+    } else {
+      panel.append(roster);
+    }
     const actions = element("div", "actions");
     actions.append(button(t("waiting.invite"), this.actions.invite));
     const finished = net.status === "finished";

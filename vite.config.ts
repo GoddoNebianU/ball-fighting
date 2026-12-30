@@ -32,41 +32,69 @@ function adminEntry(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [adminEntry()],
-  build: {
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          // Keep the renderer and its math/scene primitives independently cacheable.
-          groups: [
-            { name: "three-core", test: /\/three\/build\/three\.core\.js$/ },
+function crazyGamesBuild(): Plugin {
+  return {
+    name: "crazygames-build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        return {
+          html: html.replace(/(\s(?:href|src))="\/(?!\/)/g, '$1="./'),
+          tags: [
             {
-              name: "three-webgl",
-              test: /\/three\/build\/three\.module\.js$/,
-              includeDependenciesRecursively: false,
+              tag: "script",
+              attrs: { src: "https://sdk.crazygames.com/crazygames-sdk-v3.js" },
+              injectTo: "head-prepend",
             },
           ],
+        };
+      },
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const crazygames = mode === "crazygames";
+  return {
+    base: crazygames ? "./" : "/",
+    plugins: [adminEntry(), ...(crazygames ? [crazyGamesBuild()] : [])],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            // Keep the renderer and its math/scene primitives independently cacheable.
+            groups: [
+              { name: "three-core", test: /\/three\/build\/three\.core\.js$/ },
+              {
+                name: "three-webgl",
+                test: /\/three\/build\/three\.module\.js$/,
+                includeDependenciesRecursively: false,
+              },
+            ],
+          },
         },
       },
     },
-  },
-  server: {
-    port: 8080,
-    open: false,
-    proxy: backendProxy,
-  },
-  preview: {
-    port: 8080,
-    proxy: backendProxy,
-  },
-  define: {
-    APP_VERSION: JSON.stringify(process.env.npm_package_version),
-  },
-  resolve: {
-    alias: {
-      "@shared": path.resolve(import.meta.dirname, "shared"),
-      "@": path.resolve(import.meta.dirname, "src"),
+    server: {
+      port: 8080,
+      open: false,
+      proxy: backendProxy,
     },
-  },
+    preview: {
+      port: 8080,
+      proxy: backendProxy,
+    },
+    define: {
+      APP_VERSION: JSON.stringify(process.env.npm_package_version),
+      "import.meta.env.VITE_PLATFORM": JSON.stringify(
+        crazygames ? "crazygames" : "web",
+      ),
+    },
+    resolve: {
+      alias: {
+        "@shared": path.resolve(import.meta.dirname, "shared"),
+        "@": path.resolve(import.meta.dirname, "src"),
+      },
+    },
+  };
 });

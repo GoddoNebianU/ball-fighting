@@ -287,6 +287,7 @@ Client                              Server
 ```bash
 bun run dev            # Vite dev server (8080)
 bun run build          # Type check + build into dist/
+bun run build:cg       # Type check + CrazyGames build into dist-cg/
 bun run typecheck      # TypeScript check
 bun run test           # Shared simulation unit tests
 bun run smoke          # WebSocket end-to-end smoke test (start the backend first)
@@ -350,7 +351,7 @@ bun run server:build
 Runtime environment variables are supplied by the deployment environment and are not hard-coded in docs:
 
 - `PORT` sets the TCP and default UDP port. Set both `TLS_CERT` and `TLS_KEY` in production. Omit both for local HTTP/WS.
-- `ALLOWED_ORIGINS`: comma-separated frontend origins; must match the real address or WebSocket upgrades return 403
+- `ALLOWED_ORIGINS`: comma-separated frontend origins or `scheme://*.domain` wildcard patterns; must match the real address or WebSocket upgrades return 403
 - `ADMIN_PASSWORD`: when set, enables the `/admin` console; when unset the admin login returns 503 and the game is unaffected
 - `GEOIP_ENDPOINT`: batch IP geolocation endpoint, defaults to ip-api.com; a self-hosted service must accept a JSON array of strings and return an array with `status`, `query`, `country`, `regionName`, `city` and `isp`
 - `GEOIP_DISABLED=1`: disables only geolocation; the console still lists live connections
@@ -383,6 +384,16 @@ bun run dev                             # Terminal B: pages, /admin/api proxied 
 - Build, upload, restart and health checks must all pass before a deployment counts as successful.
 
 Deployment runs the VPS backend update first and deploys the prebuilt frontend (`vercel build` then `vercel deploy --prebuilt --prod`) only after the VPS health checks pass, keeping client and server on the same revision. Required repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`, `PUBLIC_FRONTEND`, `PUBLIC_BACKEND`, `PUBLIC_ZONE`, `ORIGIN_IP`, `VERCEL_TOKEN` (a team- or project-scoped token created on Vercel's Account Tokens page, not a `vercel login` OAuth session token), `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, plus optional `ADMIN_PASSWORD` (blank leaves the console disabled). Concrete values live only in repository settings; `deploy/render-config.sh` renders them into the ignored `deploy/generated/` at build time.
+
+### CrazyGames build
+
+The default build remains for the self-hosted domain (`bf.lernu.cc`). For CrazyGames, build the optional platform-packaged frontend:
+
+```bash
+VITE_SERVER_URL=https://<backend-host>:<port> bun run build:cg
+```
+
+`build:cg` writes `dist-cg/` with relative asset paths, injects the CrazyGames SDK v3 script, enables platform room/invite/instant-multiplayer flows and disables URL deep links. Upload `dist-cg/` as a zip in the CrazyGames Developer Portal; CI attaches a `crazygames-build-<sha>.zip` artifact for green pushes to `master` when `PUBLIC_BACKEND` is configured. CrazyGames does not host multiplayer servers: the game keeps using this repository's Rust server. Add `https://*.game-files.crazygames.com`, `https://*.crazygames.com` and `capacitor://*.crazygames.com` to `ALLOWED_ORIGINS` (already in `deploy/ball-fighting.env.template`). The default build does not load the CrazyGames SDK and works unchanged on the original domain.
 
 ## Match transport
 

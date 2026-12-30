@@ -7,6 +7,7 @@
   "scripts": {
     "start": "bun run dev",
     "build": "tsc && vite build",
+    "build:cg": "tsc && vite build --mode crazygames --outDir dist-cg",
     "typecheck": "tsc",
     "test": "bun test",
     "smoke": "bun scripts/smoke-multiplayer.ts",

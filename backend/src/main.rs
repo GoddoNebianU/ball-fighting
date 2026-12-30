@@ -1,4 +1,5 @@
 mod admin;
+mod moderation;
 mod protocol;
 mod realtime;
 mod rng;
@@ -27,8 +28,57 @@ use tower_http::cors::{Any, CorsLayer};
 use crate::admin::AdminAuth;
 use crate::state::{spawn_heartbeat, AppState, SocketMessage};
 
-fn allowed_origins() -> HashSet<String> {
-    let mut origins: HashSet<String> = [
+#[derive(Clone, Debug, Default)]
+pub struct AllowedOrigins {
+    exact: HashSet<String>,
+    wildcards: Vec<(String, String)>,
+}
+
+impl AllowedOrigins {
+    pub fn from_patterns<I, S>(entries: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut origins = Self::default();
+        for raw in entries {
+            let value = raw.as_ref().trim();
+            if value.is_empty() {
+                continue;
+            }
+            if let Some(pos) = value.find("://*.") {
+                let prefix = value[..pos + 3].to_string();
+                let suffix = format!(".{}", &value[pos + 5..]);
+                if !suffix.is_empty() && suffix.len() > 1 {
+                    origins.wildcards.push((prefix, suffix));
+                    continue;
+                }
+            }
+            origins.exact.insert(value.to_string());
+        }
+        origins
+    }
+
+    pub fn contains(&self, origin: &str) -> bool {
+        if self.exact.contains(origin) {
+            return true;
+        }
+        self.wildcards.iter().any(|(prefix, suffix)| {
+            origin
+                .strip_prefix(prefix)
+                .and_then(|rest| rest.strip_suffix(suffix))
+                .is_some_and(|host| {
+                    !host.is_empty()
+                        && !host.contains('/')
+                        && !host.contains(':')
+                        && !host.contains('@')
+                })
+        })
+    }
+}
+
+fn allowed_origins() -> AllowedOrigins {
+    let mut patterns: Vec<String> = [
         "http://localhost:8080",
         "http://localhost:5173",
         "http://localhost:3000",
@@ -39,10 +89,10 @@ fn allowed_origins() -> HashSet<String> {
 
     if let Ok(value) = std::env::var("ALLOWED_ORIGINS") {
         for origin in value.split(',').map(str::trim).filter(|v| !v.is_empty()) {
-            origins.insert(origin.to_string());
+            patterns.push(origin.to_string());
         }
     }
-    origins
+    AllowedOrigins::from_patterns(patterns)
 }
 
 fn unix_ms() -> u128 {
@@ -258,4 +308,29 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, ip: IpAddr) {
 
     state.disconnect_socket(&socket_id);
     writer.abort();
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn wildcard_matches_only_subdomains_on_the_same_scheme() {
+        let origins = AllowedOrigins::from_patterns([
+            "https://bf.example.com",
+            "https://*.game-files.crazygames.com",
+            "capacitor://*.crazygames.com",
+        ]);
+        assert!(origins.contains("https://bf.example.com"));
+        assert!(origins.contains("https://abc.game-files.crazygames.com"));
+        assert!(origins.contains("https://a.b.game-files.crazygames.com"));
+        assert!(origins.contains("capacitor://app.crazygames.com"));
+        assert!(!origins.contains("https://game-files.crazygames.com"));
+        assert!(!origins.contains("capacitor://crazygames.com"));
+        assert!(!origins.contains("http://abc.game-files.crazygames.com"));
+        assert!(!origins.contains("https://abc.game-files.crazygames.com.evil.com"));
+        assert!(!origins.contains("https://evilcrazygames.com"));
+        assert!(!origins.contains("https://abc.game-files.crazygames.com:8443"));
+        assert!(!origins.contains("https://abc.game-files.crazygames.com/path"));
+    }
 }

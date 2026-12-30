@@ -51,6 +51,7 @@ const roomMessages = {
       ...room,
       roomId: v.string(),
       roomName: v.string(),
+      hasPassword: v.fallback(v.boolean(), false),
       players: v.array(player),
       aiDifficulty: tier,
       aiDifficulties: v.optional(

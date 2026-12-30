@@ -773,7 +773,7 @@ export class NetworkHud extends Container {
     for (const row of this.feedRows) row.visible = false;
   }
 
-  private clearChat(): void {
+  public clearChat(): void {
     for (const line of this.chatLines) {
       line.node.removeFromParent();
       line.node.destroy();
