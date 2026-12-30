@@ -8,8 +8,10 @@ import { userSettings } from "./app/utils/userSettings";
 import { mountFullscreenButton } from "./app/ui/FullscreenButton";
 import { gameAudio } from "./app/audio/gameAudio";
 import { CreationEngine } from "./engine/engine";
+import { recordPage } from "./app/routes";
 import { initPlatform, platform } from "./app/platform";
 
+recordPage(new URL(location.href));
 installTheme();
 sampleRefreshRate();
 const engine = new CreationEngine();

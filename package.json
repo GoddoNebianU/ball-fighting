@@ -33,6 +33,7 @@
     "format:staged": "prettier --check --ignore-unknown"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "fast-deep-equal": "^3.1.5",
     "focus-trap": "^8.2.6",
     "lucide": "^1.96.0",
