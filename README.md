@@ -114,6 +114,6 @@ The [deployment workflow](.github/workflows/deploy.yml) runs after green master 
 
 ## License
 
-MIT
+The project code uses the [MIT license](LICENSE).
 
-BGM — Exhilarate · Electrodoodle · Kick Shock · Five Armies — Kevin MacLeod · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Audio credits](public/audio/CREDITS.txt) · [Model credits](public/models/CREDITS.txt)
+Music and sound effects come from [Mindustry v146](https://github.com/Anuken/Mindustry/tree/v146) by Anuken and contributors. See the [upstream GPL v3 license](public/audio/GPL-3.0.txt), [audio credits and modifications](public/audio/CREDITS.txt) and [model credits](public/models/CREDITS.txt).

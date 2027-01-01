@@ -1,30 +1,20 @@
-Exhilarate — Kevin MacLeod (incompetech.com)
-https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300028
-Creative Commons Attribution 4.0 International
-https://creativecommons.org/licenses/by/4.0/
-Re-encoded to 128 kbps MP3 for looping playback in Ball Fighting.
+Mindustry v7, official build 146 — Anuken and contributors
+https://github.com/Anuken/Mindustry/tree/v146
+Upstream license: GNU General Public License v3 (see GPL-3.0.txt)
+https://github.com/Anuken/Mindustry/blob/v146/LICENSE
 
-Additional tracks by Kevin MacLeod (incompetech.com), CC BY 4.0
-https://creativecommons.org/licenses/by/4.0/
-Loudness normalized and re-encoded as 128 kbps MP3.
-Kick Shock — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100523
-Electrodoodle — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200079
-Five Armies — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875
+Music by Anuken
+https://github.com/Anuken/Mindustry/tree/v146/core/assets/music
+game1.mp3 through game9.mp3 correspond to music/game1.ogg through
+music/game9.ogg in the official desktop JAR.
 
-Military SFX — Mini v0.2 by hamsunqiu, CC0 1.0
-https://hamsunqiu.itch.io/military-sfx-mini-free-12-cc0-gun-explosion-sounds
-Trimmed, faded and converted to 32 kHz mono for positional playback.
-Original source pages supplied by the pack:
-shotgun.wav https://freesound.org/people/LeMudCrab/sounds/163455/
-pistol.wav https://freesound.org/people/LeMudCrab/sounds/163456/
-automatic.wav https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855841/
-sniper.wav https://freesound.org/people/qubodup/sounds/855607/
-blast.wav https://freesound.org/people/qubodup/sounds/162363/
+Sound effects from Mindustry
+https://github.com/Anuken/Mindustry/tree/v146/core/assets/sounds
+Each sfx/<name>.wav corresponds to sounds/<name>.ogg in the same JAR,
+including the ui/ subdirectory.
 
-Fernando Sor — Divertissements pour la guitare, Op. 1
-Mutopia Project editions maintained by Mark Van den Borre.
-Unmodified MP3 files from https://www.mutopiaproject.org/ftp/SorF/O1/
-Nos. 1, 2, 3 (sor_op1_1, sor_op1_2, sor_op1_3)
-CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
-Nos. 4, 6 (sor_op_1_4, sor_op_1_6)
-CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Changes for Ball Fighting, 2027-01-01
+Music was attenuated by 2 dB and encoded as 112 kbps MP3. Playback gain
+is adjusted per track using measured integrated loudness.
+Effects were downmixed to 32 kHz mono PCM, trimmed, faded and levelled.
+The client adjusts their gain, stereo position and playback speed.

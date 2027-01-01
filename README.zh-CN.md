@@ -114,6 +114,6 @@ bun run smoke
 
 ## License
 
-MIT
+项目代码采用 [MIT 许可](LICENSE)。
 
-BGM — Exhilarate · Electrodoodle · Kick Shock · Five Armies — Kevin MacLeod · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [音频来源](public/audio/CREDITS.txt) · [模型来源](public/models/CREDITS.txt)
+背景音乐和音效取自 [Mindustry v146](https://github.com/Anuken/Mindustry/tree/v146)（Anuken 及贡献者）。详见[上游 GPL v3 许可](public/audio/GPL-3.0.txt)、[音频来源及改动](public/audio/CREDITS.txt)和[模型来源](public/models/CREDITS.txt)。

@@ -27,6 +27,7 @@ import type { Ticker } from "pixi.js";
 import { Container } from "pixi.js";
 
 import { engine } from "../../getEngine";
+import { gameAudio } from "../../audio/gameAudio";
 import { i18n, localizedPlayerName, t, type TranslationKey } from "../../i18n";
 import { userSettings } from "../../utils/userSettings";
 import { NetworkClient } from "../../multiplayer/NetworkClient";
@@ -525,6 +526,7 @@ export class LobbyScreen extends Container {
 
   private handleGameStarted(): void {
     this.actionPending = null;
+    if (this.countdownEnd) gameAudio.play("fight");
     this.clearCountdown();
     this.scheduleNavigateToGame(0);
   }
@@ -607,8 +609,10 @@ export class LobbyScreen extends Container {
     if (!this.countdownEnd) return;
     const value = Math.ceil((this.countdownEnd - now) / 1000);
     const label = value > 0 ? String(value) : t("countdown.start");
-    if (this.countdown.textContent !== label)
+    if (this.countdown.textContent !== label) {
       this.countdown.textContent = label;
+      if (value > 0) gameAudio.play("countdown");
+    }
   }
   private clearCountdown(): void {
     this.countdownEnd = 0;
